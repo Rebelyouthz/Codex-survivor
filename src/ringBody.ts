@@ -283,14 +283,19 @@ export class RingBody {
     const vault = d.leaping ? d.foe?.z ?? 0 : 0
     const recovery = d.mode === 'rest'
     const hurl = (recovery ? d.lastAttack : d.mode) === 'hurl'
+    const fist = d.fist
+    const sideOfBlow = fist || 1
     const t = attacking ? a / d.windup : recovery ? 1 : 0
     const gather = d.leaping ? pulse(t, 0, 0.21, 0.34) : 0
     const follow = recovery ? 1 - s(a, 8, 47) : 1
     const hold = lift * (d.intact ? s(lift, 0.08, 0.76) : s(t, 0, 0.4))
-    const crush = hurl ? s(t, 0.11, 0.4) : s(t, 0.65, 0.996)
+    // The stone is released before impact. A bare punch keeps its momentum
+    // through the last few frames before it reaches the floor.
+    const crush = hurl ? s(t, 0.11, 0.4) : fist ? max(0, (t - 0.49) / 0.51) ** 1.8 : s(t, 0.65, 0.996)
     const wind = hold * (1 - crush)
     const swing = crush * follow
-    const extension = attacking ? (hurl ? pulse(t, 0.14, 0.335, 0.65) : pulse(t, 0.72, 0.92, 1)) : 0
+    const strike = fist ? swing : 0
+    const extension = attacking && !fist ? (hurl ? pulse(t, 0.14, 0.335, 0.65) : pulse(t, 0.72, 0.92, 1)) : 0
     const recoil = recovery ? pulse(a, 0, 4, 20) : 0
     const walk = d.mode === 'hunt' ? s(a, 0, 10) * min(1, d.speed / 2.4) : 0
     const gait = (d.march / 1.55) * PI + PI * 0.5
@@ -315,7 +320,10 @@ export class RingBody {
     const stagger = phase >= 0 ? 1 - fall : 0
     const alive = breath * strain
     const hit = min(1, (d.foe?.flash ?? 0) * 8)
-    const crouch =
+    // Both arms meet the marked point 1.85 m forward, knuckles 17.5 cm
+    // above the ground. Sink onto the back leg and rotate across the chest.
+    // Suppress breathing and hit flinch until the planted arm pushes back up.
+    const crouch = mix(
       0.045 +
       0.045 * walk * Math.abs(cos(gait)) +
       0.32 * (1 - stand) +
@@ -326,14 +334,16 @@ export class RingBody {
       0.19 * stagger +
       0.14 * grunt +
       0.39 * buckle +
-      0.015 * alive
+      0.015 * alive,
+      1.224, strike,
+    )
     const sink = 4.63 - 2.95 * s(rise, 5, 39) - 1.68 * emerge
     this.root.position.set(e.x, vault, e.y)
     this.root.rotation.y = d.face
     this.hips.position.set(
       -0.128 * plant + walk * 0.06 * sin(gait),
       -crouch * (1 - fall) - sink + 0.69 * fall + 0.084 * bounce + 0.065 * pain,
-      -0.13 * (1 - stand) + 0.15 * swing,
+      -0.13 * (1 - stand) + 0.15 * swing + 0.173 * strike,
     )
     this.hips.rotation.set(
       -PI * 0.5 * fall + 0.035 * bounce,
@@ -341,7 +351,7 @@ export class RingBody {
       -0.04 * walk * sin(gait) + 0.05 * plant - 0.06 * buckle,
       'YXZ',
     )
-    const pitch =
+    const pitch = mix(
       0.047 * (1 - fall) +
       0.017 * alive +
       0.45 * (1 - stand) +
@@ -356,13 +366,21 @@ export class RingBody {
       0.18 * grunt +
       0.18 * buckle -
       0.092 * pain -
-      0.07 * hit
-    const twist =
-      0.31 * wind - 0.52 * swing + 0.105 * walk * sin(gait) + 0.5 * thrash - 0.17 * (1 - emerge) + 0.066 * alive
+      0.07 * hit,
+      1.236, strike,
+    )
+    const twist = mix(
+      sideOfBlow * (0.31 * wind - 0.52 * swing) + 0.105 * walk * sin(gait) +
+        0.5 * thrash - 0.17 * (1 - emerge) + 0.066 * alive,
+      -1.148 * sideOfBlow, strike,
+    )
     this.spine.rotation.set(
       pitch,
       twist,
-      -0.15 * (1 - emerge) - 0.075 * quake - 0.123 * swing + 0.07 * wind - 0.18 * thrash - 0.06 * hit,
+      mix(
+        -0.15 * (1 - emerge) - 0.075 * quake + sideOfBlow * (0.07 * wind - 0.123 * swing) - 0.18 * thrash - 0.06 * hit,
+        -0.398 * sideOfBlow, strike,
+      ),
       'YXZ',
     )
     this.helm.rotation.set(
@@ -386,22 +404,30 @@ export class RingBody {
       const right = side > 0
       const stride = side * sin(gait) * walk
       const up = walk * max(0, side * cos(gait))
+      const driving = side === sideOfBlow
+      const shift = fist && !d.leaping && attacking
+        ? driving ? pulse(t, 0.07, 0.22, 0.38) : pulse(t, 0.32, 0.48, 0.64)
+        : 0
       this.plant(
         leg,
         crouch,
-        0.53 * stride + (right ? 0.27 * plant : 0) - side * (0.34 * swing + 0.26 * vault),
-        0.21 * up + (right ? 0.49 * plant : 0) + (right ? 0.26 : 0.44) * vault,
+        0.53 * stride + (right ? 0.27 * plant : 0) - side * sideOfBlow * (0.34 * swing + 0.26 * vault)
+          + (driving ? 0.34 * strike : 0),
+        0.21 * up + (right ? 0.49 * plant : 0) + (driving ? 0.26 : 0.44) * vault + 0.13 * shift,
         fall,
         right ? kick : 0.8 * pain + bounce,
       )
       let forward = 0.14 - 0.38 * stride + alive * 0.04
       let out = 0.28 + 0.032 * alive
       let curl = 0.33 + 0.075 * alive
-      if (right) {
+      if (driving) {
         const windup = pulse(rise, 5, 36, 46)
         forward += 1.45 * windup + 0.75 * (1 - stand) + 2.96 * wind + 0.98 * extension + 0.21 * swing - 0.11 * recoil
         out += 0.2 * windup - 0.135 * (1 - stand) + 0.63 * wind - 0.15 * swing
         curl += 0.34 * windup - 0.21 * (1 - stand) + 0.2 * wind - 0.23 * extension - 0.23 * swing
+        forward = mix(forward, 1.418, strike)
+        out = mix(out, 0.088, strike)
+        curl = mix(curl, 0.173, strike)
       } else {
         forward += 0.48 * (1 - stand) + 0.76 * wind - 1.09 * swing
         out += 0.5 * (1 - stand) + 0.36 * (wind + swing)
@@ -417,7 +443,8 @@ export class RingBody {
       curl = mix(curl, (right ? 0.17 : 0.32) + 0.28 * pain + 0.12 * kick, fall)
       upper.rotation.set(-forward, 0, -side * (PI * 0.5 - out))
       elbow.rotation.set(0, -side * curl, 0.044 * side)
-      const clench = (0.55 + 0.24 * walk + 0.26 * wind + 0.28 * quake + 0.23 * pain + 0.21 * grunt) * (1 - 0.83 * death)
+      const clench = (0.55 + 0.24 * walk + 0.26 * wind + 0.28 * quake + 0.23 * pain + 0.21 * grunt +
+        (driving ? 0.39 * strike : 0)) * (1 - 0.83 * death)
       leg.knuckle.rotation.z = -side * 1.04 * clench
       leg.tips.rotation.z = -side * 1.43 * clench
       wrist.rotation.set(0.18 * side * wind, -side * (0.14 + 0.27 * wind), -side * 0.085)
@@ -425,7 +452,7 @@ export class RingBody {
     // The hand strikes before the upper body climbs out of the breach.
 
     this.root.updateWorldMatrix(true, true)
-    this.hand.set(0.19, 0, 0).applyMatrix4(this.limbs[1].wrist.matrixWorld)
+    this.hand.set(0.19 * sideOfBlow, 0, 0).applyMatrix4(this.limbs[sideOfBlow > 0 ? 1 : 0].wrist.matrixWorld)
     if (rise > 36 && rise < 106) {
       this.hips.position.y += (0.168 - this.hand.y) * pulse(rise, 36, 46, 106)
       this.root.updateWorldMatrix(false, true)

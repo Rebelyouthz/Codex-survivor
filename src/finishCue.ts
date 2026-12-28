@@ -62,7 +62,7 @@ export class FinishCue {
     } else if (live && prompt?.waiting) {
       const name = finale ? finale.title : beats[prompt.phase].title
       const step = finale ? (finale.phase ? '02 / 02' : '01 / 02') : '0' + (prompt.phase + 1) + ' / 04'
-      this.present(name, prompt.misses ? 'RETRY  ·  ' + step : step, prompt.remaining, pad)
+      this.present(name, prompt.retrying ? 'RETRY  ·  ' + step : step, prompt.remaining, pad)
     } else {
       if (!this.key.hidden) this.key.hidden = true
       this.pressed = false

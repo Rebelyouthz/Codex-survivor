@@ -79,6 +79,7 @@ test('5% locks the duel even on overkill. A held press cannot claim a kill, bonu
     for (let i = 0; i < 153; i++) s.step({ ...idle, finish: true })
     assert.equal(s.finale, f)
     assert.equal(f.misses, 1)
+    assert.equal(f.retrying, true)
     assert.equal(f.phase, 0)
     assert.equal(s.kills, 0)
     assert.equal(s.tick, tick)
@@ -88,6 +89,7 @@ test('5% locks the duel even on overkill. A held press cannot claim a kill, bonu
       s.step(idle)
       s.step({ ...idle, finish: true })
       assert.equal(f.phase, phase + 1)
+      assert.equal(f.retrying, false)
       for (let i = 0; i < 230 && s.finale; i++) s.step({ ...idle, finish: true })
     }
     assert.equal(s.status, 'victory')

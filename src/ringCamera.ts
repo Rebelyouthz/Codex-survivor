@@ -32,13 +32,14 @@ export function fitShot(
   z: number,
   eye: T.Vector3,
   target: T.Vector3,
+  frame?: { side: number; top: number; bottom: number },
 ) {
-  const height = promptHeight()
-  const reserved = height <= 520 ? 0.05 + 72 / height : 0.066 + max(132, height * 0.16) / height
+  const height = frame ? 0 : promptHeight()
+  const reserved = frame ? 0 : height <= 520 ? 0.05 + 72 / height : 0.066 + max(132, height * 0.16) / height
   const slope = Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()) / 2)
-  const side = 0.72 * slope * camera.aspect
-  const top = 0.72 * slope
-  const bottom = Math.min(0.72, max(0.16, 0.96 - 2 * reserved)) * slope
+  const side = (frame?.side ?? 0.72) * slope * camera.aspect
+  const top = (frame?.top ?? 0.72) * slope
+  const bottom = (frame?.bottom ?? Math.min(0.72, max(0.16, 0.96 - 2 * reserved))) * slope
   let best = Infinity
   for (const bearing of bearings) {
     const c = cos(bearing),

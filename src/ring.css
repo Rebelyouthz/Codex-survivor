@@ -218,3 +218,15 @@ body.ring-fight #boss-health::-moz-progress-bar {
     opacity: 0.78;
   }
 }
+/* A fixed notch on the real health bar marks the threshold for a finisher. */
+#boss-hud[data-duel]::after {
+  content: '';
+  position: absolute;
+  left: 5%;
+  bottom: 0;
+  width: 2px;
+  height: 10px;
+  background: #ffeda6;
+  box-shadow: 0 0 0 1px #371910, 0 0 4px #ffb84e;
+  pointer-events: none;
+}

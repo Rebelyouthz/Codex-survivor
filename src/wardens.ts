@@ -1,4 +1,4 @@
-import type { ElementId, Enemy } from './combat.ts'
+import type { CombatSim, ElementId, Enemy, Player } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 
 // Both ground markers and simulation read the same locked volley, even
@@ -27,7 +27,9 @@ const pulse = (turn: number, delay: number): Volley => ({
   delay,
 })
 const ringOpening = [pulse(0, 0.46), pulse(0.5, 1.48)]
-const ringSplit: Volley = { ...ring, offsets: [-1, -0.76, -0.53, -0.31, 0.31, 0.53, 0.76, 1], delay: 1.2 }
+// Even at sword range (1.66 m) each inner bolt clears Liv's centre by
+// 1.66 sin(.4) = 0.65 m, more than the two collision radii combined.
+const ringSplit: Volley = { ...ring, offsets: [-1, -0.8, -0.6, -0.4, 0.4, 0.6, 0.8, 1], delay: 1.2 }
 const prism = (turn: number, delay: number): Volley => ({
   offsets: [-0.36, -0.18, 0, 0.18, 0.36].map((offset) => offset + turn),
   element: 'fire',
@@ -44,9 +46,11 @@ const snow = (turn: number, inward = false): Volley => ({
   inward,
 })
 export const convergenceRadius = 13
+export const wardenBoltRadius = 0.18
 const prismOpening = [prism(-0.2, 0.72), prism(0.2, 1.3)]
 const prismEcho = [prism(-0.36, 0.18), prism(0, 0.18), prism(0.36, 1.1)]
-const curatorOpening = [snow(0), snow(0.5)]
+// Keep the total beat length, with a shorter return and space for a riposte.
+const curatorOpening = [{ ...snow(0), delay: 0.33 }, { ...snow(0.5), delay: 1.03 }]
 const curatorCollapse = [snow(0), snow(0.5, true), snow(0.25), snow(0.75, true)]
 // A last stand replaces the usual sequence. No additional projectile pool,
 // damage multiplier or extra warnings on top of an existing attack.
@@ -97,13 +101,102 @@ export class Warden {
   impactY = 0
   private vx = 0
   private vy = 0
+  private lastCast?: Volley
+  private clearAfter = 0
+  private inRift = false
 
   constructor(stage: number) {
     this.stage = stage
   }
 
+  /** Rotate the original spawn around Liv instead of clipping the Warden
+   * onto her at the boundary. Keep room to slip around either shoulder. */
+  enter(
+    e: Enemy, p: Player, radius: number, distance: number, angle: number,
+    open?: (x: number, y: number, room: number) => boolean,
+  ) {
+    const edge = radius - e.radius - 2 * p.radius
+    let found = false
+    for (let i = 0; i < 16; i++) {
+      const a = angle + (i % 2 ? i + 1 : -i) * Math.PI / 16
+      const x = p.x + Math.cos(a) * distance, y = p.y + Math.sin(a) * distance
+      if (x * x + y * y > edge * edge) continue
+      // In an overgrown room favour an in-bounds spawn even if every spot is occupied.
+      const clear = !open || open(x, y, e.radius)
+      if (!found || clear) {
+        e.x = x
+        e.y = y
+        found = true
+      }
+      if (clear) break
+    }
+  }
+
+  /** A dash can cross the body. Walking under the projectile origins
+   * cannot make Liv permanently immune to an entire wheel of shots. */
+  separate(e: Enemy, p: Player, radius: number, dashing: boolean) {
+    const edge = radius - e.radius - 2 * p.radius
+    if (e.x * e.x + e.y * e.y > edge * edge) {
+      const scale = edge / Math.hypot(e.x, e.y)
+      e.x *= scale
+      e.y *= scale
+    }
+    if (dashing) return
+    const dx = p.x - e.x, dy = p.y - e.y, min = e.radius + p.radius
+    if (dx * dx + dy * dy >= min * min) return
+    const d = Math.hypot(dx, dy)
+    const x = d ? dx / d : -p.aimX, y = d ? dy / d : -p.aimY
+    p.x = e.x + x * min
+    p.y = e.y + (x || y ? y : 1) * min
+  }
+
+  private beat(e: Enemy) {
+    return (e.volleyIndex ?? 0) % (this.stage === 2 && e.secondPhase && !this.lastStand ? 3 : 2)
+  }
+
+  private recovering(e: Enemy) {
+    return (this.lastCast?.delay ?? 0) >= 1 && (e.volleyIndex ?? 0) > 0 && e.attackTimer > 0
+  }
+
+  /** A stagger still lands visually, but cannot drag a painted firing lane
+   * across Liv or pull apart a sweep between its individual casts. */
+  planted(e: Enemy) {
+    return !!e.volley || (this.stage !== 1 && this.beat(e) !== 0)
+  }
+
+  canCounter(e: Enemy) {
+    if (!this.lastCast || e.volley || !this.recovering(e)) return false
+    const window = this.lastCast.delay - this.clearAfter
+    // At long range the remaining window can be shorter than a single tap.
+    return window >= 0.4 && e.attackTimer <= window
+  }
+
+  hint(e: Enemy): string {
+    if (this.inRift) return 'Rift · Leave the circle'
+    // Keep the advice on the announced attack all the way through a phase break.
+    const cast = e.volley ?? ((e.volleyIndex ?? 0) && e.attackTimer > 0 ? this.lastCast : undefined)
+    if (this.lastStand) return lastStandHint(e, this.stage, cast)
+    if (this.canCounter(e)) return 'Recovering · Strike now'
+    if (!cast) return wardenHints[this.stage - 1][Number(!!e.secondPhase)]
+    if (this.stage === 1) {
+      if (cast === ringSplit) return 'Split fan · Take the centre'
+      if (cast === ring) return 'Fan · Reverse or dash past'
+      return cast === ringOpening[0] ? 'Pulse 1/2 · Find the wide gap' : 'Pulse 2/2 · Shift with the gap'
+    }
+    if (this.stage === 2) {
+      if (cast === prismEcho[0]) return 'Fire 1/3 · Flank the Prism'
+      if (cast === prismEcho[1]) return 'Fire 2/3 · Stay behind'
+      if (cast === prismEcho[2]) return 'Fire 3/3 · Watch the last ray'
+      return cast === prismOpening[0] ? 'Fire 1/2 · Cross behind' : 'Fire 2/2 · Watch the far side'
+    }
+    if (cast === curatorOpening[0]) return 'Ice 1/2 · Step between spokes'
+    if (cast === curatorOpening[1]) return 'Ice 2/2 · Find the new gap'
+    return cast.inward ? 'Ice returns · Change lanes' : 'Ice out · Watch for the return'
+  }
+
   /** Return control to the shared cast timer only while a shot is committed. */
-  step(e: Enemy, p: { x: number; y: number }, tick: number, slow: number, radius: number) {
+  step(e: Enemy, p: Player, tick: number, slow: number, rift: CombatSim['rift']) {
+    this.inRift = !!rift && Math.hypot(p.x - rift.x, p.y - rift.y) < rift.radius
     this.trail.watch(p, tick)
     if (e.telegraph > 0) {
       if (e.volley?.slam) {
@@ -112,6 +205,13 @@ export class Warden {
         const step = u * u * (3 - 2 * u)
         e.x = this.fromX + this.strideX * step
         e.y = this.fromY + this.strideY * step
+      } else if (e.volley && e.volley.delay >= 1 && e.telegraph <= 1 / 60) {
+        // Do not call for a counter on the frame the bolts leave the staff.
+        // In the final ice pair the returning spokes are still converging.
+        const flank = e.volley.flank ?? 0
+        const distance = Math.hypot(p.x - e.x + e.chargeY! * flank, p.y - e.y - e.chargeX! * flank)
+        const travel = (distance + p.radius + wardenBoltRadius - e.radius) / e.volley.speed
+        this.clearAfter = Math.max(this.stage === 3 && this.lastStand ? 0.5 : 0, travel)
       }
       return false
     }
@@ -129,14 +229,12 @@ export class Warden {
       e.volleyIndex = 0
     }
     const index = e.volleyIndex ?? 0
-    const beat = index % (this.stage === 2 && late && !this.lastStand ? 3 : 2)
+    const beat = this.beat(e)
     const closing = this.lastStand && this.stage === 1 && !beat
     // Never break a committed pair because Liv slipped beyond the outer rim.
-    if (e.attackTimer > 0 || (d >= 13 && !(this.lastStand && beat))) {
-      if (this.lastStand && (beat || e.attackTimer > 0.51)) return true
-      // The Prism plants its feet through each sweep. The Curator keeps the
-      // same hub for the outward spokes and their returning wave.
-      if (beat && this.stage !== 1 && d < 13) return true
+    const committed = beat && (this.lastStand || this.stage !== 1)
+    if (e.attackTimer > 0 || (d >= 13 && !committed)) {
+      if (committed || (this.recovering(e) && e.attackTimer > 0.27)) return true
       const range = this.stage === 1 ? 3.8 : this.stage === 2 ? 6.4 : 5
       const chase = clamp((d - range) * 1.4, 1)
       const flank = this.stage === 2 ? -this.sweep * 0.76 : this.stage === 1 ? clamp(across * 0.17, 0.68) : 0
@@ -147,11 +245,6 @@ export class Warden {
       this.vy += ((y * chase + x * flank) * speed - this.vy) * 0.16
       e.x += this.vx / 60
       e.y += this.vy / 60
-      const edge = Math.hypot(e.x, e.y) / (radius - e.radius)
-      if (edge > 1) {
-        e.x /= edge
-        e.y /= edge
-      }
       return true
     }
 
@@ -187,21 +280,24 @@ export class Warden {
         : bearing + clamp(Math.atan2(across * 0.34, Math.max(3, d)), 0.23)
       angle = this.axis
     }
-    e.volley = plan
+    this.lastCast = e.volley = plan
+    this.clearAfter = plan.slam ? 0 : Infinity
     e.chargeX = Math.cos(angle)
     e.chargeY = Math.sin(angle)
-    e.telegraph = plan.windup
+    e.warningDuration = e.telegraph = plan.windup
     return true
   }
 }
 
-export function lastStandHint(e: Enemy, stage: number) {
-  if (!e.volley && (e.volleyIndex ?? 0) > 0 && e.attackTimer > 0.51) return 'Recovering · Strike now'
-  if (stage === 1) return e.volley?.slam ? 'Sidestep the mace or parry' : 'Move between the bolts'
+export function lastStandHint(e: Enemy, stage: number, cast = e.volley) {
+  if (e.warden?.canCounter(e)) return 'Recovering · Strike now'
+  if (cast === ringSplit) return 'Split fan · Take the centre'
+  if (stage === 1) return cast?.slam ? 'Sidestep the mace or parry' : 'Move between the bolts'
   if (stage === 2) return 'Crossfire · Cut behind the Prism'
   return 'Hold the wide lane for both waves'
 }
 
+export const wardenNames = ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'] as const
 export const wardenHints = [
   ['Two pulses · Follow the wide gaps.', 'Phase II · Reverse as the fan lights up.'],
   ['Cross behind the fire sweep.', 'Phase II · Three sweeps, then strike.'],

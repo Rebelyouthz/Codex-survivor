@@ -110,7 +110,7 @@ for (const role of [...roles,...guardians])
     assert.ok(b.pieces[0].mesh.position.toArray().every(Number.isFinite))
   })
 
-import { sunKit, sunDeath, finishInput, sunSteps } from '../src/sunCombat.ts'
+import { sunKit, sunDeath, finishInput, SunFinishWindow, sunSteps } from '../src/sunCombat.ts'
 test('the finisher needs a fresh action and cannot trap the player', () => {
   assert.equal(finishInput(0.2, true, true, false), undefined)
   assert.equal(finishInput(1, false, false, true), undefined)
@@ -144,4 +144,35 @@ test('Giza poses once on ordinary 60 Hz frames and keeps all elapsed time after 
       assert.ok(ms / steps <= 17)
     }
   }
+})
+
+test('the Sun Gate waits for release and keeps the first short tap through the camera cut', () => {
+  for (const [key, move] of [['KeyJ', 'blade'], ['KeyF', 'blade'], ['KeyK', 'shot']]) {
+    const prompt = new SunFinishWindow()
+    const before = prompt.left
+    for (let i = 0; i < 250; i++) {
+      prompt.press(key)
+      assert.equal(prompt.tick(1 / 60, true, false), undefined)
+    }
+    assert.equal(prompt.left, before)
+    prompt.tick(1 / 60, false, false)
+    prompt.press('Space')
+    prompt.press(key)
+    prompt.press(key === 'KeyK' ? 'KeyJ' : 'KeyK')
+    for (let i = 0; i < 21; i++) assert.equal(prompt.tick(1 / 60, false, false), undefined)
+    assert.equal(prompt.tick(1 / 60, false, false), move)
+  }
+})
+
+test('blurring clears the queued choice, a miss resets both moves and a last-frame input still lands', () => {
+  const prompt = new SunFinishWindow()
+  prompt.tick(0.1, false, false)
+  prompt.press('KeyK')
+  prompt.blur()
+  while (prompt.left > 0.02) assert.equal(prompt.tick(1 / 60, false, false), undefined)
+  assert.equal(prompt.tick(0.03, false, false), 'miss')
+  assert.equal(prompt.armed, false)
+  assert.ok(prompt.retrying)
+  while (prompt.left > 0.02) assert.equal(prompt.tick(1 / 60, false, false), undefined)
+  assert.equal(prompt.tick(0.03, true, false), 'blade')
 })

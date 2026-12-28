@@ -76,6 +76,7 @@ export class WardenFinale {
   phase = 0
   private held = true
   misses = 0
+  retrying = false
   private readonly window: number
   private get duration() {
     return this.window + Math.min(this.misses, 3) * 36
@@ -133,6 +134,7 @@ export class WardenFinale {
     this.age++
     if (this.waiting) {
       if (edge) {
+        this.retrying = false
         this.phase++
         this.age = 0
         return 'cue'
@@ -142,6 +144,7 @@ export class WardenFinale {
         // a missed input into an automatic kill or a fresh boss encounter.
         this.age = 0
         this.misses++
+        this.retrying = true
         return 'retry'
       }
     } else if (this.phase === 1 && this.age >= this.rite.wind) {

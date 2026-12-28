@@ -84,7 +84,7 @@ test('the recall report climbs the same level curve as the profile and never run
 })
 
 test('every killer has a readable name and the report escapes its text', () => {
-  const kinds = ['grunt', 'shooter', 'shot', 'seer', 'wing', 'brute', 'ram', 'hunter', 'boss', 'rift', '']
+  const kinds = ['grunt', 'shooter', 'shot', 'seer', 'wing', 'brute', 'ram', 'hunter', 'boss', 'rift', 'Ring Warden', 'The Prism', 'Ringbreaker', '']
   const names = Object.values(SPECIES).map((species) => species.name)
   for (const [i, foe] of [...kinds, ...names].entries()) {
     const line = recallLine('death', foe, '04:31', i)

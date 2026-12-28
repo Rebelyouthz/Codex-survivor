@@ -48,6 +48,7 @@ test('Only the first expedition has a Ringbreaker. The gate holds until the four
     for (let i = 0; i < 60 && !d.waiting; i++) s.step(idle)
     assert.equal(d.phase, phase)
     assert.ok(d.waiting)
+    assert.equal(d.retrying, phase === 0)
     assert.equal(s.chests.length, 0)
     s.step({ ...idle, finish: true })
     for (let i = 0; i < 130 && d.moving; i++) s.step(idle)
@@ -210,4 +211,18 @@ test('the last stone opens a committed leap with no damage in flight and one mar
   d.check(p)
   assert.ok(d.finishing && e.health > 0 && e.z === 0)
   assert.equal(d.fallen.length, 6)
+})
+
+test('a lethal monolith names Ringbreaker even after a different attacker landed the previous hit', () => {
+  const s = duel()
+  const d = s.guardian!
+  for (let i = 0; i < 500 && d.mode !== 'smash'; i++) s.step(idle)
+  assert.equal(d.mode, 'smash')
+  s.player.invulnerable = 0
+  s['hurt'](1, false, 'rift')
+  Object.assign(s.player, { health: 0.01, guard: 0, invulnerable: 0, ...d.aim })
+  for (let i = 0; i < 90 && s.status === 'active'; i++) s.step(idle)
+  assert.equal(s.status, 'dead')
+  assert.equal(s.fallenTo, 'Ringbreaker')
+  assert.equal(s.defeatMove, undefined)
 })

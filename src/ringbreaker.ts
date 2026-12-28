@@ -19,6 +19,9 @@ export type StoneCue =
   | 'lock-fit'
 export const riseDuration = 246
 export const liftDuration = 65
+export const waveHalfWidth = 0.36
+// Distance from planted feet to the centre of the bare knuckles at contact.
+const fistReach = 1.85
 export const beats = [
   { title: 'Vault onto his back', duration: 78 },
   { title: 'Break the shoulder stone', duration: 99 },
@@ -42,11 +45,12 @@ export class RingDuel {
   phase = 0
   moving = false
   misses = 0
+  retrying = false
   enraged = false
   lastAttack?: 'smash' | 'hurl'
   private heldFinish = true
   private urgent = false
-  private waveHit = false
+  private waveSpent = false
   private fractured = false
   private stride = 0
   private trail = new Footwork()
@@ -57,8 +61,13 @@ export class RingDuel {
   private travel = { x: 0, y: 0 }
   private overextended = false
   private bearing = 0
+  private vaulting = false
+  private striking = 0
+  get fist() {
+    return this.mode === 'smash' || this.mode === 'rest' ? this.striking : 0
+  }
   get leaping() {
-    return this.mode === 'smash' && (this.travel.x !== 0 || this.travel.y !== 0)
+    return this.mode === 'smash' && this.vaulting
   }
   get aftershock() {
     return this.mode === 'rest' ? this.fractured : this.urgent || this.fallen.length >= 5
@@ -96,6 +105,23 @@ export class RingDuel {
     return this.mode === 'rest' && this.fractured && this.age >= 11 && this.age <= 54
       ? this.radius + (this.age - 11) * 0.104
       : 0
+  }
+  hint(player: Point) {
+    if (this.leaping) return 'Sidestep the landing'
+    if (this.mode === 'smash') {
+      if (this.fist) return this.fist > 0 ? 'Right fist · Sidestep' : 'Left fist · Sidestep'
+      return 'Dodge the stone slam'
+    }
+    if (this.mode === 'hurl') return 'Stone throw · Clear the mark'
+    if (this.mode === 'rest') {
+      if (this.fractured && !this.waveSpent && this.age <= 54) {
+        const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
+        if (gap >= (this.wave || this.radius) - waveHalfWidth)
+          return this.wave ? 'Dash through the shockwave' : 'Shockwave coming · Dash in'
+      }
+      return 'Recovering · Strike now'
+    }
+    return this.intact ? 'Watch the stones' : 'Watch his fists'
   }
   get intact() {
     return this.stones[this.fallen.length]
@@ -154,9 +180,10 @@ export class RingDuel {
     e.flash = e.z = 0
     const dx = player.x - e.x,
       dy = player.y - e.y
-    const distance = Math.max(2.45, Math.min(4.5, Math.hypot(dx, dy)))
+    const gap = Math.hypot(dx, dy)
+    const distance = Math.max(2.45, Math.min(4.5, gap))
     const bearing = this.face
-    this.face = Math.atan2(dx, dy)
+    if (gap > 0.01) this.face = Math.atan2(dx, dy)
     this.start = { x: e.x + Math.sin(this.face) * distance, y: e.y + Math.cos(this.face) * distance }
     this.remains = { x: e.x, y: e.y }
     // An interrupted lift loses its stone instead of snapping it back into the ring.
@@ -181,6 +208,7 @@ export class RingDuel {
     this.clock++
     if (!this.moving) {
       if (this.waiting && edge) {
+        this.retrying = false
         this.moving = true
         this.age = 0
         if (!this.phase) this.cues.push('katana-rise')
@@ -190,6 +218,7 @@ export class RingDuel {
       } else if (this.remaining <= 0) {
         this.age = -15
         this.misses++
+        this.retrying = true
       }
       return false
     }
@@ -233,22 +262,33 @@ export class RingDuel {
     // Outside that reach he still has to let go, even on a late retreat.
     const counter = this.lastAttack === 'hurl' && escaped && reach <= 9
     const thrown = armed && reach > 4.5 && !counter
+    // Alternate arms after the last monolith. Lock this at wind-up: the sixth
+    // stone is still in hand when he commits, but gone on the contact frame.
+    this.striking = armed ? 0 : this.striking === 1 ? -1 : 1
+    this.vaulting = !thrown && reach > (armed ? 4.5 : 3.5)
     this.travel.x = this.travel.y = 0
-    if (!thrown && reach > (armed ? 4.5 : 3.5)) {
-      // The marker fits closer to a wall than his feet do. Project the
-      // landing inside the arena once, before the flight starts.
-      const x = this.aim.x - 1.85 * Math.sin(this.bearing)
-      const y = this.aim.y - 1.85 * Math.cos(this.bearing)
-      const limit = Math.max(1, Math.hypot(x, y) / (this.arena - e.radius))
-      this.travel.x = x / limit - e.x
-      this.travel.y = y / limit - e.y
+    if (this.vaulting || this.striking) {
+      // Plant a forearm's length short of the mark, even on a close blow.
+      // At the rim pivot the stance about the locked point of impact, so
+      // neither the hammer fist nor the warning circle slides off target.
+      const r = Math.hypot(this.aim.x, this.aim.y)
+      const room = this.arena - e.radius
+      if (r + fistReach > room && r > 0) {
+        const out = Math.atan2(this.aim.x, this.aim.y)
+        const turn = this.bearing - out
+        const angle = Math.atan2(Math.sin(turn), Math.cos(turn))
+        const limit = Math.acos(Math.max(-1, Math.min(1, (r * r + fistReach ** 2 - room ** 2) / (2 * r * fistReach))))
+        this.bearing = out + Math.max(-limit, Math.min(limit, angle))
+      }
+      this.travel.x = this.aim.x - fistReach * Math.sin(this.bearing) - e.x
+      this.travel.y = this.aim.y - fistReach * Math.cos(this.bearing) - e.y
     }
     this.takeoff.x = e.x
     this.takeoff.y = e.y
     this.urgent = this.enraged
     this.enter(thrown ? 'hurl' : 'smash')
   }
-  advance(p: Point & { z?: number }, hurt: (amount: number, dx: number, dy: number) => void) {
+  advance(p: Point & { z?: number; invulnerable?: number }, hurt: (amount: number, dx: number, dy: number) => void) {
     if (this.finishing || this.mode === 'sleep') return
     this.age++
     this.clock++
@@ -269,16 +309,19 @@ export class RingDuel {
       const r = this.wave
       if (
         r &&
-        !this.waveHit &&
+        !this.waveSpent &&
         (p.z ?? 0) < 0.42 &&
-        Math.abs(Math.hypot(p.x - this.aim.x, p.y - this.aim.y) - r) < 0.36
+        Math.abs(Math.hypot(p.x - this.aim.x, p.y - this.aim.y) - r) < waveHalfWidth
       ) {
-        this.waveHit = true
+        this.waveSpent = true
+        // Dash contact still feeds perfect-dodge counters. A protected
+        // crossing earns the same opening as jumping the moving crest.
+        if ((p.invulnerable ?? 0) <= 0) this.overextended = false
         hurt(12, p.x - this.aim.x, p.y - this.aim.y)
       }
       // A missed vault costs him the extra plant. Evade the wave as well
       // and the centre stays open for a half second more of close attacks.
-      const opening = this.overextended && !this.waveHit ? 30 : 0
+      const opening = this.overextended ? 30 : 0
       if (this.age >= (this.fractured ? 65 : 63) + opening) this.enter('hunt')
     } else if (this.mode === 'hunt' || this.mode === 'lift') {
       const lead = Math.min(0.44, d * 0.075)
@@ -328,7 +371,17 @@ export class RingDuel {
         e.x = this.takeoff.x + this.travel.x * t
         e.y = this.takeoff.y + this.travel.y * t
         e.z = 0.5 * 15 * (air / 60) ** 2 * t * (1 - t)
-      } else if (this.age === Math.round(this.windup * (thrown ? 0.3 : 0.74))) this.cues.push('dash')
+      } else {
+        if (this.striking) {
+          // A short weight transfer as he raises his fist. Both boots have
+          // settled before the downswing, even if Liv changes direction.
+          const t = Math.max(0, Math.min(1, (this.age / this.windup - 0.1) / 0.52))
+          const step = t * t * (3 - 2 * t)
+          e.x = this.takeoff.x + this.travel.x * step
+          e.y = this.takeoff.y + this.travel.y * step
+        }
+        if (this.age === Math.round(this.windup * (thrown ? 0.3 : 0.74))) this.cues.push('dash')
+      }
       if (this.age < this.windup) return
       if (this.intact) this.fallen.push(this.aim)
       this.cues.push('megalith-crash')
@@ -338,12 +391,19 @@ export class RingDuel {
       const remember = !caught && distance > 1.5 ? 1.6 / distance : 0
       this.escape.x = awayX * remember
       this.escape.y = awayY * remember
-      if (caught) hurt(thrown ? 19 : 24, p.x - e.x, p.y - e.y)
-      this.overextended = this.leaping && !caught
+      this.overextended = this.leaping && (!caught || (p.invulnerable ?? 0) > 0)
       this.lastAttack = this.mode
       this.fractured = this.urgent || !this.intact
-      this.waveHit = false
+      this.waveSpent = false
+      // Keeper's counter can cross the 5% threshold inside hurt(). Resolve
+      // this stone first so a counter cannot drop the next pillar as well
+      // or overwrite the newly started finisher with a recovery.
       this.enter('rest')
+      if (caught) {
+        const x = p.x - this.aim.x, y = p.y - this.aim.y
+        if (x || y) hurt(thrown ? 19 : 24, x, y)
+        else hurt(thrown ? 19 : 24, p.x - e.x, p.y - e.y)
+      }
     }
   }
 }

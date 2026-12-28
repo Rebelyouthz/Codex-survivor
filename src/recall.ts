@@ -51,6 +51,8 @@ const article = (name: string) => (/^The /.test(name) ? name : 'The ' + name)
 export function recallLine(outcome: RecallReport['outcome'], foe: string, time: string, seed: number) {
   if (outcome === 'victory') return 'The Warden is down. For the first time in ages, nothing is hunting you.'
   if (outcome === 'extract') return 'You walked out on your own two feet, with everything you carried.'
+  if (foe === 'Ringbreaker')
+    return 'The Ringbreaker got you at ' + time + '. Step out of the copper circle. Dash through the wave to get back in.'
   const who = foe ? (foes[foe] ?? article(foe)) : 'The dark'
   const closing = [
     'The capsule caught your last heartbeat.',

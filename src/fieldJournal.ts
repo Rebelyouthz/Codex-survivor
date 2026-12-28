@@ -7,6 +7,7 @@ import { endingOptions, scenes } from './story.ts'
 import { TRIALS } from './champions.ts'
 import { shelfOrder } from './deeds.ts'
 import { missions } from './session.ts'
+import { wardenNames } from './wardens.ts'
 import { lootIcon } from './rewards.ts'
 
 export const pages = ['Map', 'Storyline', 'Quests', 'Challenges', 'Achievements', 'Codex'] as const
@@ -20,7 +21,7 @@ function itinerary(profile: Progression, sim?: CombatSim) {
   let text = ''
   if (mission && sim && sim.status !== 'victory' && sim.status !== 'dead') {
     const next = sim.activeObjective
-    const action = next ? next.label : ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot'][sim.stage - 1]
+    const action = sim.guardian?.foe ? 'Ringbreaker' : next?.label ?? wardenNames[sim.stage - 1]
     text += row(mission.places[sim.phase - 1] ?? mission.title, action, 'Here')
   }
   if (!profile.gizaUnlocked) {

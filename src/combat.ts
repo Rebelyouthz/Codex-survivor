@@ -205,7 +205,7 @@ import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
-import { convergenceRadius, maceRadius, Warden, wardenHints, type Volley } from './wardens.ts'
+import { convergenceRadius, maceRadius, Warden, wardenBoltRadius, wardenHints, wardenNames, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 import {
   BLADE_STEP,
@@ -2148,7 +2148,6 @@ export class CombatSim {
   fallenTo = ''
   defeatMove?: LessonAttack
   defeatGuard?: GuardTrace
-  private assailant = ''
   phase = 1
   tick = 0
   score = 0
@@ -2933,7 +2932,6 @@ export class CombatSim {
       b.at = 0
       this.emit('rupture', b.x, b.y, 0.16, b.radius, 0, 0, 'enemy', b.element)
       if (Math.hypot(p.x - b.x, p.y - b.y) < b.radius + p.radius * 0.5) {
-        this.assailant = 'champion'
         this.hurt(13 + this.phase * 3, false, 'champion', p.x - b.x, p.y - b.y)
       }
     }
@@ -4292,6 +4290,7 @@ export class CombatSim {
       }
       if (this.surgeTicks > 13) {
         for (const e of this.activeEnemies) {
+          if (e.warden?.planted(e)) continue
           e.x += e.knockX * STEP
           e.y += e.knockY * STEP
           e.knockX *= 0.9
@@ -7495,7 +7494,6 @@ export class CombatSim {
             projectile.hitsRemaining = 1
             continue
           }
-          this.assailant = 'shot'
           this.hurt(projectile.damage * (this.route && this.bossSpawned ? WARDEN_SHOTS[this.stage - 1] : 1), this.facing(-dx, -dy), undefined, dx, dy, projectile)
           this.releaseProjectile(i, projectile)
           continue
@@ -7503,7 +7501,12 @@ export class CombatSim {
       }
       projectile.x += dx
       projectile.y += dy
-      if (projectile.life > 0 && Math.hypot(projectile.x, projectile.y) <= this.arenaRadius + 1) continue
+      // The outer end of an ice spoke or Prism flank can lie beyond the rim.
+      // Keep inbound shots on their drawn lanes, discarding outgoing ones as usual.
+      if (projectile.life > 0 && (
+        Math.hypot(projectile.x, projectile.y) <= this.arenaRadius + 1 ||
+        (projectile.bossVolley && !projectile.friendly && dx * projectile.x + dy * projectile.y < 0)
+      )) continue
       if (projectile.weapon === 'sunspike' && !projectile.returning) {
         this.lodge(projectile, projectile.x, projectile.y)
         continue
@@ -7850,7 +7853,6 @@ export class CombatSim {
     this.nextRift = this.tick + (this.bossSpawned ? 330 : 605 - this.phase * 61)
     this.emit('rupture', r.x, r.y, 0.16, r.radius, 0, 0, 'enemy', 'fire')
     if (Math.hypot(p.x - r.x, p.y - r.y) < r.radius) {
-      this.assailant = 'rift'
       this.hurt(14 + this.phase * 3, false, 'rift', p.x - r.x, p.y - r.y)
     }
     if (this.phase > 1) {
@@ -8064,6 +8066,7 @@ export class CombatSim {
     enemy.volley = undefined
     enemy.volleyIndex = 0
     enemy.warden = kind === 'boss' && this.route && this.stage < HOST_STAGE ? new Warden(this.stage) : undefined
+    enemy.warden?.enter(enemy, this.player, this.arenaRadius, distance, angle, this.openGround)
     enemy.secondPhase = false
     enemy.chargeTime = enemy.chargeX = enemy.chargeY = 0
     enemy.warningDuration = enemy.telegraph = 0
@@ -8161,6 +8164,7 @@ export class CombatSim {
           continue
         }
       }
+      if (enemy.warden?.planted(enemy)) enemy.knockX = enemy.knockY = 0
       enemy.x += enemy.knockX * STEP
       enemy.y += enemy.knockY * STEP
       if (this.impale(enemy)) continue
@@ -8178,7 +8182,11 @@ export class CombatSim {
         this.flit(enemy)
         continue
       }
-      if (enemy.warden && enemy.warden.step(enemy, player, this.tick, this.drag(enemy), this.arenaRadius)) continue
+      if (enemy.warden) {
+        const acted = enemy.warden.step(enemy, player, this.tick, this.drag(enemy), this.rift)
+        enemy.warden.separate(enemy, player, this.arenaRadius, this.dashTimer > 0)
+        if (acted) continue
+      }
       if (enemy === this.hostBody && this.host.here) {
         this.host.step(enemy, this.hall)
         continue
@@ -8289,7 +8297,6 @@ export class CombatSim {
             enemy.knockX = -vx * 13
             enemy.knockY = -vy * 13
           } else {
-            this.assailant = enemy.hunter ? 'hunter' : enemy.guise ? SPECIES[enemy.guise].name : enemy.kind
             this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy, enemy)
           }
           enemy.chargeTime = 0
@@ -8330,7 +8337,6 @@ export class CombatSim {
               enemy.knockY = -y * 11
               enemy.followThrough = 0.76
             } else {
-              this.assailant = 'hunter'
               this.hurt(
                 enemy.torn ? 12 : heavy ? Math.round(spec.damage * 1.35) : spec.damage,
                 defended,
@@ -8390,7 +8396,6 @@ export class CombatSim {
             enemy.knockY = -directionY * 6
           } else {
             const openingDamage = enemy.swarm ? 0.38 : trainingGrunt ? 0.5 : 1
-            this.assailant = enemy.hunter ? 'hunter' : enemy.guise ? SPECIES[enemy.guise].name : enemy.kind
             this.hurt(
               spec.damage *
                 (1 + 0.15 * (this.stage - 1)) *
@@ -8631,7 +8636,6 @@ export class CombatSim {
       this.hit(e, 15 * this.damageScale, this.currentWeapon, 'physical', -x, -y, 'core', 'counter')
       return
     }
-    this.assailant = species.name
     this.hurt(
       s.damage * (1 + 0.15 * (this.stage - 1)) * (e.lostArm ? 0.7 : 1) * BALANCE.beasts,
       defended,
@@ -8753,7 +8757,6 @@ export class CombatSim {
             e.knockY = -vy * 10
           }
         } else {
-          this.assailant = 'wing'
           this.hurt(damage, this.facing(-vx, -vy), 'Shrike', vx, vy, e)
         }
       }
@@ -8843,7 +8846,7 @@ export class CombatSim {
           false,
           'enemy',
           plan.element,
-          0.18,
+          wardenBoltRadius,
           plan.inward ? (start - enemy.radius) / plan.speed : 2.4,
           1,
           true,
@@ -9962,6 +9965,21 @@ export class CombatSim {
     }
   }
 
+  // Only the lethal contact knows the real attacker. A ground slam or a
+  // lingering field has no projectile and must never inherit an earlier hit.
+  private killingBlow(source?: string, origin?: Enemy | Projectile) {
+    if (source === 'slime') return BUGS.spitter.name
+    if (source === 'host') return SPECIES.bockfot.name
+    if (source === 'Shrike') return 'wing'
+    if (source) return source
+    if (!origin) return ''
+    if ('friendly' in origin)
+      return origin.bossVolley && this.route ? wardenNames[this.stage - 1] : 'shot'
+    if (origin.hunter) return 'hunter'
+    if (origin.kind === 'boss' && this.route) return wardenNames[this.stage - 1]
+    return origin.guise ? SPECIES[origin.guise].name : origin.kind
+  }
+
   private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0, origin?: Enemy | Projectile) {
     if (this.dodgeWindow) this.evade(damage)
     const player = this.player
@@ -10105,7 +10123,7 @@ export class CombatSim {
     }
     if (player.health === 0 && this.barrow && !this.spentRescues.barrow) this.refuseDeath()
     if (player.health === 0) {
-      this.fallenTo = this.assailant
+      this.fallenTo = this.killingBlow(source, origin)
       this.defeatMove = origin && lastAttack(origin, this.inTrainingOpening)
       if (this.defeatMove) {
         this.defeatGuard = {
@@ -12084,7 +12102,6 @@ export class CombatSim {
       drag: (foe) => sim.drag(foe),
       bite: (foe, damage, dx, dy) => sim.sting(foe, damage, dx, dy),
       splash: (x, y, dx, dy) => {
-        sim.assailant = BUGS.spitter.name
         sim.hurt(BUGS.spitter.damage * (1 + 0.15 * (sim.stage - 1)), sim.facing(-dx, -dy), 'slime', dx, dy)
       },
       tell: (what, x, y, power, dx, dy) => {
@@ -12126,7 +12143,6 @@ export class CombatSim {
         return sim.arenaRadius - 9
       },
       strike: (damage, dx, dy, what) => {
-        sim.assailant = SPECIES.bockfot.name
         sim.hurt(damage * BALANCE.host, what !== 'doom' && sim.facing(-dx, -dy), 'host', dx, dy)
       },
       cue: (what, x, y, power) => sim.tellHost(what, x, y, power),
@@ -12167,8 +12183,7 @@ export class CombatSim {
       this.hit(foe, 30 * this.damageScale, this.currentWeapon, 'physical', -dx, -dy, 'core', 'counter')
       return
     }
-    this.assailant = BUGS[foe.bug!].name
-    this.hurt(damage * (1 + 0.15 * (this.stage - 1)), this.facing(-dx, -dy), undefined, dx, dy)
+    this.hurt(damage * (1 + 0.15 * (this.stage - 1)), this.facing(-dx, -dy), BUGS[foe.bug!].name, dx, dy)
   }
 
   /** Not one fly got away: what they had eaten lies on the ground. */

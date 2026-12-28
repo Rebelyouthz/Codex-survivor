@@ -9,7 +9,7 @@ import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { guardFor, guardContact, type GuardAttack } from './sunGuard.ts'
 import { contact } from './sunMotion.ts'
-import { SunRack, sunDeath, finishInput, finishFraction, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
+import { SunRack, sunDeath, SunFinishWindow, finishSeconds, finishFraction, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
 import { PetsView } from './petsView.ts'
 import { petSkin } from './petBody.ts'
 import { SunPack } from './sunPack.ts'
@@ -35,6 +35,7 @@ import { Phone16 } from './phone16.ts'
 import { Keeper } from './keeper.ts'
 import { KeeperArt } from './keeperArt.ts'
 import { sunStage } from './sunStage.ts'
+import { SunFinishCamera } from './sunCamera.ts'
 import type { GameSound } from './sound.ts'
 
 const chapters = ['The causeway', 'Hall of wings', 'The Namekeeper', 'Zero Chamber']
@@ -149,6 +150,16 @@ export async function openSunGate(
    #sun-gate .sunstick{margin:auto;box-shadow:inset 0 0 0 4px #07141788,inset 0 0 0 5px #a0dad531}
    #sun-gate .sunstick span{background:radial-gradient(circle,#67c7b9 8%,#234648 16%,#113339 58%,#967a43 64%,#312414 70%);border:1px solid #e6ca8c}
  }
+ /* Leave only the two actual moves on either side of the timing ring. */
+ #sun-gate[data-duel] .sunfoot{justify-content:center;padding:18px 0 calc(16px + env(safe-area-inset-bottom))}
+ #sun-gate[data-duel] .sunfoot>div:first-child,#sun-gate[data-duel] button[data-key=Space],#sun-gate[data-duel] .sunfriend,
+ #sun-gate[data-duel] .sunhead :is(small,br){display:none}
+ #sun-gate[data-duel] .sunfoot>div:last-child{gap:68px}
+ #sun-gate[data-duel] .sunfoot button[data-key]{width:min(30vw,130px);height:60px;font-size:14px;letter-spacing:.04em}
+ #sun-gate[data-duel] .sunfoot button[data-key=KeyK]{border-color:#86dfe7;color:#b1eefc}
+ #sun-gate[data-duel=hold] .sunfoot button{opacity:.52}
+ #sun-gate[data-duel] .sunclock{top:auto;bottom:calc(23px + env(safe-area-inset-bottom));z-index:1}
+ #sun-gate[data-duel] .sunhead div{font:600 14px/1.35 system-ui;color:#faf3e6;font-variant-numeric:tabular-nums}
   #sun-gate .star-dial{height:min(32vh,215px)}
     @media(orientation:landscape) and (max-height:520px) and (min-width:500px){
       #sun-gate .sunpanel:has(.star-dial){grid-template-columns:1fr 1fr;gap:8px;
@@ -349,6 +360,7 @@ export async function openSunGate(
       el.onpointerdown = (e) => {
         el.setPointerCapture(e.pointerId)
         keys.add(el.dataset.key!)
+        duel?.window.press(el.dataset.key!)
       }
       el.onlostpointercapture = () => keys.delete(el.dataset.key!)
     }
@@ -365,12 +377,17 @@ export async function openSunGate(
           if (!panel.hidden) return
           e.preventDefault()
           e.stopImmediatePropagation()
-          if (kind === 'keydown') keys.add(e.code)
-          else keys.delete(e.code)
+          if (kind === 'keydown') {
+            keys.add(e.code)
+            if (!e.repeat) duel?.window.press(e.code)
+          } else keys.delete(e.code)
         },
         { ...opts, capture: true },
       )
-    window.addEventListener('blur', () => keys.clear(), opts)
+    window.addEventListener('blur', () => {
+      keys.clear()
+      duel?.window.blur()
+    }, opts)
     let hp = 100,
       chapter = 0,
       t = 0,
@@ -387,9 +404,9 @@ export async function openSunGate(
       rumble = 0
     type Duel = {
       foe: Foe
-      age: number
+      lens: SunFinishCamera
+      window: SunFinishWindow
       shotTime: number
-      armed: boolean
       choice?: 'shot' | 'blade'
       elapsed: number
       origin: T.Vector3
@@ -403,8 +420,10 @@ export async function openSunGate(
       head = get('.sunhead div'),
       bladeKey = get('[data-key="KeyJ"]'),
       gunKey = get('[data-key="KeyK"]')
+    const touchFinish = matchMedia('(pointer:coarse)')
     function endDuel() {
       duel = undefined
+      delete dlg.dataset.duel
       clock.hidden = true
       head.textContent = orders[chapter]
       bladeKey.firstChild!.textContent = 'Blade'
@@ -956,13 +975,13 @@ export async function openSunGate(
         for (const f of falls) scene.remove(f.rock)
         falls.length = 0
         e.hp = Math.max(1, e.hp)
-        const axis = player.clone().sub(pos).normalize()
+        const axis = player.clone().sub(pos).setY(0).normalize()
         if (!axis.lengthSq()) axis.z = 1
         duel = {
           foe: e,
-          age: 0,
+          lens: new SunFinishCamera(),
+          window: new SunFinishWindow(),
           shotTime: 0,
-          armed: false,
           elapsed: 0,
           origin: player.clone(),
           axis,
@@ -974,6 +993,7 @@ export async function openSunGate(
         e.zone.visible = false
         e.marker.hidden = true
         foot.visible = false
+        dlg.dataset.duel = 'hold'
         bladeKey.firstChild!.textContent = 'Sever'
         gunKey.firstChild!.textContent = 'Shatter'
         head.textContent = 'Release attack · choose your finish'
@@ -1150,7 +1170,7 @@ export async function openSunGate(
         sound.impact('stone')
       }
     }
-    function finish(f: Duel, dt: number, blade: boolean, shotKey: boolean) {
+    function finish(f: Duel, dt: number, blade: boolean, shotKey: boolean, gamepad: boolean) {
       const e = f.foe,
         a = e.actor,
         p = a.root.position
@@ -1158,23 +1178,22 @@ export async function openSunGate(
       const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1)
       const zoom = smooth(f.shotTime / 0.68)
       if (!f.choice) {
-        f.age += dt
-        if (clock.hidden) clock.hidden = false
-        clock.style.setProperty('--left', Math.max(0, 100 - (100 * f.age) / 3.65) + '%')
-        if (!blade && !shotKey) f.armed = true
-        const action = finishInput(f.age, f.armed, blade, shotKey)
-        if (action === 'miss') {
-          // Keep the camera and both fighters on their marks between attempts.
-          f.age = 0
-          f.armed = false
-          head.textContent = 'Release attack · choose your finish'
+        const prompt = f.window
+        const action = prompt.tick(dt, blade, shotKey)
+        if (!prompt.armed) {
+          if (dlg.dataset.duel !== 'hold') dlg.dataset.duel = 'hold'
+          if (!clock.hidden) clock.hidden = true
+          const hold = prompt.retrying ? 'Try again · Release attack' : 'Release attack · choose your finish'
+          if (head.textContent !== hold) head.textContent = hold
           return
         }
-        if (f.armed) {
-          const line = 'Sever · J / A    or    Shatter · K / X   · ' + (3.65 - f.age).toFixed(1) + ' s'
-          if (head.textContent !== line) head.textContent = line
-        }
-        if (action) {
+        if (dlg.dataset.duel !== 'ready') dlg.dataset.duel = 'ready'
+        if (clock.hidden) clock.hidden = false
+        clock.style.setProperty('--left', (100 * prompt.left / finishSeconds).toFixed(1) + '%')
+        const controls = gamepad ? 'X · Shatter   /   A · Sever' : touchFinish.matches ? 'Tap Shatter or Sever' : 'K · Shatter   /   J · Sever'
+        const line = (prompt.retrying ? 'Retry · ' : '') + controls + ' · ' + prompt.left.toFixed(1) + ' s'
+        if (head.textContent !== line) head.textContent = line
+        if (action && action !== 'miss') {
           clock.hidden = true
           f.choice = action
           get('.sunfoot').style.opacity = '0'
@@ -1185,7 +1204,7 @@ export async function openSunGate(
       if (f.choice) f.elapsed += dt
       const u = f.elapsed
       const reach = melee ? 1.15 : 3.1
-      const end = p.clone().addScaledVector(f.axis, reach)
+      const end = temp.copy(p).addScaledVector(f.axis, reach)
       end.x = clamp(end.x, -8, 8)
       end.z = clamp(end.z, -8.7, 8.7)
       if (!f.hit) {
@@ -1226,15 +1245,13 @@ export async function openSunGate(
       if (f.hit) fall(e, dt * (u < 1.32 ? 0.58 : 1))
       else a.update(dt * 0.29)
       const back = smooth((u - 2.27) / 0.74)
-      const orbit = melee ? -0.62 * smooth(u / 2.7) : 1.1 * smooth(u / 2.7)
-      const r = (camera.aspect < 1 ? 7.8 : 5.4) + Math.max(0, p.distanceTo(player) - 3) * 0.7
-      const angle = Math.atan2(f.axis.x, f.axis.z) + 0.94 + orbit
-      const aim = temp.lerpVectors(p, player, 0.28)
-      aim.y = 1.64 + lift * 0.75 - smooth((u - 1.1) / 1.2) * 0.94
-      const eye = aim.clone().add(new V(Math.sin(angle) * r, 0.63 + back * 3, Math.cos(angle) * r))
-      const returning = new V(player.x * 0.78, 0, player.z * 0.79 - 1.25)
-      camera.position.lerpVectors(f.eye, eye, zoom).lerp(returning.clone().add(new V(0, 10, 8.9)), back)
-      camera.lookAt(aim.lerp(focus, 1 - zoom).lerp(returning, back))
+      f.lens.frame(camera, halfH * 2, p, player, f.axis, u, melee, reduced.matches)
+      const returning = temp.set(player.x * 0.78, 0, player.z * 0.79 - 1.25)
+      camera.position.lerpVectors(f.eye, f.lens.eye, zoom)
+      camera.position.x += (returning.x - camera.position.x) * back
+      camera.position.y += (10 - camera.position.y) * back
+      camera.position.z += (returning.z + 8.9 - camera.position.z) * back
+      camera.lookAt(motion.lerpVectors(focus, f.lens.target, zoom).lerp(returning, back))
       if (back >= 1) {
         focus.copy(returning)
         endDuel()
@@ -1280,7 +1297,7 @@ export async function openSunGate(
           (k) => keys.has(k) || !!pad?.buttons[k === 'KeyJ' ? 0 : k === 'KeyK' ? 2 : k === 'Space' ? 4 : -1]?.pressed,
         )
       if (duel) {
-        finish(duel, dt, !!down('KeyJ', 'KeyF'), !!down('KeyK'))
+        finish(duel, dt, !!down('KeyJ', 'KeyF'), !!down('KeyK'), !!pad)
         return
       }
       motion.copy(stick)

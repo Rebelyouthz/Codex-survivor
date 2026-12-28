@@ -158,12 +158,52 @@ export function sunDeath(
   )
 }
 
+export const finishSeconds = 3.65
+const settleSeconds = 0.36
 // Require release after the opening, so holding fire cannot choose a finisher.
 export function finishInput(age: number, armed: boolean, blade: boolean, shot: boolean) {
-  if (age >= 3.65) return 'miss'
-  if (age < 0.36 || !armed) return
+  if (age >= finishSeconds) return 'miss'
+  if (age < settleSeconds || !armed) return
   if (blade) return 'blade'
   if (shot) return 'shot'
+}
+
+// Touch events can both land between two fixed updates. Once the attack
+// that opened the duel is released, keep the first new tap through the zoom.
+export class SunFinishWindow {
+  age = 0
+  armed = false
+  retrying = false
+  private pending?: 'blade' | 'shot'
+  get left() {
+    return Math.max(0, finishSeconds - this.age)
+  }
+  press(code: string) {
+    if (!this.armed || this.pending) return
+    if (code === 'KeyJ' || code === 'KeyF') this.pending = 'blade'
+    else if (code === 'KeyK') this.pending = 'shot'
+  }
+  blur() {
+    this.pending = undefined
+    this.armed = false
+  }
+  tick(dt: number, blade: boolean, shot: boolean) {
+    if (!this.armed) {
+      if (blade || shot) return
+      this.armed = true
+    }
+    if (blade || shot) this.press(blade ? 'KeyJ' : 'KeyK')
+    // An input on the last displayed frame still counts.
+    const action = finishInput(this.age, this.armed, this.pending === 'blade', this.pending === 'shot')
+    if (action) return action
+    this.age += dt
+    if (this.age >= finishSeconds) {
+      this.age = 0
+      this.retrying = true
+      this.blur()
+      return 'miss'
+    }
+  }
 }
 
 export class SunRack {

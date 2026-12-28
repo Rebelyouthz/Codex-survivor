@@ -58,7 +58,7 @@ import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
 import { type CardChoice } from './combat.ts'
-import { lastStandHint, wardenHints } from './wardens.ts'
+import { wardenHints, wardenNames } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { Crossing, RESERVE } from './crossing.ts'
 import {
@@ -2667,6 +2667,7 @@ function updateHud(): void {
       if (far < 15 && (!champion || foe.health / foe.maxHealth < champion.health / champion.maxHealth)) champion = foe
     }
   hide(element('boss-hud'), !boss && !champion)
+  element('boss-hud').toggleAttribute('data-duel', !!boss && sim.route)
   if (champion) {
     changeText('boss-name', championName(champion))
     const plate = element('boss-hud')
@@ -2682,18 +2683,21 @@ function updateHud(): void {
       'boss-name',
       boss === sim.guardian?.foe
         ? 'Ringbreaker'
-        : ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'][sim.stage - 1]!,
+        : wardenNames[sim.stage - 1]!,
     )
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
   // The three lines are settled first and written once: a line rewritten each frame costs a layout each frame.
   let goal = boss ? 'Defeat ' + element('boss-name').textContent : (objective?.label ?? 'Survive the next wave.')
+  // Keep the live dodge cue on line two. The name is already on the bar.
+  if (boss && sim.route && boss.health <= boss.maxHealth * 0.25)
+    goal = 'Finisher at 5% · ' + Math.ceil(100 * boss.health / boss.maxHealth) + '% left'
   let guide = 'Stay in motion.'
   if (boss)
     guide = sim.route
-      ? boss.warden?.lastStand
-        ? lastStandHint(boss, sim.stage)
+      ? boss.warden
+        ? boss.warden.hint(boss)
         : wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
@@ -2708,7 +2712,7 @@ function updateHud(): void {
   if (sim.guardian?.foe) {
     const d = sim.guardian
     kind = (d.enraged ? 'ENRAGED' : 'GUARDIAN') + ' · ' + (6 - d.fallen.length) + ' / 6 STONES'
-    guide = d.wave ? 'Dash through the shockwave' : d.leaping ? 'Sidestep the landing' : d.mode === 'smash' ? 'Dodge the slam' : d.mode === 'hurl' ? 'Clear the impact' : d.mode === 'rest' ? 'Strike while he recovers' : d.intact ? 'Watch the stones' : 'Watch his fists'
+    guide = d.hint(player)
   } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
     if (sim.preparationBlocked) {
       kind = 'RETURN RELAY'
@@ -4881,7 +4885,10 @@ function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   if (shardFound && sim?.status === 'active' && !panelOpen) tellShard()
   if (!modalKind && sim && updateRescue(sim, p, dt)) return true
-  const aim = sim?.objectives.find(
+  // The door is still the next quest during the duel, but it cannot be
+  // used yet. Never prompt Liv to stand still under an incoming strike.
+  const duelling = !!(sim?.guardian?.foe || sim?.bossSpawned)
+  const aim = duelling ? undefined : sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
   const tree = field.camp && sim?.inCamp && atWeave(p)
@@ -5061,12 +5068,12 @@ function updateField(p: Location, dt: number, interact: boolean) {
       '</span>'
   }
   // A trial stone says what it asks before she has stood there long enough to accept.
-  const run = screen === 'run' && !sim?.trial && !sim?.bossSpawned ? sim : undefined
+  const run = screen === 'run' && !sim?.trial && !duelling ? sim : undefined
   const altar = run?.altars.find(
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
-  hide(element('work'), !tree && !person && !departing && !n && !aim && !machine && !altar)
+  hide(element('work'), (duelling && !working) || (!tree && !person && !departing && !n && !aim && !machine && !altar))
   nameLid(altar ? undefined : lid)
   element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
