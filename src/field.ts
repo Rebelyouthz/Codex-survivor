@@ -1,7 +1,7 @@
 import { itinerary, lessons, lesson, phases } from './workshop.ts'
 import { purpose } from './coach.ts'
 import { LANDING, type TimberImpact } from './timber.ts'
-import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
+import { ITEMS, BUILDINGS, contracts, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
 import { eliasScene } from './campPeople.ts'
 import { CAMP_GROUND, groundKey, millSite, type MillChoice } from './campFinds.ts'
@@ -430,12 +430,31 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
     }
     return goal.node ? { ...goal, project: site } : goal
   }
-  // Follow the chosen house through successive phases. Never let a quest reclaim the arrow mid-build.
-  if (tracked) {
-    const advice = buildAdvice(stock, tracked)
-    if (!advice.info.completed) return buildGoal(tracked, advice, 'TRACKED · ' + advice.info.label.toUpperCase())
-  }
   const state = stock.state
+  const pair = phases[state.workshop.chapter]
+  // Keep the requested house pinned. The project on the HUD must instead
+  // price the phase Liv can actually work on, e.g. Hearth before Cabin.
+  if (tracked) {
+    let site = tracked
+    const chapter = 'TRACKED · ' + BUILDINGS[tracked].label.toUpperCase()
+    // Bound the walk even on legacy saves with inconsistent chapter locks.
+    for (let hop = 0; hop < projects.length; hop++) {
+      const advice = buildAdvice(stock, site)
+      if (advice.info.completed) break
+      if (!advice.lock) return buildGoal(site, advice, chapter)
+      // Workshop gates ask for construction, then first visits, then a
+      // sortie. A started building can still have a direct prerequisite.
+      const prerequisite = advice.info.lock
+        ? pair?.find(id => state.buildings[id] < BUILDINGS[id].phases.length)
+        : advice.info.blockedBy[0]
+      if (prerequisite) {
+        site = prerequisite
+        continue
+      }
+      const visit = pair?.find(id => !lesson(state, id))
+      return (visit && completedGoal(visit, chapter, true)) ?? buildGoal(site, advice, chapter)
+    }
+  }
   const scene = eliasScene(state.memories)
   if (scene) return {
     chapter: 'A SECOND HEARTBEAT',
@@ -457,12 +476,22 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
       }
       return buildGoal(site, advice, chapter)
     }
+    const next = completedGoal(site, chapter)
+    if (next) return next
+  }
+  function completedGoal(site: Building, chapter: string, required = false): Goal | undefined {
+    // The Hearth contract unlocks the first chapter. Other claims can wait
+    // during a tracked build unless the Forge contract supplies the part.
     if (
       (site === 'hearth' || site === 'home' || site === 'forge' || site === 'questboard') &&
-      !state.claimed.includes(site)
-    )
-      return { chapter, title: 'Claim your reward at the hearth', node: hearth, claim: true }
-    if (phases[state.workshop.chapter]?.includes(site) && !lesson(state, site)) {
+      !state.claimed.includes(site) &&
+      (!required || site === 'hearth' ||
+        (site === 'forge' && !state.workshop.parts && !state.inventory.items.some(i => i.kind === 'wrap')))
+    ) {
+      const title = required ? 'Hearth · Claim “' + contracts[site].title + '”' : 'Claim your reward at the hearth'
+      return { chapter, title, node: hearth, claim: true }
+    }
+    if (pair?.includes(site) && !lesson(state, site)) {
       if (site === 'forge') {
         if (stock.gripRepair)
           return {
@@ -490,9 +519,15 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
         const missing = supplies({ essence: 3 }, chapter)
         if (missing) return missing
       }
+      let title = lessons[site]
+      if (site === 'home') {
+        const { attributePoints, skillPoints } = state.hero
+        if (!attributePoints) title = skillPoints ? 'Cabin · Learn a skill' : 'Cabin · Review your stats'
+        else if (!skillPoints) title = 'Cabin · Spend an attribute point'
+      }
       return {
-        chapter: 'FIRST VISIT · ' + info.label.toUpperCase(),
-        title: lessons[site],
+        chapter: 'FIRST VISIT · ' + BUILDINGS[site].label.toUpperCase(),
+        title,
         node: field.nodes.find((n) => n.kind === site),
       }
     }

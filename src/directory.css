@@ -246,3 +246,30 @@
   color: #96dfcf;
   overflow-wrap: anywhere;
 }
+
+/* The door stays locked. Its guide leads to the first step Liv can take. */
+#modal-content.desk .house[data-state='locked'] em {
+  color: #e4d6b7;
+  background: #223331;
+  border: 1px solid #877855;
+}
+.sera-skill {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-block: 1px solid #deb56a63;
+  background: linear-gradient(95deg, #1d3836, #0d2122);
+  color: #ffda92;
+  font: 650 20px/1.15 var(--display);
+}
+.sera-skill > span { flex: 0 0 38px }
+.sera-skill svg { display: block; width: 100%; height: auto }
+#modal-content .sera-skill small {
+  display: block;
+  margin-top: 3px;
+  color: #d3e6e1;
+  text-transform: none;
+  letter-spacing: normal;
+  font: 500 14px/1.3 var(--body, sans-serif);
+}

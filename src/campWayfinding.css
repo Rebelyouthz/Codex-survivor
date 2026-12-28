@@ -112,3 +112,15 @@
 @media (orientation: landscape) and (max-height: 610px) {
   #hud .hud-readout:has(#quest-panel:is([data-project], [data-guiding])) #work:not(.at-project) { grid-area: 1 / 2 }
 }
+
+/* Only a prerequisite gets a second label. The distance, costs and action
+   always belong to the ring or supply currently under the arrow. */
+#hud #quest-panel[data-project][data-prerequisite] #objective-kind {
+  display: block;
+  grid-area: 1 / 1 / 2 / -1;
+  color: #ffcd84;
+  font: 700 10px/1.3 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+#quest-panel[data-project][data-prerequisite] :is(#build-range, #objective) { grid-row: 2 }

@@ -3,6 +3,8 @@ import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { CampResidents } from './campResidents.ts'
+import { seraLesson, fieldAdvice } from './seraLesson.ts'
+import type { RingImpact } from './ringbreaker.ts'
 import { campPeople, conversationSpot, eliasScene, inezSpot, ELIAS_FIRE, SERA_FIRE, SERA_DESK, INEZ_STALL } from './campPeople.ts'
 import { SKILL_SPOT } from './campLayout.ts'
 import { CampBearing } from './campBearing.ts'
@@ -125,6 +127,7 @@ import { newDial } from './stickView'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
   caravan,
+  SKILLS,
   type ProgressionState,
   petBuild,
   ITEMS,
@@ -742,6 +745,7 @@ let hiddenUntilReady = false
 let guided = true
 let trackedSupply: FieldNode | undefined
 let trackedBuilding: Building | undefined
+let lastRingHit: RingImpact | undefined
 let trackEcho = false
 let rescuePod: Location | undefined
 let hatchTime = 0
@@ -1569,6 +1573,34 @@ function showReturnRelay() {
   }, 'modal-heading'))
 }
 
+function findResident(name: string) {
+  const campSim = sim
+  if (!campSim?.perimeter) return
+  const spot = campPeople(progression.state).find(a => a.name === name)?.spot
+  if (!spot) return
+  const read = () => surveyBook.read(campSim, field, progression, undefined, eliasObjective(progression, campSim))
+  const pin = read().pins.find(a => a.anchor === spot)
+  if (!pin) return
+  surveyBook.followResident(pin)
+  read()
+  chartTick = -10
+  needRelease = true
+  updateHud()
+  audio.fieldCue('field-pin')
+}
+
+// A visit is a detour, never a new construction order.
+function endVisit() {
+  if (!surveyBook.endVisit()) return false
+  chartTick = -10
+  updateHud()
+  return true
+}
+
+function planLabel(goal: ReturnType<typeof campGoal>) {
+  return goal.project ? BUILDINGS[goal.project].label + ' · ' + goal.title : goal.title
+}
+
 function campContacts() {
   const people = campPeople(progression.state)
   return '<div class="camp-contacts" aria-label="Find people">' + people.map(person =>
@@ -1582,8 +1614,9 @@ function campDirectory() {
   const abroad = goal.chapter === 'NEXT EXPEDITION'
   showModal(
     'directory',
-    '<span class="kicker">THE HIDEOUT</span><h2 id="modal-heading">Camp</h2><section class="next-step"><div><small>NEXT</small><strong>' +
-      goal.title +
+    '<span class="kicker">THE HIDEOUT</span><h2 id="modal-heading">Camp</h2><section class="next-step"><div><small>' +
+      (trackedBuilding ? 'WORKING TOWARDS · ' + BUILDINGS[trackedBuilding].label : 'NEXT') + '</small><strong>' +
+      planLabel(goal) +
       '</strong></div><button class="primary" data-action="' +
       (abroad ? 'deploy' : 'lead') +
       '">' +
@@ -1596,16 +1629,14 @@ function campDirectory() {
             house.site +
             '" data-state="' +
             house.state +
-            '"' +
-            (house.state === 'locked' ? ' disabled' : '') +
-            '><span class="house-seal">' +
+            '"><span class="house-seal">' +
             stationLogo(house.site) +
             '</span><span class="house-copy"><strong>' +
             house.label +
             '</strong><small>' +
             house.line +
             '</small></span>' +
-            (house.waiting ? '<em>' + house.waiting + '</em>' : '') +
+            (house.state === 'locked' ? '<em>Guide</em>' : house.waiting ? '<em>' + house.waiting + '</em>' : '') +
             '</button></li>',
         )
         .join('') +
@@ -2181,9 +2212,11 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     } catch {
       // A full disk costs her the provisions, never the expedition.
     }
+  // A field node belongs to this visit, a building belongs to the project.
+  // Re-resolve the next job against the new stock when Liv gets home.
   trackedSupply = undefined
   trackingTree = false
-  trackedBuilding = undefined
+  if (!perimeter) lastRingHit = undefined
   campErrand = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
@@ -2906,7 +2939,7 @@ function updateHud(): void {
     const hint = sim.perimeter ? campHint(player, pin.anchor) : direction(player, pin)
     if (sim.perimeter) {
       element('quest-panel').removeAttribute('data-project')
-      changeText('objective-kind', surveyBook.recipe ? 'FORGE · TRACKED' : 'MAP · TRACKED')
+      changeText('objective-kind', surveyBook.visiting ? 'CAMP · TALK' : surveyBook.recipe ? 'FORGE · TRACKED' : 'MAP · TRACKED')
       changeText('objective', pin.label)
       changeText('objective-guide', hint)
     } else {
@@ -3125,6 +3158,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
             ? 'Warden defeated'
             : 'Expedition secured'
   enterCamp()
+  lastRingHit = ringHit
   const showLoot = () => {
     const before = previousState.hero,
       after = progression.state.hero
@@ -3198,7 +3232,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
         recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills, ringHit) +
         (move ? ' ' + describeAttack(move).tell : ''),
       impact,
-      drill: move ? 'attack' : 'guard',
+      drill: ringHit ? 'sera' : move ? 'attack' : 'guard',
       before: { xp: before.xp, level: before.level },
       after: { xp: after.xp, level: after.level },
       health: finalHp,
@@ -3530,12 +3564,14 @@ function showJournal(page: JournalPage = 'Map') {
         surveyBook,
         () => surveyBook.read(active, field, progression, echo, rescue),
         goalPoint,
-        () => {
+        resumed => {
           trackEcho = trackRescue = false
-          trackedSupply = undefined
-          trackingTree = false
-          trackedBuilding = undefined
-          guided = true
+          if (active.perimeter && !resumed) {
+            trackedSupply = undefined
+            trackingTree = false
+            trackedBuilding = undefined
+            guided = true
+          }
           chartTick = -10
           audio.fieldCue('field-pin')
         },
@@ -4195,18 +4231,8 @@ document.addEventListener('click', async (event) => {
     return
   }
   if (target.dataset.person && modalKind === 'directory' && sim?.perimeter) {
-    const spot = campPeople(progression.state).find(a => a.name === target.dataset.person)?.spot
-    if (!spot) return
-    const read = () => surveyBook.read(sim!, field, progression, undefined, eliasObjective(progression, sim!))
-    const pin = read().pins.find(a => a.anchor === spot)
-    if (!pin) return
     closeModal()
-    showTheWay()
-    surveyBook.follow(pin)
-    read()
-    chartTick = -10
-    updateHud()
-    audio.fieldCue('field-pin')
+    findResident(target.dataset.person)
     return
   }
   if (target.dataset.house) {
@@ -4326,7 +4352,12 @@ document.addEventListener('click', async (event) => {
         if (settling !== 'no' && (book || modalKind === 'recall')) target.textContent = 'Preparing…'
       }
       break
+    case 'recall-sera':
     case 'story-next': {
+      // Navigation only. Keep the receipt, level-ups, unlocks and rewards
+      // on precisely the same path as Continue.
+      if (target.dataset.action === 'recall-sera' && modalKind === 'recall' && lastRingHit)
+        findResident('Sera')
       const next = storyNext
       storyNext = undefined
       next?.()
@@ -4354,7 +4385,7 @@ document.addEventListener('click', async (event) => {
       closeModal()
       visit('home')
       trackingTree = false
-      hideout.openSkills()
+      hideout.openSkills(seraLesson(progression.state, lastRingHit))
       break
     case 'weave-route': {
       closeModal()
@@ -4365,6 +4396,7 @@ document.addEventListener('click', async (event) => {
       break
     }
     case 'guide':
+      if (endVisit()) break
       if (trackingTree) {
         trackingTree = false
         guided = false
@@ -4866,7 +4898,10 @@ function talkToSera(p: Location) {
   const study = buildings.home === BUILDINGS.home.phases.length
   const points = hero.skillPoints
   const mark = errand.node || errand.trader || errand.elias || errand.chapter === 'NEXT EXPEDITION'
-  const note = !study
+  const lesson = seraLesson(progression.state, lastRingHit)
+  const note = lastRingHit
+    ? fieldAdvice(lastRingHit, lesson)
+    : !study
     ? buildings.hearth < BUILDINGS.hearth.phases.length
       ? 'I saved the dry wood under my coat. Let’s get a fire going. I’ll mark exactly what we need next.'
       : 'Your cup is by the fire. Once the Cabin is up, come across the bridge. We can work on your skills there.'
@@ -4876,8 +4911,10 @@ function talkToSera(p: Location) {
   showModal('story', panelArt(scenes[study ? 'home' : 'hearth'].picture) +
     `<article><div class="scene-name"><div class="talker sera"></div><div><span class="kicker">${study ? 'THE STUDY' : 'FIRE PIT'} · CAMP PLAN</span>
       <h2 id="modal-heading">Sera</h2></div></div><p>${note}</p>
-      <p><strong>${errand.project ? BUILDINGS[errand.project].label + ' · ' : ''}${errand.title}</strong></p><div class="modal-actions">
-      ${study ? '<button class="primary" data-action="study-skills">Skill Tree</button>' : ''}
+      ${lesson ? `<section class="sera-skill"><span>${lootIcon(lesson)}</span><div><strong>${SKILLS[lesson].label} · ${SKILLS[lesson].cost} SP</strong>
+        <small>${SKILLS[lesson].desc}</small></div></section>` : ''}
+      <p><strong>${planLabel(errand)}</strong></p><div class="modal-actions">
+      ${study ? '<button class="primary" data-action="study-skills">' + (lesson ? 'View skill' : 'Skill Tree') + '</button>' : ''}
       ${mark ? '<button class="' + (study ? 'secondary' : 'primary') + '" data-action="study-plan">Show me</button>' : ''}
       <button class="secondary" data-action="close">Later</button></div></article>`)
 }
@@ -4912,7 +4949,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const built = site && progression.buildInfo(site).completed
   if (person && interact && !needRelease) {
     needRelease = true
-    if (surveyBook.focus?.anchor === person) surveyBook.clear()
+    if (surveyBook.focus?.anchor === person && !endVisit()) surveyBook.clear()
     if (elias) talkToElias()
     else if (sera) talkToSera(p)
     else if (progression.state.memories.includes('trader')) trader()
@@ -5152,8 +5189,8 @@ function updateField(p: Location, dt: number, interact: boolean) {
   }
   // Keep the action of an unrelated doorstep separate from the pinned build.
   element('work').classList.toggle('at-project', !!n && campErrand?.node === n && !!campErrand.project)
-  if (trackedBuilding && campErrand && site !== trackedBuilding)
-    next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
+  if (trackedBuilding && campErrand && site !== (campErrand.project ?? trackedBuilding) && !surveyBook.focus)
+    next = 'Next · ' + planLabel(campErrand)
   changeText('work-next', next)
   return !!tree || !!person || !!departing || !!n || machine || !!aim
 }
@@ -5200,7 +5237,9 @@ function showProject(project: Building, node: FieldNode, p: Location, near: bool
   const step = spec.phases[phase]
   const gather = isResource(node)
   const label = gather ? 'Get ' + deposits[node.kind].name : 'Build ring'
-  changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : 'CAMP BUILD')
+  const parent = trackedBuilding && trackedBuilding !== project ? BUILDINGS[trackedBuilding].label : ''
+  element('quest-panel').toggleAttribute('data-prerequisite', !!parent)
+  changeText('objective-kind', parent ? 'For ' + parent : trackedBuilding ? 'TRACKED BUILD' : 'CAMP BUILD')
   changeText('objective', spec.label + ' · ' + label)
   changeText('build-range', near ? 'Here' : Math.max(1, campBearing.range(p, node)) + ' m')
   const hint = near ? holdHint() + ' · ' : (phase + 1) + '/' + spec.phases.length + ' · '
@@ -5228,8 +5267,9 @@ function guideHome(p: Location) {
   if (trackedBuilding && progression.buildInfo(trackedBuilding).completed) trackedBuilding = undefined
   const tracking = trackingTree || trackedBuilding || trackedSupply || surveyBook.tracking
   hide(toggle, !tracking && !sim?.inCamp)
-  changeText('compass-toggle', tracking ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
+  changeText('compass-toggle', surveyBook.visiting ? 'End visit' : tracking ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
   if (surveyBook.focus) {
+    if (surveyBook.visiting) campErrand = previous
     element('leave-camp').classList.remove('quest-deploy')
     return
   }
@@ -5267,7 +5307,7 @@ function guideHome(p: Location) {
   }
   // On phones the chapter is hidden. Keep the chosen house in the visible action.
   changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : goal.chapter)
-  changeText('objective', trackedBuilding ? BUILDINGS[trackedBuilding].label + ' · ' + goal.title : goal.title)
+  changeText('objective', goal.title)
   changeText(
     'objective-guide',
     goal.node?.cooldown && goal.node.cooldown > 1
@@ -6188,7 +6228,7 @@ function frame(now: number): void {
   pointToGoal(hero, delta)
   holdMeter(hero)
   tellSticks(delta)
-  if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
+  if (sim) fieldView.render(hero, camera, now / 1000, progression, workTarget, sim, world.window)
   const profile = progression.state
   residents.update(screen === 'camp', now / 1000, hero, profile, calmMotion.matches, settling === 'no' && !panelOpen && !modalKind && !claiming)
   weave.update(screen === 'camp', now / 1000, profile.buildings.home === BUILDINGS.home.phases.length,

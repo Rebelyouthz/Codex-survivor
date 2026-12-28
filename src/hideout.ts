@@ -64,7 +64,7 @@ import { GEAR, specialistFit, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
-import { CIRCUITS, tuneCosts } from './talents.ts'
+import { CIRCUITS, tuneCosts, type Skill } from './talents.ts'
 import { lootIcon } from './rewards.ts'
 import {
   carried,
@@ -1347,7 +1347,7 @@ export class HideoutPanel {
     return view
   }
 
-  openSkills() {
+  openSkills(focus?: Skill) {
     if (!this.progression.buildInfo('home').completed) return
     openTree(
       this.progression,
@@ -1356,6 +1356,7 @@ export class HideoutPanel {
         this.onChange?.(before)
       },
       this.describe,
+      focus,
     )
   }
   private talentBanner(tree = true) {

@@ -16,6 +16,13 @@ export function inezSpot(profile: ResidentProfile) {
 export function seraSpot(profile: ResidentProfile) {
   return profile.buildings.home >= BUILDINGS.home.phases.length ? SERA_DESK : SERA_FIRE
 }
+/** People can move mid-visit. Use anchor identity, not coordinates or a
+ * displayed name (Inez is still the Wanderer on first meeting). */
+export function residentAnchor(anchor: Place, profile: ResidentProfile) {
+  if (anchor === SERA_FIRE || anchor === SERA_DESK) return seraSpot(profile)
+  if (anchor === TRADE_POST || anchor === INEZ_STALL) return inezSpot(profile)
+  return anchor
+}
 export function eliasScene(memories: readonly string[]) {
   if (!memories.includes('elias-free')) return
   if (!memories.includes('elias-home')) return 'elias-home'

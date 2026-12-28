@@ -22,7 +22,7 @@ export interface RecallReport {
   notes: string[]
   /** The sealed card this run came closest to, and how far it got. */
   deed?: { icon: string; title: string; text: string; from: number; to: number; goal: number }
-  drill?: 'attack' | 'guard'
+  drill?: 'attack' | 'guard' | 'sera'
   action: string
 }
 
@@ -123,7 +123,8 @@ export function recallMarkup(report: RecallReport) {
     }
     <div class="recall-notes">${report.notes.map((note) => `<span>${escape(note)}</span>`).join('')}</div>
     <div class="regal-actions"><button class="primary" data-action="story-next">${escape(report.action)}</button>
-    ${report.drill ? `<button class="secondary" data-action="practice" data-basic="${report.drill === 'guard'}">${report.drill === 'attack' ? 'Practice this attack' : 'Guard practice'}</button>` : ''}</div>
+    ${report.drill === 'sera' ? '<button class="secondary" data-action="recall-sera">Find Sera</button>' :
+      report.drill ? `<button class="secondary" data-action="practice" data-basic="${report.drill === 'guard'}">${report.drill === 'attack' ? 'Practice this attack' : 'Guard practice'}</button>` : ''}</div>
   </section>`
 }
 

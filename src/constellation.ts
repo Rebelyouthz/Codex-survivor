@@ -209,6 +209,7 @@ export function openTree(
   game: Progression,
   onChange: (old: ProgressionState) => void,
   describe?: (text?: string) => void,
+  focus?: Skill,
 ) {
   if (!game.buildInfo('home').completed) return
   const dlg = document.createElement('dialog')
@@ -236,7 +237,7 @@ export function openTree(
   const space = $('.star-space'),
     sheet = $('.star-sheet'),
     footer = $('footer')
-  let id: Skill =
+  let id: Skill = focus ??
     graph.find(
       (n) =>
         !game.state.hero.skills.includes(n.id) &&

@@ -3,7 +3,7 @@ import type { SurveyCover } from './world.ts'
 import { artifactGate } from './coffer.ts'
 import type { CampBearing } from './campBearing.ts'
 import { CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
-import { campPeople, ELIAS_FIRE, eliasScene } from './campPeople.ts'
+import { campPeople, ELIAS_FIRE, eliasScene, residentAnchor } from './campPeople.ts'
 import { recipeRoute } from './recipeRoute.ts'
 import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
@@ -131,22 +131,45 @@ export class SurveyBook {
   hidden = new Set<Layer>()
   recipe?: ItemKind
   private waypoint?: Point
+  private visitor?: Point
+  private ingredient?: Point
+  get visiting() {
+    return !!this.visitor
+  }
   get tracking() {
-    return !!(this.recipe || this.waypoint)
+    return !!(this.recipe || this.waypoint || this.visitor)
   }
   private sector?: WeakRef<CombatSim>
   private phase = -1
   private room = -1
   focus?: Pin
   clear() {
+    this.visitor = undefined
+    this.ingredient = undefined
     this.waypoint = undefined
     this.recipe = undefined
     this.focus = undefined
   }
+  /** The directory opens a temporary detour. Keep the original ingredient
+   * while Liv walks past other deposits on the way to a conversation. */
+  followResident(pin: Pin) {
+    if (pin.type !== 'resident' && !(pin.type === 'rescue' && pin.anchor === ELIAS_FIRE)) return
+    if (this.waypoint === pin.anchor) this.waypoint = undefined
+    this.visitor = pin.anchor
+    this.focus = undefined
+  }
+  endVisit() {
+    if (!this.visitor) return false
+    this.visitor = undefined
+    this.focus = undefined
+    return true
+  }
   follow(pin: Pin) {
-    const same = this.waypoint === pin.anchor
+    if (this.visitor === pin.anchor) return this.endVisit()
+    const same = !this.visitor && this.waypoint === pin.anchor
     this.clear()
     if (!same) this.waypoint = pin.anchor
+    return false
   }
   track(id: ItemKind) {
     const same = this.recipe === id
@@ -159,11 +182,14 @@ export class SurveyBook {
       this.sector = new WeakRef(sim)
       this.phase = sim.phase
       this.room = room
+      this.visitor = this.ingredient = undefined
       this.waypoint = undefined
     }
     const pins = fieldPins(sim, field, echo, rescue, profile.state.hero.level,
       profile.state.buildings.home >= BUILDINGS.home.phases.length)
     if (sim.perimeter) {
+      if (this.waypoint) this.waypoint = residentAnchor(this.waypoint, profile.state)
+      if (this.visitor) this.visitor = residentAnchor(this.visitor, profile.state)
       for (const { spot, name, place } of campPeople(profile.state)) {
         if (spot === rescue) continue
         pins.push({ ...spot, anchor: spot, type: 'resident', label: name + ' · ' + place })
@@ -177,9 +203,10 @@ export class SurveyBook {
           label: known === 1 ? 'Detour · Solve inscription' : known === 2 ? 'Detour · Open vault' : 'Detour · Revisit vault' })
       }
     }
-    const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field, this.focus?.anchor) : undefined
+    const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field, this.ingredient) : undefined
     if (!recipe) this.recipe = undefined
     const node = recipe?.node
+    this.ingredient = node
     if (node && isResource(node))
       pins.push({ x: node.x, y: node.y, type: 'ingredient', label: recipe!.target!, anchor: node })
     if (sim.perimeter) {
@@ -189,9 +216,13 @@ export class SurveyBook {
         pins.push({ x: site.x, y: site.y, type: 'harvest', label: 'Waterwheel · ' + amount + ' ' + name, anchor: site })
       }
     }
-    const tracked = this.waypoint ?? node
-    const pin = tracked && pins.find((a) => a.anchor === tracked)
-    if (!pin) this.waypoint = undefined
+    let pin = this.visitor && pins.find((a) => a.anchor === this.visitor)
+    if (!pin) {
+      this.visitor = undefined
+      const tracked = this.waypoint ?? node
+      pin = tracked && pins.find((a) => a.anchor === tracked)
+      if (!pin) this.waypoint = undefined
+    }
     // Combat objectives always take precedence. Tracked supplies resume when safe.
     const urgent = !!(
       sim.finale ||
@@ -419,7 +450,7 @@ export function mapView(
   book: SurveyBook,
   read: () => ReturnType<SurveyBook['read']>,
   goal: Point | undefined,
-  onTrack: () => void,
+  onTrack: (resumed: boolean) => void,
   cover: readonly SurveyCover[] = [],
   guide?: CampBearing,
 ) {
@@ -519,21 +550,19 @@ export function mapView(
       if (risk.length) list.append(create('p', 'risk', 'At risk on death · ' + risk.join(', ')))
       bearings.append(list)
     }
-    if (target)
-      bearings.append(
-        create(
-          'p',
-          'map-tracking',
-          (book.focus?.label ?? 'Current objective') + ' · ' +
-            (guide && anchor ? guide.range(sim.player, anchor) : d(target)) + ' m ' + bearing(route?.[0] ?? target),
-        ),
-      )
+    // The pinned row and the summary must both name the next turn around
+    // the brook, even when the destination lies in another direction.
+    const directions = target ?
+      (guide && anchor ? guide.range(sim.player, anchor) : d(target)) + ' m ' + bearing(route?.[0] ?? target) : ''
+    if (target) bearings.append(create('p', 'map-tracking', (book.focus?.label ?? 'Current objective') + ' · ' + directions))
     if (pin || recipe) {
       if (urgent && pin) bearings.append(create('p', '', 'Follow the main objective first.'))
+      const label = book.visiting ? (recipe ? 'Resume recipe' : 'End visit') : recipe ? 'Stop tracking recipe' : 'Clear waypoint'
       bearings.append(
-        control('clear', recipe ? 'Stop tracking recipe' : 'Clear waypoint', false, () => {
-          book.clear()
-          onTrack()
+        control('clear', label, false, () => {
+          const resumed = book.endVisit()
+          if (!resumed) book.clear()
+          onTrack(resumed)
         }),
       )
     }
@@ -542,17 +571,15 @@ export function mapView(
     rows.forEach((a, i) => {
       const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'resident', 'harvest'].includes(a.type)
       const row = clickable
-        ? control('pin' + i, '', a === pin, () => {
-            book.follow(a)
-            onTrack()
-          })
+        ? control('pin' + i, '', a === pin, () => onTrack(book.follow(a)))
         : create('div', '')
       row.className = 'pin-row'
       const dot = create('i', '')
       dot.style.background = a.tint ?? ink[a.type]
-      row.append(dot, create('span', '', (a === pin ? '✓ ' : '') + a.label), create('b', '', d(a) + ' m ' + bearing(a)))
+      const distance = a.anchor === anchor ? directions : d(a) + ' m ' + bearing(a)
+      row.append(dot, create('span', '', (a === pin ? '✓ ' : '') + a.label), create('b', '', distance))
       if (row instanceof HTMLButtonElement) {
-        row.title = a === pin ? 'Stop tracking' : (recipe ? 'Replace recipe with ' : 'Track ') + a.label
+        row.title = a === pin ? book.visiting ? 'End visit' : 'Stop tracking' : (recipe ? 'Replace recipe with ' : 'Track ') + a.label
         choices.set(a, row)
       }
       bearings.append(row)

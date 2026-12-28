@@ -2,7 +2,7 @@ import { FieldBatches, ROCKS, SITES, TREES } from './fieldBatches.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import { blessings, SHATTER } from './urns.ts'
 import type { CombatSim } from './combat.ts'
-import { timberAngle } from './timber'
+import { timberAngle } from './timber.ts'
 import { cutAway, sight } from './visibility.ts'
 import {
   crownMaterial,
@@ -18,9 +18,9 @@ import {
 } from './nature.ts'
 import { matte } from './shading.ts'
 import * as THREE from 'three'
-import { deposits, FieldWork, isResource, type FieldNode } from './field'
-import { BUILDINGS, type Building, type Progression } from './progression'
-import { lootIcon } from './rewards'
+import { deposits, FieldWork, isResource, type FieldNode } from './field.ts'
+import { BUILDINGS, type Building, type Progression } from './progression.ts'
+import { lootIcon } from './rewards.ts'
 
 function batch(geometry: THREE.BufferGeometry, lit = true, material?: THREE.Material) {
   const mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(
@@ -175,6 +175,7 @@ export class FieldView {
     camera: THREE.Camera,
     time: number,
     stock: Progression,
+    workTarget: FieldNode | undefined,
     sim?: CombatSim,
     seen?: { left: number; right: number; near: number; far: number },
   ) {
@@ -197,14 +198,15 @@ export class FieldView {
     const pad = short ? 145 : Math.min(height * 0.32, 218)
     const markers = this.markers
     markers.length = 0
-    const nearest = f.nearest(p)
     for (let index = 0; index < this.nodes.length; index++) {
       const n = this.nodes[index]
       const tag = this.tags[index]
       const { x, y, kind } = n
       const d = Math.hypot(x - p.x, y - p.y)
       const resource = isResource(n)
-      const selected = n === nearest
+      // Only the site the hand button will use may light up. A conversation
+      // or a higher-priority action at the same spot leaves all rings neutral.
+      const selected = n === workTarget
       const depleted = resource && n.cooldown > 0
       const completed = !resource && !BUILDINGS[kind as Building].phases[buildings[kind as Building]]
       let hidden = selected || depleted || d > (resource ? (f.camp ? 6.6 : 4) : 10)

@@ -69,8 +69,10 @@ test('legacy camps can track every permitted plot and see the actual prerequisit
     assert.equal(row.state, 'locked')
     assert.equal(row.line, site === 'stash' ? 'Build Cabin first' : 'Requires Gear & Inventory')
     const goal = campGoal(game, field, origin, site)
-    assert.equal(goal.title, row.line)
-    assert.equal(goal.node, undefined)
+    assert.equal(goal.title, BUILDINGS.home.phases[0].label)
+    assert.equal(goal.node?.kind, 'home')
+    assert.equal(goal.project, 'home')
+    assert.equal(goal.chapter, 'TRACKED · ' + BUILDINGS[site].label.toUpperCase())
     assert.ok(!game.build(site))
   }
 })
