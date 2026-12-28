@@ -1,0 +1,1 @@
+class y{vx=0;vy=0;x=0;y=0;tick=-1/0;watch(t,h){const s=(t.x-this.x)*60,i=(t.y-this.y)*60;h!==this.tick+1||s*s+i*i>64?this.vx=this.vy=0:(this.vx+=(s-this.vx)*.085,this.vy+=(i-this.vy)*.085),this.x=t.x,this.y=t.y,this.tick=h}}export{y as F};
