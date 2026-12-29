@@ -39,6 +39,7 @@ test('a depth Warden pays out but never ends the dive', () => {
   skipTo(sim, DEPTH_SECONDS + 9)
   const warden = sim.enemies.find((e) => e.active && e.kind === 'boss')!
   assert.ok(warden)
+  assert.equal(warden.guise, 'reptile')
   const essence = sim.securedLoot.essence
   Object.assign(sim.player, { x: warden.x - 0.9, y: warden.y })
   for (let i = 0; i < 240 && warden.active; i++) {

@@ -1,272 +1,85 @@
-import { batForm, batWing, type Point } from './batForm.ts'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { Stagehand } from './creatures.ts'
+import { batSkin } from './devilBatSkin.ts'
+import { loadSceneBody } from './media.ts'
 
-export function devilBatMesh() {
-  const form = batForm()
-  const { pose, vertex, spine, face } = form
-  const russet = 0x825239,
-    fur = 0x483128,
-    bone = 0x5c362a,
-    sable = 0x21181a
-  const blood = 0xa42031,
-    gum = 0x600f20,
-    ink = 0x160d17
-  // Long keeled breast, a scruff of umber fur and a short, spined tail.
-  spine(
-    fur,
-    [
-      [0, 0, -1.34, 0.002, sable],
-      [0, 0.03, -0.86, 0.09, bone],
-      [0, -0.08, -0.59, 0.23],
-      [0, 0, -0.21, 0.36],
-      [0, 0.03, 0.13, 0.43, russet],
-      [0, 0.02, 0.37, 0.31],
-      [0, 0, 0.51, 0.04],
-    ],
-    12,
-  )
-  for (let i = 0; i < 7; i++) {
-    const z = 0.27 - i * 0.17,
-      y = 0.4 - i * 0.046
-    spine(
-      fur,
-      [
-        [0, y - 0.12, z, 0.11],
-        [0, y, z - 0.1, 0.07, russet],
-        [0, y + 0.11, z - 0.32, 0.002, bone],
-      ],
-      5,
-    )
-  }
-  // Cranium, split muzzle, upturned nose leaf and the hollow below the fangs.
-  spine(
-    russet,
-    [
-      [0, 0.09, 0.16, 0.17],
-      [0, 0.14, 0.42, 0.355],
-      [0, 0.13, 0.6, 0.324],
-      [0, 0.06, 0.79, 0.19, bone],
-      [0, 0.07, 0.87, 0.04],
-    ],
-    12,
-  )
-  spine(
-    ink,
-    [
-      [0, -0.04, 0.47, 0.23],
-      [0, -0.04, 0.7, 0.205, gum],
-      [0, -0.07, 0.85, 0.155],
-      [0, -0.09, 0.87, 0.01],
-    ],
-    10,
-  )
-  spine(
-    sable,
-    [
-      [0, 0.08, 0.72, 0.125],
-      [0, 0.12, 0.87, 0.125],
-      [0, 0.24, 0.89, 0.06, blood],
-      [0, 0.31, 0.83, 0.002],
-    ],
-    8,
-  )
-  pose.joint = 2 // Hinge of the lower jaw.
-  spine(
-    bone,
-    [
-      [0, -0.14, 0.44, 0.17],
-      [0, -0.22, 0.68, 0.15],
-      [0, -0.2, 0.82, 0.11, gum],
-      [0, -0.18, 0.88, 0.015],
-    ],
-    9,
-  )
-  for (pose.side of [-1, 1]) {
-    pose.joint = 2
-    spine(
-      russet,
-      [
-        [0.111, -0.22, 0.8, 0.034],
-        [0.122, -0.056, 0.86, 0.002],
-      ],
-      5,
-    )
-    pose.joint = 0
-    // Cheek bones, heavy brow, red lid and white-hot pupil set deep in the socket.
-    spine(fur, [
-      [0.19, 0.11, 0.73, 0.079],
-      [0.284, 0.06, 0.55, 0.124],
-      [0.437, 0.121, 0.32, 0.003, russet],
-    ])
-    spine(
-      ink,
-      [
-        [0.034, 0.18, 0.81, 0.027],
-        [0.158, 0.23, 0.718, 0.113],
-        [0.296, 0.29, 0.56, 0.056],
-        [0.34, 0.31, 0.43, 0.002],
-      ],
-      8,
-    )
-    spine(
-      0xff1708,
-      [
-        [0.05, 0.178, 0.82, 0.003],
-        [0.158, 0.25, 0.794, 0.053],
-        [0.304, 0.329, 0.639, 0.004],
-      ],
-      7,
-      1.4,
-    )
-    spine(
-      0xffb650,
-      [
-        [0.146, 0.21, 0.839, 0.006],
-        [0.158, 0.253, 0.846, 0.013],
-        [0.169, 0.303, 0.828, 0.004],
-      ],
-      5,
-      2,
-    )
-    spine(russet, [
-      [0.016, 0.246, 0.807, 0.044],
-      [0.14, 0.345, 0.693, 0.076],
-      [0.294, 0.386, 0.519, 0.072],
-      [0.398, 0.4, 0.35, 0.002],
-    ])
-    spine(ink, [
-      [0.032, 0.094, 0.974, 0.009],
-      [0.077, 0.127, 0.953, 0.03],
-      [0.094, 0.157, 0.932, 0.002],
-    ])
-    spine(gum, [
-      [0.06, -0.007, 0.805, 0.056],
-      [0.142, 0.022, 0.81, 0.068],
-      [0.243, 0.046, 0.68, 0.055],
-    ])
-    spine(
-      0xe8c69b,
-      [
-        [0.141, 0.03, 0.851, 0.053, bone],
-        [0.159, -0.103, 0.907, 0.037],
-        [0.113, -0.285, 0.861, 0.002, blood],
-      ],
-      7,
-    )
-    for (let i = 0; i < 3; i++)
-      spine(
-        0xe8c69b,
-        [
-          [0.063 + i * 0.062, -0.018, 0.851 - i * 0.024, 0.022],
-          [0.07 + i * 0.061, -0.106, 0.868 - i * 0.027, 0.001],
-        ],
-        4,
-      )
-    // Tall ridged pinna with a concave red interior. Swept black horns wrap its base.
-    const tip: Point = [0.625, 0.93, -0.079]
-    const ear: Point[] = [
-      [0.12, 0.29, 0.43],
-      [0.38, 0.21, 0.38],
-      [0.56, 0.42, 0.27],
-      [0.633, 0.69, 0.089],
-      tip,
-      [0.31, 0.648, 0.203],
-      [0.169, 0.51, 0.31],
-    ]
-    const center = vertex(0.358, 0.437, 0.24, gum)
-    for (const [x, y, z] of ear) vertex(x, y, z, russet)
-    for (let i = 0; i < ear.length; i++) face(center, center + i + 1, center + ((i + 1) % ear.length) + 1)
-    spine(
-      russet,
-      [...ear, ear[0]].map(([x, y, z]) => [x, y, z, y > 0.875 ? 0.004 : 0.034]),
-      5,
-    )
-    spine(blood, [
-      [0.279, 0.353, 0.406, 0.078, sable],
-      [0.4, 0.477, 0.341, 0.038],
-      [0.531, 0.769, 0.076, 0.002, russet],
-    ])
-    spine(
-      sable,
-      [
-        [0.205, 0.34, 0.393, 0.114, bone],
-        [0.218, 0.529, 0.411, 0.077],
-        [0.274, 0.687, 0.32, 0.052],
-        [0.277, 0.839, 0.248, 0.041],
-        [0.216, 0.948, 0.215, 0.018, bone],
-        [0.145, 0.98, 0.212, 0.001, russet],
-      ],
-      8,
-    )
-    // Secondary fangs, torn lip and ridged bridge of the nose.
-    spine(
-      bone,
-      [
-        [0.239, 0.034, 0.722, 0.043, gum],
-        [0.247, -0.087, 0.791, 0.031],
-        [0.213, -0.171, 0.815, 0.001, russet],
-      ],
-      5,
-    )
-    spine(
-      gum,
-      [
-        [0.19, 0.093, 0.819, 0.028],
-        [0.251, 0.032, 0.709, 0.043, blood],
-        [0.28, -0.091, 0.665, 0.002],
-      ],
-      5,
-    )
-    spine(sable, [
-      [0.067, 0.176, 0.85, 0.047],
-      [0.077, 0.294, 0.796, 0.038, bone],
-      [0.112, 0.389, 0.635, 0.019],
-      [0.123, 0.463, 0.447, 0.001],
-    ])
-    for (let i = 0; i < 5; i++) {
-      const z = 0.54 - 0.084 * i
-      spine(
-        0x553326,
-        [
-          [0.227, 0.034, z, 0.061],
-          [0.313, -0.023, z - 0.009, 0.049],
-          [0.44 + 0.025 * i, -0.133 + 0.012 * i, z - 0.152, 0.001, russet],
-        ],
-        5,
-      )
-    }
-    for (let i = 0; i < 7; i++) {
-      const z = 0.32 - i * 0.115,
-        x = 0.33 - i * 0.015
-      spine(
-        fur,
-        [
-          [x - 0.09, 0.06, z, 0.118, bone],
-          [x, 0.18, z, 0.09],
-          [x + 0.09, 0.21, z - 0.234, 0.002, russet],
-        ],
-        5,
-      )
-    }
-    // Hind limbs and recurved talons.
-    pose.joint = 3
-    spine(fur, [
-      [0.14, -0.031, -0.331, 0.115],
-      [0.329, -0.211, -0.437, 0.112, bone],
-      [0.266, -0.37, -0.75, 0.067, sable],
-      [0.268, -0.49, -0.715, 0.057],
-    ])
-    for (const d of [-1, 0, 1])
-      spine(
-        sable,
-        [
-          [0.268, -0.445, -0.737, 0.039],
-          [0.268 + d * 0.062, -0.557, -0.633, 0.027],
-          [0.268 + d * 0.073, -0.524, -0.527, 0.001, russet],
-        ],
-        5,
-      )
+function discard(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial) {
+  geometry.dispose()
+  material.map?.dispose()
+  const bitmap = material.map?.image as ImageBitmap | undefined
+  bitmap?.close?.()
+  material.dispose()
+}
 
-    batWing(form, false)
+/** One UV-mapped Meshy surface for the entire flock, including detached wings.
+ * Flight is still driven by the existing per-instance shader, not skeletal clips.
+ * No generated replacement body is displayed while the GLB is in transit. */
+export class BatSurface {
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  private pending?: Promise<void>
+  private retryAt = 0
+  private disposed = false
+  ready = false
+
+  private readonly gilded: boolean
+  constructor(gilded: boolean, count: number) {
+    this.gilded = gilded
+    const geometry = new THREE.BufferGeometry()
+    geometry.setIndex([])
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
+    const material = batSkin(new THREE.MeshStandardMaterial(), gilded)
+    this.mesh = new THREE.InstancedMesh(geometry, material, count)
+    this.mesh.customDepthMaterial = batSkin(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), gilded)
+    this.mesh.frustumCulled = this.mesh.visible = false
+    this.mesh.castShadow = this.mesh.receiveShadow = true
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   }
-  return form.finish()
+
+  prepare(crew?: Stagehand) {
+    if (this.ready || this.disposed || typeof window === 'undefined' || performance.now() < this.retryAt) return
+    return this.pending ??= this.load(crew).catch((error) => {
+      this.pending = undefined
+      this.retryAt = performance.now() + 5000
+      console.warn('Flight model unavailable:', this.mesh.name, error)
+    })
+  }
+
+  private async load(crew?: Stagehand) {
+    const file = await loadSceneBody(this.gilded ? 'gold-bat' : 'sable-devil', new GLTFLoader())
+    const body = file.scene.children[0]
+    if (!(body instanceof THREE.Mesh) || !(body.material instanceof THREE.MeshStandardMaterial))
+      throw new Error('Expected one textured bat mesh')
+    const { geometry, material } = body
+    if (this.disposed) return discard(geometry, material)
+    if (!geometry.hasAttribute('_bat') || !geometry.hasAttribute('_tendons') || !material.map) {
+      discard(geometry, material)
+      throw new Error('Missing wing channels or coat')
+    }
+    geometry.setAttribute('skin', geometry.getAttribute('_bat'))
+    geometry.setAttribute('tendons', geometry.getAttribute('_tendons'))
+    geometry.deleteAttribute('_bat')
+    geometry.deleteAttribute('_tendons')
+    for (const name of ['hinges', 'temper', 'motion'])
+      geometry.setAttribute(name, this.mesh.geometry.getAttribute(name))
+    discard(this.mesh.geometry, this.mesh.material)
+    this.mesh.geometry = geometry
+    this.mesh.material = batSkin(material, this.gilded)
+    if (crew) {
+      crew.picture(material.map)
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      if (this.disposed) return
+      crew.shaders(this.mesh)
+      crew.shadows(this.mesh)
+    }
+    this.ready = true
+  }
+
+  dispose() {
+    this.disposed = true
+    this.mesh.removeFromParent()
+    discard(this.mesh.geometry, this.mesh.material)
+    this.mesh.customDepthMaterial?.dispose()
+    this.mesh.dispose()
+  }
 }

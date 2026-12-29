@@ -1,177 +1,8 @@
 import * as THREE from 'three'
-import { batForm, batWing, type Point, type Ring } from './batForm.ts'
-import { batSkin } from './devilBatSkin.ts'
+import { BatSurface } from './devilBatMesh.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 
 const { clamp, damp, smoothstep } = THREE.MathUtils
-
-// A small fruit bat. A sun-shaped setting on the scruff carries one
-// turquoise opal, visible even from directly above the flight path.
-function treasureBat() {
-  const form = batForm()
-  const { pose, vertex, face, spine } = form
-  const pelt = 0x7d3115,
-    sienna = 0xbd6119,
-    shadow = 0x331523,
-    ebony = 0x160f1d
-  const gilt = 0xffc539,
-    light = 0xffed94,
-    jade = 0x13edcb
-  spine(
-    pelt,
-    [
-      [0, 0.06, -1.26, 0.002, gilt],
-      [0, 0, -0.88, 0.108, shadow],
-      [0, 0, -0.61, 0.269],
-      [0, 0.02, -0.19, 0.393, sienna],
-      [0, 0.035, 0.11, 0.425, gilt],
-      [0, 0, 0.44, 0.23],
-      [0, 0, 0.48, 0.003],
-    ],
-    13,
-  )
-  // Golden ruff graduates to dark guard hairs on the back.
-  for (let i = 0; i < 17; i++) {
-    const x = Math.sin(i * 2.4),
-      y = Math.cos(i * 2.4)
-    spine(
-      gilt,
-      [
-        [x * 0.27, y * 0.27, 0.28, 0.112, sienna],
-        [x * 0.359, y * 0.359, 0.056, 0.108, light],
-        [x * 0.438, y * 0.436, -0.29 - 0.11 * Math.sin(i * 3), 0.003],
-      ],
-      5,
-    )
-  }
-  spine(
-    shadow,
-    [
-      [0, 0.09, 0.172, 0.225, pelt],
-      [0, 0.147, 0.384, 0.342, sienna],
-      [0, 0.123, 0.608, 0.321],
-      [0, 0.085, 0.741, 0.227],
-      [0, 0.022, 0.811, 0.083],
-    ],
-    13,
-  )
-  spine(
-    ebony,
-    [
-      [0, 0.026, 0.79, 0.092],
-      [0, 0.059, 0.893, 0.078],
-      [0, 0.072, 0.926, 0.016],
-    ],
-    8,
-  )
-  for (pose.side of [-1, 1]) {
-    spine(
-      pelt,
-      [
-        [0.06, 0.012, 0.734, 0.122, sienna],
-        [0.081, -0.006, 0.829, 0.084, gilt],
-        [0.039, -0.008, 0.884, 0.006, light],
-      ],
-      8,
-    )
-    // A soft pointed ear with a hollow bowl, fluted rim and long tragus.
-    const ear: Point[] = [
-      [0.107, 0.289, 0.463],
-      [0.31, 0.163, 0.348],
-      [0.473, 0.247, 0.351],
-      [0.573, 0.446, 0.304],
-      [0.601, 0.696, 0.158],
-      [0.548, 0.931, -0.058],
-      [0.359, 0.81, 0.113],
-      [0.233, 0.623, 0.314],
-      [0.142, 0.443, 0.439],
-    ]
-    const bowl = vertex(0.39, 0.455, 0.175, shadow)
-    for (const [x, y, z] of ear) vertex(x, y, z, y > 0.65 ? sienna : pelt)
-    for (let i = 0; i < ear.length; i++) face(bowl, bowl + i + 1, bowl + ((i + 1) % ear.length) + 1)
-    spine(
-      gilt,
-      [...ear, ear[0]].map(([x, y, z]): Ring => [x, y, z, y > 0.85 ? 0.006 : 0.036, y > 0.55 ? light : gilt]),
-      6,
-    )
-    spine(pelt, [
-      [0.291, 0.278, 0.378, 0.084],
-      [0.399, 0.384, 0.315, 0.047, sienna],
-      [0.485, 0.648, 0.199, 0.002, gilt],
-    ])
-    // Round, black eyes with turquoise irises and tiny specular catchlights.
-    spine(
-      ebony,
-      [
-        [0.151, 0.185, 0.674, 0.112, gilt],
-        [0.188, 0.187, 0.731, 0.102],
-        [0.203, 0.204, 0.784, 0.064, jade],
-        [0.207, 0.203, 0.801, 0.039],
-        [0.204, 0.214, 0.806, 0.003],
-      ],
-      10,
-    )
-    spine(
-      0xfffbe1,
-      [
-        [0.217, 0.231, 0.802, 0.022],
-        [0.224, 0.237, 0.813, 0.003],
-      ],
-      6,
-      1,
-    )
-    spine(gilt, [
-      [0.011, 0.142, 0.759, 0.004],
-      [0.09, 0.286, 0.725, 0.032, light],
-      [0.21, 0.36, 0.59, 0.038],
-      [0.311, 0.313, 0.471, 0.003],
-    ])
-    spine(shadow, [
-      [0.161, -0.007, -0.391, 0.116, pelt],
-      [0.238, -0.147, -0.637, 0.083],
-      [0.227, -0.219, -0.875, 0.053],
-      [0.212, -0.258, -0.925, 0.051, gilt],
-      [0.202, -0.223, -1.051, 0.002, light],
-    ])
-    batWing(form, true)
-  }
-  // Faceted cabochon and radial bezel, tilted to follow the shoulders.
-  spine(
-    gilt,
-    [
-      [0, 0.319, -0.166, 0.153, pelt],
-      [0, 0.423, -0.196, 0.227],
-      [0, 0.483, -0.221, 0.207, light],
-      [0, 0.499, -0.228, 0.157, shadow],
-    ],
-    12,
-  )
-  spine(
-    jade,
-    [
-      [0, 0.489, -0.228, 0.153, 0x005359],
-      [0, 0.557, -0.257, 0.128],
-      [0, 0.611, -0.273, 0.008, 0xdbfff4],
-    ],
-    8,
-    0.82,
-  )
-  for (let i = 0; i < 12; i++) {
-    const x = Math.cos((i * Math.PI) / 6),
-      z = Math.sin((i * Math.PI) / 6)
-    const r = i % 2 ? 0.307 : 0.401
-    spine(
-      gilt,
-      [
-        [x * 0.175, 0.441 + 0.044 * z, -0.186 + 0.18 * z, 0.053],
-        [x * r, 0.351 + 0.077 * z, -0.176 + r * z, 0.003, light],
-      ],
-      4,
-      0.22,
-    )
-  }
-  return form.finish()
-}
 
 function channel() {
   return new THREE.InstancedBufferAttribute(new Float32Array(4), 4).setUsage(THREE.DynamicDrawUsage)
@@ -180,7 +11,8 @@ function channel() {
 /** A single visitor. Simulation x/y map to world X/Z, z is absolute
  * flight height, heading is atan2(dx,dy), time in seconds, speed in m/s. */
 export class GoldBat {
-  readonly mesh = new THREE.InstancedMesh(treasureBat(), batSkin(false, true), 1)
+  readonly surface = new BatSurface(true, 1)
+  readonly mesh = this.surface.mesh
   private readonly hinges = channel()
   private readonly motion = channel()
   private readonly transform = new THREE.Object3D()
@@ -206,10 +38,7 @@ export class GoldBat {
     this.mesh.geometry.setAttribute('hinges', this.hinges)
     this.mesh.geometry.setAttribute('temper', channel())
     this.mesh.geometry.setAttribute('motion', this.motion)
-    this.mesh.customDepthMaterial = batSkin(true, true)
-    this.mesh.visible = this.mesh.frustumCulled = this.sparks.frustumCulled = false
-    this.mesh.castShadow = this.mesh.receiveShadow = true
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.sparks.frustumCulled = false
     this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.mesh.add(this.sparks)
   }
@@ -286,12 +115,9 @@ export class GoldBat {
   }
 
   dispose() {
-    this.mesh.removeFromParent()
-    this.mesh.customDepthMaterial?.dispose()
-    for (const part of [this.mesh, this.sparks]) {
-      part.geometry.dispose()
-      part.material.dispose()
-      part.dispose()
-    }
+    this.surface.dispose()
+    this.sparks.geometry.dispose()
+    this.sparks.material.dispose()
+    this.sparks.dispose()
   }
 }

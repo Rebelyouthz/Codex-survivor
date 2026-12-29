@@ -10,11 +10,9 @@ import {
   coinGeometry,
   couplingGeometry,
   lidGeometry,
-  scarabGeometry,
   SpoilsView,
   stoneGeometry,
   teethGeometry,
-  wingGeometry,
 } from '../src/spoilsView.ts'
 
 type SaveState = ReturnType<typeof normalizeSave>
@@ -276,8 +274,6 @@ test('the models are closed on themselves, small and lit where they should be', 
     ['coupling', couplingGeometry, 400],
     ['case', caseGeometry, 200],
     ['coin', coinGeometry, 100],
-    ['scarab', scarabGeometry, 1100],
-    ['wing', wingGeometry, 100],
   ] as const) {
     const g = make()
     assert.ok(g.getAttribute('position').count / 3 <= most, name + ' has ' + g.getAttribute('position').count / 3)

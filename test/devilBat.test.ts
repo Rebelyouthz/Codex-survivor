@@ -34,13 +34,13 @@ function blow(e: Enemy, weapon: CombatEvent['weapon'] = 'pistol'): CombatEvent {
 
 const step = 1 / 60
 
-test('native diving bats and plain wing guises use the same ready model without a GLB', () => {
+test('native and plain bats share the flight pool but are withheld until their real GLB is ready', () => {
   const view = new Creatures()
   const wing = bat()
   assert.equal(wing.guise, 'mothman')
   assert.equal(SPECIES.mothman.name, 'Sable Devil')
-  assert.ok(view.ready('mothman'))
-  assert.ok(view.welcome('mothman'))
+  assert.equal(view.ready('mothman'), false)
+  assert.equal(view.welcome('mothman'), false)
   for (const e of [wing, bat(true)]) {
     view.begin(step, 0, 0)
     assert.equal(view.bodyOf(e), 'mothman')
@@ -62,7 +62,6 @@ test('one batch carries the whole visible flock and the wings fold into a commit
   for (let id = 0; id < 256; id++) bats.live({ ...e, id }, 0.2, step, true, 1)
   bats.finish(step, undefined, 1)
   assert.equal(bats.mesh.count, 256)
-  assert.ok(bats.mesh.geometry.index!.count / 3 < 5000)
   const pose = bats.mesh.geometry.getAttribute('hinges')
   assert.notEqual(pose.getX(0), pose.getX(1))
   const frame = () => {
@@ -157,4 +156,22 @@ test('the Sable Devil beats faster in a hover and opens its wings for a glide at
   assert.ok(hover.phase > glide.phase)
   assert.ok(hover.energy > glide.energy)
   bats.dispose()
+})
+
+test('missing wing assets never produce invisible attackers or stop the expedition', () => {
+  for (const ready of [true, false]) {
+    const sim = new CombatSim({
+      seed: 122, route: true, expedition: true, profileLevel: 4, maxHealth: 99999,
+      creatureReady: (breed) => ready || breed !== 'mothman',
+    })
+    let wings = false
+    for (let i = 0; i < 1800; i++) {
+      if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
+      sim.step({ moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false })
+      wings ||= sim.enemies.some(e => e.active && e.guise === 'mothman')
+    }
+    assert.equal(wings, ready)
+    assert.ok(sim.enemies.some(e => e.active))
+    assert.equal(sim.status, 'active')
+  }
 })

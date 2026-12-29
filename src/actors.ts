@@ -2448,7 +2448,8 @@ export class Actors {
 
   /** The roads of a sweep, and where the slime comes down. */
   private sweep(sim: CombatSim) {
-    if (!this.flies.asked && sim.elapsed > 4) void this.flies.prepare()
+    if (!this.flies.asked && sim.elapsed > 4)
+      void this.flies.prepare().then(() => this.spoils.mountWings(this.flies.membrane))
     const { flies } = sim
     for (const lane of flies.lanes)
       this.omens.add('line', lane.x, lane.y, lane.dx, lane.dy, lane.length, lane.width, 1 - lane.left / lane.shown, DANGER, .92, true)
@@ -4467,6 +4468,8 @@ export class Actors {
     }
     const stage = sim.endless ? 1 : sim.stage
     if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(rites[stage - 1].body)
+    if (sim.endless && sim.elapsed >= 30 && sim.tick % 60 === 0)
+      this.creatures.prepare(rites[Math.min(STAGES, sim.depth + 1) - 1].body)
     const all = this.creatures.rehearse(stage)
     if (all || sim.tick > 15 * 60) this.hunter.prepare()
     // Where memory is short the last of them wait until they are nearly due.

@@ -6299,11 +6299,16 @@ function frame(now: number): void {
   camera.position.z += recoilCamera.y
   camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
   const flight = screen === 'run' && !way.left ? sim?.goldFlight : undefined
-  if (flight?.active && sim && !sim.finale) {
+  // Only the rare visit needs this atlas. Stream it before the fly-by
+  // without holding up a frame or changing the seeded reward timing.
+  if (flight && sim && (sim.route || sim.endless) && sim.tick >= flight.at - 15 * 60 && sim.tick < flight.at + 480) {
     if (!goldBat) {
       goldBat = new GoldBat()
       scene.add(goldBat.mesh)
     }
+    if (!goldBat.surface.ready) void goldBat.surface.prepare(actors.creatures.crew)
+  }
+  if (flight?.active && sim && !sim.finale && goldBat?.surface.ready) {
     goldBat.update(flight.x, flight.y, flight.z, flight.heading, sim.tick / 60, flight.speed, true)
   } else if (goldBat) goldBat.mesh.visible = false
   if (!ringView) finishCue.sync(screen === 'run' && !way.left ? sim : undefined, fighting, padMenus.active)

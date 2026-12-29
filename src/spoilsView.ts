@@ -1,5 +1,7 @@
 import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mediaFile } from './media.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SHRINE_REACH, SHRINE_TICKS } from './shrines.ts'
 import { CACHE_TICKS, ROCKFALL, TRAP } from './spoils.ts'
@@ -14,9 +16,9 @@ import { GOODS, isGood, type Good } from './goods.ts'
 import { SPECIES } from './bestiary.ts'
 
 /**
- * Caches, traps, the golden scarab and the parts that lie on the ground. All of it shares one
- * material: each vertex carries its own colour, and those marked as lit take the light of the
- * instance, so one program draws the lot and nothing is built or loaded during a run.
+ * Caches, traps and the parts that lie on the ground share one material. Each vertex carries
+ * its own colour and lit vertices take the light of the instance. The one escaping scarab
+ * wears the textured body from the desert chapter, gilded for the hunt.
  */
 const TAU = Math.PI * 2
 const SEEN = 21
@@ -486,67 +488,36 @@ export function goodGeometry(good: Good) {
   return mergeGeometries(parts)!
 }
 
-/** Head towards +z. The wing cases stand open in flight. */
-export function scarabGeometry() {
-  const gold = (low: string, high: string) => (_x: number, y: number) => (y > 0.08 ? high : low)
-  const parts = [
-    paint(
-      new THREE.IcosahedronGeometry(0.3, 2).scale(0.88, 0.6, 1.25).translate(0, 0, -0.12),
-      gold('#a8480c', '#f0922a'),
-    ),
-    paint(
-      new THREE.IcosahedronGeometry(0.24, 1).scale(1.12, 0.72, 0.7).translate(0, 0.05, 0.31),
-      gold('#b8560f', '#ffae3c'),
-    ),
-    paint(
-      new THREE.IcosahedronGeometry(0.14, 1).scale(1, 0.72, 0.85).translate(0, 0, 0.52),
-      gold('#a8480c', '#ffbe5c'),
-    ),
-    // The sun it carries.
-    paint(new THREE.IcosahedronGeometry(0.115, 1).translate(0, 0.27, 0.3), '#57330a', 1.7),
-  ]
-  for (const side of [-1, 1]) {
-    // A wing case, swung out and up.
-    const shell = new THREE.IcosahedronGeometry(0.3, 2).scale(0.66, 0.34, 1.34)
-    shell
-      .translate(side * 0.12, 0, -0.33)
-      .rotateY(side * -0.62)
-      .rotateZ(side * 0.7)
-      .translate(side * 0.13, 0.17, 0.14)
-    parts.push(paint(shell, (_x, y) => (y > 0.32 ? '#ffc258' : y > 0.2 ? '#f08c22' : '#a34a10')))
-    parts.push(paint(new THREE.OctahedronGeometry(0.032).translate(side * 0.1, 0.03, 0.6), '#5c1607', 2))
-    const horn = new THREE.ConeGeometry(0.035, 0.3, 5).translate(0, 0.15, 0)
-    horn
-      .rotateX(1.05)
-      .rotateY(side * 0.42)
-      .translate(side * 0.07, 0.03, 0.58)
-    parts.push(paint(horn, (_x, _y, z) => (z > 0.74 ? '#fff0c4' : '#c5852c')))
-    for (let i = 0; i < 3; i++) {
-      const thigh = cube(0.035, 0.24, 0.035, 0, -0.12, 0)
-      thigh.rotateZ(side * 0.95).translate(side * 0.16, -0.05, 0.28 - i * 0.24)
-      const shin = cube(0.024, 0.24, 0.024, 0, -0.12, 0)
-      shin.rotateZ(side * -0.2).translate(side * 0.35, -0.19, 0.28 - i * 0.24)
-      parts.push(paint(thigh, '#a4671f'), paint(shin, '#7a4a1c'))
-    }
+/** Meshy's desert beetle faces +z. Keep the grooves, eyes and highlights in its original
+ * colour map, with amber in the hollows and pale gold along the raised shell. */
+export function gildedScarab(scene: THREE.Group) {
+  const mesh = scene.getObjectByProperty('isMesh', true) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  const shell = mesh.material
+  if (!shell.map || !mesh.geometry.hasAttribute('uv')) throw new Error('Missing scarab surface')
+  shell.metalness = .36
+  shell.roughness = .34
+  shell.emissive.set(1, .61, .14)
+  shell.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      float relief = sqrt(dot(diffuseColor.rgb, vec3(.32, .46, .22)));
+      float rim = max(diffuseColor.r - diffuseColor.b, 0.);
+      vec3 gold = mix(vec3(.048,.011,.002), vec3(.88,.365,.037), smoothstep(.042,.35,relief));
+      diffuseColor.rgb = mix(gold, vec3(1.,.815,.32), smoothstep(.025,.19,rim) + .1 * relief);
+      totalEmissiveRadiance *= diffuseColor.rgb;
+    `)
   }
-  return mergeGeometries(parts)!
+  mesh.name = 'Golden scarab'
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.visible = false
+  mesh.matrixAutoUpdate = false
+  return mesh
 }
-/** One membranous wing on the right, hinged at the origin. */
-export function wingGeometry() {
-  const shape = new THREE.Shape()
-  shape.moveTo(0, 0.05)
-  shape.quadraticCurveTo(0.44, 0.34, 0.98, 0.16)
-  shape.quadraticCurveTo(1.12, 0.0, 0.92, -0.2)
-  shape.quadraticCurveTo(0.5, -0.46, 0, -0.08)
-  const membrane = new THREE.ShapeGeometry(shape, 8).rotateX(Math.PI / 2)
-  const parts = [paint(membrane, '#7a3c08', 0.34)]
-  for (const [a, length] of [
-    [-0.18, 1],
-    [0.06, 0.96],
-    [0.3, 0.74],
-  ] as const)
-    parts.push(paint(cube(length, 0.012, 0.018, length / 2, 0, 0).rotateY(a), '#ffd884', 0.7))
-  return mergeGeometries(parts)!
+function releaseScarab(mesh: ReturnType<typeof gildedScarab>) {
+  mesh.removeFromParent()
+  mesh.geometry.dispose()
+  mesh.material.map?.dispose()
+  mesh.material.dispose()
 }
 
 export const beamVertex = /* glsl */ `
@@ -661,8 +632,11 @@ export class SpoilsView {
   private readonly crate: Batch
   private readonly coin: Batch
   private readonly goods: Record<Good, Batch>
-  private readonly body: Batch
-  private readonly wing: Batch
+  private body?: ReturnType<typeof gildedScarab>
+  private scarabLoading = false
+  private closed = false
+  private loadScarabAt = 12
+  private wing?: Batch
   private readonly batches: Batch[]
   private readonly beams: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private readonly tones: THREE.InstancedBufferAttribute
@@ -724,8 +698,6 @@ export class SpoilsView {
         new Batch('Goods: ' + good, goodGeometry(good), solid, good === 'scrap' ? 64 : good === 'stone' ? 35 : 32, false),
       ]),
     ) as Record<Good, Batch>
-    this.body = new Batch('Golden scarab', scarabGeometry(), solid, 2)
-    this.wing = new Batch('Scarab wings', wingGeometry(), solid, 4, false)
     this.batches = [
       this.bloom,
       this.stone,
@@ -738,8 +710,6 @@ export class SpoilsView {
       this.crate,
       this.coin,
       ...GOODS.map((good) => this.goods[good]),
-      this.body,
-      this.wing,
     ]
     const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
     this.tones = new THREE.InstancedBufferAttribute(new Float32Array(LIGHTS * 4), 4).setUsage(THREE.DynamicDrawUsage)
@@ -764,7 +734,41 @@ export class SpoilsView {
     this.root.add(...this.batches.map((b) => b.mesh), ...Object.values(this.fine).map((b) => b.mesh), this.beams)
   }
 
+  /** The source fly owns the texture. Only the small wing buffer belongs to this view. */
+  mountWings(asset?: { wing: THREE.BufferGeometry; map: THREE.Texture }) {
+    if (!asset) return
+    if (this.closed || this.wing) return asset.wing.dispose()
+    const shell = new THREE.MeshStandardMaterial({
+      map: asset.map, emissiveMap: asset.map, emissive: 0xffae41, emissiveIntensity: .46,
+      color: 0xffd379, side: THREE.DoubleSide, metalness: .12, roughness: .32,
+    })
+    this.wing = new Batch('Scarab wings', asset.wing, shell, 2, false)
+    this.root.add(this.wing.mesh)
+  }
+
+  // The first scarab cannot arrive before 65 s. Keep it off the launch path.
+  private async prepareScarab() {
+    this.scarabLoading = true
+    try {
+      const file = await new GLTFLoader().loadAsync(mediaFile('wild-scarab.glb'))
+      const body = gildedScarab(file.scene)
+      if (this.closed) return releaseScarab(body)
+      this.body = body
+      this.root.add(body)
+    } catch (error) {
+      console.warn('Golden scarab unavailable', error)
+    } finally {
+      this.scarabLoading = false
+    }
+  }
+
   begin(elapsed: number) {
+    if (this.wing) this.wing.mesh.count = 0
+    if (this.body) this.body.visible = false
+    else if (!this.scarabLoading && !this.closed && elapsed >= this.loadScarabAt && typeof window !== 'undefined') {
+      this.loadScarabAt = elapsed + 15
+      void this.prepareScarab()
+    }
     for (const batch of this.batches) batch.mesh.count = 0
     for (const name in this.fine) this.fine[name as 'chest'].mesh.count = 0
     this.beams.count = 0
@@ -1168,9 +1172,13 @@ export class SpoilsView {
       -0.18 + flinch * 0.6,
       Math.sin(elapsed * 2.3) * 0.2 + flinch * 0.3,
     )
-    this.body.add(matrix, GOLD, 1.1 + 0.3 * Math.sin(elapsed * 7) + flinch * 2)
+    if (!this.body) return this.beam(foe.x, foe.y, foe.z + 1.5, 1, GOLD, 0.34)
+    this.body.visible = true
+    this.body.matrix.copy(matrix)
+    this.body.matrixWorldNeedsUpdate = true
+    this.body.material.emissiveIntensity = 1.1 + .3 * Math.sin(elapsed * 7) + flinch * 2
     const beat = 0.35 + Math.sin(elapsed * 58) * 0.75
-    for (const side of [1, -1]) {
+    if (this.wing) for (const side of [1, -1]) {
       this.local.makeRotationZ(side * beat)
       if (side < 0) this.local.scale(this.size.set(-1, 1, 1))
       this.local.setPosition(side * 0.1, 0.16, 0.1)
@@ -1181,6 +1189,7 @@ export class SpoilsView {
 
   finish() {
     if (this.shown?.guest) this.show(this.shown.guest, this.shown.look)
+    this.wing?.finish()
     for (const batch of this.batches) batch.finish()
     for (const name in this.fine) this.fine[name as 'chest'].finish()
     if (!this.beams.count) return
@@ -1189,6 +1198,14 @@ export class SpoilsView {
   }
 
   dispose() {
+    this.closed = true
+    if (this.body) releaseScarab(this.body)
+    if (this.wing) {
+      const { mesh } = this.wing
+      mesh.geometry.dispose()
+      ;(mesh.material as THREE.Material).dispose()
+      mesh.dispose()
+    }
     for (const { mesh } of this.batches) {
       mesh.geometry.dispose()
       mesh.dispose()

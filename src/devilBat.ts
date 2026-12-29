@@ -5,8 +5,7 @@ import type { CreatureEffects } from './creatures.ts'
 import { ContactMotion } from './contactMotion.ts'
 import { roundStatus } from './electric.ts'
 import { planDemise } from './demise.ts'
-import { devilBatMesh } from './devilBatMesh.ts'
-import { batSkin } from './devilBatSkin.ts'
+import { BatSurface } from './devilBatMesh.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 import { meleeWarning } from './lessonAttack.ts'
 import { reaction } from './reaction.ts'
@@ -62,7 +61,8 @@ function instance() {
 /** The saved breed key 'mothman' now wears the Sable Devil. Every wing, body
  * and loose piece shares one indexed mesh, including the animated shadow. */
 export class DevilBats {
-  readonly mesh = new THREE.InstancedMesh(devilBatMesh(), batSkin(false), LIVE + FALLS)
+  readonly surface = new BatSurface(false, LIVE + FALLS)
+  readonly mesh = this.surface.mesh
   private readonly hinges = instance()
   private readonly temper = instance()
   private readonly motion = instance()
@@ -72,13 +72,9 @@ export class DevilBats {
   constructor() {
     const m = this.mesh
     m.name = 'Sable Devil'
-    m.customDepthMaterial = batSkin(true)
     m.geometry.setAttribute('hinges', this.hinges)
     m.geometry.setAttribute('temper', this.temper)
     m.geometry.setAttribute('motion', this.motion)
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    m.castShadow = m.receiveShadow = true
-    m.frustumCulled = m.visible = false
     m.count = 0
   }
   begin() {
@@ -411,10 +407,7 @@ export class DevilBats {
     for (const b of this.bats) b.gen = -1
   }
   dispose() {
-    this.mesh.material.dispose()
-    this.mesh.customDepthMaterial?.dispose()
-    this.mesh.geometry.dispose()
-    this.mesh.dispose()
+    this.surface.dispose()
   }
 }
 const turn = new THREE.Euler()

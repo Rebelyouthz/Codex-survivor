@@ -799,7 +799,13 @@ export class Creatures {
     if (this.loading.has(breed) || this.disposed || typeof window === 'undefined') return
     this.loading.add(breed)
     if (breed === 'mothman') {
-      this.crew?.shaders(this.bats.mesh)
+      void this.bats.surface.prepare(this.crew)?.then(() => {
+        if (!this.bats.surface.ready && !this.disposed)
+          setTimeout(() => {
+            this.loading.delete(breed)
+            this.rehearsed = 0
+          }, 5000)
+      })
       return
     }
     this.queue.unshift(breed)
@@ -823,6 +829,8 @@ export class Creatures {
   /** Call in the plain foes of a map. Settles when the first of them can be drawn, or when `patience` is up. */
   async muster(stage: number, patience = 2500) {
     const cast = guises('grunt', false, stage)
+    // Plain wings can arrive at 9 s, well before the first named bat.
+    this.prepare('mothman')
     // The queue serves the last one asked for first.
     for (const breed of [...BREEDS].reverse()) if (due(breed, stage) === 0 && breed !== cast[0]) this.prepare(breed)
     this.prepare(cast[0]!)
@@ -905,7 +913,7 @@ export class Creatures {
     }
   }
   ready(breed: Breed) {
-    return breed === 'mothman' || this.rigs.has(breed)
+    return breed === 'mothman' ? this.bats.surface.ready : this.rigs.has(breed)
   }
   /** Bodies a fight has asked for in vain, and since when. */
   private readonly missed = new Map<Breed, number>()
@@ -916,6 +924,7 @@ export class Creatures {
   welcome(breed: Breed, now = performance.now()) {
     if (this.ready(breed)) return true
     this.prepare(breed)
+    if (breed === 'mothman') return false
     const since = this.missed.get(breed) ?? now
     this.missed.set(breed, since)
     return now - since > 5000 && !!this.standIn(breed)

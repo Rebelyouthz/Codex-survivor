@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { CombatSim, type Enemy } from '../src/combat.ts'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { Mesh } from 'three'
+import { FliesView } from '../src/fliesView.ts'
+import { SpoilsView, gildedScarab } from '../src/spoilsView.ts'
 import { Omens } from '../src/omens.ts'
 import { BUGS, FLIGHT, SLIME, type Bug } from '../src/flies.ts'
 
@@ -183,16 +188,73 @@ test('the flies draw no chance from the fight, and the same seed flies the same 
   assert.deepEqual(a, path())
 })
 
-test('the baked file holds both flies and their wings, light enough for a phone', () => {
-  const data = readFileSync(new URL('../public/media/bugs.bin', import.meta.url))
-  assert.ok(data.length < 120e3)
-  assert.equal(data.toString('latin1', 0, 4), 'BUGS')
-  const list = JSON.parse(data.toString('utf8', 8, 8 + data.readUInt32LE(4)))
-  assert.deepEqual(
-    list.map((b: { name: string }) => b.name),
-    ['fly', 'spitter', 'wings'],
-  )
-  for (const b of list) assert.ok(b.pivots.length <= 16 && b.vertices < 2500)
+test('two textured swarms retain pinned seams, detachable membranes and the scarab shares the wing texture', async t => {
+  const globals = globalThis as Record<string, unknown>
+  for (const [k,v] of Object.entries({ self: globalThis, createImageBitmap: async () => ({}) })) {
+    if (k in globals) continue
+    globals[k] = v
+    t.after(() => { delete globals[k] })
+  }
+  const parse = async (name: string) => {
+    const data = readFileSync(new URL('../public/media/'+name+'.glb', import.meta.url))
+    assert.ok(data.byteLength < 600_000)
+    return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(new Uint8Array(data).buffer,'')
+  }
+  const flies = new FliesView(), loot = new SpoilsView()
+  t.after(() => { flies.dispose(); loot.dispose() })
+  const {scene} = await parse('flies')
+  for (const id of ['gorefly','spitter'] as const) {
+    const shell = scene.getObjectByName(id) as Mesh
+    assert.ok(shell.userData.meshyTask)
+    assert.equal(shell.userData.hinges.length,17)
+    const {index,attributes} = shell.geometry
+    assert.ok(index && index.count / 3 <= (id === 'gorefly' ? 3000 : 4500))
+    const {position, _piece: pieces, uv} = attributes
+    assert.equal(uv.count,position.count)
+    const owners = new Map<string, [number,number]>()
+    const found = new Set<number>()
+    for (let i=0; i<index.count; i++) {
+      const v: number = index.getX(i)
+      const part: number = pieces.getX(v), flex: number = pieces.getY(v)
+      assert.equal(part,pieces.getX(index.getX(i - i%3)), 'one owner per triangle')
+      const at = [position.getX(v),position.getY(v),position.getZ(v)].join()
+      const other = owners.get(at)
+      if (other && part !== other[0]) assert.equal(flex+other[1],0,'no gap between adjacent parts')
+      owners.set(at,[part,flex])
+      found.add(part)
+    }
+    assert.deepEqual([...found].sort((a,b)=>a-b), [0,1,2,3,4,5,6,7,8,15,16])
+    flies['bodies'][id].dress(shell as Parameters<typeof flies['bodies'][typeof id]['dress']>[0])
+  }
+  flies['ready'] = true
+  const sim = field()
+  const foe = sim['hatch']('gorefly', 2, 1)!
+  for (const side of [-1,0,1]) {
+    sim.flies.lostWing[foe.id] = side
+    flies.begin(.016)
+    flies.live(foe,sim,.016,true)
+    flies.finish(.016,sim)
+    const mesh = flies['bodies'].gorefly.mesh
+    assert.equal(mesh.geometry.instanceCount,1)
+    assert.equal(mesh.geometry.getAttribute('iLook').getW(0), side > 0 ? 2 : side < 0 ? 1 : 3)
+  }
+  const membrane = flies.membrane!
+  assert.ok(membrane.wing.index!.count > 90)
+  assert.equal(membrane.map,flies['bodies'].spitter.mesh.material.map)
+  loot.mountWings(membrane)
+  const model = await parse('wild-scarab')
+  const body = loot['body'] = gildedScarab(model.scene)
+  loot.root.add(body)
+  assert.ok(body.material.map && body.geometry.getAttribute('uv'))
+  assert.equal(body.geometry.index!.count,14_442)
+  loot.begin(67)
+  loot.scarab(foe,67)
+  loot.finish()
+  assert.equal(body.visible,true)
+  assert.equal(loot['wing']!.mesh.count,2)
+  loot.begin(68)
+  assert.equal(body.visible,false)
+  assert.equal(loot['wing']!.mesh.count,0)
 })
 
 test('ground warnings face the sky, whichever way the blow goes', () => {

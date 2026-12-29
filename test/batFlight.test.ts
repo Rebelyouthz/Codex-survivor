@@ -1,41 +1,45 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { devilBatMesh } from '../src/devilBatMesh.ts'
+import { readFileSync } from 'node:fs'
 import { GoldBat } from '../src/goldBat.ts'
 
-test('both bat species have curved digits, recessed web edges and no reversed membrane triangles', () => {
-  const gold = new GoldBat()
-  const devil = devilBatMesh()
-  for (const g of [devil, gold.mesh.geometry]) {
-    const { skin, tendons, position } = g.attributes
-    const leading: THREE.Vector3[] = []
-    const edges: THREE.Vector3[][] = [[], [], [], []]
-    for (let i = 0; i < skin.count; i++) {
-      if (skin.getY(i) <= 0 || position.getX(i) < 0) continue
-      const p = new THREE.Vector3().fromBufferAttribute(position, i)
-      const ray = tendons.getX(i)
-      if (ray === 0) leading.push(p)
-      if (skin.getY(i) < 1) continue
-      const panel = Math.round(ray - skin.getZ(i))
-      edges[panel]?.push(p)
-    }
-    const bow = new THREE.Line3(leading[0], leading.at(-1)!)
-    assert.ok(leading.some((p) => p.distanceTo(bow.closestPointToPoint(p, true, new THREE.Vector3())) > 0.4))
-    for (const edge of edges) {
-      const chord = new THREE.Line3(edge[0], edge.at(-1)!)
-      const middle = edge[Math.floor(edge.length / 2)]
-      assert.ok(middle.distanceTo(chord.closestPointToPoint(middle, true, new THREE.Vector3())) > 0.08)
-    }
-    const index = g.index!
-    for (let i = 0; i < index.count; i += 3) {
-      if (!skin.getY(index.getX(i))) continue
-      const [a, b, c] = [i, i + 1, i + 2].map((j) => new THREE.Vector3().fromBufferAttribute(position, index.getX(j)))
-      assert.ok(b.sub(a).cross(c.sub(a)).y > 0)
+test('Meshy bat LODs keep both wings separable and both texture atlases embedded', () => {
+  for (const [file, task] of [
+    ['sable-devil', '01a2c053-7935-702e-aa78-68454997b89f'],
+    ['gold-bat', '01a2c053-81a5-773f-b888-6bf2a65ad1f7'],
+  ]) {
+    let source: string | undefined
+    for (const small of [false, true]) {
+      const buf = readFileSync(new URL('../public/media/' + file + (small ? '.small' : '') + '.glb', import.meta.url))
+      const n = buf.readUInt32LE(12)
+      const gltf = JSON.parse(buf.subarray(20, 20 + n).toString())
+      assert.equal(gltf.asset.extras.meshyTask, task)
+      source ??= gltf.asset.extras.sourceSHA256
+      assert.equal(gltf.asset.extras.sourceSHA256, source)
+      const offset = (view: number) => 28 + n + (gltf.bufferViews[view].byteOffset ?? 0)
+      const tex = offset(gltf.images[0].bufferView)
+      assert.equal(buf.toString('ascii', tex + 8, tex + 12), 'WEBP')
+      const mesh = gltf.meshes[0].primitives[0]
+      const attribute = (name: string) => offset(gltf.accessors[mesh.attributes[name]].bufferView)
+      const pos = attribute('POSITION')
+      const bat = attribute('_BAT')
+      const { count, bufferView } = gltf.accessors[mesh.indices]
+      assert.ok(count / 3 <= (small ? 2950 : 4700))
+      const part = (i: number) => {
+        const index = buf.readUInt16LE(offset(bufferView) + i * 2)
+        return buf.readFloatLE(bat + index * 16) === 1 ? Math.sign(buf.readFloatLE(pos + index * 12)) : 0
+      }
+      const parts = new Set<number>()
+      for (let i = 0; i < count; i += 3) {
+        // After a tear no triangle may stretch from the torso to a free wing.
+        assert.equal(part(i), part(i + 1))
+        assert.equal(part(i), part(i + 2))
+        parts.add(part(i))
+      }
+      assert.deepEqual(parts, new Set([0, 1, -1]))
     }
   }
-  devil.dispose()
-  gold.dispose()
 })
 
 test('the treasure bat follows simulation axes, banks through turns and clears its wake between visits', () => {

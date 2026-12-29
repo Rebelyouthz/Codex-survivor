@@ -7870,7 +7870,8 @@ export class CombatSim {
       kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1000 && roll > 0.54 && roll < 0.64) kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1750 && roll > 0.32 && roll < 0.39) kind = 'seer'
-    else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54) kind = 'wing'
+    else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54 &&
+      (this.creatureReady?.('mothman', true) ?? true)) kind = 'wing'
     else if (this.tick > 240 && roll < Math.min(0.38, 0.18 + pressure * 0.045)) kind = 'shooter'
     else if (this.phase > 1 && roll > Math.max(0.66, 0.86 - pressure * 0.025)) kind = 'brute'
     if (this.profileRun && (this.route || this.endless) && this.elapsed >= this.nextBeast && this.unleash()) {
@@ -8298,8 +8299,8 @@ export class CombatSim {
     enemy.temper = undefined
     enemy.bulk = 1
     this.dressUp(enemy)
-    if (kind === 'boss' && this.route) {
-      const rite = rites[this.stage - 1]
+    if (kind === 'boss' && (this.route || this.endless)) {
+      const rite = rites[this.realm - 1]
       enemy.guise = rite.body
       enemy.bulk = rite.height / SPECIES[rite.body].height
     }
