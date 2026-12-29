@@ -566,7 +566,8 @@ export interface Enemy {
   statusTime: number
   statusWeapon?: WeaponId | 'enemy'
   statusPower?: PowerEffectId
-  statusTrap?: 'bloom'
+  /** The hit that applied the current status, even if it borrowed the equipped weapon. */
+  statusSource?: string
   statusElement: ElementId
   /** Cold from Icebound. It slows without replacing a burn or a shock. */
   chill: number
@@ -826,6 +827,8 @@ export interface CombatEvent {
   strike?: Strike['shape']
   strikeReach?: number
   source?: string
+  /** A burn or poison tick killed the foe after the original contact. */
+  lingering?: boolean
   eccentricity?: number
   spiderLeg?: number
   missingLegs?: number
@@ -1595,7 +1598,7 @@ export const CARDS: readonly CardDefinition[] = [
   {
     id: 'shock',
     title: 'Shock',
-    description: 'Electric hits arc to nearby enemies. Every third manual hit can also trigger an arc.',
+    description: 'Electric weapon hits arc to other enemies. Every third manual hit also triggers an arc.',
     rarity: 'Epic',
     kind: 'weapon',
   },
@@ -1671,6 +1674,8 @@ export interface CardClock {
 /** Those who were buried once already. */
 const THE_DEAD: readonly Breed[] = ['skeleton', 'bones', 'king', 'wendigo']
 interface HitContact {
+  contactBaseZ?: number
+  ground?: 'lode' | 'undertow' | 'cinder-step' | 'cold-front' | 'fault'
   plane?: number
   launched?: AmmoId
   point?: number
@@ -2341,7 +2346,7 @@ export class CombatSim {
     y: number
     tick: number
   } | null = null
-  private shockSource: { x: number; y: number } | null = null
+  private shockSource: { x: number; y: number; key: number } | null = null
   private nextLode = 0
   private nextFault = 0
   private get faultThreshold() {
@@ -5096,6 +5101,7 @@ export class CombatSim {
     event.exitZ = undefined
     event.xpFill = undefined
     event.source = undefined
+    event.lingering = undefined
     event.roundSpan = event.roundRise = event.roundHop = undefined
     event.bladeStep = event.bladePeriod = undefined
     event.bladeCut = undefined
@@ -8501,7 +8507,7 @@ export class CombatSim {
     enemy.knockX = 0
     enemy.knockY = 0
     enemy.statusTime = 0
-    enemy.statusTrap = undefined
+    enemy.statusWeapon = enemy.statusPower = enemy.statusSource = undefined
     enemy.statusElement = 'physical'
     enemy.chill = 0
     enemy.held = 0
@@ -8628,6 +8634,7 @@ export class CombatSim {
             0,
             0,
             enemy.statusPower,
+            enemy.statusSource,
           )
         if (this.finale) return
         if (enemy.health <= 0) {
@@ -8639,7 +8646,7 @@ export class CombatSim {
             0,
             'core',
             enemy.statusPower,
-            enemy.statusTrap,
+            { lingering: enemy.statusSource },
           )
           continue
         }
@@ -9626,7 +9633,10 @@ export class CombatSim {
       }
     }
     if (contact?.powerId) {
-      impact *= this.powerBoost(contact.powerId)
+      // Terrain and spells reuse a visual, not the upgrades of its host card.
+      impact *= contact.ground || source === 'spell'
+        ? this.powerBoost(contact.powerId, 0, 0, true)
+        : this.powerBoost(contact.powerId)
       const chord = this.pathRanks.convergence
       if (chord) {
         const x = enemy.x - this.player.x, y = enemy.y - this.player.y
@@ -9643,10 +9653,12 @@ export class CombatSim {
     const manual = weapon !== 'enemy' && !contact?.powerId && (source === weapon || source === 'launch' || source === 'air')
     const eligible = !enemy.practiceDummy && !enemy.gilded && (manual || !!contact?.powerId)
     const affinity = eligible ? affinityOf(contact?.powerId ?? weapon) : undefined
+    // Conductivity belongs to the target. An ammo jump can use it once,
+    // without arming a new wet mark, granting siphon or charging Shock.
+    if (impact > 0 && (eligible || (roundArc && !enemy.practiceDummy && !enemy.gilded)) &&
+        (enemy.wetUntil ?? 0) > this.tick && (element === 'ice' || element === 'electric'))
+      impact *= 1.25 + .04 * this.pathRank('drowned-pearl', element === 'ice' ? 'p3' : 'p2')
     if (eligible && impact > 0) {
-      if ((enemy.wetUntil ?? 0) > this.tick && (element === 'ice' || element === 'electric')) {
-        impact *= 1.25 + .04 * this.pathRank('drowned-pearl', element === 'ice' ? 'p3' : 'p2')
-      }
       const native = (enemy.hexUntil ?? 0) > this.tick ? .12 : 0
       const mark = (enemy.curseUntil ?? 0) > this.tick ? (enemy.curseBonus ?? 0) : 0
       if (mark || native) impact *= 1 + Math.max(native,mark) +
@@ -9741,7 +9753,7 @@ export class CombatSim {
     if (enemy.statusTime > 0 && enemy.statusElement === 'ice' && (source === 'explosion' || source === 'launch')) {
       impact *= 1.42
       enemy.statusTime = 0
-    enemy.statusTrap = undefined
+      enemy.statusWeapon = enemy.statusPower = enemy.statusSource = undefined
       source = 'shatter'
     }
     const rounds = !edge && !contact?.powerId && source === weapon && isBullet(weapon) ? contact?.launched ?? this.ammoFor(weapon) : undefined
@@ -9780,13 +9792,13 @@ export class CombatSim {
     if (element !== 'physical') {
       enemy.statusWeapon = weapon
       enemy.statusPower = contact?.powerId
-      enemy.statusTrap = source === 'bloom' ? 'bloom' : undefined
+      enemy.statusSource = source
       enemy.statusElement = element
       enemy.statusTime =
         element === 'ice' ? (this.skills.includes('permafrost') ? 2.25 : 1.75) : element === 'fire' ? 1.2 : 2.2
       if (element === 'fire') enemy.statusTime += 0.2 * this.pathRank('linger', 'p2')
       if (element === 'poison') enemy.statusTime += 0.25 * this.pathRank('linger', 'p3')
-      const origin = contact?.powerId ?? weapon
+      const origin = contact?.ground ?? (source === 'spell' ? source : contact?.powerId ?? weapon)
       if (element === 'ice') {
         enemy.statusTime += 0.15 * this.pathRank('shatterpoint', 'p2')
         if (source === 'glass-path') enemy.statusTime += 0.3 * this.pathRank(source, 'p5')
@@ -9952,7 +9964,8 @@ export class CombatSim {
       (manual || source === 'execution' || source === contact?.powerId) &&
       sectionOf(zone, point ?? .52, body) !== 'horn' &&
       countHeadHit(this.hunt, zone, Math.min(paid, beforeHit - enemy.health))
-    const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
+    const baseZ = contact?.contactBaseZ ?? enemy.z
+    const height = baseZ + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
     const eccentricity = contact?.side ?? site?.side ?? (
       contact?.x !== undefined && contact.y !== undefined
         ? limit(((contact.x - enemy.x) * dy - (contact.y - enemy.y) * dx) / Math.max(0.01, enemy.radius), -1, 1)
@@ -10014,7 +10027,7 @@ export class CombatSim {
       const shape = enemy.breed ?? enemy.guise
       if (!site && shape && !enemy.hunter && !enemy.bug && !enemy.denizen && enemy.kind !== 'boss' && shape !== 'mothman') {
         const p = event.limbPoint!
-        event.z = enemy.z + SPECIES[shape].height * (zone === 'head' ? .79 + .2*p :
+        event.z = baseZ + SPECIES[shape].height * (zone === 'head' ? .79 + .2*p :
           zone === 'core' ? .42 + .36*p : zone === 'arm' ? .76 - .28*p : .47 - .44*p)
         if (event.perforated) event.exitZ = event.z
       }
@@ -10048,8 +10061,7 @@ export class CombatSim {
       }
     }
     this.addScore(7 + Math.round(impact * 0.14), source)
-    if (impact > 0 && !roundArc && !contact?.powerId && source !== 'pet' && source !== 'garb' && weapon !== 'enemy')
-      this.chargeShock(enemy, element)
+    if (eligible && manual && paid > 0) this.chargeShock(enemy, element)
     if (
       enemy.hunter &&
       enemy.health > 0 &&
@@ -10266,7 +10278,7 @@ export class CombatSim {
     dy: number,
     zone: HitZone,
     powerId?: PowerEffectId,
-    source?: string,
+    cause?: string | { lingering: string | undefined },
     eccentricity = 0,
     impact = 0,
     bladeCut?: Cut,
@@ -10278,6 +10290,7 @@ export class CombatSim {
       this.guardian.check(this.player)
       return
     }
+    const source = typeof cause === 'object' ? cause.lingering : cause
     const fires = this.fireWatch
     if (fires?.defend(this.player, enemy)) {
       const post = fires.sites[fires.index - 1]
@@ -10418,6 +10431,7 @@ export class CombatSim {
         event.diveY = enemy.chargeY
       }
       event.source = source
+      if (typeof cause === 'object') event.lingering = true
       event.eccentricity = eccentricity
       event.bladeCut = bladeCut
       event.bladeStep = bladeStep
@@ -10913,12 +10927,13 @@ export class CombatSim {
   }
 
   /** Extra damage for automatic powers from Convergence and, once evolved, Apex. */
-  private powerBoost(powerId: PowerEffectId, rank = this.cardLevel(powerId), quality = this.quality[powerId] ?? 0) {
-    let boost = 1 + 0.03 * this.pathRank('singer-oath','p2') + 0.12 * this.pathRank(powerId, 'focus') + 0.03 * (this.allocations[powerId]?.force ?? 0)
+  private powerBoost(powerId: PowerEffectId, rank = this.cardLevel(powerId), quality = this.quality[powerId] ?? 0, borrowed = false) {
+    let boost = 1 + 0.03 * this.pathRank('singer-oath','p2')
+    if (!borrowed) boost += 0.12 * this.pathRank(powerId, 'focus') + 0.03 * (this.allocations[powerId]?.force ?? 0)
     boost *= (1 + 0.04 * Math.max(0, rank - 5)) * (1 + POWER_QUALITY * quality)
     if (powerId === 'lightning' || powerId === 'waterfall')
       boost *= 1 + 0.026 * Math.max(0, this.strength('storm-tide') - 1)
-    if (powerId === 'aura' || powerId === 'meteor') boost *= 1 + 0.03 * Math.max(0, this.strength('firestorm') - 1)
+    if (!borrowed && (powerId === 'aura' || powerId === 'meteor')) boost *= 1 + 0.03 * Math.max(0, this.strength('firestorm') - 1)
     if (powerId === 'aura') boost *= 1 + 0.07 * this.pathRank('firestorm', 'p3')
     if (this.cardLevel('convergence') > 0) {
       let count = 0
@@ -11334,7 +11349,7 @@ export class CombatSim {
     if (element !== 'electric' && this.shockCharge < 3) return
     this.shockCharge = 0
     this.nextShockTick = this.tick + 26 - 3 * this.pathRank('shock', 'p4')
-    this.shockSource = { x: enemy.x, y: enemy.y }
+    this.shockSource = { x: enemy.x, y: enemy.y, key: bodyKey(enemy) }
   }
 
   /**
@@ -12044,14 +12059,14 @@ export class CombatSim {
       else this.chainPower('lightning', this.attunedX, this.attunedY, 5, 22, 3, 4)
     }
     if (this.shockSource) {
-      const { x, y } = this.shockSource
+      const { x, y, key } = this.shockSource
       const level = this.cardLevel('shock')
       this.shockSource = null
       this.emitPower('shock', x, y, 0.7, 0.8, 0, 0, 'electric')
       const reach = 2.8 + level * 0.3
       this.chainPower('shock', x, y, reach + 0.65 * this.pathRank('shock', 'p5'),
         10 + this.strength('shock') * 4 + 4 * this.pathRank('shock', 'p3'),
-        1 + level + this.pathRank('shock', 'p1'), reach + 0.45 * this.pathRank('shock', 'p2'))
+        1 + level + this.pathRank('shock', 'p1'), reach + 0.45 * this.pathRank('shock', 'p2'), this.pinned(key)?.id)
     }
     if (this.status !== 'active') return
 
@@ -13112,7 +13127,7 @@ export class CombatSim {
     damage: number,
     element: ElementId,
     accept?: (e: Enemy, raw: number) => number,
-    ground?: 'lode' | 'undertow' | 'cinder-step' | 'cold-front' | 'fault',
+    ground?: HitContact['ground'],
   ) {
     // Bind only the originating terrain effect. A normal rift, meteor or nova
     // must not inherit the extra paths of every card using its animation.
@@ -13148,13 +13163,24 @@ export class CombatSim {
         enemy.knockX += directionX * push
         enemy.knockY += directionY * push
       }
+      const contact: HitContact = { powerId: id, ground }
+      if (id === 'meteor' && !ground) {
+        // A falling stone meets the body below it before grounding it.
+        // The expanding ring still enters through the near side.
+        contact.radial = distance / Math.max(.01, radius)
+        contact.contactBaseZ = enemy.z
+        if (distance <= enemy.radius) {
+          contact.x = x
+          contact.y = y
+        }
+      }
       if (id === 'meteor' && distance < radius * 0.45) {
         enemy.liftSpeed = 0
         enemy.z = 0
       }
       let falloff = distance < radius / 2 ? 1 + inner : 1
-      if (id === 'rift' && distance < 2) falloff += 0.25 * this.pathRank('rift', 'technique')
-      if (id === 'nova' && distance >= (radius * 2) / 3) falloff += 0.22 * this.pathRank('nova', 'echo')
+      if (!ground && id === 'rift' && distance < 2) falloff += 0.25 * this.pathRank('rift', 'technique')
+      if (!ground && id === 'nova' && distance >= (radius * 2) / 3) falloff += 0.22 * this.pathRank('nova', 'echo')
       if (id === 'aura' && distance < radius / 2 && this.pathRank('aura', 'technique')) {
         enemy.knockX += directionX * 2.7
         enemy.knockY += directionY * 2.7
@@ -13170,9 +13196,9 @@ export class CombatSim {
         element,
         directionX,
         directionY,
-        id === 'meteor' ? meteorContact(distance / Math.max(.01, radius)) : 'core',
-        id,
-        { powerId: id, radial: id === 'meteor' ? distance / Math.max(.01, radius) : undefined },
+        contact.radial === undefined ? 'core' : meteorContact(contact.radial),
+        ground ?? id,
+        contact,
       )
       if (duration && enemy.active && enemy.statusElement === element) enemy.statusTime += duration
     }

@@ -1961,9 +1961,11 @@ export class Creatures {
     // entry and exit, never write a duplicate at the body's centre.
     const reuse = m.contact >= 0 && event.trauma !== undefined &&
       (!event.woundId || m.channels[m.channel] === event.woundId)
-    const at = reuse ? m.contact : this.wound(m, rig, event, m.clock)
+    // A delayed burn or poison can finish a body without a new impact.
+    const impact = !reuse && !event.lingering
+    const at = impact ? this.wound(m, rig, event, m.clock) : Math.max(0, m.contact)
     let exit = -1
-    if (!reuse) {
+    if (impact) {
       if (event.perforated && this.gore > 0) exit = this.wound(m, rig, event, m.clock, at)
       m.charge.strike(event, m.channel)
     }
@@ -2035,7 +2037,7 @@ export class Creatures {
     part.ragdoll.push(node, part.dx * forward + part.dz * lateral,
       (.14 + .36 * impulse.lift) * contact.transfer * trace.lift, part.dz * forward - part.dx * lateral, spread)
     m.generation = -1
-    if (!reuse) this.splash(rig, at, m, event, 1.1 * contact.transfer, exit)
+    if (impact) this.splash(rig, at, m, event, 1.1 * contact.transfer, exit)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
     return true
   }

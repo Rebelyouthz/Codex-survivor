@@ -102,7 +102,9 @@ const powers = {
 const bite = response(1.02, 0.28, 4.4, 0.9, 0.5, 5)
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
 const fallingStone = response(1.48, 0.48, 2.9, 0.08, 0.32, 6)
+const collapse = response(0, .35, 0, 0, 0, 6)
 export function reaction(e: CombatEvent) {
+  if (e.lingering) return collapse
   if (e.source === 'rockfall') return fallingStone
   if (e.source === 'timber' || e.source === 'bloom') return pulse
   if (e.powerId) return powers[e.powerId]
@@ -111,7 +113,7 @@ export function reaction(e: CombatEvent) {
   return manual[e.weapon]
 }
 export function bladeContact(e: CombatEvent) {
-  if (e.powerId) return false
+  if (e.lingering || e.powerId) return false
   // The censer hits with its own weight and holds the frame like a blade does.
   if (e.weapon === 'censer') return e.source === 'censer' || e.source === 'launch'
   return e.weapon === 'katana' && (e.source === 'katana' || e.source === 'launch' || e.source === 'air')
@@ -123,6 +125,7 @@ export function impactBeat(events: readonly CombatEvent[]) {
   let best: CombatEvent | undefined
   let priority = 0
   for (const e of events) {
+    if (e.lingering) continue
     if (e.type === 'attack' && e.message === 'execution') return undefined
     const rank =
       e.type === 'parry'
@@ -228,6 +231,7 @@ function bladeFall(e: CombatEvent, seed: number): Fall {
 }
 
 export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
+  if (e.lingering) return e.element === 'fire' ? 'burn' : 'wither'
   // The first option of each list is the signature of the weapon.
   const pick = (...options: Fall[]) => options[seed % options.length]
   if (e.powerId === 'emberkite') return pick('flail','burn','spiral')

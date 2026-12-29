@@ -67,6 +67,20 @@ export class ContactMotion {
   node = 1
 
   read(e: CombatEvent, along: number, across: number, seed: number, distance = e.pelletTravel) {
+    // A delayed collapse can reuse a rig that was just shot. Clear its
+    // previous contact without imparting another impulse to the ragdoll.
+    if (e.lingering) {
+      this.load = 'other'
+      this.reflex = e.element === 'fire' ? 'heat' : 'plain'
+      this.zone = 'core'
+      this.node = this.side = 1
+      this.cut = this.section = undefined
+      this.along = this.across = this.transfer = this.channel = this.cluster = 0
+      this.through = false
+      this.trace = impactTransfer(e)
+      this.lag = this.trace.delay
+      return
+    }
     const length = Math.hypot(along, across) || 1
     this.along = along / length
     this.across = across / length
@@ -131,7 +145,7 @@ export class ContactMotion {
   }
 
   pose(p: Pose, u: number, weight: number, to: Float32Array, dying: boolean) {
-    if (u <= 0 || u >= 1 || weight <= 0) return
+    if (u <= 0 || u >= 1 || weight <= 0 || !this.transfer) return
     const side = this.side
     const arm = side > 0 ? 12 : 7, free = side > 0 ? 7 : 12
     const struck = to[side > 0 ? 3 : 2], other = to[side > 0 ? 2 : 3]

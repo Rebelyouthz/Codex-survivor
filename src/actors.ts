@@ -2646,7 +2646,7 @@ export class Actors {
     const living = body
       ? SPECIES[body].inside !== 'bone'
       : !!event.bug || !!event.hunter || weaverEvent(event) || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
-    const direct = !arc && !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
+    const direct = !event.lingering && !arc && !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
     const current = electricRound(event)
@@ -2655,7 +2655,7 @@ export class Actors {
     const ballistic = !solar && !storm && direct && !UNBORED.has(event.weapon)
     const profile = direct ? signature(event.weapon) : undefined
     const heavy =
-      event.powerId === 'meteor' ||
+      (!event.lingering && event.powerId === 'meteor') ||
       (direct &&
         (event.weapon === 'rocket' || event.weapon === 'shotgun' || event.weapon === 'censer' || (event.weapon === 'mortar' && event.source !== 'pool')))
     const cut = solar || (event.weapon === 'katana' && direct)
@@ -2693,7 +2693,7 @@ export class Actors {
           this.light.intensity = brightness
         }
       }
-      if (!finishing && (heavy || solar || event.element === 'poison'))
+      if (!finishing && !event.lingering && (heavy || solar || event.element === 'poison'))
         this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.

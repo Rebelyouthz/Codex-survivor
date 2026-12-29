@@ -46,6 +46,7 @@ const delivery = {
 } satisfies Record<WeaponId, string>
 
 function directWeapon(e: Partial<CombatEvent>) {
+  if (e.lingering) return
   // Contact effects inherit the equipped weapon for rendering. A pet bite,
   // falling meteor or chained discharge must not play that weapon's take.
   const source = e.source
@@ -100,6 +101,10 @@ function facts(m: MeshyMotion) {
   }
   const e = m.event
   if (!e || (m.action !== 'hit' && m.action !== 'death')) return values
+  if (e.lingering) {
+    name('element', e.element, 45)
+    return values
+  }
   const source = e.source
   const ordnance = source === 'explosion' && (e.weapon === 'rocket' || e.weapon === 'mortar')
   const weapon = directWeapon(e)

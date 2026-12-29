@@ -114,6 +114,14 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
   r()
   const pick = <T>(...options: T[]) => options[Math.min(options.length - 1, Math.floor(r() * options.length))]
   const span = (a: number, b: number) => a + (b - a) * r()
+  // The original weapon and power still own the kill. Skip all contact
+  // modifiers, including the shot's wound geometry and momentum.
+  if (e.lingering) {
+    const collapse = { mirror: r() < .5, forward: 0, up: 0, hold: span(.78, 1.08) }
+    return e.element === 'fire'
+      ? base('burned down', { ...collapse, clip: 'stagger', char: 1, finish: 'seared' })
+      : base('withered', { ...collapse, clip: 'dieKnees', venom: 1 })
+  }
   const lean = Math.sign(e.eccentricity ?? 0) || (r() < 0.5 ? -1 : 1)
   const right = lean > 0
   const arm = right ? LIMB.armR : LIMB.armL,

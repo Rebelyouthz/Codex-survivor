@@ -55,6 +55,7 @@ const arc = row(['shock','stagger','neck','back','hurt'], ['electric','collapse'
 const charged = row(['gun','back','shock','stagger','hurt'], ['collapse','spine','fallBack','thump','electric'])
 const cold = row(['hurt','shock','stagger','neck','gut'], ['headfall','collapse','spine','thump','fallFront'])
 const heat = row(['stagger','neck','hurt','gut','face'], ['slow','throat','collapse','fallFront','thump'])
+const burnout = row(['stagger','hurt','gut','shock','neck'], ['slow','collapse','fallFront','thump','fallBack'])
 const wave = row(['back','stagger','bow','hurt','gut'], ['fallBack','thump','trip','fallFront','collapse'])
 const venom = row(['gut','neck','hurt','stagger','shock'], ['bleed','slow','fallFront','collapse','thump'])
 const bleed = row(['neck','gut','stagger','face','hurt'], ['bleed','throat','thump','collapse','fallFront'])
@@ -64,6 +65,7 @@ const heavy = row(['stagger','thrown','back','gut','hurt'], ['thump','trip','fal
 const plain = row(['hurt','stagger','gut','neck','head'], ['collapse','headfall','fallFront','thump','spine'])
 
 function impacts(e: Partial<CombatEvent>, family: string | undefined, collection: Collection) {
+  if (e.lingering) return e.element === 'fire' ? burnout : venom
   const power = e.powerId
   // The secondary elemental reflex is layered on the contacted joint by ContactMotion.
   if (e.edge) return e.zone === 'leg' ? leg : e.zone === 'head' ? headStrike(e) : e.zone === 'arm' ? arm : cut
