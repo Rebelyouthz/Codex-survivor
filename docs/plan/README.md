@@ -1,4 +1,14 @@
-# Zero Point Recalled · En väg hem
+# Zero Point Recalled · Från träff till trofé
+
+**Aktuell masterplan 04** utgår från spelet vid `69af234`. Börja med [arbetsordning, gränssnitt och uppdrag](MASTERPLAN-v4.md) och paket **00–01**. Tre spår kan därefter gå samtidigt med en gemensam granskare. Planeringen är fristående från spelbygget.
+
+| Underlag | Så använder du det |
+|---|---|
+| [Masterplan i PDF · 20 sidor](Zero-Point-Plan-v4.pdf) | Sidan 2 innehåller länkar. Sidorna 4–11 behandlar strid och rörelser, 12–15 kort, mål, meddelanden och sparning. På sidan 17 finns arbetsordningen. |
+| [Arbetsbok · 18 blad](Zero-Point-Arbetsplan-v4.xlsx) | Följ 22 paket och 30 kontroller. Filtrera 89 källor, 194 kortval, 1 165 vägar och 125 utmaningar. Nya idéer ligger separat. |
+| [Fristående menyprov](Zero-Point-Plan-v4.html) | Hämta HTML-filen och öppna i en webbläsare. Följ Sawthorn hela vägen till ett hämtat kort. Prova vad som händer med ett emblem vid strid, rotation och finisher. |
+
+## Plan 3 · En väg hem
 
 Plan 3.0 utgår från spelversion `63f5029`. **Börja på [sidan 42 i PDF:en](Zero-Point-Plan-v3.pdf#page=42)** för besluten efter kodgranskningen. Den föreslagna balansen, de nya menyerna och lägret finns i fristående prov. Inga spelarprofiler har ändrats.
 
