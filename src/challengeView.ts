@@ -36,13 +36,13 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
   const dialog = document.createElement('dialog')
   dialog.className = 'quest-wall'
   dialog.setAttribute('aria-labelledby','quest-wall-title')
-  let shelf = readyGoals(p.state).length ? 4 : 0
+  let shelf = readyGoals(p.state).length ? shelves.length : 0
   let selected = ''
   let rows = false
   let message = ''
   let collected = false
   const shown = (s: ProgressionState) =>
-    shelf === 4 ? readyGoals(s) : CHALLENGES.filter(g=>g.sheet===shelf)
+    shelf === shelves.length ? readyGoals(s) : CHALLENGES.filter(g=>g.sheet===shelf)
   function tile(s: ProgressionState, g: Goal) {
     const done = owned(s,g)
     const ready = !done && ratio(s,g) === 1
@@ -103,20 +103,20 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
   }
   function render(reset = false, focus = '') {
     const s = p.state, ready = readyGoals(s)
-    if (shelf === 4 && !ready.length) shelf = CHALLENGES.find(g=>g.id===selected)?.sheet ?? 0
+    if (shelf === shelves.length && !ready.length) shelf = CHALLENGES.find(g=>g.id===selected)?.sheet ?? 0
     const goals = shown(s)
     const g = goals.find(x=>x.id===selected) ?? goals.find(x=>ready.includes(x)) ??
       goals.filter(x=>!owned(s,x)).sort((a,b)=>ratio(s,b)-ratio(s,a))[0] ?? goals[0]
     selected = g.id
     const scroll = reset ? 0 : dialog.querySelector('.quest-grid,.quest-bazaar')?.scrollTop ?? 0
     dialog.innerHTML = `<header>
-      <div><small>${market?s.coins+' coins':s.ledger.claimed.length+' / 100 medals'}</small>
+      <div><small>${market?s.coins+' coins':s.ledger.claimed.length+' / '+CHALLENGES.length+' medals'}</small>
       <h2 id="quest-wall-title">${market?'Black Market':'Challenge Board'}</h2></div>
       <button data-board="switch">${market?'Challenges':'Black Market'}</button>
       <button data-board="close" aria-label="Close">×</button></header>
       ${market ? shop(s) : `<nav aria-label="Challenge categories">
         ${[...shelves, 'Ready '+ready.length].map((name,i)=>`<button data-shelf="${i}" aria-pressed="${i===shelf}"
-          ${i===4&&!ready.length?'disabled':''}>${name}</button>`).join('')}
+          ${i===shelves.length&&!ready.length?'disabled':''}>${name}</button>`).join('')}
         <button data-board="layout" aria-label="Show ${rows?'medals':'list'}">${rows?'▦':'☰'}</button>
       </nav>
       <section class="quest-book">

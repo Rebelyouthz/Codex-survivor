@@ -24,6 +24,8 @@ type Response = readonly [number, number, number, number, number]
 const recoil = {
   cinderlock:[.26,1.14,.89,3.9,2.3], keelbolt:[.42,1.49,.53,7.9,1.38],
   hornetgun:[.12,.64,.81,1.71,1.33], saltshot:[.48,1.66,1.22,9.12,4.9], glacerifle:[.24,.93,.53,3.4,1.27],
+  sawthorn:[.31,1.27,1.38,4.47,-3.3], veindrinker:[.23,1.02,.64,3.85,1.64],
+  tidecoil:[.19,.88,.68,4.79,1.28], wraithbell:[.35,1.14,1.24,2.46,3.76], cindermaw:[.45,1.55,1.33,8.95,4.81],
   longbow:[.17,.71,.62,1.7,.8], crossbow:[.34,1.35,.49,-2.8,-1.7],
   revolver:[.27,1.13,1.11,4.4,2.1], blunderbuss:[.44,1.59,1.03,8.8,4.2],
   chakram:[.25,.84,1.52,3.1,-4.8], railgun:[.37,1.5,.62,7.3,1.5], repeater:[.21,1.06,.7,3.6,1.9],

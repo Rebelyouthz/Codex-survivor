@@ -54,9 +54,9 @@ function arm(sim: CombatSim, id: SurvivorPowerId, level = 3) {
   sim['nextPowerTick'][id] = sim.tick + 1
 }
 
-test('thirty-four sealed cards each have a deed, reward art and a training route', () => {
+test('thirty-nine sealed cards each have a deed, reward art and a training route', () => {
   for (const shelf of [SEALED_MANUALS, SEALED_POWERS, SEALED_PASSIVES]) assert.equal(shelf.length, 5)
-  assert.equal(new Set(SEALED_IDS).size, 34)
+  assert.equal(new Set(SEALED_IDS).size, 39)
   assert.deepEqual(DEEDS.map((d) => d.card).sort(), [...SEALED_IDS].sort())
   for (const card of SEALED) {
     assert.equal(deckCard(card.id), card)

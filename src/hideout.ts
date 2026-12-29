@@ -91,6 +91,7 @@ import {
   cardCost,
   modCost,
 } from './progression.ts'
+import { CHALLENGES } from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
 
@@ -695,7 +696,7 @@ export class HideoutPanel {
       const shop = this.station === 'shop'
       const ledger = this.progression.state.ledger
       const title = shop ? 'Black Market · ' + (ledger.market ? 'Rank ' + ledger.market : 'Unlock') :
-        'Challenge Board · ' + ledger.claimed.length + ' / 100 medals'
+        'Challenge Board · ' + ledger.claimed.length + ' / ' + CHALLENGES.length + ' medals'
       page.prepend(choice('open-challenges', title + ' →', undefined, () => this.openBoard?.(shop)))
     }
     if (this.station === 'questboard' && this.activeTab === 'vault' && this.progression.buildInfo('hearth').completed)

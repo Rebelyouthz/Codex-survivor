@@ -33,6 +33,9 @@ export const MODEL = {
   'svale-twin': model('Svale', 'Twin Feed', 'magazine', 6, -5, 14, 8, 6),
   'lind-vault': model('Lind', 'Vault', 'magazine', 7, 0, -6, -14, 12),
   'mork-breaker': model('Mork', 'Breaker', 'barrel', 8, 16, -8, 21),
+  'lind-swell': model('Lind', 'Swell', 'sight', 7, 4, -7, -54),
+  'mork-reef': model('Mork', 'Reef', 'magazine', 8, 11, -11, 6, 8),
+  'svale-echo': model('Svale', 'Echo', 'barrel', 8, -9, 16, -6),
   'svale-whistle': model('Svale', 'Whistle', 'barrel', 6, -8, 9, -18),
 } as const
 export type ModelId = keyof typeof MODEL

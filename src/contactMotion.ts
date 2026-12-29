@@ -1,4 +1,6 @@
 import type { CombatEvent, HitZone } from './combat.ts'
+import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
+import { deliveryOf } from './meshyAction.ts'
 import { transfer } from './woundTrack.ts'
 import { electricRound } from './electric.ts'
 import { swing, type Pose } from './motion.ts'
@@ -7,18 +9,15 @@ import { bladeContact } from './reaction.ts'
 // Model-space axes on the shared rigs: X forward, Y up, Z right.
 // Hold only scalar contact data. The combat event itself returns to a pool.
 type Load = 'shaft' | 'scatter' | 'bullet' | 'edge' | 'other'
-type Reflex = 'current' | 'arc' | 'cold' | 'heat' | 'plain'
+type Reflex = 'current' | 'arc' | 'cold' | 'heat' | 'wash' | 'drain' | 'plain'
 
 function load(e: CombatEvent): Load {
   if (bladeContact(e) || e.powerId === 'scythe' || e.powerId === 'blades') return 'edge'
-  if (e.powerId || (e.source && e.source !== e.weapon)) return 'other'
-  switch (e.weapon) {
-    case 'longbow': case 'crossbow': case 'foldbow': case 'harpoon': return 'shaft'
-    case 'shotgun': case 'blunderbuss': case 'saltshot': return 'scatter'
-    case 'pistol': case 'smg': case 'machineGun': case 'rifle':
-    case 'keelbolt': case 'glacerifle': case 'hornetgun': case 'cinderlock':
-    case 'nailer': case 'revolver': case 'repeater': case 'railgun': return 'bullet'
-    case 'katana': case 'chakram': return 'edge'
+  switch (deliveryOf(e)) {
+    case 'shaft': return 'shaft'
+    case 'scatter': return 'scatter'
+    case 'bullet': return 'bullet'
+    case 'blade': return 'edge'
     default: return 'other'
   }
 }
@@ -59,6 +58,7 @@ export class ContactMotion {
   along = 0
   across = 0
   transfer = 1
+  trace: Transfer = transfers[0]
   through = false
   channel = 0
   cluster = 0
@@ -75,20 +75,31 @@ export class ContactMotion {
     this.load = load(e)
     this.cut = this.load === 'edge' && e.weapon === 'katana'
       ? e.bladeCut || (e.source === 'launch' ? 'rising' : undefined) : undefined
-    this.reflex = electricRound(e) ? 'current' : e.element === 'electric' ? 'arc'
+    this.trace = impactTransfer(e)
+    this.reflex = e.affinity === 'water' ? 'wash' : e.affinity === 'siphon' ? 'drain'
+      : electricRound(e) ? 'current' : e.element === 'electric' ? 'arc'
       : e.element === 'ice' ? 'cold' : e.element === 'fire' ? 'heat' : 'plain'
     this.through = !!e.perforated || e.exitX !== undefined
-    this.transfer = transfer(e, distance)
+    this.transfer = transfer(e, distance) * impactWeight(e)
     this.channel = e.woundId ?? 0
-    this.cluster = e.round ? Math.min(1, Math.max(0, ((e.grouping ?? 1) - 1) * .25)) : 0
+    this.cluster = Math.min(1, Math.max(0, (Math.max(e.grouping ?? 1,e.strikeCount ?? 1) - 1) * .25))
     const scatter = e.scatter ?? 0
-    this.lag = .1 + .036 * Math.sin(seed * 31 + scatter * 2)
+    this.lag = this.trace.delay + .032 * Math.sin(seed * 31 + scatter * 2)
     // Select the struck link, not always the same forearm/calf. If that
     // link has been cut, the parent receives the impulse at the stump.
     const right = this.side > 0
-    this.node = e.zone === 'head' ? 3 : e.zone === 'core' ? 1
-      : e.zone === 'arm' ? (right ? 8 : 5) + (scatter > .5 ? -1 : scatter < -.65 ? 1 : 0)
-      : (right ? 14 : 11) + (scatter > .35 ? -1 : scatter < -.7 ? 1 : 0)
+    const section = e.section
+    if (e.zone === 'head') this.node = section === 'neck' ? 2 : 3
+    else if (e.zone === 'core') this.node = section === 'pelvis' || section === 'abdomen' ? 0 : 1
+    else if (e.zone === 'arm') {
+      const link = section ? section === 'hand' ? 1 : section === 'upperArm' || section === 'shoulder' ? -1 : 0
+        : scatter > .5 ? -1 : scatter < -.65 ? 1 : 0
+      this.node = (right ? 8 : 5) + link
+    } else {
+      const link = section ? section === 'foot' ? 1 : section === 'hip' || section === 'thigh' ? -1 : 0
+        : scatter > .35 ? -1 : scatter < -.7 ? 1 : 0
+      this.node = (right ? 14 : 11) + link
+    }
   }
 
   // Walk toward the socket, not toward the previous particle number.
@@ -123,13 +134,13 @@ export class ContactMotion {
     const arm = side > 0 ? 12 : 7, free = side > 0 ? 7 : 12
     const struck = to[side > 0 ? 3 : 2], other = to[side > 0 ? 2 : 3]
     const leg = to[side > 0 ? 5 : 4]
-    const strength = weight * this.transfer
+    const strength = weight * this.transfer * (.64 + .36 * this.trace.drive)
     // The impact reaches the nearest link before it pulls the trunk.
     const kick = strength * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u)
     const delay = Math.max(0, (u - this.lag) / (1 - this.lag))
     const pull = strength * Math.sin(Math.PI * delay)
     const force = kick * (this.reflex === 'cold' ? .26 : 1)
-    const twist = .52 * this.across - .48 * side * this.along
+    const twist = .52 * this.across - .48 * side * this.along + .21 * side * this.trace.turn
     if (this.zone === 'arm' && struck > .18) {
       swing(p, arm, arm + 3, 0, 0, 1, .43 * this.along * force)
       swing(p, arm, arm + 3, 1, 0, 0, -.38 * this.across * force)
@@ -138,6 +149,15 @@ export class ContactMotion {
     } else if (this.zone === 'head') {
       swing(p, 4, 5, 0, 1, 0, -.32 * twist * force)
       swing(p, 4, 5, 0, 0, 1, -.21 * this.along * force)
+    }
+    if (this.reflex === 'wash' || this.reflex === 'drain') {
+      // Water drives the shoulders away first. A siphon pulls them toward
+      // the source instead. The hip follows after the support foot catches.
+      const surge = this.reflex === 'wash' ? kick + .36 * pull : -.85 * pull
+      swing(p, 1, 15, 0, 0, 1, -.28 * this.along * surge)
+      swing(p, 2, 15, 1, 0, 0, .34 * this.across * surge)
+      swing(p, 4, 5, 0, 1, 0, .29 * twist * pull)
+      if (leg > .47) buckle(p, side, .27 * pull)
     }
     if (this.reflex === 'cold') {
       // Draw in and hold rather than following through.

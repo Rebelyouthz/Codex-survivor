@@ -328,3 +328,28 @@ test('the airborne sample settles continuously into the committed return warning
     }
   }
 })
+
+test('the quadruped mixes only its own Meshy takes across five recoveries and collapses', async t=>{
+  const {view,scene} = await rig(t,true)
+  const {s,e} = hunt()
+  s['hit'](e,1,'pistol','physical',1,0,'core','pistol')
+  const shot=s.events.find(v=>v.type==='hit')!
+  const sampled=()=>{
+    const q=['frontUprL','frontUprR','rearFootR','neck1'].flatMap(id=>scene.getObjectByName(id)!.quaternion.toArray())
+    assert.ok(q.every(Number.isFinite))
+    return q.map(n=>n.toFixed(3)).join(',')
+  }
+  const live=new Set(), fallen=new Set()
+  for(let responseVariant=0;responseVariant<5;responseVariant++) {
+    view.clear()
+    view.draw(e,0,1/60,0)
+    view.hit({...shot,responseVariant},0)
+    for(let i=0;i<4;i++) view.draw(e,0,1/60,0)
+    live.add(sampled())
+    view.down({...shot,type:'kill',responseVariant},0)
+    for(let i=0;i<36;i++) view.begin(1/60,0,0,()=>{})
+    fallen.add(sampled())
+  }
+  assert.equal(live.size,5)
+  assert.equal(fallen.size,5)
+})

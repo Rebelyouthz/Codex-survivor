@@ -158,8 +158,8 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     // grazing chord the same impulse rotates the torso around the far hip.
     // Keep supernatural finishes and externally triggered blasts intact.
     if (!e.powerId && (!e.source || e.source === e.weapon) && !d.frost &&
-        (e.round || e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot')) {
-      const pellets = e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot'
+        (e.round || e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'cindermaw')) {
+      const pellets = e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'cindermaw'
       const lever = e.eccentricity ?? 0
       const centre = 1 - Math.abs(lever)
       const momentum = transfer(e, range)
@@ -895,6 +895,42 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
         () => plan('lowered shoulder', {clip:'dieSpin',hold:.26,forward:2.6,up:.48,spin:3.8*lean}),
         () => plan('sudden halt', {clip:'dieKnees',hold:.55,forward:.45,up:.29}),
       )()
+    case 'sawthorn': {
+      const cuts = zone === 'arm' ? [cut(arm, foreArm)] : zone === 'leg' ? [cut(leg, shin)] : []
+      return pick(
+        () => plan('hooked and turned', {clip:'dieSpin',hold:.22,forward:2.6,up:.42,spin:5.7*lean,cuts}),
+        () => plan('briar stumble', {clip:'dieSlip',hold:.34,forward:2.1,up:.32,tumble:-2.7,cuts}),
+        () => plan('torn stride', {clip:'dieKnees',hold:.49,forward:1.04,up:.12,spin:-2.1*lean}),
+      )()
+    }
+    case 'veindrinker':
+      return pick(
+        () => plan('pulse fades', {clip:'dieKnees',hold:.72,forward:.41,up:.12,rattle:.17}),
+        () => plan('drained', {clip:'dieFall',hold:.55,forward:1.17,up:.18,spin:1.41*lean}),
+        () => plan('last heartbeat', {stand:.21,rattle:.16,forward:1.89,up:.24,spin:-2.16*lean}),
+      )()
+    case 'tidecoil':
+      return pick(
+        () => plan('undertow', {clip:'dieSlip',hold:.21,forward:4.7,up:.62,slide:.58,spin:1.8*lean}),
+        () => plan('over the crest', {clip:'dieBack',hold:.25,forward:4.25,up:1.05,slide:.41,tumble:-2.53}),
+        () => plan('side wash', {clip:'dieSpin',hold:.34,forward:3.74,up:.38,spin:-3.24*lean,slide:.32}),
+      )()
+    case 'wraithbell':
+      return pick(
+        () => plan('weight of the bell', {clip:'dieKnees',hold:.87,forward:.22,up:.05,spin:.96*lean}),
+        () => plan('echoing collapse', {stand:.44,rattle:.28,forward:.73,up:.11,tumble:-1.47}),
+        () => plan('after the toll', {clip:'dieFall',hold:.66,forward:.39,up:.07,spin:1.95*lean}),
+      )()
+    case 'cindermaw':
+      return range > 4
+        ? pick(
+            () => plan('stray ember', {clip:'dieKnees',hold:.49,forward:1.56,up:.19,char:.65}),
+            () => plan('scorched shoulder', {clip:'dieSpin',hold:.33,forward:2.67,up:.41,spin:3.82*lean,char:.5}),
+          )()
+        : pick(
+            () => plan('furnace kick', {clip:'dieBack',hold:.14,forward:6.93,up:1.57,tumble:-3.9,char:.91,slide:.42}),
+            () => plan('dragon recoil', {forward:6.2,up:1.76,spin:-4.68*lean,tumble:-2.89,char:.89}),
+          )()
     case 'saltshot':
       return range > 4
         ? pick(

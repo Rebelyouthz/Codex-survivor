@@ -11,6 +11,11 @@ const manual = {
   hornetgun: response(.55,.12,1.57,.41,.38,6.6),
   saltshot: response(1.68,.46,9.82,2.1,.69,3.1),
   glacerifle: response(.92,.24,4.2,.5,.21,4.3),
+  sawthorn: response(1.16,.31,3.54,.72,1.52,4.75),
+  veindrinker: response(.96,.24,3.18,.49,.46,5.51),
+  tidecoil: response(.85,.21,4.85,.85,.39,3.57),
+  wraithbell: response(1.17,.39,2.38,.26,1.02,6.32),
+  cindermaw: response(1.57,.43,8.48,1.71,.76,3.44),
   longbow: response(.79,.18,2.1,.36,.19,4.2),
   crossbow: response(1.47,.38,6.6,.81,.21,4.9),
   revolver: response(1.12,.29,3.8,.89,.41,5.6),
@@ -57,6 +62,16 @@ const powers = {
   briarwell: response(.64,.36,1.34,.26,.45,6.2),
   thunderhead: response(1.32,.31,4.98,1.05,.43,4.7),
   twinfall: response(1.83,.48,9.7,3.94,3.05,3.7),
+  razorwing: response(1.13,.26,4.2,1.08,2.38,4.6),
+  soulfang: response(.79,.34,-1.7,.32,.61,6.1),
+  tidefork: response(.89,.24,4.4,.51,.16,4.5),
+  voidloom: response(.7,.44,-2.14,.47,1.32,5.7),
+  cindercoil: response(1.12,.36,3.49,1.53,2.05,4.9),
+  bloodmill: response(1.48,.33,5.16,1.85,3.7,4.1),
+  redtithe: response(.83,.37,-1.54,.88,.72,5.2),
+  floodgate: response(1.52,.46,8.2,2.15,.42,3.6),
+  nightveil: response(1.17,.45,3.25,.84,1.54,4.8),
+  blightpool: response(.56,.38,.84,.23,.49,6.7),
   prismray: response(1.24,.35,5.4,.74,.28,5.1),
   bramble: response(.86,.43,1.1,.37,.45,5.8),
   geyser: response(1.44,.38,1.3,4.9,1.17,4.6),
@@ -225,8 +240,24 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.powerId === 'briarwell') return pick('sweep','kneel','wither')
   if (e.powerId === 'thunderhead') return pick('shock','stumble','shock')
   if (e.powerId === 'twinfall') return pick('crush','slam','burn')
+  if (e.powerId === 'razorwing') return pick('cleave','spin','ragged')
+  if (e.powerId === 'soulfang') return pick('kneel','hinge','stumble')
+  if (e.powerId === 'tidefork') return pick('sweep','topple','stumble')
+  if (e.powerId === 'voidloom') return pick('spiral','kneel','hinge')
+  if (e.powerId === 'cindercoil') return pick('burn','spin','flail')
+  if (e.powerId === 'bloodmill') return pick('sever','spin','split')
+  if (e.powerId === 'redtithe') return pick('wither','kneel','fall')
+  if (e.powerId === 'floodgate') return pick('slam','flip','topple')
+  if (e.powerId === 'nightveil') return pick('crush','kneel','spiral')
+  if (e.powerId === 'blightpool') return pick('wither','stumble','ragged')
   if (!e.powerId && e.source === e.weapon) {
     if (e.weapon === 'glacerifle') return pick('freeze','slam','freeze','snap')
+    if (e.weapon === 'sawthorn') return pick('spin','sever','sweep')
+    if (e.weapon === 'veindrinker') return pick('kneel','wither','snap')
+    if (e.weapon === 'tidecoil') return pick('sweep','topple','stumble')
+    if (e.weapon === 'wraithbell') return pick('hinge','kneel','wither')
+    if (e.weapon === 'cindermaw') return (e.pelletTravel ?? 0) > 4
+      ? pick('flail','stumble','burn') : pick('slam','flip','burn')
     if (e.weapon === 'hornetgun') return pick('riddle','wither','stumble')
     if (e.weapon === 'cinderlock') return pick('burn','spin','flail')
     if (e.element === 'physical' && e.weapon === 'saltshot') return (e.pelletTravel ?? 0) > 4
@@ -295,6 +326,7 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
 // spaced rounds accumulate gently without wobbling past the aim point.
 const cameraTravel = {
   cinderlock:.063, keelbolt:.112, hornetgun:.025, saltshot:.154, glacerifle:.071,
+  sawthorn:.084, veindrinker:.076, tidecoil:.049, wraithbell:.093, cindermaw:.147,
   longbow:.027, crossbow:.082, revolver:.057, blunderbuss:.148, chakram:.038, railgun:.105, repeater:.036,
   pistol: 0.045,
   smg: 0.019,

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { recordings } from './meshImpacts.ts'
 import { mediaFile } from './media.ts'
 import { selectMeshyAction, type MeshyTake } from './meshyAction.ts'
 import type { CombatEvent } from './combat.ts'
@@ -7,26 +8,6 @@ import type { SunModel } from './sunBody.ts'
 type Capture = { id: string; source: string; count: number }
 type Header = { fps: number; clips: Capture[]; bodies: string[]; joints: string[] }
 type Candidate = MeshyTake & { animation: T.AnimationClip }
-
-// These identify Meshy export windows in scripts/pack-sun-reactions.py.
-// A second matching capture lets a new contact avoid repeating the last one.
-const hits = [
-  ['hurt'], ['stagger'], ['gun', 'bullet'], ['hurt', 'bullet'], ['head', 'head'],
-  ['gut', 'scatter', 'near'], ['hurt', 'scatter', 'far'], ['stagger', 'scatter'],
-  ['head', 'explosion'], ['gut', 'ammo:dumdum'], ['gun', 'ammo:armor'],
-  ['neck', 'piercing'], ['bow', 'shaft'], ['shock', 'electric'], ['shock', 'round-arc'],
-  ['neck', 'blade'], ['stagger', 'blade'], ['gut', 'blade', 'leg'], ['head', 'blade', 'head'],
-  ['hurt', 'ice'], ['gut', 'poison'], ['stagger', 'fire'],
-]
-const deaths = [
-  ['collapse'], ['thump'], ['fallBack', 'bullet'], ['fallFront', 'bullet'],
-  ['spine', 'piercing'], ['spine', 'ammo:armor'], ['bleed', 'ammo:hollow'],
-  ['thump', 'ammo:dumdum'], ['headfall', 'head'], ['fallFront', 'shaft'],
-  ['blast', 'explosion'], ['blast', 'scatter', 'near'], ['fallBack', 'scatter', 'far'],
-  ['thump', 'scatter'], ['electric', 'electric'], ['electric', 'round-arc'],
-  ['bleed', 'blade'], ['thump', 'blade'], ['collapse', 'blade', 'leg'], ['headfall', 'blade', 'head'],
-  ['headfall', 'ice'], ['bleed', 'poison'], ['collapse', 'fire'],
-]
 
 let request: Promise<ArrayBuffer | undefined> | undefined
 /** Fetch once on temple entry, in parallel with the first body. Older cached
@@ -99,10 +80,10 @@ export class SunReactions {
       base += width * count
     }
     for (const action of ['hit','death'] as const) {
-      for (const [clip,...tags] of action === 'hit' ? hits : deaths) {
+      for (const clip of recordings.temple[action]) {
         const animation = clips.get(clip)
         if (!animation) throw new Error('Missing Meshy capture ' + clip)
-        this.takes.push({ body, action, clip, tags, animation })
+        this.takes.push({ body, action, clip, captures:'temple', animation })
       }
     }
   }

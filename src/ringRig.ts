@@ -1,3 +1,4 @@
+import { transfers } from './impactMotion.ts'
 import * as T from 'three'
 import { liftDuration, type RingDuel } from './ringbreaker.ts'
 
@@ -95,7 +96,7 @@ export class RingRig {
     return q.set(rot[i] / 32767, rot[i + 1] / 32767, rot[i + 2] / 32767, rot[i + 3] / 32767).normalize()
   }
 
-  private sample(key: Take, frame: number, mix: number, armsOnly = false) {
+  private sample(key: Take, frame: number, mix: number, first = 0, end = this.bones.length) {
     if (mix <= 0) return
     const { frames, angles, root } = this.clips[key]
     frame = min(frames - 1, max(0, frame))
@@ -103,7 +104,7 @@ export class RingRig {
     const b = min(a + 1, frames - 1)
     const t = frame - a
     const stride = this.bones.length * 4
-    for (let i = armsOnly ? 8 : 0, end = armsOnly ? 18 : this.bones.length; i < end; i++) {
+    for (let i = first; i < end; i++) {
       const bone = this.bones[i]
       this.read(this.a, angles, stride * a + i * 4)
       if (t) this.a.slerp(this.read(this.b, angles, stride * b + i * 4), t)
@@ -120,15 +121,25 @@ export class RingRig {
     const age = d.age
     const idle = d.clock % (this.clips.idle.frames - 1)
     this.aim()
+    const hit = d.recoil
+    const trace = transfers[hit.variant]!
     if (d.finishing || d.mode === 'dead') {
       // The scripted contacts keep the two actors together, including while
       // a prompt is waiting. The impact itself releases the giant's arms.
       if (d.phase === 1 && d.moving) {
         const free = s(age, 22, 38) * (1 - s(age, 70, 96))
-        this.sample('collapse', 26 + 1.65 * age, free, true)
+        // The last strike changes which shoulder gives way and when the
+        // arms catch. Neither the collar nor the finisher contacts move.
+        const late = hit.power ? trace.delay * 34 : 0
+        const follow = hit.power ? trace.recoil * 26 : 0
+        this.sample('collapse', 26 + 1.65 * age - late, free, 8, 18)
+        if (follow && free) {
+          const left = trace.turn < 0
+          this.sample('collapse', 26 + 1.65 * age + follow, free * .62, left ? 8 : 13, left ? 13 : 18)
+        }
       }
     } else if (d.mode === 'rise') {
-      this.sample('blow', 36 + (age - 110) * 0.94, s(age, 110, 142) * (1 - s(age, 184, 216)), true)
+      this.sample('blow', 36 + (age - 110) * 0.94, s(age, 110, 142) * (1 - s(age, 184, 216)), 8, 18)
       this.sample('idle', idle, s(age, 213, 246))
     } else if (d.mode === 'hunt') {
       this.sample('idle', idle, 1)
@@ -167,8 +178,22 @@ export class RingRig {
         const a = d.breakAge
         this.sample('stagger', 12 + a, s(a, 0, 7) * (1 - s(a, 45, 71)))
       } else if (d.recalling && resting) {
-        this.sample('wind', 119 + age, s(age, 8, 22) * (1 - s(age, 36, 54)), true)
+        this.sample('wind', 119 + age, s(age, 8, 22) * (1 - s(age, 36, 54)), 8, 18)
       }
+    }
+    // A clenched weapon and its release stay on the scripted track.
+    // Blend only the actual stagger/collapse recordings above the hips
+    // while stalking. The approach and attack clocks remain untouched.
+    const since = d.clock - hit.at
+    if (d.mode === 'hunt' && hit.power && since >= 0 && since < 34) {
+      const t = since / trace.duration
+      const mix = hit.power * s(t,0,4) * (1-s(t,7,27))
+      const weight = hit.charged ? .78 + .22 * Math.cos(since*.74) : 1
+      const frame = hit.frozen ? min(t,6) : t
+      const catchArm = trace.turn < 0 ? 8 : 13
+      this.sample(hit.variant === 2 ? 'collapse' : 'stagger',
+        5 + hit.variant*6 + frame*1.14, mix * weight, 1, 8)
+      this.sample('stagger', 10 + frame*1.52, mix * trace.drive, catchArm, catchArm+5)
     }
     this.bones[0].updateWorldMatrix(false, true)
   }

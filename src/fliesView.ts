@@ -1,3 +1,5 @@
+import { impactTransfer, impactWeight, responseIndex, transfers } from './impactMotion.ts'
+import { deliveryOf } from './meshyAction.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -157,6 +159,12 @@ export class FliesView {
   private readonly stride = new Float32Array(256)
   private readonly curl = new Float32Array(256)
   private readonly seen = new Int32Array(256).fill(-1)
+  private readonly hitGeneration = new Int32Array(256).fill(-1)
+  private readonly hitAt = new Float32Array(256)
+  private readonly strike = new Float32Array(256)
+  private readonly roll = new Float32Array(256)
+  private readonly recoil = new Uint8Array(256)
+  private readonly reaction = new Uint8Array(256)
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ')
   private readonly turn = new THREE.Quaternion()
   private readonly spun = new THREE.Quaternion()
@@ -271,6 +279,26 @@ export class FliesView {
     this.hum = this.side = 0
   }
 
+  hit(event: CombatEvent) {
+    const id = event.targetId
+    if (id === undefined || event.targetGeneration === undefined || id >= this.hitAt.length) return
+    const family = deliveryOf(event)
+    const power = family === 'explosion' || family === 'scatter' ? .61
+      : family === 'shaft' || family === 'blade' ? .42 : .29
+    if (this.hitGeneration[id] === event.targetGeneration && this.time - this.hitAt[id] < .072) {
+      // More pellets add weight to the same stall, without restarting it.
+      this.strike[id] = Math.min(.78,this.strike[id] + .056)
+      return
+    }
+    this.hitGeneration[id] = event.targetGeneration
+    this.hitAt[id] = this.time
+    this.strike[id] = power * impactWeight(event) * (event.zone === 'head' ? 1.18 : 1)
+    this.roll[id] = Math.sign(event.eccentricity || event.dx || -event.dy || 1)
+    this.recoil[id] = responseIndex(event)
+    this.reaction[id] = event.affinity === 'water' ? 4 : event.element === 'electric' ? 3 :
+      event.element === 'ice' ? 2 : event.element === 'fire' ? 1 : 0
+  }
+
   /** One living fly. Returns the height of its mouth. */
   live(enemy: Enemy, sim: CombatSim, dt: number, visible: boolean) {
     const { flies } = sim
@@ -324,12 +352,25 @@ export class FliesView {
       else if (state === FLIGHT.recover) pitch = 0.2 * (left / 0.75)
       curl = Math.sin(time * 5) * 0.08
     }
+    let bank = 0
+    const age = this.time - this.hitAt[id]!
+    if (this.hitGeneration[id] === enemy.generation && age >= 0 && age < .39) {
+      const trace = transfers[this.recoil[id]!]!
+      const progress = Math.min(1,age/(.32*trace.duration))
+      const mode = this.reaction[id]
+      const effort = this.strike[id]! * Math.sin(progress * Math.PI) * (1-progress)
+      const flash = mode === 3 ? Math.cos(age * 56) : mode === 2 ? .27 : 1
+      pitch += trace.pitch * effort * flash * (mode === 4 ? -1 : .68)
+      curl += effort * (mode === 1 ? 1.48 : .76) * trace.drive
+      bank = this.roll[id]! * effort * trace.turn * 1.5
+      if (flying) fold += effort * (1 - trace.lift) * .8
+    }
     this.curl[id]! += (curl - this.curl[id]!) * Math.min(1, dt * 16)
     const upset = flies.upset[id]!
     this.euler.set(
       pitch,
       this.heading[id]!,
-      this.bank[id]! + (flies.lostWing[id] || 1) * upset * Math.PI + (upset ? Math.sin(time * 26) * 0.16 * upset : 0),
+      this.bank[id]! + bank + (flies.lostWing[id] || 1) * upset * Math.PI + (upset ? Math.sin(time * 26) * 0.16 * upset : 0),
     )
     const turn = this.lean[id]!.setFromEuler(this.euler)
     if (!visible || !this.ready) return
@@ -341,7 +382,7 @@ export class FliesView {
     const frozen = enemy.held > 0 || (enemy.statusTime > 0 && enemy.statusElement === 'ice') ? 1 : 0
     this.v.set(enemy.x, y, enemy.y)
     // Folded wings of one that lies on its back buzz now and then.
-    const beat = fold ? (state === FLIGHT.flail ? time * 70 : 0) : enemy.held > 0 ? id : time * 74
+    const beat = !flying ? (state === FLIGHT.flail ? time * 70 : 0) : enemy.held > 0 ? id : time * 74
     this.add(
       bug,
       this.v,
@@ -388,20 +429,22 @@ export class FliesView {
     const id = event.targetId ?? 0
     const turn = this.lean[id]!
     const size = SIZE[bug]
+    const family = deliveryOf(event)
+    const trace = impactTransfer(event)
     const heavy =
-      event.weapon === 'shotgun' ||
-      event.weapon === 'rocket' ||
+      (family === 'scatter' && (event.pelletTravel ?? 0) < 4.75) ||
+      family === 'explosion' ||
       event.source === 'explosion' ||
       event.powerId === 'meteor' ||
       event.powerId === 'quake'
     const blade =
-      event.weapon === 'katana' || event.weapon === 'censer' || event.powerId === 'blades' || event.powerId === 'scythe'
+      family === 'blade' || event.weapon === 'censer' || event.powerId === 'blades' || event.powerId === 'scythe'
     const cut = (id + Math.round(4 * Math.atan2(event.dy,event.dx)) + 16) % 4
-    const roll = Math.random()
+    const roll = (responseIndex(event)+.5)/5
     const missing = event.lostWing ? (event.lostWing > 0 ? 3 : 12) : 0
     const base = this.v.set(event.x, event.z - 0.7 + (bug === 'spitter' ? .20 : .12), event.y).clone()
     const frozen = event.element === 'ice' ? 1 : 0
-    const throwBy = heavy ? 5.5 : blade ? 3.8 : 2.4
+    const throwBy = (heavy ? 5.5 : blade ? 3.8 : 2.4) * trace.drive * impactWeight(event)
     const legs = LEGS
     const shed = (
       parts: number,
@@ -429,9 +472,9 @@ export class FliesView {
       p.size = size
       p.turn.copy(turn)
       p.at.copy(p.middle).multiplyScalar(size).applyQuaternion(turn).add(base)
-      const side = (Math.random() - 0.5) * 2.4
-      p.speed.set(event.dx * push - event.dy * side, up + Math.random() * 1.4, event.dy * push + event.dx * side)
-      p.spin.set((Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin)
+      const side = (Math.random() - .5) * .94 + trace.turn * 1.12
+      p.speed.set(event.dx * push - event.dy * side, up * trace.lift + Math.random() * .8, event.dy * push + event.dx * side)
+      p.spin.set((Math.random() - .5) * spin * trace.pitch, (Math.random() - .5) * spin, trace.turn * spin * .48)
       p.curl = this.curl[id]!
       p.rest = rest
       p.buzz = buzz
@@ -599,6 +642,7 @@ export class FliesView {
   clear() {
     for (const p of this.pieces) p.age = p.life
     this.seen.fill(-1)
+    this.hitGeneration.fill(-1)
     this.pools.count = this.globs.count = 0
   }
 

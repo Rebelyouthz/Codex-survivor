@@ -1479,6 +1479,11 @@ const SIGNATURES: Record<string, { clip: string; rate: number; level: number; vo
   hornetgun: { clip: 'fx-repeater', rate: 1.21, level: .37, voices: 3, gap: .045 },
   saltshot: { clip: 'fx-blunderbuss', rate: 1.14, level: .7, voices: 2, gap: .06 },
   glacerifle: { clip: 'fx-glassgun', rate: .84, level: .52, voices: 2, gap: .06 },
+  sawthorn: { clip: 'fx-chakram', rate: .82, level: .50, voices: 3, gap: .065 },
+  veindrinker: { clip: 'fx-revolver', rate: .73, level: .55, voices: 3, gap: .055 },
+  tidecoil: { clip: 'fx-geyser', rate: 1.36, level: .36, voices: 2, gap: .08 },
+  wraithbell: { clip: 'fx-lantern', rate: .71, level: .48, voices: 2, gap: .095 },
+  cindermaw: { clip: 'fx-blunderbuss', rate: .81, level: .68, voices: 2, gap: .09 },
   sunspike: { clip: 'fx-sunspike', rate: 1, level: 0.58, voices: 3, gap: 0.05 },
   foldbow: { clip: 'fx-foldbow', rate: 1, level: 0.46, voices: 3, gap: 0.04 },
   glassgun: { clip: 'fx-glassgun', rate: 1, level: 0.48, voices: 3, gap: 0.04 },
@@ -1510,8 +1515,9 @@ const MIX: Record<string, number> = {
 
 /** Which reload foley a weapon uses. */
 function reloadKit(weapon: string) {
-  if (weapon === 'hornetgun' || weapon === 'cinderlock') return 'light'
-  if (weapon === 'keelbolt') return 'heavy'
+  if (weapon === 'hornetgun' || weapon === 'cinderlock' || weapon === 'veindrinker') return 'light'
+  if (weapon === 'keelbolt' || weapon === 'tidecoil') return 'heavy'
+  if (weapon === 'sawthorn') return 'rifle'
   if (weapon === 'pistol' || weapon === 'smg' || weapon === 'nailer') return 'light'
   if (weapon === 'mortar') return 'heavy'
   if (weapon === 'rifle' || weapon === 'repeater') return 'rifle'
@@ -1524,13 +1530,17 @@ const challengeSounds = {
   emberkite:'fx-emberfan', hailwheel:'fx-rimegate', thornshot:'fx-bonefan', voltlance:'fx-prismray',
   gravechoir:'fx-lantern', firefault:'fx-geyser', glacialrift:'fx-avalanche', briarwell:'fx-bramble',
   thunderhead:'fx-boltstep', twinfall:'fx-bolide',
+  razorwing:'fx-crossbrand', soulfang:'fx-edgewatch', tidefork:'fx-galeheart', voidloom:'fx-frostchain', cindercoil:'fx-flame',
+  bloodmill:'fx-chakram', redtithe:'fx-censer', floodgate:'fx-geyser', nightveil:'fx-witchfire', blightpool:'fx-mire',
 } satisfies Record<TrialPower,string>
 export function combatSound(event: CombatEvent): string | undefined {
   if (event.type === 'power' && event.powerId && isTrialPower(event.powerId))
     return event.powerPhase === 'impact' ? undefined : challengeSounds[event.powerId]
   if (isTrialManual(event.weapon)) {
     if (event.type === 'special') return SIGNATURES[event.weapon].clip
-    if (event.weapon === 'saltshot' && (event.type === 'reload' || event.type === 'loaded'))
+    if (event.weapon === 'veindrinker' && event.type === 'reload') return 'fx-cylinder'
+    if (event.weapon === 'wraithbell' && event.type === 'reload') return 'fx-cell'
+    if ((event.weapon === 'saltshot' || event.weapon === 'cindermaw') && (event.type === 'reload' || event.type === 'loaded'))
       return event.type === 'reload' ? 'reload-shells' : 'pump'
   }
   if (isFieldWeapon(event.weapon)) {

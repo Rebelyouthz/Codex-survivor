@@ -1,3 +1,4 @@
+import { Responses } from './anatomy.ts'
 import { JUMP_METRES } from './electric.ts'
 import { outfit } from './outfit.ts'
 import { SurveyView, mirrorLens } from './surveyView.ts'
@@ -337,6 +338,7 @@ export async function openSunGate(
       stick = new V(),
       motion = new V(),
       thrust = new V()
+    const responses = new Responses()
     const keys = new Set<string>(),
       foes: Foe[] = []
     const pad = get('.sunstick')
@@ -1036,8 +1038,7 @@ export async function openSunGate(
         if (!plan?.char) spray.emit(pos, boss ? (execute ? 3.16 : 2) : 1.31, dir, execute ? 82 : lethal ? 34 : 7)
       }
       e.spin = plan ? clamp(plan.spin, -3, 3) * 0.51 : (bullet ? 0.12 : heavy ? 1.32 : -0.58) * (e.turn % 2 ? 1 : -1)
-      a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal)
-      const contact: Partial<CombatEvent> = {
+      const contact: Partial<CombatEvent> & Pick<CombatEvent,'weapon'|'element'> = {
         weapon, element, source: companion ? 'pet' : conductor ? 'round-arc' : weapon,
         round: bullet && !conductor ? kit.round : undefined, priorPasses,
         pelletTravel: bullet && kit.spread ? distance : undefined,
@@ -1045,6 +1046,8 @@ export async function openSunGate(
           (!companion && !bullet && combo === 2) ? 'leg' : part === 'body' ? 'core' : 'arm',
         trauma: damage / e.max, targetId: foes.indexOf(e),
       }
+      responses.stamp(contact, lethal)
+      a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal, contact)
       if (lethal) {
         pack?.kill()
         e.dead = 0.001

@@ -38,10 +38,10 @@ test('power workshop charges only once per upgrade and preserves the tuning', ()
   const p = new Progression({
     buildings: { questboard: 3 },
     unlockedStage: 4,
-    deeds: { burned: 150, dead: 180, trials: 2, wardens: 5 },
+    deeds: { burned: 150, dead: 1100, trials: 2, wardens: 5, flyers: 125, champions: 16, field: 45, powers: 650 },
     perfectDodges: 15,
     bestChain: 200,
-    ledger: { hunt: { shot: 50, electric: 50 } },
+    ledger: { hunt: { shot: 50, electric: 50, spiders: 45, heavy: 75, poison: 70 } },
     workshop: { parts: 3 * count, powers: Object.fromEntries(Object.keys(CIRCUITS).map((id) => [id, 3])) },
     resources: { essence: 6 * count, ore: 3 * count, scrap: 3 * count },
   })

@@ -133,8 +133,9 @@ const boxes: Partial<Record<WeaponId, THREE.Vector3>> = {
   rifle: new THREE.Vector3(-.065, -.081, .186),
   machineGun: new THREE.Vector3(-.099, -.101, .17),
 }
-for (const id of ['keelbolt', 'hornetgun', 'saltshot', 'glacerifle'] as const)
+for (const id of ['keelbolt', 'hornetgun', 'saltshot', 'glacerifle', 'sawthorn', 'tidecoil', 'wraithbell', 'cindermaw'] as const)
   boxes[id] = new THREE.Vector3(-.073, -.09, .21 * gunProfiles[id].length)
+boxes.veindrinker = new THREE.Vector3(-.065, -.061, .12)
 for (const id of ['harpoon', 'viper', 'shard'] as const)
   boxes[id] = new THREE.Vector3(-.076, -.114, .26 * gunProfiles[id].length)
 
@@ -192,6 +193,10 @@ const cloths: Record<SetId, readonly [Finish, Finish]> = {
   Sunwatch: [
     [0x752d19, 0.68, 0.08],
     [0xffbf4f, 0.7, 0.25],
+  ],
+  Nacre: [
+    [0x104a52, 0.49, 0.2],
+    [0xe8c880, 0.72, 0.21],
   ],
   Nightglass: [
     [0x211c39, 0.23, 0.21],

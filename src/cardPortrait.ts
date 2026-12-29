@@ -90,6 +90,11 @@ const sheets = [
     'hailwheel thornshot voltlance',
     'gravechoir firefault glacialrift',
     'briarwell thunderhead twinfall',
+  ], [
+    'sawthorn veindrinker tidecoil wraithbell cindermaw',
+    'razorwing soulfang tidefork voidloom cindercoil',
+    'bloodmill redtithe floodgate nightveil blightpool',
+    'scarlet-thread hollow-heart rimeheart drowned-pearl witch-oath',
   ],
 ]
 

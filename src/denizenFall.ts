@@ -1,3 +1,4 @@
+import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
 import * as T from 'three'
 import { denizens, type Denizen } from './burrow.ts'
 import type { CombatEvent, ElementId } from './combat.ts'
@@ -142,6 +143,8 @@ export class DenizenFall {
   private angle = 0
   private force = 0
   private wave = 0
+  private trace: Transfer = transfers[0]
+  private wash = false
   private band = 0
   private element: ElementId = 'physical'
   private cut = false
@@ -181,7 +184,9 @@ export class DenizenFall {
     this.side = Math.sign(Math.abs(rx)>.14 ? rx : grazing || (swap & 1 ? -1 : 1))
     this.forward = rz/dist
     this.band = e.zone === 'head' ? .98 : e.zone === 'leg' ? .28 : .65
-    this.force = Math.min(1.18, kick(e)*transfer(e)*intensity(e))
+    this.trace = impactTransfer(e)
+    this.wash = e.affinity === 'water'
+    this.force = Math.min(1.18, kick(e)*transfer(e)*intensity(e)*impactWeight(e))
     this.wave = Math.min(1.35, (this.age < .105 ? .38*this.wave : 0) + this.force +
       .27*clamp(e.trauma ?? .25) + .035*Math.min(4,e.grouping ?? 0))
     this.age = 0
@@ -199,10 +204,11 @@ export class DenizenFall {
     this.scale.copy(body.scale)
     this.orientation.copy(body.quaternion)
     for (let i=0;i<body.skeleton.bones.length;i++) this.saved[i].copy(body.skeleton.bones[i].quaternion)
-    const travel = this.force * (type === 'scarab' ? 1.11 : .94)
-    this.x = e.dx/dist*travel
-    this.z = e.dy/dist*travel
-    this.angle = yaw + .42*grazing + this.side*(this.cut ? .67 : .32*this.band)*this.force
+    const travel = this.force * (type === 'scarab' ? 1.11 : .94) * (this.wash ? 1.25 : 1)
+    const lateral = this.side * this.trace.turn * .17
+    this.x = (e.dx*this.trace.drive + e.dy*lateral)/dist*travel
+    this.z = (e.dy*this.trace.drive - e.dx*lateral)/dist*travel
+    this.angle = yaw + .42*grazing + this.side*((this.cut ? .67 : .32*this.band) + .43*this.trace.turn)*this.force
     this.landing = Math.min(.66, .32 + .086*this.force + .13*Math.max(0,this.from.y-.2))
     return contact
   }
@@ -215,17 +221,19 @@ export class DenizenFall {
     for (let i=type==='scarab'?0:1; i<bones.length; i++) {
       const u=type==='scarab' ? (i ? Math.floor((i-1)/2)%3/3+.21 : .54) : i/(bones.length-1)
       const distance=Math.abs(u-this.band)
-      const t=Math.max(0,this.age-.09*distance)
-      const impulse=this.wave*(sin(t*26)+voltage)*exp(-9*t)*(1-distance)
+      const trace=this.trace
+      const t=Math.max(0,this.age/trace.duration-(.04+.53*trace.delay)*distance)
+      const rebound=trace.recoil*sin(t*47)
+      const impulse=this.wave*(sin(t*(this.wash ? 16 : 26))+voltage-rebound)*exp(-9*t)*(1-distance)
       if (type==='scarab') {
         if (i===0) {
           bones[i].rotation.z -= .34*this.side*impulse
-          bones[i].rotation.x += .4*this.forward*impulse
+          bones[i].rotation.x += .4*this.forward*impulse*trace.pitch
         } else bones[i].rotation.z += (i%2 ? 1 : -.85)*this.side*.68*impulse
       } else {
-        bones[i].rotation.x += .27*this.forward*impulse
+        bones[i].rotation.x += .27*this.forward*impulse*trace.pitch
         bones[i].rotation.z -= .21*this.side*impulse
-        if (this.cut) bones[i].rotation.y += .26*this.side*impulse
+        bones[i].rotation.y += ((this.cut ? .26 : 0) + .12*trace.turn)*this.side*impulse
       }
     }
   }
@@ -249,7 +257,7 @@ export class DenizenFall {
     const spring=4*bounce*(1-bounce)
     const size=denizens[type].size
     const ground=size*(type==='snake' ? .47 : type==='scarab' ? .188 : .143)
-    const lift=.064+(.21+.14*this.band)*this.force+(type==='scarab' ? .216 : 0)
+    const lift=.064+(.21+.14*this.band)*this.force*this.trace.lift+(type==='scarab' ? .216 : 0)
     const y=this.from.y+(ground-this.from.y)*f*f + lift*(4*f*(1-f)+.23*spring)
     body.position.set(this.from.x+slide*this.x, y-fade*size*1.14, this.from.z+slide*this.z)
     const s=ease(t/.38)
@@ -257,9 +265,9 @@ export class DenizenFall {
     const tremor=shock ? .45*sin(t*53)*exp(-2.2*t) : 0
     const pulse=(1-ease((t-.18)/(rest-.18)))*(hot ? 1.22 : 1)
     const rate=hot ? 1.32 : this.element==='poison' ? .71 : this.cut ? 1.13 : .91+.09*this.band
-    const clock=t*rate
+    const clock=t*rate/this.trace.duration
     const blend=ease(f*1.6)
-    const yaw=this.angle+this.side*.12*pulse*sin(clock*12)
+    const yaw=this.angle+this.side*(.12*pulse*sin(clock*12)+.24*this.trace.turn*(1-f))
     const roll=type==='scarab' ? -PI : type==='worm' ? -PI*.5 : 0
     this.turn.set(.12*spring,yaw,0,'YXZ')
     body.quaternion.setFromEuler(this.turn).slerp(this.orientation,1-settle)

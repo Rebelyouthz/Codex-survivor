@@ -1,4 +1,6 @@
+import { crest } from './relicInsignia.ts'
 const paths: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(crest).map(([id,[,shape,detail]]) => [id,shape+' '+detail])),
   block: 'M16 3 27 7v8q0 8-11 14Q5 23 5 15V7Z M16 7v17M9 10l7-3 7 3',
   interact:
     'M9 17V8a2 2 0 0 1 4 0v7-10a2 2 0 0 1 4 0v10-8a2 2 0 0 1 4 0v9-5a2 2 0 0 1 4 0v8q-1 9-9 9-5 0-8-5l-4-7q0-4 3-2l5 6',

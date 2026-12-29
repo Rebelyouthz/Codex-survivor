@@ -1,3 +1,4 @@
+import { crest as relicCrests, relief } from './relicInsignia.ts'
 import { MODEL, MAKERS, modelIds, type ModelId } from './makers.ts'
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
 import { artifacts, familyOf } from './coffer.ts'
@@ -1851,6 +1852,12 @@ const wearArt: Record<Extract<WearKind, `${string}-${string}`>, string> = {
   'watch-dial': coastIcon(true, 3),
   'watch-rings': coastIcon(true, 4),
   'watch-rays': coastIcon(true, 5),
+  'nacre-plate': relief(relicCrests['nacre-plate']),
+  'nacre-scale': relief(relicCrests['nacre-scale']),
+  'nacre-boots': relief(relicCrests['nacre-boots']),
+  'nacre-shell': relief(relicCrests['nacre-shell']),
+  'nacre-pearl': relief(relicCrests['nacre-pearl']),
+  'nacre-tears': relief(relicCrests['nacre-tears']),
   'night-mantle': coastIcon(false, 0, true),
   'night-stride': coastIcon(false, 1, true),
   'night-boots': coastIcon(false, 2, true),
@@ -2541,7 +2548,9 @@ const aliases: Record<string, string> = {
   rocket: 'launcher',
   health: 'heart',
 }
+for (const [id, enamel] of Object.entries(relicCrests)) if (!id.startsWith('nacre-')) art[id] = relief(enamel)
 const colors: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(relicCrests).map(([id,[tint]]) => [id,tint])),
   wood: '#fabb76',
   stone: '#c4e0ea',
   ore: '#a4ceee',

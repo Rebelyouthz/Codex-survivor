@@ -38,7 +38,7 @@ test('three foundries supply distinct models through Forge, caravan, field and e
     const { items } = game.state.inventory
     const base = items[0], mod = items.at(-1)!
     const rail = sockets(base).find(s => s.slot === m.slot)!
-    assert.equal(rail.options.length, 6)
+    assert.equal(rail.options.length, 7)
     for (const other of modelIds.filter(k => MODEL[k].slot === m.slot)) assert.ok(rail.options.includes(other))
     assert.ok(rail.options.includes(id))
     assert.ok(traits(id, GEAR.edge).includes('%'))
@@ -55,7 +55,7 @@ test('three foundries supply distinct models through Forge, caravan, field and e
     assert.equal(sim.player.maxMagazine, WEAPON_SPECS.pistol.magazine + m.capacity)
     effects.add(JSON.stringify(preview))
   }
-  assert.equal(effects.size, 15)
+  assert.equal(effects.size, 18)
 })
 
 test('one seeded roll still allocates exactly one eighth of field drops per rail', () => {

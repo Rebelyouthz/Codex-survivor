@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { type Breed, SPECIES } from './bestiary.ts'
+import { recordings } from './meshImpacts.ts'
 import { mediaFile } from './media.ts'
 import { type MeshyAction, type MeshyTrack } from './meshyAction.ts'
 import { type ClipName, MotionLibrary, type Pose } from './motion.ts'
@@ -36,44 +37,6 @@ const personal: Partial<Record<Breed,string>> = {
   ashguard:'chop', devil:'bash', rimejaw:'jab', frostseer:'sweep', veil:'slash',
   cantor:'howl', ashmaw:'sweep', lizard:'cut', draconian:'bash', rake:'slash',
 }
-
-// Multiple recordings per delivery, with specific bones, projectiles and
-// elements winning over a general reaction. Repeated hits rotate between ties.
-const reactions: [string, string[], string[]][] = [
-  ['', ['hurt','stagger'], ['collapse','headfall','fallFront']],
-  ['bullet', ['gun','hurt'], ['fallBack','slow','fallFront']],
-  ['scatter', ['stagger','back'], ['blast','thump']],
-  ['scatter near', ['stagger','thrown'], ['blast','thump']],
-  ['scatter far', ['gun','hurt'], ['fallBack','fallFront']],
-  ['burst bullet', ['gun','back'], ['spine','fallFront']],
-  ['beam', ['shock','back'], ['slow','spine']],
-  ['flame', ['stagger','neck'], ['slow','throat']],
-  ['element:ice', ['stagger','shock'], ['collapse','headfall']],
-  ['element:poison', ['gut','neck'], ['bleed','slow']],
-  ['shaft', ['bow','gut'], ['bleed','fallFront']],
-  ['blade', ['neck','hurt'], ['throat','collapse']],
-  ['thrust', ['gut'], ['bleed']],
-  ['cut:rising', ['face','thrown'], ['trip','thump']],
-  ['zone:head', ['head','face'], ['headfall','slow']],
-  ['bullet zone:head', ['head','face'], ['headfall','fallBack']],
-  ['piercing', ['back','gun'], ['spine','fallFront']],
-  ['exit bullet', ['back','gun'], ['spine','fallFront']],
-  ['explosion', ['thrown','stagger'], ['blast','trip']],
-  ['ammo:dumdum', ['stagger','thrown'], ['blast','thump']],
-  ['ammo:hollow', ['gut','neck'], ['bleed','collapse']],
-  ['ammo:armor', ['gun','back'], ['spine','fallFront']],
-  ['piercing bullet', ['back','gun'], ['spine','fallFront']],
-  ['blade zone:leg', ['gut','stagger'], ['trip','collapse']],
-  ['blade zone:head', ['neck','face'], ['throat','headfall']],
-  ['electric-round', ['gun','back'], ['collapse','spine']],
-  ['electric-round round-arc', ['shock','stagger'], ['electric','thump']],
-  ['lightning', ['shock'], ['electric']],
-  ['element:electric', ['shock'], ['electric']],
-  ['element:fire', ['stagger','hurt'], ['slow','throat']],
-  ['magic', ['gut','neck'], ['collapse','thump']],
-  ['heavy', ['stagger','face'], ['thump','trip']],
-  ['blunt', ['stagger','gut'], ['trip','blast']],
-]
 
 /** The LOD skin was transferred from the service's GLB to the shipping cut
  * topology during packing. No per-actor skeletons or animation mixers here. */
@@ -138,10 +101,8 @@ export class MeshyMotionBank {
       add('attack','ward',['move:howl'])
     }
     add('attack','signature',undefined,own)
-    for (const [key,hit,death] of reactions) {
-      const tags = key ? key.split(' ') : undefined
-      for (const clip of hit) add('hit',clip,tags)
-      for (const clip of death) add('death',clip,tags)
+    for (const action of ['hit','death'] as const) {
+      for (const clip of recordings.field[action]) add(action,clip).captures = 'field'
     }
   }
 

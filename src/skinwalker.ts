@@ -1,3 +1,4 @@
+import { impactTransfer, impactWeight } from './impactMotion.ts'
 import { intensity, pressureAt } from './woundTrack.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -128,10 +129,10 @@ export class SkinwalkerView {
   hit(e: CombatEvent, blood: number) {
     if (this.id !== e.targetId || this.generation !== e.targetGeneration) return false
     const [duration, impulse] = hunterImpulse(e)
-    this.woundTime = this.recovery = duration
+    this.woundTime = this.recovery = duration * impactTransfer(e).duration
     this.motion?.react(e)
     this.side = Math.sign(e.eccentricity || e.dy) || 1
-    this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse * intensity(e))
+    this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse * intensity(e) * impactWeight(e))
     if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
       this.damage?.mark(e)
       if (e.exitX !== undefined) this.damage?.mark(e, true)
@@ -148,10 +149,12 @@ export class SkinwalkerView {
     this.initialTurn = this.root.rotation.y
     const [, , , travel, spin] = hunterImpulse(e)
     const pinned = this.fall === 'crush' || this.fall === 'freeze'
-    this.spin = pinned ? 0.22 : spin * (0.65 + Math.min(0.69, Math.abs(e.eccentricity || 0)))
-    const force = pinned ? 0 : travel * intensity(e) * (e.zone === 'leg' ? 0.61 : 1)
-    this.dx = e.dx * force
-    this.dy = e.dy * force
+    const trace = impactTransfer(e)
+    this.spin = pinned ? .22 * trace.turn : spin * (0.65 + Math.min(0.69, Math.abs(e.eccentricity || 0))) + .9 * trace.turn
+    const force = pinned ? 0 : travel * intensity(e) * impactWeight(e) * (e.zone === 'leg' ? 0.61 : 1)
+    const lateral = .13 * this.side * trace.turn
+    this.dx = (e.dx * trace.drive + e.dy * lateral) * force
+    this.dy = (e.dy * trace.drive - e.dx * lateral) * force
     this.root.position.x = e.x
     this.root.position.z = e.y
     this.root.updateMatrixWorld(true)

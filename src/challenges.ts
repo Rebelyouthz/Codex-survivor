@@ -4,8 +4,8 @@ import type { WearKind } from './sets.ts'
 import type { ModelId } from './makers.ts'
 import type { TrialArm } from './trialArms.ts'
 
-export const shelves = ['Hunts', 'Weapons', 'Journeys', 'Camp'] as const
-export const sheets = ['hunt', 'arms', 'journey', 'camp'] as const
+export const shelves = ['Hunts', 'Weapons', 'Journeys', 'Camp', 'Relics'] as const
+export const sheets = ['hunt', 'arms', 'journey', 'camp', 'relics'] as const
 export type Ledger = {
   hunt: Hunt
   claimed: string[]
@@ -154,6 +154,35 @@ export function catalogue(buildings: Buildings): Goal[] {
   add('tree','New Growth','Reach profile level 10',10,s=>s.hero.level,tokens(2))
   add('mask','Behind the Counter','Open the Black Market',1,s=>s.ledger.market,coins(4))
   add('compass','A Name in Every Port','Trade on the Black Market 8 times',8,s=>s.ledger.trades,item('night-shards','Legendary'))
+  // The fifth plate is appended intact so older medals retain their coordinates.
+  add('red-saw','Sawtooth','Defeat 90 enemies with the katana',90,deed('cuts'),arm('sawthorn'))
+  add('blood-price','Blood Price','Defeat 12 vampires',12,hunt('vampires'),arm('veindrinker'))
+  add('sluice','Water Hammer','Land 18 perfect reloads',18,s=>s.perfectReloads,arm('tidecoil'))
+  add('dirge','Funeral Bell','Fell 125 cultists or cantors',125,hunt('cult'),arm('wraithbell'))
+  add('coal','Furnace Mouth','Fell 20 devils or Cinder Maws',20,hunt('demons'),arm('cindermaw'))
+
+  add('red-flight','Shear Line','Bring down 125 flyers',125,deed('flyers'),arm('razorwing'))
+  add('ivory','Pale Ivory','Defeat 16 champions',16,deed('champions'),arm('soulfang'))
+  add('three-tines','Three Tines','Defeat 40 foes with electricity',40,hunt('electric'),arm('tidefork'))
+  add('spool','Dark Weaver','Hunt 45 Barrow Weavers',45,hunt('spiders'),arm('voidloom'))
+  add('fire-coil','Fire Serpent','Burn 90 foes to death',90,deed('burned'),arm('cindercoil'))
+
+  add('red-wheel','Grist','Fell 75 brutes or chargers',75,hunt('heavy'),arm('bloodmill'))
+  add('tribute','Scarlet Offering','Defeat 4 Wardens',4,deed('wardens'),arm('redtithe'))
+  add('deluge','The Flood','Fell 45 foes using terrain',45,deed('field'),arm('floodgate'))
+  add('black-sun','Veil of Night','Defeat 650 enemies with automatic powers',650,deed('powers'),arm('nightveil'))
+  add('bloom','Foul Water','Defeat 70 enemies with poison',70,hunt('poison'),arm('blightpool'))
+
+  add('nacre-shellback','Shellback','Defeat 25 champions',25,deed('champions'),item('nacre-plate','Epic'))
+  add('nacre-skin','Deep Scales','Hunt 65 reptilian scouts or lizards',65,hunt('scales'),item('nacre-scale','Rare'))
+  add('nacre-path','Soundings','Survive 30 minutes across runs',1800,deed('seconds'),item('nacre-boots','Rare'))
+  add('nacre-echo','Low Tide','Open 14 war chests',14,deed('chests'),item('nacre-shell','Epic'))
+  add('nacre-eye','Eye of the Storm','Score 160 electric kills',160,hunt('electric'),item('nacre-pearl','Epic'))
+  add('nacre-song','Siren Song','Defeat 9 Wardens',9,deed('wardens'),item('nacre-tears','Legendary'))
+  add('green-glass','Sea Glass','Score 75 headshot kills with manual weapons',75,hunt('head'),item('lind-swell','Rare'))
+  add('reef','Coral Feed','Score 550 ranged kills',550,deed('bullets'),item('mork-reef','Epic'))
+  add('resound','Echo Chamber','Land 55 perfect reloads',55,s=>s.perfectReloads,item('svale-echo','Epic'))
+  add('relic-key','Treasury Key','Clear 9 trial stones',9,deed('trials'),tokens(4))
   return list
 }
 

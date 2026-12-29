@@ -64,6 +64,7 @@ export const GUN_MATERIALS = {
   ember: new THREE.MeshBasicMaterial({ color: 0xff8a57 }),
   violet: new THREE.MeshBasicMaterial({ color: 0xd28cff }),
   ice: new THREE.MeshBasicMaterial({ color: 0x74ecff }),
+  garnet: new THREE.MeshBasicMaterial({ color: 0xff2454 }),
 }
 type Material = keyof typeof GUN_MATERIALS
 
@@ -276,6 +277,192 @@ function ventedShroud(kit: Kit, radius: number, from: number, to: number, holes:
   }
 }
 
+/** Forged and engraved plates. The bevel follows the actual silhouette,
+ * including the negative space between the hooks. */
+function plate(outline: THREE.Shape, depth: number) {
+  return new THREE.ExtrudeGeometry(outline, {
+    depth, steps: 1, curveSegments: 7, bevelSegments: 1, bevelSize: .0018, bevelThickness: .0016,
+  }).translate(0, 0, -depth / 2)
+}
+
+function reliquary(
+  id: 'sawthorn' | 'veindrinker' | 'tidecoil' | 'wraithbell' | 'cindermaw',
+  body: Kit, action: Kit, mag: Kit, length: number, width: number,
+) {
+  const L = length, w = width * .83, pistol = id === 'veindrinker'
+  const patina = id === 'tidecoil', dragon = id === 'cindermaw', bell = id === 'wraithbell'
+  const stone = patina ? 'glow' : dragon ? 'ember' : bell ? 'violet' : 'garnet'
+  const trim = id === 'sawthorn' || pistol ? 'bright' : 'brass'
+  grip(body, pistol ? 'dark' : 'wood', 0, .19, pistol ? .29 : .17)
+  triggerGroup(body, .04)
+  body.box('metal', w, .102, L * .49, 0, BORE - .014, L * .119, .016)
+  body.tube(trim, .046, .044, 0, BORE, -.123 * L, 12)
+  if (!pistol) {
+    // Raked comb, heel and inlaid tang. The three moving subassemblies
+    // share Liv's existing grip, bolt travel and magazine seat.
+    body.box(bell || id==='sawthorn' ? 'wood' : 'dark', .082,.102,.286, 0,BORE-.043,-.19, .021,-.245)
+    body.box(trim,.086,.137,.021, 0,BORE-.081,-.32,.006,-.245)
+    body.box('metal',.076,.144,.034, 0,BORE-.084,-.346,.009,-.245)
+    for (const sign of [-1, 1])
+      body.box(trim,.005,.009,.165, sign*.041,BORE-.05,-.212,.001,-.245)
+    if (bell || patina) {
+      action.tube('dark',.049,.35*L,0,BORE+.029,.099*L,12)
+      for (const z of [-.033,.25]) action.tube('brass',.052,.014,0,BORE+.029,z*L,12)
+    } else {
+      action.box('dark',w+.008,.058,.31*L,0,BORE+.051,.099*L,.01)
+      action.box(stone,.024,.009,.098,0,BORE+.081,.132*L,.003)
+    }
+    for (const sign of [-1, 1]) {
+      if (!bell && !patina) for (let k=0;k<4;k++)
+        action.box(trim,.006,.034,.009,sign*(w/2+.005),BORE+.054,.008+k*.024,.001,-.45)
+      body.tube(trim,.008,.28*L,sign*w*.49,BORE-.024,.15*L,8)
+    }
+    if (dragon) {
+      for (const side of [-1,0,1]) {
+        mag.add(cylinder(.028,.028,.14,10),'metal', side*.051, -.034,.21*L,Math.PI/2)
+        mag.add(cylinder(.031,.031,.026,10),'brass', side*.051,-.099,.21*L,Math.PI/2)
+        mag.add(cylinder(.022,.022,.028,10),'ember', side*.051,-.101,.21*L,Math.PI/2)
+      }
+    } else {
+      mag.box('metal',w*.73,.171,.098,0,BORE-.129,.21*L,.014,-.12)
+      for (const sign of [-1,1]) {
+        mag.box(stone,.008,.097,.022,sign*w*.363,BORE-.137,.21*L,.003,-.12)
+        mag.box(trim,.009,.01,.054,sign*w*.373,BORE-.17,.21*L,.002,-.12)
+      }
+      mag.box(trim,w*.87,.027,.107,0,BORE-.209,.21*L+.009,.005,-.12)
+    }
+  }
+  if (id === 'sawthorn') {
+    // The magazine feeds a single serrated cutter up between the rails.
+    for (const sign of [-1,1]) {
+      body.tube('dark',.031,.64*L,sign*.039,BORE,.668*L,10)
+      body.tube('bright',.034,.035,sign*.039,BORE,.963*L,10)
+      body.tube('metal',.019,.008,sign*.039,BORE,.984*L,10)
+      body.box('garnet',.008,.01,.403*L,sign*.069,BORE,.71*L,.002)
+      const thorns = Array.from({length:36},(_,i) =>
+        new THREE.Vector3(sign*(.039+.034*Math.cos(i*.42)),.034*Math.sin(i*.42),L*(.35+.40*i/35)))
+      body.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(thorns),41,.005,6,false),'garnet',0,BORE,0)
+    }
+    const edge = new THREE.Shape()
+    edge.moveTo(-.212,0)
+    edge.quadraticCurveTo(.04,-.105,.194,-.049)
+    edge.lineTo(.194,-.113)
+    for (let i=0;i<7;i++) {
+      const u=.194-i*.051
+      const v=-.113+i*i*.00088
+      edge.quadraticCurveTo(u-.017,v+.023,u-.045,v-.027)
+      edge.lineTo(u-.051,-.113+(i+1)*(i+1)*.00088)
+    }
+    edge.closePath()
+    action.add(plate(edge,.018),'bright',0,BORE-.023,.704*L,0,Math.PI/2)
+    action.box('metal',.053,.091,.081,0,BORE-.052,.487*L,.006)
+    action.add(cylinder(.033,.033,.066,12),'bright',0,BORE-.061,.49*L,0,Math.PI/2)
+    action.add(cylinder(.019,.019,.071,8),'garnet',0,BORE-.061,.49*L,0,Math.PI/2)
+    body.box('metal',.104,.051,.127,0,BORE-.029,.408*L,.012)
+  } else if (pistol) {
+    // A six-fluted, hand-fed cylinder and a ruby reservoir under the bore.
+    body.tube('dark',.044,.63*L,0,BORE,.68*L,8)
+    for (const z of [.54,.84,.965]) body.tube('bright',.048,.022,0,BORE,L*z,8)
+    body.tube('dark',.024,.018,0,BORE,L-.008,14)
+    action.tube('dark',.075,.127,0,BORE,.205*L,18)
+    for (let k=0;k<6;k++) {
+      const a = k*Math.PI/3
+      action.tube('metal',.016,.112,.066*Math.cos(a),BORE+.066*Math.sin(a),.205*L,8)
+    }
+    action.tube('bright',.079,.012,0,BORE,.047,18)
+    action.box('bright',.021,.067,.034,0,BORE+.052,-.025,.006,-.45)
+    action.add(cylinder(.025,.025,.096,10),'bright',0,BORE+.007,-.021,0,Math.PI/2)
+    action.add(cylinder(.014,.014,.1,10),'garnet',0,BORE+.007,-.021,0,Math.PI/2)
+    mag.box('dark',.086,.075,.096,0,-.021,.123,.012)
+    mag.tube('garnet',.027,.179,0,BORE-.064,.277,12)
+    for (const z of [.184,.369]) mag.tube('bright',.031,.023,0,BORE-.064,z,12)
+    const fang = new THREE.Shape()
+    fang.moveTo(-.016,0)
+    fang.quadraticCurveTo(-.011,-.062,.037,-.102)
+    fang.quadraticCurveTo(.017,-.052,.016,0)
+    for (const side of [-1,1]) {
+      const z = .31+side*.063
+      mag.add(plate(fang,.019),'bright',0,BORE-.102,z,0,Math.PI/2)
+      mag.add(cylinder(.022,.02,.027,10),'bright',0,BORE-.096,z,Math.PI/2)
+      body.tube('garnet',.006,.178,side*.039,BORE+.017,.296,7)
+      body.add(new THREE.OctahedronGeometry(.021).scale(.48,1.5,1),'garnet',side*.045,-.104,-.041,.29)
+    }
+    body.box('bright',.014,.028,.03,0,BORE+.053,L*.9,.004)
+  } else if (patina) {
+    body.tube('brass',.063,.55*L,0,BORE,L*.595,16)
+    body.tube('glow',.066,.35*L,0,BORE,L*.611,16)
+    const spiral = Array.from({length:61},(_,i) =>
+      new THREE.Vector3(.07*Math.cos(i*.25),.07*Math.sin(i*.25),L*(.434+.36*i/60)))
+    body.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spiral),52,.009,7,false),'bright',0,BORE,0)
+    const hose = [[.38,-.048],[.42,-.124],[.56,-.152],[.72,-.119],[.82,-.048]].map(
+      ([z,y])=>new THREE.Vector3(0,y,z*L))
+    body.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hose),22,.015,8,false),'brass',0,BORE,0)
+    body.add(cylinder(.017,.017,.106,10),'brass',0,BORE+.105,.401*L,Math.PI/2)
+    body.add(new THREE.TorusGeometry(.056,.007,6,16),'brass',0,BORE+.154,.401*L,Math.PI/2)
+    for (let i=0;i<3;i++) body.add(cylinder(.005,.005,.112,6),'brass',0,BORE+.154,.401*L,0,i*Math.PI/3)
+    for (const pos of [.401,.826]) body.tube('brass',.089,.046,0,BORE,L*pos,16)
+    for (let k=-1;k<=1;k++) {
+      const x = .054*k
+      body.tube('dark',.027,.128*L,x,BORE,.927*L,12)
+      body.tube('bright',.026,.018,x,BORE,.982*L,12)
+      body.tube('glow',.014,.021,x,BORE,.983*L,12)
+    }
+    action.tube('brass',.043,.084,0,BORE+.084,.307*L,12)
+    action.tube('glow',.032,.04,0,BORE+.084,.273*L,12)
+  } else if (bell) {
+    body.tube('dark',.035,.49*L,0,BORE,L*.563,12)
+    body.tube('metal',.045,.172*L,0,BORE,L*.861,16,.092)
+    body.tube('brass',.092,.039*L,0,BORE,L*.971,16,.125)
+    body.tube('dark',.11,.013,0,BORE,L-.009,16)
+    body.tube('violet',.059,.024,0,BORE,L-.012,12)
+    for (const z of [.36,.422,.662,.746]) body.tube('brass',.046,.023,0,BORE,L*z,12)
+    for (let k=0;k<4;k++) {
+      const a = k*Math.PI/2
+      body.add(new THREE.OctahedronGeometry(.034).scale(.63,.63,2.69),'violet',
+        .051*Math.cos(a),BORE+.051*Math.sin(a),.542*L)
+      body.box('brass',.013,.018,.157*L,.065*Math.cos(a),BORE+.065*Math.sin(a),.864*L,.004,0,.26,a)
+    }
+    action.add(new THREE.TorusGeometry(.049,.009,6,16),'brass',0,BORE+.103,.04)
+    action.add(new THREE.OctahedronGeometry(.033),'violet',0,BORE+.103,.04)
+    for (const sign of [-1,1]) {
+      body.add(new THREE.TorusGeometry(.056,.009,6,16),'brass',sign*.053,BORE+.012,.117,0,Math.PI/2)
+      body.add(new THREE.IcosahedronGeometry(.047,1),'violet',sign*.041,BORE+.012,.117)
+      for (let i=0;i<3;i++)
+        body.add(new THREE.ConeGeometry(.012,.065,5),'brass',sign*.049,BORE+.068,.066+i*.045,-.66)
+    }
+  } else {
+    const cheek=new THREE.Shape()
+    cheek.moveTo(-.141,-.032)
+    cheek.lineTo(-.118,.023)
+    cheek.lineTo(-.021,.061)
+    cheek.lineTo(.131,.128)
+    cheek.lineTo(.074,.061)
+    cheek.lineTo(.157,.071)
+    cheek.lineTo(.108,.025)
+    cheek.lineTo(.168,-.06)
+    cheek.lineTo(.082,-.042)
+    cheek.quadraticCurveTo(.011,-.151,-.123,-.115)
+    cheek.quadraticCurveTo(.063,-.008,-.141,-.032)
+    for (const side of [-1,1]) {
+      const y = BORE+side*.051
+      body.tube('metal',.051,L*.665,0,y,L*.66,14)
+      body.tube('brass',.052,L*.053,0,y,L*.966,14)
+      body.tube('ember',.046,.014,0,y,L-.009,14)
+      body.tube('dark',.039,.014,0,y,L-.007,14)
+      body.add(plate(cheek,.024),'metal',side*.056,BORE+.048,L*.57,0,Math.PI/2)
+      body.add(new THREE.OctahedronGeometry(.023).scale(.73,.65,1.72),'ember',side*.071,BORE+.066,L*.585,.31)
+      for (let k=0;k<3;k++) {
+        body.add(new THREE.ConeGeometry(.012,.035,5),'bright',side*.056,BORE+.012,L*(.667+.042*k),Math.PI-.16)
+        body.add(new THREE.ConeGeometry(.009,.028,5),'bright',side*.056,BORE-.041,L*(.648+.042*k),.16)
+        body.tube(k===1?'ember':'brass',.052,.016,0,y,L*(.365+.053*k),10)
+      }
+      body.add(new THREE.ConeGeometry(.025,.143,6),'brass',side*.054,BORE+.125,L*.46,-1.03)
+    }
+    body.box('dark',.092,.044,.21*L,0,BORE-.043,.63*L,.008)
+    action.box('brass',.026,.035,.137,0,BORE+.089,.136,.004)
+  }
+}
+
 export function buildGun(id: GunId, length: number, width: number) {
   const body = new Kit()
   const factoryScope = new Kit()
@@ -283,6 +470,9 @@ export function buildGun(id: GunId, length: number, width: number) {
   const mag = new Kit()
   const L = length
   switch (id) {
+    case 'sawthorn': case 'veindrinker': case 'tidecoil': case 'wraithbell': case 'cindermaw':
+      reliquary(id,body,action,mag,L,width)
+      break
     case 'cinderlock':
     case 'keelbolt':
     case 'hornetgun':
@@ -992,7 +1182,8 @@ export function railModel(slot: 'sight' | 'barrel' | 'magazine', length: number,
 function buildRail(id: ModelId, length: number, small: boolean) {
   const kit = new Kit()
   const { maker, slot } = MODEL[id]
-  const enamel = maker === 'Svale' ? 'glow' : maker === 'Lind' ? 'ice' : 'ember'
+  const enamel = id === 'svale-echo' ? 'violet' : id === 'mork-reef' ? 'garnet' : id === 'lind-swell' ? 'glow'
+    : maker === 'Svale' ? 'glow' : maker === 'Lind' ? 'ice' : 'ember'
   if (slot === 'sight') {
     const z = length * .25
     const s = small ? .76 : 1
@@ -1001,7 +1192,23 @@ function buildRail(id: ModelId, length: number, small: boolean) {
       kit.box('brass', .008, .016, .082 * s, sign * .04 * s, .17, z, .003)
       kit.add(cylinder(.011, .011, .006, 10), 'metal', sign * .046 * s, .17, z, 0, Math.PI / 2)
     }
-    if (id === 'lind-prism') {
+    if (id === 'lind-swell') {
+      // Low eyepiece, steep wave-shaped hood and a larger front lens.
+      const y = .178 + .046 * s
+      kit.tube('metal',.039*s,.142*s,0,y,z,16,.061*s)
+      for (const sign of [-1,1]) {
+        const r = (sign < 0 ? .045 : .066) * s
+        kit.tube('brass',r,.018*s,0,y,z+sign*.063*s,16)
+        kit.tube('dark',r*1.04,.024*s,0,y,z+sign*.08*s,16)
+        kit.tube(enamel,r*.86,.011*s,0,y,z+sign*.093*s,16)
+        kit.tube('metal',r*.68,.003*s,0,y,z+sign*.099*s,16)
+        kit.tube(enamel,r*.3,.004*s,0,y,z+sign*.102*s,12)
+        kit.add(cylinder(.028*s,.028*s,.017*s,14),'dark',sign*.05*s,y,z,0,Math.PI/2)
+        kit.add(cylinder(.021*s,.021*s,.011*s,14),enamel,sign*.057*s,y,z,0,Math.PI/2)
+        kit.add(cylinder(.013*s,.013*s,.009*s,8),'brass',sign*.061*s,y,z,0,Math.PI/2)
+      }
+      kit.tube(enamel,.055*s,.007*s,0,y,z+.016*s,16)
+    } else if (id === 'lind-prism') {
       const y = .18 + .04 * s
       kit.tube('metal', .056*s, .115*s, 0,y,z,6)
       for (const side of [-1,1]) {
@@ -1039,13 +1246,26 @@ function buildRail(id: ModelId, length: number, small: boolean) {
     // All sleeves terminate at the original bore, including on the shortest pistol.
     const short = id === 'svale-short'
     const bull = id === 'mork-bull'
-    const r = bull ? .061 : id === 'mork-breaker' ? .064 : id === 'svale-whistle' ? .042 : .05
+    const r = bull ? .061 : id === 'mork-breaker' ? .064 : id === 'svale-whistle' ? .042 : id === 'svale-echo' ? .062 : .05
     const start = length * (short ? .71 : .56)
     const span = length * .985 - start
     kit.tube('metal',r,span,0,BORE,start+span/2,18)
     for (const t of [.09,.91]) kit.tube('brass',r+.005,span*.13,0,BORE,start+t*span,18)
     for (const t of [.19,.81]) kit.tube(enamel,r+.002,span*.032,0,BORE,start+t*span,18)
-    if (id === 'mork-breaker') {
+    if (id === 'svale-echo') {
+      // Three sets of opposed baffles and slanted violet exhaust slots.
+      for (const t of [.29,.50,.71]) {
+        const z = start + t * span
+        kit.tube('dark',r+.006,span*.166,0,BORE,z,12)
+        kit.tube('metal',r+.008,span*.048,0,BORE,z+span*.064,12)
+        for (const side of [-1,1]) {
+          kit.box('metal',.034,.079,span*.145,side*r,BORE,z,.006,.29)
+          kit.box('dark',.005,.059,span*.105,side*(r+.017),BORE,z,.001,.29)
+          kit.box(enamel,.005,.046,span*.051,side*(r+.02),BORE,z,.001,.29)
+        }
+        kit.box(enamel,.021,.005,span*.105,0,BORE+r+.006,z,.001)
+      }
+    } else if (id === 'mork-breaker') {
       for (const side of [-1,1]) for (const t of [.36,.65]) {
         kit.box('metal',.035,.089,span*.22,side*r,BORE,start+t*span,.006)
         kit.box('dark',.01,.048,span*.14,side*(r+.017),BORE,start+t*span,.002)
@@ -1074,8 +1294,30 @@ function buildRail(id: ModelId, length: number, small: boolean) {
     const len = (small ? .27 : .25) * (drum ? .83 : fast ? .91 : 1.08)
     const at = (t: number): [number, number] =>
       [top-t*len*Math.cos(rake),(small ? -.005 : .185)-t*len*Math.sin(rake)]
-    kit.box('dark', .07,len,small ? .082 : .102,0,...at(.5),.008,rake)
-    if (id === 'svale-twin') {
+    if (id !== 'mork-reef') kit.box('dark', .07,len,small ? .082 : .102,0,...at(.5),.008,rake)
+    if (id === 'mork-reef') {
+      // One curved feed with inset ruby slats. Draw the side profile once
+      // and use the same bend for the spine, ferrule and enamel.
+      const radius = .39
+      const segment = (from: number, to: number, halfWidth: number, depth: number, material: Material) => {
+        const outline = new THREE.Shape()
+        for (let i=0;i<18;i++) {
+          const angle = len / radius * (from + (to-from)*Math.min(i,17-i)/8) - rake
+          const r = radius + (i < 9 ? halfWidth : -halfWidth)
+          const x = r*Math.cos(angle) - radius*Math.cos(rake)
+          const y = -r*Math.sin(angle) - radius*Math.sin(rake)
+          if (i===0) outline.moveTo(x,y)
+          else outline.lineTo(x,y)
+        }
+        outline.closePath()
+        kit.add(plate(outline,depth),material,0,top,small ? -.005 : .185,0,Math.PI/2)
+      }
+      segment(0,1.08,small ? .039 : .05,.082,'dark')
+      segment(.28,.92,.035,.086,'metal')
+      for (const t of [.34,.50,.66,.82]) segment(t,t+.066,.026,.092,enamel)
+      segment(.93,1.04,.055,.1,'brass')
+      segment(1.035,1.085,.054,.099,enamel)
+    } else if (id === 'svale-twin') {
       for (const side of [-1,1]) {
         kit.box('metal',.043,len*.72,.094,side*.032,...at(.65),.006,rake)
         kit.box(enamel,.045,.02,.10,side*.032,...at(.98),.003,rake)

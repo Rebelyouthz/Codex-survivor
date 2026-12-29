@@ -14,19 +14,19 @@ const trip = (id: string, kills = 60): RunResult => ({
   hunt: {sidearm:kills, skeletons:kills, kills},
 })
 const village = Object.fromEntries(Object.entries(BUILDINGS).map(([id,b])=>[id,b.phases.length]))
-test('one hundred named goals, one tile each, no free prize on a clean profile',()=>{
+test('one hundred and twenty-five named goals, one tile each, no free prize on a clean profile',()=>{
   const game = new Progression()
   assert.equal(readyGoals(game.state).length,0)
-  assert.equal(CHALLENGES.length,100)
-  for(const key of ['title','id','task'] as const) assert.equal(new Set(CHALLENGES.map(g=>g[key])).size,100)
-  assert.equal(new Set(CHALLENGES.map(medallion)).size,100)
-  for(const name of ['hunt','arms','journey','camp']) {
+  assert.equal(CHALLENGES.length,125)
+  for(const key of ['title','id','task'] as const) assert.equal(new Set(CHALLENGES.map(g=>g[key])).size,125)
+  assert.equal(new Set(CHALLENGES.map(medallion)).size,125)
+  for(const name of ['hunt','arms','journey','camp','relics']) {
     const data = readFileSync(new URL('../public/art/challenges/'+name+'.webp',import.meta.url))
     assert.equal(data.toString('ascii',8,12),'WEBP')
     assert.ok(data.length>80_000)
   }
   for(const g of CHALLENGES){
-    assert.ok(g.target>0 && g.sheet<=3 && g.tile<25)
+    assert.ok(g.target>0 && g.sheet<=4 && g.tile<25)
     if(g.prize.kind==='item') assert.ok(ITEMS[g.prize.id])
     assert.equal(game.claimChallenge(g.id),false,g.id)
   }

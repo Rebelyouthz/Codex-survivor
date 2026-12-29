@@ -39,7 +39,7 @@ dialog.quest-wall {
 .quest-wall nav { display:flex; gap:4px; padding: 7px 10px }
 .quest-wall nav button { white-space:nowrap; flex:1 1 auto; background:#0b1b1ed9; font-size:clamp(14px,3.8vw,18px); padding: 2px 3px; border: 1px solid #d3e2e222 }
 .quest-wall nav button[aria-pressed=true] { border-color:#daa964; color: var(--gold); background: #30271f }
-.quest-wall nav [data-shelf="4"]:enabled { color: var(--mint) }
+.quest-wall nav [data-shelf="5"]:enabled { color: var(--mint) }
 .quest-wall nav [data-board=layout] { flex:0 0 36px; font-family: system-ui; font-size:19px }
 .quest-book { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(280px,1fr); align-content: stretch; gap: 10px; padding: 4px 12px 10px }
 .quest-grid,.quest-bazaar,.quest-record { overscroll-behavior: contain; touch-action: pan-y; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#af8d56 transparent }
@@ -123,4 +123,10 @@ dialog.quest-wall {
 @media (prefers-reduced-motion:no-preference) {
   .quest-record.new-seal .quest-medal { animation: board-strike .44s ease-out }
   @keyframes board-strike { 0% { transform:scale(.6) rotateY(-100deg) } 60% { transform:scale(1.13) rotateY(12deg) } }
+}
+
+@media (max-width: 485px) and (min-height: 510px) {
+  .quest-wall nav { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)) 38px; gap:4px; padding: 5px 10px }
+  .quest-wall nav button { min-height:32px; font-size:15px }
+  .quest-wall nav [data-board=layout] { grid-column:4; grid-row:1 / 3 }
 }

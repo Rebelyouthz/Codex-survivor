@@ -16,6 +16,7 @@ test('the palm carries the actual box to the belt and back while aiming across a
   for (const weapon of [
     'pistol', 'rifle', 'smg', 'machineGun', 'keelbolt', 'glacerifle',
     'hornetgun', 'saltshot', 'harpoon', 'viper', 'shard',
+    'sawthorn', 'veindrinker', 'tidecoil', 'wraithbell', 'cindermaw',
   ] as const) {
     const model = actors.modelFor(weapon)
     const magazine = model.getObjectByName('magazine')!

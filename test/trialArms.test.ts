@@ -24,7 +24,7 @@ function station(s: CombatSim, x: number, y: number, health = 1000) {
 
 test('every challenge arm is gated by a distinct claimed prize and has proper art and class', () => {
   const claimed = CHALLENGES.flatMap(g=>g.prize.kind === 'arm' ? [g.id] : [])
-  assert.equal(claimed.length, 15)
+  assert.equal(claimed.length, 30)
   const vault = TRIAL_ARMS.map(({id,rarity})=>({id,rarity}))
   const forged = new Progression({vault})
   const earned = new Progression({vault,ledger:{claimed}})
@@ -37,12 +37,12 @@ test('every challenge arm is gated by a distinct claimed prize and has proper ar
       assert.equal([...manuals,...powers].filter(c=>c.id === arm.id).length,Number(owned),arm.id)
     }
   }
-  for (const type of ['manual','auto','environment']) assert.equal(TRIAL_ARMS.filter(c=>cardType(c)===type).length,5)
+  for (const type of ['manual','auto','environment']) assert.equal(TRIAL_ARMS.filter(c=>cardType(c)===type).length,10)
   for (const arm of TRIAL_ARMS) {
     assert.equal(CHALLENGES.filter(g=>g.prize.kind==='arm' && g.prize.id===arm.id).length,1)
     assert.equal(deckCard(arm.id),arm)
     assert.ok(!VAULT_CARDS.some(c=>c===String(arm.id)))
-    assert.match(portraitMarkup(arm.id),/scene-15/)
+    assert.match(portraitMarkup(arm.id),/scene-1[56]/)
     assert.equal(cardType(arm)==='environment',isTrialTerrain(arm.id))
   }
 })
@@ -61,7 +61,7 @@ test('a claimed card survives reload and can be drawn, equipped and fired', () =
   assert.equal(sim.player.magazine,trialSpecs.cinderlock.magazine)
 })
 
-test('five distinct models, barrels, hot volleys and specials use the ordinary ammunition and hit pipeline', () => {
+test('all challenge models, barrels, hot volleys and specials use the ordinary ammunition and hit pipeline', () => {
   for (const {id} of trialManuals) {
     const {length,width} = gunProfiles[id]
     const {model,action,magazine} = buildGun(id,length,width)
@@ -91,7 +91,8 @@ test('five distinct models, barrels, hot volleys and specials use the ordinary a
     burst['special'](still)
     assert.equal(burst.projectileCount,trialSpecial(id,1).count,id)
     assert.equal(burst.player.magazine,spec.magazine)
-    const dps = spec.damage * spec.pellets * (id==='cinderlock' ? 1 + .8/spec.magazine : 1) /
+    const last = id==='cinderlock' ? .8 : id==='veindrinker' ? .44 : 0
+    const dps = spec.damage * spec.pellets * (1 + last/spec.magazine) /
       (spec.cadence + spec.reload/spec.magazine)
     assert.ok(dps>=44 && dps<=72,id+' '+dps)
   }

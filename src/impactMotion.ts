@@ -1,0 +1,36 @@
+import type { CombatEvent } from './combat.ts'
+
+// No retained CombatEvent references: the renderer can outlive the pooled event.
+// Fallback uses contact identity only, so a fatal hit and its fall always agree.
+export function responseIndex(e: Partial<CombatEvent>) {
+  const value = e.responseVariant ?? ((e.woundId ?? 0) + (e.targetId ?? 0) * 3 +
+    (e.targetGeneration ?? 0) * 7 + Math.max(0, (e.strikeCount ?? 1) - 1))
+  return (value >>> 0) % 5
+}
+
+// Traces of the same impulse: direct displacement, a check on the far foot,
+// support failure, a glancing rotation, and a delayed second weight transfer.
+// Yaw and roll are relative to the struck side, never the world axis.
+export const transfers = [
+  { drive:1,     lift:1,    turn: .18, pitch: .95, delay:.08, duration:1,    recoil:.04 },
+  { drive:.66,   lift:.72,  turn:-.79, pitch:-.46, delay:.19, duration:1.13, recoil:.32 },
+  { drive:.53,   lift:.29,  turn: .35, pitch:1.31, delay:.13, duration:.91,  recoil:.09 },
+  { drive:.82,   lift:.87,  turn:1.22, pitch: .34, delay:.06, duration:.96,  recoil:.16 },
+  { drive:1.06,  lift:.56,  turn:-.46, pitch: .72, delay:.28, duration:1.21, recoil:.53 },
+] as const
+export type Transfer = (typeof transfers)[number]
+
+export function impactTransfer(e: Partial<CombatEvent>): Transfer {
+  return transfers[responseIndex(e)]!
+}
+
+/** A tight volley transfers force as a group. Rank and through shots are
+ * bounded influences, never enough to make a pistol read like artillery. */
+export function impactWeight(e: Partial<CombatEvent>) {
+  const rank = Math.min(7, Math.max(0, (e.rank ?? 1) - 1))
+  const packed = Math.min(8, Math.max(0, (e.strikeCount ?? 1) - 1))
+  const passed = Math.min(4, Math.max(0, e.priorPasses ?? 0))
+  const radial = Math.min(1,Math.max(0,e.blastRadiusFraction ?? 0))
+  const local = Math.min(1,Math.max(0,e.tissue ?? 0))
+  return (1 + rank * .022 + packed * .032 + local * .075) * (1 - passed * .057) * (1 - .41 * radial)
+}

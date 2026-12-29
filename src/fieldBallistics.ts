@@ -170,11 +170,56 @@ export function tracerGeometry() {
   return g
 }
 
+// Like the other shells these are baked once and use a single instanced
+// material. The cutter's leading edge and the fangs end at the hit sample.
+function cutter() {
+  const h = new Hull()
+  for (let j = 0; j <= 12; j++) {
+    const u = (j - 6) / 6, curve = u*u
+    const bevel = (j & 1 ? .13 : 0) + .8 * curve
+    const rear = .36 + .64 * curve
+    h.vertex(u,0,-bevel,glint)
+    h.vertex(u,.127,-(.22 + .69*curve),silver)
+    h.vertex(u,0,-rear,0xca223c)
+    h.vertex(u,-.127,-(.22 + .69*curve),pewter)
+    if (!j) continue
+    for (let k=0;k<4;k++) {
+      const current = j*4 + k, next = j*4 + (k+1)%4
+      h.index.push(current-4,next-4,current,next-4,next,current)
+    }
+  }
+  return h.finish()
+}
+
+function fang() {
+  return new Hull().turned(7, [[0,0,glint],[.32,.62,glint],[.45,.84,0xc6204a],
+    [.70,.52,0xff3764],[.88,.7,brass],[1,.38,dark],[1,0,oxide]])
+    .vanes(2,[.13,.14,glint],[.29,.81,glint],[.69,1.42,0xbc1734],[.42,.3,bronze]).finish()
+}
+
+function pressureJet() {
+  return new Hull().turned(8, [[0,0,silver],[.08,.66,0xe6ffff],[.17,.86,0x68fff9],
+    [.25,.96,0x25c1c5],[.32,.59,0x65ecee],[.51,.49,0x14ada8],[.87,.31,0xc5fcff],[1,0,0x238eb4]])
+    .vanes(3,[.15,.54,0xc5ffff],[.25,.84,0x2dceb2],[.93,1.12,0x66ceff],[.44,.44,0x51e9ec]).finish()
+}
+
+function spectreOrb() {
+  return new Hull().turned(9, [[0,0,0xffdfff],[.07,.42,0xd18dff],[.19,.7,0x3c1261],
+    [.41,.86,0x120925],[.56,.86,0x5a177d],[.76,.7,0x200f3a],[.93,.36,0xc98bff],[1,0,0x4d1673]])
+    .vanes(5,[.13,.43,0x9062d4],[.32,1.24,0xffe6ff],[.69,1.1,0xa84afd],[.88,.23,0x261139]).finish()
+}
+
+function coal() {
+  return new Hull().turned(5, [[0,0,glint],[.29,.82,oxide],[.35,.96,fire],[.48,1,0x421111],
+    [.59,.93,0xffce4c],[.84,.77,0x612315],[1,0,fire]]).finish()
+}
+
 type Batch = (g: BufferGeometry, m: Material, size: number) => InstancedMesh
 const factories = {
   field:()=>arrow('field'), broad:()=>arrow('broad'), barbed:()=>arrow('barbed'), bodkin:()=>arrow('bodkin'),
   lance:()=>arrow('lance'), jacket:()=>round('jacket'), ap:()=>round('ap'), hollow:()=>round('hollow'),
   soft:()=>round('soft'), ice:()=>crystal(true), prism:()=>crystal(false), rocket, chakram,
+  cutter, fang, pressureJet, spectreOrb, coal,
 }
 
 export function roundShape(id: WeaponId | 'enemy', ammo: AmmoId): keyof typeof factories | undefined {
@@ -188,6 +233,11 @@ export function roundShape(id: WeaponId | 'enemy', ammo: AmmoId): keyof typeof f
     case 'hornetgun': return 'barbed'
     case 'cinderlock': return 'soft'
     case 'glacerifle': return 'ice'
+    case 'sawthorn': return 'cutter'
+    case 'veindrinker': return 'fang'
+    case 'tidecoil': return 'pressureJet'
+    case 'wraithbell': return 'spectreOrb'
+    case 'cindermaw': return 'coal'
     case 'railgun': return 'ap'
     case 'frost': case 'shard': return 'ice'
     case 'prism': case 'glassgun': return 'prism'

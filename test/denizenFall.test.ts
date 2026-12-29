@@ -177,3 +177,27 @@ test('Entry, exit and lethal jaw contacts use the posed surface without moving t
   assert.equal(shot.exitX,undefined)
   assert.equal(body.visible,true)
 })
+
+test('all burrowers carry five distinct responses through their live joints and fatal trajectory',()=>{
+  for(const id of forms) {
+    const alive = new Set(), fallen = new Set()
+    for(let responseVariant=0;responseVariant<5;responseVariant++) {
+      const {rig,body,hit,hunt,enemy} = scene(id)
+      const blow = {...hit,responseVariant}
+      rig.hit(blow,false,0)
+      for(let i=0;i<6;i++){rig.begin(1/60); rig.live(enemy,hunt)}
+      const joints = ()=>body.skeleton.bones.flatMap(b=>b.quaternion.toArray())
+      const live = joints()
+      assert.ok(live.every(Number.isFinite))
+      alive.add(live.map(n=>n.toFixed(3)).join(','))
+      rig.hit({...blow,type:'kill'},true,0)
+      for(let i=0;i<13;i++) rig.begin(1/60)
+      const down = [...body.position.toArray(),...joints()]
+      assert.ok(down.every(Number.isFinite))
+      fallen.add(down.map(n=>n.toFixed(3)).join(','))
+      rig.dispose()
+    }
+    assert.equal(alive.size,5,id)
+    assert.equal(fallen.size,5,id)
+  }
+})

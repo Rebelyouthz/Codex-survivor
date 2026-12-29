@@ -12,7 +12,7 @@ import {
 import { aimArcana, arcaneFacts, arcaneStats, isArcanum, learnedCards, type Arcanum } from './arcana.ts'
 import {
   trialArm, trialSpecs, trialManuals, trialPowers, trialElements, trialSpecials, trialSpecial, trialVolley,
-  saltFlight, trialTicks, isTrialManual, isTrialPower, isTrialTerrain, type TrialManual, type TrialPower,
+  saltFlight, coalFlight, trialTicks, isTrialManual, isTrialPower, isTrialTerrain, type TrialManual, type TrialPower,
 } from './trialArms.ts'
 import { castTrial } from './trialPowers.ts'
 import { isTerrainPower, TerrainPowers } from './terrainPowers.ts'
@@ -20,6 +20,8 @@ import { fieldWeaponCards, fieldSpecs, fieldSpecials, fieldVolley, fieldSpecial,
 import { JUMP_CARRY, JUMP_METRES, canJump, roundJumps } from './electric.ts'
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
 import { spellPicks, perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
+import { Responses, Tissue, localPoint, meteorContact, affinityOf, type Affinity, type Section, type Bleeding } from './anatomy.ts'
+import { bleed, drench, brand, thread, heart, rime, pearl, curse, frostTime, isRelicArt } from './relicArts.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
 import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
@@ -569,6 +571,14 @@ export interface Enemy {
   /** Blood still to lose. It drains fast at first and slows as the wound closes. */
   wound?: number
   tracks?: WoundTrack
+  tissue?: Tissue
+  bleeding?: Bleeding
+  bleedWeapon?: WeaponId | 'enemy'
+  bleedPower?: PowerEffectId
+  wetUntil?: number
+  hexUntil?: number
+  curseUntil?: number
+  curseBonus?: number
   woundWeapon?: WeaponId | 'enemy'
   /** The power of a champion, and the tick it uses it next. */
   temper?: TemperId
@@ -630,6 +640,7 @@ export interface Projectile {
   sideStrength?: number
   primed?: boolean
   bornTick: number
+  launchRank?: number
   paired?: boolean
   arc?: number
   /** One charge per projectile, even through multiple bodies. */
@@ -709,8 +720,11 @@ const LUCKY_RUNE = 0.03
 /** How hard each weapon and power throws what a foe drops, from 0 to 1. */
 const THROW: Record<WeaponId | PowerEffectId, number> = {
   cinderlock:.39, keelbolt:.88, hornetgun:.18, saltshot:.72, glacerifle:.44,
+  sawthorn:.53, veindrinker:.37, tidecoil:.39, wraithbell:.61, cindermaw:.82,
   emberkite:.47, hailwheel:.64, thornshot:.32, voltlance:.66, gravechoir:.26,
   firefault:.81, glacialrift:.51, briarwell:.19, thunderhead:.52, twinfall:.95,
+  razorwing:.54, soulfang:.22, tidefork:.46, voidloom:.31, cindercoil:.59,
+  bloodmill:.74, redtithe:.25, floodgate:.88, nightveil:.43, blightpool:.18,
   longbow:.42, crossbow:.67, revolver:.53, blunderbuss:.8, chakram:.51, railgun:.92, repeater:.45,
   sun: 0.5,
   sunspike: 0.87,
@@ -766,6 +780,13 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  responseVariant?: number
+  strikeCount?: number
+  affinity?: Affinity
+  section?: Section
+  limbPoint?: number
+  tissue?: number
+  blastRadiusFraction?: number
   /** A manual riposte on a chapter boss, once per opening. */
   opening?: string
   /** Return vector from the conductive hit to the preceding body. */
@@ -1643,6 +1664,9 @@ const THE_DEAD: readonly Breed[] = ['skeleton', 'bones', 'king', 'wendigo']
 const BLADES: HitContact = { powerId: 'blades' }
 const SCYTHE: HitContact = { powerId: 'scythe' }
 interface HitContact {
+  born?: number
+  rank?: number
+  radial?: number
   roundSpan?: number
   roundRise?: number
   roundHop?: number
@@ -2196,6 +2220,7 @@ export class CombatSim {
   defeatGuard?: GuardTrace
   phase = 1
   tick = 0
+  private readonly responses = new Responses()
   score = 0
   combo = 0
   bestChain = 0
@@ -5053,6 +5078,8 @@ export class CombatSim {
     event.targetGeneration = undefined
     event.lostWing = undefined
     event.round = event.scatter = event.grouping = event.trauma = event.rank = undefined
+    event.affinity = event.section = undefined
+    event.responseVariant = event.strikeCount = event.limbPoint = event.tissue = event.blastRadiusFraction = undefined
     event.woundId = event.pelletTravel = event.priorPasses = undefined
     event.perforated = undefined
     event.exitX = undefined
@@ -5195,7 +5222,8 @@ export class CombatSim {
       p.x,
       p.y,
       this.currentWeapon === 'katana' ? 2.45 : this.currentWeapon === 'shotgun' ? 10 :
-        this.currentWeapon === 'saltshot' ? .42 + trialSpecs.saltshot.velocity * saltFlight(this.pathRank('saltshot','technique')) : 14,
+        this.currentWeapon === 'saltshot' ? .42 + trialSpecs.saltshot.velocity * saltFlight(this.pathRank('saltshot','technique')) :
+        this.currentWeapon === 'cindermaw' ? .42 + trialSpecs.cindermaw.velocity * coalFlight(this.pathRank('cindermaw','technique')) : 14,
     )
     if (!target || !target.active) return false
     const dx = target.x - p.x,
@@ -6790,9 +6818,24 @@ export class CombatSim {
         }
         if (weapon === 'saltshot') projectile.life = saltFlight(art)
         if (weapon === 'glacerifle') projectile.hitsRemaining += 1 + art
+        if (weapon === 'sawthorn') {
+          projectile.radius = .155 + .06 * art
+          if (this.hasForm(weapon)) projectile.hitsRemaining++
+        }
+        if (weapon === 'tidecoil') {
+          projectile.radius = .098
+          if (this.hasForm(weapon)) projectile.hitsRemaining++
+        }
+        if (weapon === 'wraithbell') {
+          projectile.radius = .17 + .08 * art
+          projectile.hitsRemaining += this.pathRank(weapon, 'signature')
+        }
+        if (weapon === 'cindermaw') projectile.life = coalFlight(art)
         if (weapon === 'cinderlock') projectile.radius += .055 * art
-        if (weapon === 'keelbolt' || weapon === 'hornetgun') {
-          const velocity = 1 + (weapon === 'keelbolt' ? .4 : .25) * art
+        if (weapon === 'keelbolt' || weapon === 'hornetgun' || weapon === 'veindrinker' ||
+            weapon === 'tidecoil' || weapon === 'wraithbell') {
+          const velocity = weapon === 'wraithbell' ? (this.hasForm(weapon) ? 1.2 : 1)
+            : 1 + (weapon === 'hornetgun' ? .25 : weapon === 'tidecoil' ? .30 : .4) * art
           projectile.vx *= velocity
           projectile.vy *= velocity
         }
@@ -6945,7 +6988,9 @@ export class CombatSim {
     projectile.active = true
     this.flying.add(id)
     projectile.bornTick = this.tick
-    projectile.boreOrigin = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' ? x * dx + y * dy : undefined
+    projectile.launchRank = weapon === 'enemy' ? 0 : this.cardLevel(weapon)
+    projectile.boreOrigin = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
+      ? x * dx + y * dy : undefined
     projectile.paired = false
     projectile.arc = 0
     projectile.jumps = 0
@@ -7347,7 +7392,8 @@ export class CombatSim {
           }
         }
         const segment = Math.min(1, first)
-        const sceneryPower = projectile.weapon === 'rocket' ? 3 : projectile.weapon === 'shotgun' || projectile.weapon === 'saltshot' ? 0.55 : 1
+        const sceneryPower = projectile.weapon === 'rocket' ? 3 : projectile.weapon === 'shotgun' ||
+          projectile.weapon === 'saltshot' || projectile.weapon === 'cindermaw' ? 0.55 : 1
         // Spirits pass through what is dead already.
         if (projectile.weapon === 'glassgun') this.impactNormal.x = this.impactNormal.y = 0
         const sceneryHit =
@@ -7565,6 +7611,8 @@ export class CombatSim {
               {
                 primed: projectile.primed,
                 spiderLeg: struckLeg,
+                born: projectile.bornTick,
+                rank: projectile.launchRank,
                 railExit,
                 x: surfaceX,
                 y: surfaceY,
@@ -8343,6 +8391,9 @@ export class CombatSim {
     enemy.nails = enemy.rung = enemy.slowed = enemy.gustUntil = enemy.crossUntil = 0
     enemy.wound = 0
     enemy.tracks?.clear()
+    enemy.tissue?.reset()
+    enemy.wetUntil = enemy.hexUntil = enemy.curseUntil = enemy.curseBonus = 0
+    enemy.bleeding = enemy.bleedWeapon = enemy.bleedPower = undefined
     enemy.armCut = 1
     enemy.armSide = 0
     enemy.denizen = undefined
@@ -8438,6 +8489,17 @@ export class CombatSim {
             enemy.statusPower,
             enemy.statusTrap,
           )
+          continue
+        }
+      }
+      if (enemy.bleeding?.remaining) {
+        const lost = enemy.bleeding.drain()
+        if (this.lingeringDamage(enemy, lost, duel)) return
+        const weapon = enemy.bleedWeapon ?? this.currentWeapon
+        if (enemy.kind === 'boss') this.openFinale(enemy, weapon, 'physical', 'core', 0, 0, enemy.bleedPower, 'bleed')
+        if (this.finale) return
+        if (enemy.health <= 0) {
+          this.kill(enemy, weapon, 'physical', 0, 0, 'core', enemy.bleedPower, 'bleed')
           continue
         }
       }
@@ -9402,6 +9464,26 @@ export class CombatSim {
         impact *= 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
           (this.cardLevel(contact.powerId) >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
     }
+    // Check prior conditions before arming this contact. Damage still goes
+    // through armour and the full boss budget, including every extra pellet.
+    const manual = weapon !== 'enemy' && !contact?.powerId && (source === weapon || source === 'launch' || source === 'air')
+    const eligible = !enemy.practiceDummy && !enemy.gilded && (manual || !!contact?.powerId)
+    const affinity = eligible ? affinityOf(contact?.powerId ?? weapon) : undefined
+    if (eligible && impact > 0) {
+      if ((enemy.wetUntil ?? 0) > this.tick && (element === 'ice' || element === 'electric')) {
+        impact *= 1.25 + .04 * this.pathRank('drowned-pearl', element === 'ice' ? 'p3' : 'p2')
+      }
+      const native = (enemy.hexUntil ?? 0) > this.tick ? .12 : 0
+      const mark = (enemy.curseUntil ?? 0) > this.tick ? (enemy.curseBonus ?? 0) : 0
+      if (mark || native) impact *= 1 + Math.max(native,mark) +
+        (element === 'fire' ? .04 * this.pathRank('witch-oath','p5') : 0) +
+        (enemy.health < .5*enemy.maxHealth ? .03 * this.pathRank('witch-oath','p4') : 0)
+      if (this.cardLevels.rimeheart && frosted(enemy)) {
+        const mods = this.pathRanks.rimeheart
+        impact *= 1 + rime(this.weight('rimeheart'),mods) +
+          (element === 'electric' ? .04*(mods?.p3 ?? 0) : 0) + (enemy.held > 0 ? .04*(mods?.p4 ?? 0) : 0)
+      }
+    }
     // A volley may spend only one brand and claim only one opening hit.
     // Apply both before the shared Warden damage cap. Poison ticks and
     // environmental strikes cannot claim a direct weapon bonus.
@@ -9594,7 +9676,45 @@ export class CombatSim {
         enemy.health - impact < enemy.maxHealth * (0.12 + 0.1 * this.pathRank('scythe', 'echo')))
         impact = Math.max(impact, enemy.health)
     }
+    const paid = Math.max(0, Math.min(impact, enemy.health))
     enemy.health -= impact
+    if (eligible && paid > 0) {
+      const levels = this.cardLevels, paths = this.pathRanks
+      const half = enemy.health + impact < .5 * enemy.maxHealth
+      let drain = affinity === 'siphon' ? .03 : 0
+      if (levels['hollow-heart']) {
+        const m = paths['hollow-heart']
+        const rate = heart(this.weight('hollow-heart'),m) +
+          (this.player.health < .35*this.player.maxHealth ? .0035*(m?.p2 ?? 0) : 0) +
+          (manual && weapon === 'katana' ? .003*(m?.p3 ?? 0) : 0) +
+          (enemy.kind === 'brute' || enemy.kind === 'boss' ? .0035*(m?.p5 ?? 0) : 0)
+        drain += rate * (manual ? 1 : m?.p4 ? .5 : 0)
+      }
+      if (drain && this.player.health > 0)
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + paid * drain)
+      if (enemy.health > 0) {
+        let cut = affinity === 'bleed' ? .22 : 0
+        if (levels['scarlet-thread']) {
+          const m = paths['scarlet-thread']
+          const rate = thread(this.weight('scarlet-thread'),m) +
+            (manual && weapon === 'katana' ? .05*(m?.p2 ?? 0) : 0) +
+            (contact?.exitDistance ? .04*(m?.p3 ?? 0) : 0) + (half ? .04*(m?.p4 ?? 0) : 0)
+          cut += rate * (manual ? 1 : m?.p5 ? .5 : 0)
+        }
+        if (cut) bleed(enemy, paid*cut*this.affliction, weapon, contact?.powerId)
+        if (affinity === 'hex') enemy.hexUntil = this.tick + 180
+        if (levels['witch-oath'] && (manual || paths['witch-oath']?.p3)) {
+          const m = paths['witch-oath']
+          brand(enemy,this.tick,120 + 30*(m?.p2 ?? 0),curse(this.weight('witch-oath'),m))
+        }
+        if (levels.rimeheart && (manual || paths.rimeheart?.p5))
+          enemy.chill = Math.max(enemy.chill, frostTime(this.weight('rimeheart'),paths.rimeheart))
+        const wet = levels['drowned-pearl'] && (manual || paths['drowned-pearl']?.p4)
+        if (wet || affinity === 'water')
+          drench(enemy,this.tick,Math.max(affinity === 'water' ? 180 : 0,
+            wet ? pearl(this.weight('drowned-pearl'),paths['drowned-pearl']) : 0),paths['drowned-pearl']?.p5 ?? 0)
+      }
+    }
     if (this.cardLevels['last-rivet'] && (enemy.kind === 'brute' || enemy.kind === 'boss') && weapon !== 'enemy' &&
       enemy.health <= enemy.maxHealth * 0.5 && enemy.health + impact > enemy.maxHealth * 0.5) {
       const p = this.player
@@ -9673,7 +9793,7 @@ export class CombatSim {
       event.pelletTravel = contact?.pelletTravel
       event.priorPasses = contact?.priorPasses
       event.grouping = grouping
-      event.rank = contact?.powerId ? this.cardLevel(contact.powerId) : weapon === 'enemy' ? 0 : this.cardLevel(weapon)
+      event.rank = contact?.powerId ? this.cardLevel(contact.powerId) : contact?.rank ?? (weapon === 'enemy' ? 0 : this.cardLevel(weapon))
       event.trauma = impact / Math.max(1, enemy.maxHealth)
       event.primed = contact?.primed ?? false
       event.opening = opening
@@ -9697,6 +9817,10 @@ export class CombatSim {
         event.exitY = event.y + dy * contact.exitDistance
         event.exitZ = height
       }
+      event.blastRadiusFraction = contact?.radial
+      this.responses.stamp(event, enemy.health <= 0)
+      ;(enemy.tissue ??= new Tissue()).record(event, contact?.born ?? (contact?.powerId ? this.tick : undefined),
+        enemy.denizen ?? enemy.breed ?? enemy.guise, localPoint(event))
     }
     if (impact > 0 && isWeaver(enemy) && !contact?.powerId && weapon !== 'enemy' &&
         (source === weapon || source === 'air' || source === 'launch')) {
@@ -10043,6 +10167,13 @@ export class CombatSim {
       event.round = strike?.round
       event.scatter = strike?.scatter
       event.woundId = strike?.woundId
+      event.tissue = strike?.tissue
+      event.strikeCount = strike?.strikeCount
+      event.responseVariant = strike?.responseVariant
+      event.affinity = strike?.affinity
+      event.section = strike?.section
+      event.limbPoint = strike?.limbPoint
+      event.blastRadiusFraction = strike?.blastRadiusFraction
       event.pelletTravel = strike?.pelletTravel
       event.priorPasses = strike?.priorPasses
       // Only the hit owns the exit coordinates, to avoid casting the same spray twice.
@@ -10071,6 +10202,7 @@ export class CombatSim {
       event.targetGeneration = enemy.generation
       if (enemy.bug) event.lostWing = this.flies.lostWing[enemy.id]
       event.powerId = powerId
+      if (!strike) this.responses.stamp(event,true)
     }
     if (this.pursuit) return
     if (enemy.gilded) return this.crackScarab(enemy.x, enemy.y, dx, dy)
@@ -12087,7 +12219,7 @@ export class CombatSim {
     }
     if (id === 'dodge') return value(100 * this.tabletView(id, rank, quality).dodgeChance) + '% dodge · 45% cap'
     if (id === 'field') return metres(this.tabletView(id, rank, quality).attractRadius) + ' pickup'
-    if (id === 'magnet-pill' || id === 'blade-rush' || id === 'rapid-fire' || id === 'heartseed') {
+    if (id === 'magnet-pill' || id === 'blade-rush' || id === 'rapid-fire' || id === 'heartseed' || isRelicArt(id)) {
       const view = this.tabletView(id, rank, quality, branch, draft)
       return perkMetric(id, view.weight(id), view.pathRanks[id])
     }
@@ -12274,11 +12406,15 @@ export class CombatSim {
         (twin ? 'uses a second round when available' : 'no extra ammo')])
       if (isArchery(w)) rows.push(['Nock', arrowName(w, this.ammoFor(w)) + (w === 'longbow' ? ' · 0.2 s draw' : '')])
       if (w === 'revolver') rows.push(['Final chamber', value(damage * (1.35 + .45 * sig)) + ' damage'])
-      if (w === 'cinderlock') {
+      if (w === 'cinderlock' || w === 'veindrinker') {
         const burst = trialVolley(w, sig, this.hasForm(w), true)
         rows.push(['Final chamber', burst.count + ' × ' + value(shot.damage * burst.hit) + ' damage'])
       }
-      if (w === 'saltshot') rows.push(['Falloff', metres(.42 + shot.life * Math.hypot(shot.vx, shot.vy)) + ' max range'])
+      if (w === 'saltshot' || w === 'cindermaw') rows.push(['Falloff', metres(.42 + shot.life * Math.hypot(shot.vx, shot.vy)) + ' max range'])
+      if (w === 'sawthorn') rows.push(['Bleed', '22% extra damage over 1.5 s'], ['Cutter radius', metres(shot.radius)])
+      if (w === 'veindrinker') rows.push(['Siphon', 'Recover 3% of enemy HP removed'])
+      if (w === 'tidecoil') rows.push(['Soaked', '+25% ice and electric damage for 3 s'])
+      if (w === 'wraithbell') rows.push(['Hex', '+12% direct damage for 3 s · refreshes'], ['Orb radius', metres(shot.radius)])
       if (isFieldWeapon(w) || isTrialManual(w)) {
         const specials = [1,2,3].map(tier => (isTrialManual(w) ? trialSpecial(w, tier) : fieldSpecial(w, tier)).count)
         rows.push(['Special volley', specials.join(' / ') + ' projectiles'])
@@ -12816,9 +12952,9 @@ export class CombatSim {
         element,
         directionX,
         directionY,
-        id === 'meteor' && distance > radius * 0.45 ? 'leg' : 'core',
+        id === 'meteor' ? meteorContact(distance / Math.max(.01, radius)) : 'core',
         id,
-        { powerId: id },
+        { powerId: id, radial: id === 'meteor' ? distance / Math.max(.01, radius) : undefined },
       )
       if (duration && enemy.active && enemy.statusElement === element) enemy.statusTime += duration
     }

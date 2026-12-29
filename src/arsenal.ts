@@ -206,6 +206,11 @@ export const DEEDS: readonly Deed[] = [
   { card: 'magnet-pill', count: 'coins', goal: 300, text: 'Gather 300 coins on expeditions' },
   { card: 'blade-rush', count: 'cuts', goal: 120, text: 'Defeat 120 foes with the katana' },
   { card: 'rapid-fire', count: 'bullets', goal: 260, text: 'Defeat 260 foes with ranged weapons' },
+  { card: 'scarlet-thread', count: 'cuts', goal: 75, text: 'Defeat 75 enemies with the katana' },
+  { card: 'hollow-heart', count: 'champions', goal: 8, text: 'Defeat 8 champions' },
+  { card: 'rimeheart', count: 'dead', goal: 55, text: 'Lay 55 undead to rest' },
+  { card: 'drowned-pearl', count: 'field', goal: 18, text: 'Use the terrain to defeat 18 foes' },
+  { card: 'witch-oath', count: 'powers', goal: 350, text: 'Defeat 350 enemies with automatic powers' },
   { card: 'heartseed', count: 'seconds', goal: 1200, text: 'Survive 20 minutes across runs' },
   { card: 'prismray', count: 'wardens', goal: 5, text: 'Defeat 5 Wardens' },
 ]

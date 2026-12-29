@@ -1586,7 +1586,9 @@ export class Creatures {
       // The local contact drives the pulse. Do not double it on both
       // shoulders through the older, whole-body electric recoil.
       if (m.contactMotion.reflex === 'current') m.recoil.lock = 0
-      m.hitLength = m.recoil.seconds
+      // Preserve the imported anticipation. A recovery can trail a lighter
+      // glancing blow, but does not stop the next weapon or warning.
+      m.hitLength = m.recoil.seconds * m.contactMotion.trace.duration
       m.hitWeight = clamp(.45 + force*.55, 0, 1) * (height > 2.6 ? .6 : 1)
     }
     // Pellets can add to a single contact without rewinding the animation.
@@ -1594,11 +1596,12 @@ export class Creatures {
       m.contactMotion.cluster = Math.max(m.contactMotion.cluster, Math.min(1, ((event.grouping ?? 1) - 1) * .25))
     // A round exiting the far side carries some of the impulse away.
     force *= transfer(event) * (event.element === 'ice' ? .48 : 1)
-    const kick = force * (head ? 5 : 7.5) * (charged ? 1.24 : 1)
+    const trace = m.contactMotion.trace
+    const kick = force * (head ? 5 : 7.5) * (charged ? 1.24 : 1) * (.58 + .42 * trace.drive)
     const snap = force * (head ? 15 : 5)
     const v = m.spring
     v[1] = clamp(v[1] - along*kick, -11, 11)
-    v[3] = clamp(v[3] + across*kick, -11, 11)
+    v[3] = clamp(v[3] + (across + .23 * m.contactMotion.side * trace.turn)*kick, -11, 11)
     v[5] = clamp(v[5] - along*snap, -14, 14)
     v[7] = clamp(v[7] + across*snap, -14, 14)
     v[9] = clamp(v[9] + across*force*4, -8, 8)
@@ -1913,7 +1916,11 @@ export class Creatures {
     const node = contact.attachedNode(part.ragdoll.mask)
     const spread = contact.load === 'scatter' ? .16 + .31 * contact.transfer
       : contact.load === 'bullet' ? (contact.through ? .1 : .18) : .3
-    part.ragdoll.push(node, part.dx * jolt * 2.6, (0.14 + 0.36 * impulse.lift) * contact.transfer, part.dz * jolt * 2.6, spread)
+    const trace = contact.trace
+    const forward = jolt * (1.45 + 1.15 * trace.drive)
+    const lateral = jolt * .37 * trace.turn * contact.side
+    part.ragdoll.push(node, part.dx * forward + part.dz * lateral,
+      (.14 + .36 * impulse.lift) * contact.transfer * trace.lift, part.dz * forward - part.dx * lateral, spread)
     m.generation = -1
     if (!reuse) this.splash(rig, at, m, event, 1.1 * contact.transfer)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
@@ -2138,7 +2145,7 @@ export class Creatures {
       // Capture the first loss of balance, then let the existing release,
       // cuts and impulse drive the fall. Never rush a long take into a blast.
       const take = part.deathTake
-      const at = Math.min(take.seconds, played * contact.pace)
+      const at = Math.min(take.seconds, played * contact.pace / contact.trace.duration)
       blend(pose, bank.sample(take, at, poseB, plan.mirror),
         smoothstep(played, 0, .13), 0, CORE_JOINTS, part.deathHistory)
     }
@@ -2161,7 +2168,7 @@ export class Creatures {
     qr.setFromAxisAngle(up, part.yaw)
     if (plan.frost > 0.7 && !plan.burst && t > plan.stand * 0.5) {
       // A statue tips over its feet as one piece.
-      const angle = frozenTilt(t - plan.stand * .5)
+      const angle = frozenTilt((t - plan.stand * .5) / contact.trace.duration)
       qr.premultiply(qb.setFromAxisAngle(va.set(part.dz, 0, -part.dx), angle))
       if (angle > 1.36) part.ragdoll.landed = true
     }
@@ -2172,10 +2179,14 @@ export class Creatures {
     part.released = true
     const { ragdoll } = part
     const back = ragdoll.p
-    ragdoll.pushAll(part.dx * plan.forward, plan.up, part.dz * plan.forward)
+    const { trace, side } = part.contactMotion
+    const travel = plan.forward * (.58 + .42 * trace.drive)
+    ragdoll.pushAll(part.dx * travel, plan.up * (.64 + .36 * trace.lift), part.dz * travel)
     // Tumble rolls over the line of the shot; spin turns about the vertical.
-    if (plan.spin || plan.tumble)
-      ragdoll.twist(back[0], back[1] + 0.1, back[2], part.dz * plan.tumble, plan.spin, -part.dx * plan.tumble)
+    if (plan.spin || plan.tumble) {
+      const tumble = plan.tumble * (.78 + .22 * trace.pitch)
+      ragdoll.twist(back[0], back[1] + 0.1, back[2], part.dz * tumble, plan.spin + .54 * trace.turn * side, -part.dx * tumble)
+    }
   }
 
   /** Let go of a weapon's weight: it sinks until its far end rests on the ground. */

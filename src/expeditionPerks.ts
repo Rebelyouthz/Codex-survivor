@@ -1,9 +1,11 @@
+import { relicArts, relicPaths, relicMetric, isRelicArt, type RelicArt } from './relicArts.ts'
 import type { CardDefinition } from './combat.ts'
 import type { Five } from './fieldPaths.ts'
 import type { PathId } from './refinement.ts'
 
-export type ExpeditionPerk = 'magnet-pill' | 'blade-rush' | 'rapid-fire' | 'heartseed'
+export type ExpeditionPerk = 'magnet-pill' | 'blade-rush' | 'rapid-fire' | 'heartseed' | RelicArt
 export const EXPEDITION_PERKS: (CardDefinition & {id: ExpeditionPerk})[] = [
+  ...relicArts,
   { id: 'magnet-pill', title: 'Magnet Pill', rarity: 'Uncommon', kind: 'stat',
     description: 'Reach farther for XP. Every pulse calls in nearby runes after their first bounce.' },
   { id: 'blade-rush', title: 'Blade Rush', rarity: 'Rare', kind: 'stat',
@@ -15,6 +17,7 @@ export const EXPEDITION_PERKS: (CardDefinition & {id: ExpeditionPerk})[] = [
 ]
 
 export const expeditionPaths: [ExpeditionPerk, Five][] = [
+  ...relicPaths,
   ['magnet-pill', [
     ['Far pole', 'field', '+0.3 m XP pickup radius'],
     ['Flux', 'rift', '+20% XP pull speed'],
@@ -55,6 +58,7 @@ export const heartRate = (weight: number, mods?: Mods, low = false) =>
   0.16 * weight + (mods?.p1 ?? 0) + (low ? 0.5 * (mods?.p4 ?? 0) : 0)
 
 export function perkMetric(id: string, weight: number, mods?: Mods) {
+  if (isRelicArt(id)) return relicMetric(id,weight,mods)
   switch (id) {
     case 'magnet-pill': return '+' + fmt(magnetReach(weight, mods)) + ' m XP · ' + magnetTicks(mods)/60 + ' s pulse'
     case 'blade-rush': return '+' + fmt(100 * perkRate(weight, mods)) + '% katana speed'

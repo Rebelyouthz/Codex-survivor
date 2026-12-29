@@ -1,5 +1,6 @@
 import type { Strike } from './bestiary.ts'
 import type { CombatEvent, WeaponId } from './combat.ts'
+import { reactionClip, type Collection } from './meshImpacts.ts'
 import { canJump } from './electric.ts'
 
 export type MeshyAction = 'idle' | 'walk' | 'run' | 'crawl' | 'attack' | 'hit' | 'death'
@@ -10,6 +11,8 @@ export interface MeshyTake {
   clip: string
   /** All tags must match. No tags means a general take for this body and action. */
   tags?: readonly string[]
+  /** Complete, verified reaction pack. Generic take lists use tags only. */
+  captures?: Collection
 }
 export interface MeshyTrack extends MeshyTake {
   seconds: number
@@ -33,12 +36,28 @@ const delivery = {
   pistol: 'bullet', rifle: 'bullet', smg: 'bullet', machineGun: 'bullet', revolver: 'bullet',
   repeater: 'bullet', nailer: 'bullet', railgun: 'bullet', keelbolt: 'bullet', cinderlock: 'bullet',
   hornetgun: 'bullet', glacerifle: 'bullet', viper: 'bullet',
+  sawthorn: 'blade', veindrinker: 'bullet', tidecoil: 'blunt', wraithbell: 'magic', cindermaw: 'scatter',
   shotgun: 'scatter', blunderbuss: 'scatter', saltshot: 'scatter', shard: 'scatter', frost: 'scatter',
   longbow: 'shaft', crossbow: 'shaft', foldbow: 'shaft', harpoon: 'shaft', sunspike: 'shaft',
   katana: 'blade', chakram: 'blade', sun: 'blade', censer: 'blunt',
   rocket: 'explosion', mortar: 'explosion', prism: 'beam', glassgun: 'beam', flame: 'flame',
   storm: 'magic', lantern: 'magic',
 } satisfies Record<WeaponId, string>
+
+function directWeapon(e: Partial<CombatEvent>) {
+  // Contact effects inherit the equipped weapon for rendering. A pet bite,
+  // falling meteor or chained discharge must not play that weapon's take.
+  const source = e.source
+  const ordnance = source === 'explosion' && (e.weapon === 'rocket' || e.weapon === 'mortar')
+  const direct = !e.powerId && (ordnance || !source || source === e.weapon ||
+    source === 'launch' || source === 'air' || source === 'execution')
+  return direct && e.weapon !== 'enemy' ? e.weapon : undefined
+}
+
+export function deliveryOf(e: Partial<CombatEvent>) {
+  const weapon = directWeapon(e)
+  return weapon && delivery[weapon]
+}
 
 // Tags describe what happened. They never name or construct replacement animations.
 // Namespaced tags disambiguate e.g. ammo:electric and element:electric.
@@ -80,13 +99,9 @@ function facts(m: MeshyMotion) {
   }
   const e = m.event
   if (!e || (m.action !== 'hit' && m.action !== 'death')) return values
-  // Contact effects inherit the equipped weapon for rendering. A pet bite,
-  // falling meteor or chained discharge must not play that weapon's take.
   const source = e.source
   const ordnance = source === 'explosion' && (e.weapon === 'rocket' || e.weapon === 'mortar')
-  const direct = !e.powerId && (ordnance || !source || source === e.weapon ||
-    source === 'launch' || source === 'air' || source === 'execution')
-  const weapon = direct && e.weapon !== 'enemy' ? e.weapon : undefined
+  const weapon = directWeapon(e)
   const family = weapon && delivery[weapon]
   name('zone', e.zone, 38)
   name('element', e.element, e.element === 'physical' ? 4 : 45)
@@ -143,10 +158,18 @@ export function selectMeshyAction<T extends MeshyTake>(takes: readonly T[], m: M
   const roll = (seed | 0) ^ ((seed % 1) * 0x100000000) ^ Math.imul(e?.targetId ?? 0, 257) ^
     Math.imul(e?.targetGeneration ?? 0, 8191) ^ (e?.woundId ?? 0)
   let available: ReturnType<typeof facts> | undefined
+  let requested: string | undefined
   let best: T | undefined
   let high = -Infinity, tie = 0
   candidates: for (const take of takes) {
     if (take.body !== m.body || take.action !== m.action || !take.clip.trim()) continue
+    if (take.captures && e && (m.action === 'hit' || m.action === 'death')) {
+      // These catalogues already resolve the event to five actual takes.
+      // No allocation, tag scoring or random draw in the hot path.
+      requested ??= reactionClip(take.captures, m.action, e, deliveryOf(e), m.previous)
+      if (take.clip === requested) return take
+      continue
+    }
     let score = 0
     if (take.tags?.length) {
       available ??= facts(m)

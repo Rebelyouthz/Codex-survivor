@@ -1,3 +1,5 @@
+import { impactTransfer, transfers, type Transfer } from './impactMotion.ts'
+import { deliveryOf } from './meshyAction.ts'
 import { AnimationAction, AnimationClip, AnimationMixer, Group, MathUtils } from 'three'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { claw, type hunterFall } from './hunt.ts'
@@ -63,6 +65,10 @@ export class HunterMotion {
   private ending: 'death' | 'fall' = 'death'
   private finishAt = 0
   private hit: 'back' | 'flinch' = 'flinch'
+  private trace: Transfer = transfers[0]
+  private brace = 0
+  private catchBack = 0
+  private releaseTime = 0
   private settle = false
   private settled = false
   private landing = 0
@@ -91,8 +97,13 @@ export class HunterMotion {
   }
 
   react(e: CombatEvent) {
-    const blunt = e.weapon === 'shotgun' || e.weapon === 'rocket' || e.weapon === 'machineGun'
+    const family = deliveryOf(e)
+    const blunt = family === 'scatter' || family === 'explosion' || family === 'blunt' ||
+      e.weapon === 'machineGun' || e.affinity === 'water'
     this.hit = e.zone==='leg' || (blunt && e.zone!=='head') ? 'back' : 'flinch'
+    this.trace = impactTransfer(e)
+    this.brace = e.element === 'ice' ? .6 : e.element === 'fire' ? .42 : e.affinity === 'water' ? .28 : 0
+    this.catchBack = e.element === 'electric' ? e.round === 'electric' ? .19 : .37 : 0
   }
 
   live(e: Enemy, yaw: number, dt: number, fresh: boolean, kick: number, recovery: number) {
@@ -160,7 +171,17 @@ export class HunterMotion {
     this.at('walk',this.phase*this.actions.walk.getClip().duration,gait*move*(1-run))
     this.at('run',this.phase*this.actions.run.getClip().duration,gait*move*run)
     this.at(attack,frame,amount)
-    this.at(this.hit,.025+.39*recovery,recoil)
+    // Transfer the load from forequarters to hind paws using the two
+    // quadruped recordings. Avoid additive rotations on this unusual rig.
+    if (recoil) {
+      const t = this.trace
+      const follow = smooth(recovery,t.delay,.76)
+      const brake = .5 * (1 - t.drive) + t.recoil * follow + this.brace * (1-follow)
+      const second = recoil * clamp(brake,0,.72)
+      const time = .025 + (.39 + .06 * t.pitch) * recovery
+      this.at(this.hit,time,recoil-second)
+      this.at(this.hit==='back' ? 'flinch' : 'back',.04+.31*follow,second)
+    }
     this.mixer.update(0)
     return amount
   }
@@ -168,10 +189,13 @@ export class HunterMotion {
   capture(e: CombatEvent, fall: Fall) {
     // Freeze the exact mix that took the blow until the fall has taken its weight.
     names.forEach((key,i) => { this.previous[i] = this.actions[key].weight })
+    this.react(e)
+    this.releaseTime = this.actions[this.hit].weight > 0 ? this.actions[this.hit].time : .02
     this.ending = fall==='blast' || fall==='shock' || fall==='crush' || fall==='slice' ? 'fall' : 'death'
     this.settle = this.ending==='death' && !e.powerId && (e.zone==='head' || e.weapon==='rifle' || e.weapon==='pistol')
     this.finishAt = fall==='crush' ? .6 : fall==='blast' ? .89 : fall==='snap' ? 1.05 :
       fall==='kneel' ? 1.33 : fall==='wither' ? 1.87 : this.ending==='fall' ? 1.16 : 1.59
+    this.finishAt = Math.min(1.84,this.finishAt * this.trace.duration)
     this.settled = false
   }
 
@@ -180,8 +204,17 @@ export class HunterMotion {
     const blend = smooth(seconds,0,.145), u = Math.min(1,seconds/this.finishAt)
     for (let i=0; i<names.length; i++) this.actions[names[i]!].weight = this.previous[i]!*(1-blend)
     // Meshy leopard_dead1 is a terminal pose, not a standalone animation.
+    const t = this.trace
     const rest = this.settle ? smooth(u,.82,1) : 0
-    this.at(this.ending,u*this.actions[this.ending].getClip().duration,blend*(1-rest))
+    // Use the hunter's own recoil take to catch its weight before it
+    // rolls or folds. A charged contact briefly holds the supporting paw.
+    const recoil = blend * (1-smooth(seconds,.045,.157)) * (.11 + .66 * t.recoil + this.catchBack)
+    if (recoil) {
+      const action = this.actions[this.hit]
+      this.at(this.hit,this.releaseTime + seconds * (1 + t.lift),action.weight + recoil)
+    }
+    const progress = u + (t.drive - .78 - this.brace * .28) * u * (1-u)
+    this.at(this.ending,progress*this.actions[this.ending].getClip().duration,(blend-recoil)*(1-rest))
     this.at('shot',0,rest)
     this.mixer.update(0)
     this.settled = u>=1

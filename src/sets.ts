@@ -1,9 +1,9 @@
 /**
- * The eight families of clothing. Two come from Liv's own forge, one from the board. The other five were
+ * Nine families of clothing. Two come from Liv's own forge and two from the board. The other five were
  * worn by those who lie under the maps, and are mostly found where they fell.
  * Everything about a piece stands here: what it is called, what it costs and what it gives.
  */
-export const SET_IDS = ['Kestrel', 'Bastion', 'Wicker', 'Herla', 'Barrow', 'Sunwatch', 'Shoreline', 'Nightglass'] as const
+export const SET_IDS = ['Kestrel', 'Bastion', 'Wicker', 'Herla', 'Barrow', 'Sunwatch', 'Shoreline', 'Nightglass', 'Nacre'] as const
 export type SetId = (typeof SET_IDS)[number]
 export type GearSlot = 'armor' | 'trousers' | 'boots' | 'amulet' | 'rings' | 'earrings'
 /** What each gain is called after its number. */
@@ -121,6 +121,12 @@ export const SETS: Record<SetId, GearSet> = {
     four: {},
     stage: 4,
   },
+  Nacre: {
+    id: 'Nacre', lore: 'Sera found these plates inside the shell of a drowned relay. They hum when a storm comes in.',
+    bent: 'Guard and damage over time', tint: '#60e6d9',
+    notes: ['+8 guard', '+10% damage over time', '+6% faster powers and +6% area'],
+    two: {guard:8}, four: {affliction:10}, six: {haste:6,area:6},
+  },
   Nightglass: {
     id: 'Nightglass',
     lore: 'Sera recut the black windows of the relay into mirrors. In each one a spark waits for its other half.',
@@ -226,6 +232,12 @@ export const WEAR = {
   'watch-dial': cut('Sunwatch', 'amulet', 'Noon Dial', { ore: 3, essence: 4 }, { damage: 2.8, area: 1.2 }),
   'watch-rings': cut('Sunwatch', 'rings', 'Oath of Ash', { ore: 4, essence: 3 }, { damage: 2, rate: 1.7 }),
   'watch-rays': cut('Sunwatch', 'earrings', 'Last Rays', { scrap: 4, essence: 3 }, { guard: 5, haste: 1.6 }),
+  'nacre-plate': cut('Nacre', 'armor', 'Breaker Plate', { ore: 6, essence: 3 }, {guard: 2}, [9, 2, 26]),
+  'nacre-scale': cut('Nacre', 'trousers', 'Abyss Scales', { wood: 4, essence: 4 }, {evasion: 1, affliction: 5}),
+  'nacre-boots': cut('Nacre', 'boots', 'Sounding Boots', { scrap: 5, wood: 3 }, {speed: .12, guard: 2}),
+  'nacre-shell': cut('Nacre', 'amulet', 'Echo Shell', { ore: 3, essence: 5 }, {area: 3, haste: 2}),
+  'nacre-pearl': cut('Nacre', 'rings', 'Storm Pearl', { ore: 4, scrap: 3 }, {affliction: 5, damage: 1.5}),
+  'nacre-tears': cut('Nacre', 'earrings', 'Siren Tears', { scrap: 4, essence: 5 }, {luck: .9, reach: .16}),
   'night-mantle': cut('Nightglass', 'armor', 'Lacquered Mantle', { ore: 5, essence: 3 }, { haste: 2 }, [7, 2, 22]),
   'night-stride': cut('Nightglass', 'trousers', 'Glassweave', { wood: 3, essence: 4 }, { evasion: 1, area: 4 }),
   'night-boots': cut('Nightglass', 'boots', 'Whisper Soles', { scrap: 4, wood: 3 }, { speed: 0.11, reach: 0.12 }),

@@ -142,7 +142,7 @@ export class DevilBats {
     // A pierced wing trails on one side. Shot clouds stall both wings.
     // Electric rounds catch at the wrist, lightning locks both shoulders.
     const recoil = hit ? Math.sin(Math.PI * hit) * hit : 0
-    const stall = contact.load === 'scatter' ? .67 * recoil * contact.transfer : 0
+    const stall = contact.reflex === 'wash' ? .61 * recoil : contact.load === 'scatter' ? .67 * recoil * contact.transfer : 0
     const trail = contact.load === 'shaft' ? .44 * recoil
       : contact.reflex === 'current' ? .36 * recoil * Math.cos(13 * hit) : 0
     const flare = contact.reflex === 'heat' ? .45 * recoil : 0
@@ -211,9 +211,10 @@ export class DevilBats {
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
     const contact = b.contact
     contact.read(event, event.dx * s + event.dy * c, event.dx * c - event.dy * s, b.beat)
-    b.torque = contact.side * Math.min(.99, a.turn) * (event.zone === 'arm' ? 1.5 : .85) - .22 * contact.across
-    b.recoil = a.force * (event.zone === 'head' ? .61 : .37) * (.44 - .75 * contact.along)
-    b.hitTime = b.recovery = a.recovery
+    const { trace } = contact
+    b.torque = contact.side * (Math.min(.99, a.turn) * (event.zone === 'arm' ? 1.5 : .85) + .38 * trace.turn) - .22 * contact.across
+    b.recoil = a.force * (event.zone === 'head' ? .61 : .37) * (.44 - .75 * contact.along) * (.54 + .46 * trace.pitch)
+    b.hitTime = b.recovery = a.recovery * trace.duration
     return true
   }
 
@@ -292,10 +293,11 @@ export class DevilBats {
     }
     // Preserve part of the flight vector. A diving bat carries past
     // the hit, even when the killing round crosses its course sideways.
-    const push = (.55 * plan.forward + .45 * impulse.velocity * contact.transfer) / (Math.hypot(e.dx, e.dy) || 1)
+    const { trace } = contact
+    const push = (.55 * plan.forward + .45 * impulse.velocity * contact.transfer) * trace.drive / (Math.hypot(e.dx, e.dy) || 1)
     fall.velocity.set(
       e.dx * push + (e.diveX === undefined ? .43 * b.driftX : 4.5 * e.diveX),
-      .6 * plan.up + .4 * impulse.lift * contact.transfer,
+      (.6 * plan.up + .4 * impulse.lift * contact.transfer) * trace.lift,
       e.dy * push + (e.diveY === undefined ? .43 * b.driftZ : 4.5 * e.diveY),
     )
     const rigid = fall.status === element.ice
@@ -304,7 +306,10 @@ export class DevilBats {
     fall.spinY = rigid ? .18 * side : plan.spin + side * impulse.turn - 1.3 * contact.across
     const roll = contact.load === 'edge' ? 5 : contact.load === 'shaft' ? 4.5 : contact.load === 'scatter' ? 1.5 : 3.6
     fall.spin = rigid ? .41 * side : (-fall.lost || side) * (roll + impulse.turn) * contact.transfer
-    fall.drag = impulse.friction * (.58 + plan.slide)
+    fall.tumble *= .67 + .33 * trace.pitch
+    fall.spinY += side * trace.turn * (rigid ? .39 : 2.16)
+    fall.spin *= .58 + .42 * trace.drive
+    fall.drag = impulse.friction * (.58 + plan.slide) / trace.duration
     if (fall.status === element.ice || plan.brittle) fall.life = 1.2
     b.gen = -1
     return true

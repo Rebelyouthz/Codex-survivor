@@ -1,3 +1,4 @@
+import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
 import { sunMantle } from './sunMantle.ts'
 import { fitKilt } from './sunKilt.ts'
 import { guardFor } from './sunGuard.ts'
@@ -349,6 +350,7 @@ export class SunBody {
   private contactCount = 0
   private hips: T.Bone
   private response = 0
+  private pressure: Transfer = transfers[0]
   private impactTime = 0
   private responseTime = .26
   private fallDrift = new T.Vector3()
@@ -434,12 +436,16 @@ export class SunBody {
   }
   // The base clip controls balance. Overlay a directional flinch even if a heavy
   // enemy is committed to a swing and must finish its actual attack on time.
-  react(force: number, dir: number, fatal: boolean) {
-    this.response = fatal ? force * 0.35 : force
+  react(force: number, dir: number, fatal: boolean, event?: Partial<CombatEvent>) {
+    const trace = this.pressure = event ? impactTransfer(event) : transfers[0]
+    this.response = (fatal ? force * 0.35 : force) * (event ? impactWeight(event) : 1)
     this.impactTime = this.unit === 'warden' ? .19 : this.unit === 'sobek' ? .23
       : this.unit === 'scribe' ? .37 : this.unit === 'ibis' ? .31 : .26
-    this.responseTime = this.impactTime
-    if (fatal) this.fallDrift.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(Math.abs(force) * 2.8)
+    this.responseTime = this.impactTime *= trace.duration
+    if (fatal) {
+      const yaw = dir + .16 * trace.turn
+      this.fallDrift.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(Math.abs(force) * 2.8 * trace.drive)
+    }
   }
   update(dt: number, speed?: number) {
     this.collapse.reset()
@@ -461,8 +467,8 @@ export class SunBody {
     const captured = (this.move === 'Hit' || this.move === 'Fall') && this.current !== this.actions.get(this.move)
     const impulse = captured ? 0 : this.response * Math.sin((this.impactTime / this.responseTime) * Math.PI)
     const body = this.root.children[0]
-    body.rotation.z = impulse * (this.unit === 'ibis' ? -.28 : this.unit === 'warden' ? .085 : .17)
-    body.rotation.x = Math.abs(impulse) * (this.unit === 'sobek' ? .15 : this.unit === 'scribe' ? -.22 : -.12)
+    body.rotation.z = impulse * (.82 + .32 * this.pressure.turn) * (this.unit === 'ibis' ? -.28 : this.unit === 'warden' ? .085 : .17)
+    body.rotation.x = Math.abs(impulse) * this.pressure.pitch * (this.unit === 'sobek' ? .15 : this.unit === 'scribe' ? -.22 : -.12)
     this.ritual.apply(bodyFor(this.unit) === 'priest' ? 'priest' : this.role === 'king' ? 'king' : 'cult', this.root, this.move, this.progress, dt, this.materials)
     const at = contact(this.unit, this.move)
     this.crown?.pose(this.move, this.progress, at, impulse, dt)

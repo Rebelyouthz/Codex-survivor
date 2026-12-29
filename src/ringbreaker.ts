@@ -1,4 +1,5 @@
-import type { Enemy } from './combat.ts'
+import { impactWeight, responseIndex } from './impactMotion.ts'
+import type { CombatEvent, Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 type Point = { x: number; y: number }
 type Action = 'sleep' | 'rise' | 'hunt' | 'lift' | 'hurl' | 'smash' | 'rest' | 'finish' | 'dead'
@@ -35,6 +36,26 @@ export const beats = [
 /** Fixed steps. Time in the field stops, but the performers keep a continuous clock across cuts and retries. */
 export class RingDuel {
   foe?: Enemy
+  // Visual only. Keep the impact for every draw between fixed ticks.
+  readonly recoil = { at: -100, variant: 0, power: 0, charged: false, frozen: false }
+
+  noteContact(e: CombatEvent) {
+    if (!this.foe || this.foe.id !== e.targetId || this.foe.generation !== e.targetGeneration) return
+    const response = this.recoil
+    const power = Math.min(.51, impactWeight(e) * (.21 + (e.zone === 'head' ? .08 : 0) +
+      (e.affinity === 'water' ? .07 : 0) + Math.min(.17, (e.trauma ?? 0)*3)))
+    // Do not repeatedly restart anticipation under automatic fire.
+    if (this.clock - response.at < 7 && !this.finishing) {
+      response.power = Math.max(response.power,power)
+      return
+    }
+    response.at = this.clock
+    response.variant = responseIndex(e)
+    response.power = power
+    response.charged = e.element === 'electric'
+    response.frozen = e.element === 'ice'
+  }
+
   mode: Action = 'sleep'
   age = 0
   clock = 0
@@ -225,6 +246,8 @@ export class RingDuel {
   wake(foe: Enemy, door: Point, player: Point, radius = Infinity) {
     this.arena = radius
     this.foe = foe
+    this.recoil.at = -100
+    this.recoil.power = 0
     foe.x = door.x
     foe.y = door.y + 1.6
     this.face = Math.atan2(player.x - foe.x, player.y - foe.y)

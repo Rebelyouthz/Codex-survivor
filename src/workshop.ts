@@ -216,8 +216,8 @@ const tiers: ItemKind[][] = [
 export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop
   // What came out of a mound is copied from the real thing: find a piece first, and the pattern is yours.
-  const night = isWear(id) && WEAR[id].set === 'Nightglass'
-  const buried = isWear(id) && (night || !!SETS[WEAR[id].set].stage)
+  const fromBoard = isWear(id) && (WEAR[id].set === 'Nightglass' || WEAR[id].set === 'Nacre')
+  const buried = isWear(id) && (fromBoard || !!SETS[WEAR[id].set].stage)
   const spec = partModel(id)
   const tier = buried ? 4 : spec?.marks ?? tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
@@ -239,7 +239,7 @@ export function pattern(s: ProgressionState, id: ItemKind) {
     known,
     hint: known
       ? ''
-      : night ? 'Challenge Board · Earn this piece first'
+      : fromBoard ? 'Challenge Board · Earn this piece first'
       : buried
         ? 'Find one first · ' + MAPS[SETS[WEAR[id].set].stage! - 1]
         : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',

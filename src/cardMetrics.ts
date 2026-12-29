@@ -90,6 +90,36 @@ export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) 
       case 'twinfall':
         return impact('2 × ' + r,'Nearest and farthest within ' + range,'One hit per foe' +
           (form ? ' · +45% in overlap' : '') + (echo ? ' · +30% in inner half' : ''))
+      case 'razorwing':
+        return impact(p.count + ' blades · ' + metres(2*p.radius),target,'Overlap 100% / 45%' +
+          (form ? ' / 35%' : '') + (echo ? ' · +35% at the crossing' : '') + ' · bleed +22% over 1.5 s')
+      case 'soulfang':
+        return impact(p.count + ' bites','Highest HP within ' + r,
+          'Heal 3% of HP removed' + (form ? ' · +55% against a lone target' : ''))
+      case 'tidefork':
+        return impact(p.count + ' jets · ' + range,target,metres(2*p.radius) + ' per jet · 35% on extra hits' +
+          (form ? ' · centre +40%' : '') + ' · push light foes ' + value(3.3 + echo*3) + ' m/s · +25% ice and electric for 3 s')
+      case 'voidloom':
+        return impact(p.count + ' links',target,'Link highest HP within ' + r + ' of each victim' +
+          (echo ? ' · +45% on last' : '') + (form ? ' · hold light foes 0.45 s' : '') + ' · +12% direct damage for 3 s')
+      case 'cindercoil':
+        return impact(r + ' radius',target,metres(2*p.width) + ' burning trail' +
+          (echo ? ' · +35% in outer half' : '') + (form ? ' · twin trail hits for 50% on overlap' : ''))
+      case 'bloodmill':
+        return impact(r + ' radius',target,metres(2*p.width) + ' rim · bleed +22% over 1.5 s' +
+          (echo ? ' · +35% below half HP' : '') + (form ? ' · centre hits for 60%' : ' · hollow centre'))
+      case 'redtithe':
+        return impact(p.count + ' victims','Lowest HP within ' + range,'Drain within ' + r + ' · heal 3% of HP removed' +
+          (echo ? ' · +40% on first' : '') + (form ? ' · 1.25 s slow' : ''))
+      case 'floodgate':
+        return impact(metres(2*p.radius) + ' wide',target,'Push light foes ' + value(5.8 + echo*3) + ' m/s' +
+          (form ? ' · +35% in last third' : '') + ' · +25% ice and electric for 3 s')
+      case 'nightveil':
+        return impact(r + ' radius','Highest HP within ' + range,'Rim repels light foes · core slows for 0.8 s' +
+          (form ? ' and deals +50%' : '') + ' · +12% direct damage taken for 3 s')
+      case 'blightpool':
+        return impact(p.count + ' pools · ' + r,target,'Poison once per foe' +
+          (echo ? ' · 0.9 s slow' : '') + (form ? ' · +35% in overlap' : ''))
     }
   }
   if (isTerrainPower(id)) {
