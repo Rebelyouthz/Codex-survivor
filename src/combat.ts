@@ -20,6 +20,7 @@ import { fieldWeaponCards, fieldSpecs, fieldSpecials, fieldVolley, fieldSpecial,
 import { JUMP_CARRY, JUMP_METRES, canJump, roundJumps } from './electric.ts'
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
 import { spellPicks, perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
+import { deliveryEdge, edgeSite, kneeDepth, kneeWidth, lowReach, type Edge } from './edgeContact.ts'
 import { Responses, Tissue, horned, localPoint, meteorContact, affinityOf, type Affinity, type Section, type Bleeding } from './anatomy.ts'
 import { bleed, drench, brand, thread, heart, rime, pearl, curse, frostTime, isRelicArt } from './relicArts.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
@@ -583,6 +584,7 @@ export interface Enemy {
   curseUntil?: number
   curseBonus?: number
   woundWeapon?: WeaponId | 'enemy'
+  woundPower?: PowerEffectId
   /** The power of a champion, and the tick it uses it next. */
   temper?: TemperId
   temperAt?: number
@@ -784,6 +786,8 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  /** Direct cutting contact, independent of the held weapon or a borrowed effect ID. */
+  edge?: Edge
   responseVariant?: number
   strikeCount?: number
   affinity?: Affinity
@@ -1665,9 +1669,8 @@ export interface CardClock {
 
 /** Those who were buried once already. */
 const THE_DEAD: readonly Breed[] = ['skeleton', 'bones', 'king', 'wendigo']
-const BLADES: HitContact = { powerId: 'blades' }
-const SCYTHE: HitContact = { powerId: 'scythe' }
 interface HitContact {
+  plane?: number
   launched?: AmmoId
   point?: number
   side?: number
@@ -1830,11 +1833,6 @@ function collisionTime(x: number, y: number, dx: number, dy: number, tx: number,
   const time = (-toward - Math.sqrt(discriminant)) / velocity
   return time <= 1 ? time : Infinity
 }
-
-// Ground-plane centres of the eight knees in the spider's facing frame.
-// The simulation must remain deterministic without a renderer or a camera.
-const kneeWidth = [0.59, 0.85, 0.84, 0.59]
-const kneeDepth = [0.83, 0.326, -0.322, -0.83]
 
 function createEnemy(id: number): Enemy {
   return {
@@ -5087,6 +5085,7 @@ export class CombatSim {
     event.targetGeneration = undefined
     event.lostWing = undefined
     event.round = event.scatter = event.grouping = event.trauma = event.rank = undefined
+    event.edge = undefined
     event.affinity = event.section = undefined
     event.responseVariant = event.strikeCount = event.limbPoint = event.tissue = event.blastRadiusFraction = undefined
     event.woundId = event.pelletTravel = event.priorPasses = undefined
@@ -5951,7 +5950,8 @@ export class CombatSim {
               v = e.y - player.y,
               d = Math.hypot(u, v)
             if (!mirror.has(bodyKey(e)) && d <= 2.1 + e.radius && u * ax + v * ay >= 0.707 * d)
-              this.hit(e, damage * weight * 0.4, 'katana', 'physical', ax, ay, 'core', 'katana')
+              this.hit(e, damage * weight * 0.4, 'katana', 'physical', ax, ay, 'core', 'katana',
+                {point:.48 + .32*(u*ay-v*ax)/Math.max(.01,d)})
           }
         })
       }
@@ -6742,7 +6742,11 @@ export class CombatSim {
         directionY,
         zone,
         descending ? 'air' : launch ? 'launch' : 'katana',
-        breaker ? { breaker } : undefined,
+        // The attacking edge moves from high to low on the return.
+        // Record its point before the cosmetic strike cycle advances.
+        { breaker, point:zone === 'head' ? (descending ? .78 : .18 + .62*Math.max(0,edge)) :
+          zone === 'leg' ? (launch ? .38 : .85 + .31*edge) :
+          zone === 'arm' ? .58 - .36*edge : cut === 'stab' ? .68 : .48 + .42*edge },
         (step % 2 ? -1 : 1) * (0.44 + 0.39 * Math.abs(offset)),
         cut || undefined,
         step || undefined,
@@ -7604,8 +7608,14 @@ export class CombatSim {
             const specialist = projectile.weapon !== 'enemy' && graze <= 0.66 && this.bonuses[projectile.weapon]?.specialist &&
               this.skills.includes('critical') && this.skills.includes('headhunter') &&
               this.cleanHits + 1 >= this.criticalInterval()
+            // Sawthorn follows its leading tooth. The spread roll above is
+            // still consumed so later attacks keep their seeded sequence.
+            const hook = projectile.weapon === 'sawthorn' && !outerZone && struckLeg === undefined && !specialist
+              ? edgeSite(target, 'hook', directionX, directionY, player.x-target.x, player.y-target.y,
+                projectile.z + projectile.radius * (1 - 2*graze)) : undefined
             const zone = outerZone ?? (struckLeg !== undefined ? 'leg' : projectile.critical || specialist
               ? 'head'
+              : hook ? (graze > .66 && hook.zone === 'core' ? 'arm' : hook.zone)
               : graze > 0.66
                 ? 'arm'
                 : roll < (this.skills.includes('headhunter') ? 0.23 : 0.13)
@@ -7664,7 +7674,7 @@ export class CombatSim {
                 born: projectile.bornTick,
                 rank: projectile.launchRank,
                 launched: projectile.launchRound,
-                point: outerZone ? outerPoint : undefined,
+                point: outerZone ? outerPoint : hook?.zone === zone ? hook.point : undefined,
                 side: outerZone ? outerSide : undefined,
                 railExit,
                 x: surfaceX,
@@ -7673,7 +7683,7 @@ export class CombatSim {
                 pelletTravel: projectile.boreOrigin === undefined ? undefined
                   : Math.max(0, surfaceX * directionX + surfaceY * directionY - projectile.boreOrigin),
                 priorPasses: bullet ? projectile.piercedCount : undefined,
-                exitDistance: !outerZone && struckLeg === undefined && projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
+                exitDistance: projectile.weapon !== 'sawthorn' && !outerZone && struckLeg === undefined && projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
               },
             )
             if (projectile.jumps) {
@@ -8260,6 +8270,9 @@ export class CombatSim {
   /** One isolated attack on a fixed line, with no route, camp or progression attached. */
   static guardLesson(move: LessonAttack, mirror = false) {
     const sim = new CombatSim({
+      // A parry drill measures the attack alone. A sandbox aura at tick 46
+      // could take a leg during the charge and change the parry window.
+      autoPowers: { aura: 0 },
       seed: 104, primary: 'katana', maxHealth: 500, skills: mirror ? ['block', 'mirror'] : ['block'],
     })
     sim.spawnTimer = Infinity
@@ -8443,6 +8456,7 @@ export class CombatSim {
     enemy.held = 0
     enemy.nails = enemy.rung = enemy.slowed = enemy.gustUntil = enemy.crossUntil = 0
     enemy.wound = 0
+    enemy.woundWeapon = enemy.woundPower = undefined
     enemy.tracks?.clear()
     enemy.tissue?.reset()
     enemy.wetUntil = enemy.hexUntil = enemy.curseUntil = enemy.curseBonus = 0
@@ -8562,10 +8576,10 @@ export class CombatSim {
         enemy.wound -= lost
         if (this.lingeringDamage(enemy, lost, duel)) return
         if (enemy.kind === 'boss')
-          this.openFinale(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 'core', 0, 0, undefined, 'bleed')
+          this.openFinale(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 'core', 0, 0, enemy.woundPower, 'bleed')
         if (this.finale) return
         if (enemy.health <= 0) {
-          this.kill(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 0, 0, 'core', undefined, 'bleed')
+          this.kill(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 0, 0, 'core', enemy.woundPower, 'bleed')
           continue
         }
       }
@@ -9137,7 +9151,7 @@ export class CombatSim {
    * A heavy blow on a worn-down creature takes the limb it lands on, and the creature
    * fights on without it. Light, automatic and area damage never does.
    */
-  private maim(e: Enemy, weapon: WeaponId | 'enemy', source: string, zone: HitZone, lever: number, impact: number) {
+  private maim(e: Enemy, weapon: WeaponId | 'enemy', source: string, zone: HitZone, lever: number, impact: number, strike?: CombatEvent) {
     if (zone !== 'arm' && zone !== 'leg') return
     if (weapon === 'enemy' || source === 'level' || source === 'pet' || source === 'garb' || source === 'counter')
       return
@@ -9147,10 +9161,10 @@ export class CombatSim {
     const heavy =
       weapon === 'katana' || weapon === 'shotgun' || weapon === 'saltshot' || weapon === 'keelbolt' || weapon === 'rifle' || weapon === 'rocket' || weapon === 'sun'
     if (e.health > e.maxHealth * 0.55 || impact < e.maxHealth * (heavy ? 0.09 : 0.2)) return
-    this.disableLimb(e,weapon,zone,lever < 0 ? -1 : 1)
+    this.disableLimb(e,weapon,zone,lever < 0 ? -1 : 1,strike)
   }
 
-  private disableLimb(e: Enemy, weapon: WeaponId | 'enemy', zone: 'leg'|'arm', side: number) {
+  private disableLimb(e: Enemy, weapon: WeaponId | 'enemy', zone: 'leg'|'arm', side: number, strike?: CombatEvent) {
     if (zone === 'arm') e.lostArm = side
     else e.lostLeg = side
     e.strike = undefined
@@ -9158,7 +9172,19 @@ export class CombatSim {
     e.stagger = zone === 'leg' ? 0.8 : 0.55
     const event = this.emit('sever', e.x, e.y, e.z + (zone === 'arm' ? 1.2 : 0.5), side, 0, 0, weapon)
     if (event) {
-      event.message = zone
+      event.message = event.zone = zone
+      if (strike?.edge) {
+        event.edge = strike.edge
+        event.source = strike.source
+        event.powerId = strike.powerId
+        event.element = strike.element
+        event.section = strike.section
+        event.limbPoint = strike.limbPoint
+        event.eccentricity = strike.eccentricity
+        event.dx = strike.dx
+        event.dy = strike.dy
+        event.z = strike.z
+      }
       event.enemyKind = e.kind
       event.breed = e.breed
       event.targetId = e.id
@@ -9425,6 +9451,13 @@ export class CombatSim {
     bladeStep?: number,
   ) {
     if (!enemy.active || this.finale || this.afterCards?.foe === enemy) return
+    const edge = deliveryEdge(source, contact?.powerId)
+    if ((edge === 'ring' || edge === 'saw') && (!lowReach(enemy) || (enemy.bug && this.flies.airborne(enemy)))) return
+    // A hook has a swept projectile chord and sometimes an explicit outer
+    // joint. Keep those, rather than snapping it onto a power's radial site.
+    const site = edge && edge !== 'hook' ? edgeSite(enemy, edge, dx, dy,
+      this.player.x - enemy.x, this.player.y - enemy.y, contact?.plane) : undefined
+    if (site) zone = site.zone
     const roundArc = source === 'round-arc'
     if (this.guardian?.foe === enemy && (this.guardian.finishing || this.guardian.mode === 'rise')) return
     if (
@@ -9499,7 +9532,7 @@ export class CombatSim {
       )
         impact *= 2
       if (
-        weapon === 'katana' &&
+        !contact?.powerId && weapon === 'katana' &&
         enemy.statusElement === 'fire' &&
         this.skills.includes('cautery') &&
         this.tick >= this.cauteryTick
@@ -9599,7 +9632,7 @@ export class CombatSim {
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
     if (enemy.kind === 'brute' && weapon === 'katana' && !contact?.powerId && (source === weapon || source === 'air' || source === 'launch'))
       impact *= 1 + 0.08 * this.pathRank('edge', 'p4')
-    if (enemy.kind === 'brute' && weapon !== 'katana' && (contact?.launched ?? this.ammoFor(weapon)) !== 'armor') impact *= 0.78
+    if (enemy.kind === 'brute' && !edge && weapon !== 'katana' && (contact?.launched ?? this.ammoFor(weapon)) !== 'armor') impact *= 0.78
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
     const wingShot =
       !enemy.breed &&
@@ -9627,7 +9660,7 @@ export class CombatSim {
     enemy.statusTrap = undefined
       source = 'shatter'
     }
-    const rounds = !contact?.powerId && source === weapon && isBullet(weapon) ? contact?.launched ?? this.ammoFor(weapon) : undefined
+    const rounds = !edge && !contact?.powerId && source === weapon && isBullet(weapon) ? contact?.launched ?? this.ammoFor(weapon) : undefined
     let grouping = 0
     if (rounds && impact > 0 && !enemy.gilded && !enemy.practiceDummy) {
       const px = ((contact?.x ?? enemy.x - dx * enemy.radius) - enemy.x) / Math.max(.01, enemy.radius)
@@ -9725,8 +9758,11 @@ export class CombatSim {
     }
     if (impact > 0) {
       this.contactTick = this.tick
-      if (contact?.powerId === 'ravens' && this.pathRank('ravens', 'echo'))
+      if (contact?.powerId === 'ravens' && this.pathRank('ravens', 'echo')) {
         enemy.wound = (enemy.wound ?? 0) + impact * 0.45
+        enemy.woundWeapon = weapon
+        enemy.woundPower = 'ravens'
+      }
       // Check the remaining fraction after all modifiers. Reaping never executes minibosses.
       if (contact?.powerId === 'scythe' && enemy.kind !== 'boss' && enemy.kind !== 'brute' &&
         enemy !== this.guardian?.foe && !enemy.hunter && enemy.breed !== 'king' &&
@@ -9804,7 +9840,7 @@ export class CombatSim {
       enemy.kind !== 'boss' &&
       weapon !== 'enemy' &&
       enemy.health < enemy.maxHealth * (0.06 + 0.02 * this.weight('executioner') +
-        0.01 * this.pathRank('executioner', 'p1') + (weapon === 'katana' ? 0.02 * this.pathRank('executioner', 'p5') : 0))
+        0.01 * this.pathRank('executioner', 'p1') + (!contact?.powerId && weapon === 'katana' ? 0.02 * this.pathRank('executioner', 'p5') : 0))
     ) {
       enemy.health = 0
       this.player.health = Math.min(this.player.maxHealth, this.player.health + this.pathRank('executioner', 'p2'))
@@ -9819,18 +9855,19 @@ export class CombatSim {
     if (cut && enemy.health > 0) {
       enemy.wound = (enemy.wound ?? 0) + impact * cut * this.affliction
       enemy.woundWeapon = weapon
+      enemy.woundPower = contact?.powerId
     }
     enemy.flash = this.finale ? 0 : 0.105
     const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
-    const eccentricity = contact?.side ?? (
+    const eccentricity = contact?.side ?? site?.side ?? (
       contact?.x !== undefined && contact.y !== undefined
         ? limit(((contact.x - enemy.x) * dy - (contact.y - enemy.y) * dx) / Math.max(0.01, enemy.radius), -1, 1)
         : bladeTorque)
     const event = this.emit(
       'hit',
-      contact?.x ?? enemy.x - dx * enemy.radius,
-      contact?.y ?? enemy.y - dy * enemy.radius,
-      height,
+      contact?.x ?? site?.x ?? enemy.x - dx * enemy.radius,
+      contact?.y ?? site?.y ?? enemy.y - dy * enemy.radius,
+      site?.height ?? height,
       impact,
       dx,
       dy,
@@ -9856,6 +9893,7 @@ export class CombatSim {
       event.opening = opening
       if (crit) event.message = crit
       event.eccentricity = eccentricity
+      event.edge = edge
       event.bladeCut = bladeCut
       event.bladeStep = bladeStep
       event.practiceDummy = enemy.practiceDummy
@@ -9877,25 +9915,37 @@ export class CombatSim {
       event.blastRadiusFraction = contact?.radial
       this.responses.stamp(event, enemy.health <= 0)
       ;(enemy.tissue ??= new Tissue()).record(event, contact?.born ?? (contact?.powerId ? this.tick : undefined),
-        enemy.denizen ?? enemy.breed ?? enemy.guise, contact?.point ?? localPoint(event))
+        enemy.denizen ?? enemy.breed ?? enemy.guise, contact?.point ?? site?.point ??
+        (edge === 'hook' ? .5 + .43*eccentricity : localPoint(event)))
       const shape = enemy.breed ?? enemy.guise
-      if (shape && !enemy.hunter && !enemy.bug && !enemy.denizen && enemy.kind !== 'boss' && shape !== 'mothman') {
+      if (!site && shape && !enemy.hunter && !enemy.bug && !enemy.denizen && enemy.kind !== 'boss' && shape !== 'mothman') {
         const p = event.limbPoint!
         event.z = enemy.z + SPECIES[shape].height * (zone === 'head' ? .79 + .2*p :
           zone === 'core' ? .42 + .36*p : zone === 'arm' ? .76 - .28*p : .47 - .44*p)
         if (event.perforated) event.exitZ = event.z
       }
     }
-    if (impact > 0 && isWeaver(enemy) && !contact?.powerId && weapon !== 'enemy' &&
-        (source === weapon || source === 'air' || source === 'launch')) {
-      const blade = weapon === 'katana' || weapon === 'sun'
-      const leg = contact?.spiderLeg ?? legStrike(enemy, this.player.x - enemy.x, this.player.y - enemy.y,
+    const lowEdge = edge === 'ring' || edge === 'saw'
+    if (impact > 0 && !enemy.denizen && isWeaver(enemy) &&
+        (manual || (edge && (!lowEdge || site?.leg !== undefined)))) {
+      const blade = !!edge || weapon === 'katana' || weapon === 'sun'
+      const leg = contact?.spiderLeg ?? site?.leg ?? legStrike(enemy, this.player.x - enemy.x, this.player.y - enemy.y,
         dx, dy, zone, eccentricity, blade, impact)
       if (leg >= 0) {
         enemy.missingLegs = (enemy.missingLegs ?? 0) | (1 << leg)
         if (event) event.spiderLeg = leg
         const part = this.emit('sever', enemy.x, enemy.y, enemy.z + 0.65, impact, dx, dy, weapon, element, 'leg', enemy.kind)
         if (part) {
+          if (site) {
+            part.x = site.x ?? part.x
+            part.y = site.y ?? part.y
+            part.z = site.height
+          }
+          part.edge = edge
+          part.powerId = contact?.powerId
+          part.section = event?.section
+          part.limbPoint = event?.limbPoint
+          part.eccentricity = eccentricity
           part.spiderLeg = leg
           part.targetId = enemy.id
           part.targetGeneration = enemy.generation
@@ -9909,9 +9959,9 @@ export class CombatSim {
     if (
       enemy.hunter &&
       enemy.health > 0 &&
-      !contact?.powerId &&
       enemy.health <= enemy.maxHealth * 0.55 &&
-      (weapon === 'katana' || weapon === 'shotgun' || weapon === 'saltshot' || weapon === 'keelbolt' || weapon === 'machineGun' || weapon === 'rifle') &&
+      (edge || (!contact?.powerId && (weapon === 'katana' || weapon === 'shotgun' || weapon === 'saltshot' ||
+        weapon === 'keelbolt' || weapon === 'machineGun' || weapon === 'rifle'))) &&
       source !== 'level' &&
       source !== 'pet' &&
       source !== 'garb' &&
@@ -9936,8 +9986,7 @@ export class CombatSim {
       // wound channels have moved on. Never re-grow a severed section.
       const share = event.tissue ?? 0
       const side = eccentricity < 0 ? -1 : 1
-      const blade = (!event.powerId && (weapon === 'katana' || weapon === 'sun' || weapon === 'sawthorn')) ||
-        event.powerId === 'bloodmill' || event.powerId === 'razorwing'
+      const blade = !!edge || (manual && (weapon === 'katana' || weapon === 'sun'))
       const heavy = weapon === 'shotgun' || weapon === 'saltshot' || weapon === 'cindermaw' ||
         weapon === 'machineGun' || weapon === 'keelbolt' || weapon === 'rifle' || weapon === 'railgun'
       const broken = (blade && share >= .12) || (solid && heavy && share >= .16) ||
@@ -9948,7 +9997,7 @@ export class CombatSim {
         const site = (event.limbPoint ?? .6)*.77
         enemy.legCut = Math.min(enemy.legCut ?? 1, Math.max(.19, site - Math.min(.25,share*.41)))
         enemy.legSide = side
-        if (enemy.legCut < .34 && enemy.breed) this.disableLimb(enemy,weapon,'leg',side)
+        if (enemy.legCut < .34 && enemy.breed) this.disableLimb(enemy,weapon,'leg',side,event)
       }
       if (broken && zone === 'arm' && !armRound && !enemy.lostArm && (!enemy.armSide || enemy.armSide === side)) {
         enemy.armSide = side
@@ -9966,7 +10015,7 @@ export class CombatSim {
       }
     }
     if (enemy.breed && enemy.health > 0) {
-      if (!roundArc && !contact?.powerId && !armRound) this.maim(enemy, weapon, source, zone, eccentricity, impact)
+      if (!roundArc && !contact?.powerId && !armRound) this.maim(enemy, weapon, source, zone, eccentricity, impact, event)
       // A blow worth a third of its life breaks the attack it was winding up.
       if (
         enemy.strike !== undefined &&
@@ -10254,6 +10303,7 @@ export class CombatSim {
       event.woundId = strike?.woundId
       event.tissue = strike?.tissue
       event.strikeCount = strike?.strikeCount
+      event.edge = strike?.edge
       event.responseVariant = strike?.responseVariant
       event.affinity = strike?.affinity
       event.section = strike?.section
@@ -12839,6 +12889,7 @@ export class CombatSim {
     if (this.tick >= ring.until || !this.powerLevels.blades) return
     this.shapeBlades()
     const { x, y } = this.player
+    const shears = this.hasForm('blades')
     const before = ring.angle
     ring.angle = (before + BLADE_STEP) % TWO_PI
     const level = powerWeight(this.powerLevels.blades)
@@ -12848,42 +12899,28 @@ export class CombatSim {
       const dx = enemy.x - x,
         dy = enemy.y - y,
         distance = Math.hypot(dx, dy)
+      if (Math.abs(distance - ring.radius) > (shears ? 1.07 : .62) + enemy.radius) continue
       const bearing = Math.atan2(dy, dx)
-      let direction = 1
-      if (this.hasForm('blades')) {
-        direction = 0
-        for (let j = 0; j < ring.count; j++) {
-          const spin = j % 2 ? -1 : 1
-          if (Math.abs(distance - ring.radius - (j % 2) * 0.45) > 0.62 + enemy.radius) continue
-          if (bladePassed(spin * (bearing - (j * TWO_PI) / ring.count), before, BLADE_STEP, 1)) {
-            direction = spin
-            break
-          }
+      const generation = enemy.generation
+      // At most one blade per track can cross this bearing per step.
+      // Opposite tracks can coincide; keep both contacts if the body survives.
+      const first = shears ? 0 : Math.round((bearing - before + 2*TWO_PI) * ring.count / TWO_PI) % ring.count
+      for (let j = first; j < (shears ? ring.count : first + 1); j++) {
+        const outer = shears && j % 2 === 1
+        const direction = outer ? -1 : 1
+        if (Math.abs(distance - ring.radius - (outer ? .45 : 0)) > .62 + enemy.radius ||
+            !bladePassed(direction * (bearing - j*TWO_PI/ring.count), before, BLADE_STEP, 1)) continue
+        const nx = dx / Math.max(distance, .01), ny = dy / Math.max(distance, .01)
+        if (enemy.kind !== 'boss') {
+          enemy.knockX += nx * .9 - ny * 1.3 * direction
+          enemy.knockY += ny * .9 + nx * 1.3 * direction
         }
-        if (!direction) continue
-      } else if (
-        Math.abs(distance - ring.radius) > 0.62 + enemy.radius ||
-        !bladePassed(bearing, before, BLADE_STEP, ring.count)
-      )
-        continue
-      const nx = dx / Math.max(distance, 0.01),
-        ny = dy / Math.max(distance, 0.01)
-      if (enemy.kind !== 'boss') {
-        enemy.knockX += nx * 0.9 - ny * 1.3 * direction
-        enemy.knockY += ny * 0.9 + nx * 1.3 * direction
+        const plane = .86 + Math.sin(this.tick * .09 + j * 2.1) * .06
+        this.hit(enemy, damage, this.currentWeapon, 'physical', -ny*direction, nx*direction,
+          'core', 'blades', { powerId:'blades', plane })
+        if (this.status !== 'active') return
+        if (!enemy.active || enemy.generation !== generation) break
       }
-      this.hit(
-        enemy,
-        damage,
-        this.currentWeapon,
-        'physical',
-        -ny * direction,
-        nx * direction,
-        enemy.id % 3 ? 'core' : 'arm',
-        'blades',
-        BLADES,
-      )
-      if (this.status !== 'active') return
     }
   }
 
@@ -12937,7 +12974,7 @@ export class CombatSim {
         nx * turn,
         'core',
         'scythe',
-        SCYTHE,
+        { powerId:'scythe', plane:.95 - .2*Math.sin(reapProgress(ticks)*Math.PI) },
       )
       if (this.status !== 'active') return
     }
@@ -13000,6 +13037,7 @@ export class CombatSim {
       const dy = enemy.y - y
       const distance = Math.hypot(dx, dy)
       if (distance > radius + enemy.radius) continue
+      if (id === 'aura' && (!lowReach(enemy) || (enemy.bug && this.flies.airborne(enemy)))) continue
       if (id === 'meteor' && this.origin.blastBlocked?.(x, y, enemy.x, enemy.y)) continue
       const directionX = dx / Math.max(distance, 0.01)
       const directionY = dy / Math.max(distance, 0.01)

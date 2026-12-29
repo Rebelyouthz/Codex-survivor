@@ -1,4 +1,4 @@
-import { readyGoals, displayedMedal, medallion } from './medallions.ts'
+import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
@@ -50,7 +50,7 @@ import { handTools, handError } from './handTools.ts'
 import { inspectTablet, handCard, spinHand, rarityColors } from './tablet.ts'
 import { mediaFile } from './media.ts'
 import { SurveyBook, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
-import { journalText, pages, type JournalPage } from './fieldJournal.ts'
+import { bindJournalGoals, journalText, pages, type JournalPage } from './fieldJournal.ts'
 import { mapThemes, pressure } from './scoreDirector.ts'
 import { directory, errands } from './directory.ts'
 import { comparisonTarget } from './gearComparison.ts'
@@ -173,7 +173,7 @@ import { celebrateLevel } from './levelUp.ts'
 import { heroKit, sidearm } from './heroKit.ts'
 import { openProfile, paintBanner } from './profile.ts'
 import { closestDeed } from './arsenal.ts'
-import { clearDeeds, deedBanner } from './deeds.ts'
+import { fieldAwards } from './fieldAwards.ts'
 import { reloadMagic } from './reloadMagic.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
@@ -192,6 +192,8 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
 const game = element('game')
 const menu = element('main-menu')
 const hud = element('hud')
+const awards = fieldAwards(hud)
+let metGoal = ''
 const campBearing = new CampBearing()
 const tray = new BuildTray(element('build-tray'), window.matchMedia('(any-pointer: coarse)').matches)
 const camp = element('camp')
@@ -880,7 +882,8 @@ function showScreen(next: Screen): void {
   impactFreeze = impactDelay = kick = 0
   recoilCamera.reset()
   element('tempo-cue').hidden = true
-  clearDeeds()
+  awards.clear()
+  metGoal = ''
   for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'build-tray', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
@@ -1645,7 +1648,7 @@ function boardButton() {
   const badge = displayedMedal(progression.state)
   return `<button class="camp-board" data-action="challenges">${badge ? medallion(badge) : ''}Challenges${count ? ' <b>+' + count + '</b>' : ''}</button>`
 }
-async function showChallenges(market = false) {
+async function showChallenges(market = false, initialGoal?: string, afterBoard?: () => void) {
   if (claiming || !sim?.inCamp) return
   claiming = true
   const release = () => {
@@ -1661,12 +1664,13 @@ async function showChallenges(market = false) {
       }
     }
     controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    afterBoard?.()
   }
   try {
     controller.setEnabled(false)
     const { openBoard } = await import('./challengeView.ts')
     if (!sim?.inCamp) { release(); return }
-    openBoard(progression, market, () => audio.reward(), release)
+    openBoard(progression, market, () => audio.reward(), release, initialGoal, storage.flush)
   } catch {
     document.querySelector('dialog.quest-wall')?.remove()
     release()
@@ -3642,10 +3646,14 @@ function showJournal(page: JournalPage = 'Map') {
     'logbook',
     `<div class="log-head"><h2 id="modal-heading">${page}</h2><button class="primary" data-action="close">Resume</button></div>
     <div class="log-tabs">${tabs}</div><div class="log-body">${journalText(page, progression, active)}</div>
-    <div class="log-actions">${screen === 'run' && !active.pursuit ? '<button data-action="fusions">Fusions</button>' : ''}${active.perimeter ? '<button data-action="practice" data-book="' + page + '">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
+    <div class="log-actions">${screen === 'run' && !active.pursuit ? '<button data-action="card-archive">Cards</button><button data-action="fusions">Fusions</button>' : ''}${active.perimeter ? '<button data-action="practice" data-book="' + page + '">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
     true,
   )
   const body = modalContent.querySelector('.log-body')!
+  if (page === 'Challenges') {
+    bindJournalGoals(body, progression, active)
+    awards.history(body)
+  }
   if (page === 'Map') {
     if (active.needleActive || (active.canFindArchive && progression.vaultProgress(active.stage))) {
       const chalk = document.createElement('p')
@@ -4408,11 +4416,15 @@ document.addEventListener('click', async (event) => {
     }
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
+    const note = (title: string, caption: string, detail: string) => awards.queue.add({
+      key: 'pick/' + sim!.level + '/' + target.dataset.card + '/' + spokenCard?.nextLevel,
+      title, caption, detail, art: lootIcon(target.dataset.card!),
+    })
     const paired = spokenCard && completion(sim.cardLevels, spokenCard.id, spokenCard.nextLevel)
     closeModal()
     if (paired) {
       narrator.say(paired[2] + '. ' + paired[3] + (choice ? ' ' + choice.text : ''))
-      toast('Fusion · ' + paired[2] + ' · ' + paired[3])
+      note(paired[2], 'Fusion', paired[3])
       updateHud()
       return
     }
@@ -4425,16 +4437,15 @@ document.addEventListener('click', async (event) => {
           : (lensVoices[spokenCard.fusion ?? spokenCard.id] ?? spokenCard.description),
       )
     }
-    if (choice) toast(spokenCard!.title + ' · ' + choice.title + ' · ' + choice.text)
-    else if (sim.loadout.includes(target.dataset.card as WeaponId))
-      toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
-    if (!choice && spokenCard?.fusion) toast('Fusion · ' + spokenCard.fusion)
-    else if (!choice && power)
-      toast(
-        sim.synergy
-          ? 'Synergy · Water conducts lightning. More frequent strikes!'
-          : power + ' · activates automatically in combat',
-      )
+    if (choice) note(spokenCard!.title, choice.title, choice.title + ' · ' + choice.text)
+    else if (spokenCard?.fusion) note(spokenCard.fusion, 'Fusion', spokenCard.description)
+    else if (sim.loadout.includes(target.dataset.card as WeaponId)) {
+      const weapon = target.dataset.card as WeaponId
+      note(weaponNames[weapon], 'Manual weapon', SPECIALS[weapon].join(' / '))
+    } else if (power) {
+      note(power, sim.synergy ? 'Synergy' : 'Automatic', sim.synergy
+        ? 'Water conducts lightning. More frequent strikes!' : 'Activates automatically in combat')
+    }
     updateHud()
     return
   }
@@ -4563,6 +4574,18 @@ document.addEventListener('click', async (event) => {
     case 'survey':
       if (!panelOpen && (!modalKind || modalKind === 'pause')) showJournal()
       break
+    case 'card-archive': {
+      if (!sim || modalKind !== 'logbook') break
+      const expedition = sim
+      try {
+        const {openCardArchive} = await import('./cardArchive.ts')
+        if (sim === expedition && modalKind === 'logbook' && !document.querySelector('dialog[open]'))
+          openCardArchive(progression, undefined, expedition)
+      } catch {
+        if (target.isConnected) target.textContent = 'Cards · retry'
+      }
+      break
+    }
     case 'fusions':
       if (sim && modalKind === 'logbook') openAtlas(sim)
       break
@@ -4685,6 +4708,7 @@ document.addEventListener('click', async (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
+  if (document.querySelector('dialog[open]')) return
   if (yard) return yard.key(event)
   if (claiming || modalKind === 'ending' || (way.left && !modalKind)) return
   if (modalKind === 'cards') {
@@ -6065,9 +6089,14 @@ function frame(now: number): void {
           if (event.gilded && event.type === 'warning')
             combatCue(event.message!, event.power ? 'Bring it down before it leaves' : 'It will be back')
           if (event.type === 'unsealed') {
-            deedBanner(event.message!)
+            const id = event.message!
             try {
-              progression.unseal(event.message!)
+              if (progression.unseal(id)) void storage.flush().then(ok => {
+                if (!ok || sim !== active || screen !== 'run' || storage.behind()) return
+                const title = deckCard(id)?.title ?? id
+                awards.queue.add({ key: 'seal/' + id, title, art: lootIcon(id),
+                  caption: 'Card unlocked', detail: 'Seal broken · added to your draw pool' })
+              })
             } catch {
               // The card is kept by the run and saved again when the run is settled.
             }
@@ -6170,6 +6199,15 @@ function frame(now: number): void {
       actors.real = between?.of === sim ? between.hero : undefined
       if (now - inputTime > 85) {
         updateHud()
+        const state = progression.state
+        if (fighting && state.ledger.tracked && state.ledger.tracked !== metGoal) {
+          const pin = trackedProgress(state, sim)
+          if (pin && pin.value >= pin.goal.target && pin.goal.read(state) < pin.goal.target) {
+            metGoal = pin.goal.id
+            awards.queue.add({ key: 'goal/' + metGoal, title: pin.goal.title, art: medallion(pin.goal),
+              caption: 'Report at camp', detail: 'Target met · collect at the board after this expedition' })
+          }
+        }
         inputTime = now
       }
       // The dials turn at half the pace on phones. A new picture of the whole tray is sent to the screen each time.
@@ -6337,6 +6375,10 @@ function frame(now: number): void {
   wardenView.sync(screen === 'run' && !way.left ? sim : undefined, camera, calmMotion.matches, settings.shake, actors.shotOrigin)
   frameMaw(camera, screen === 'run' && !way.left ? sim : undefined, calmMotion.matches)
   camera.updateMatrixWorld()
+  if (awards.queue.busy) {
+    if (sim && fighting && !modalKind) awards.tick(sim, camera, delta)
+    else awards.hide()
+  }
   world.fitView(camera)
   sight.eye.copy(camera.position)
   fitting.step(now, delta)

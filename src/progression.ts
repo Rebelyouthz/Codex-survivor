@@ -1361,7 +1361,10 @@ export function normalizeSave(raw: unknown): ProgressionState {
       const entry = list(saved.vault)
         .map(record)
         .find((r) => r.id === id)
-      if (!entry || !isOneOf(RARITIES, entry.rarity)) return []
+      // A claimed blueprint cannot be reclaimed. Recover only the base card
+      // when a legacy vault lost its entry, never replay a reward transaction.
+      if (!entry || !isOneOf(RARITIES, entry.rarity))
+        return trial ? [{ id, rarity: trialArm(id)!.rarity }] : []
       const card: VaultEntry = { id, rarity: entry.rarity }
       if (count(entry.level, 3) > 1) card.level = count(entry.level, 3)
       if (entry.mod === 'prime' || entry.mod === 'mend') card.mod = entry.mod
@@ -1811,6 +1814,14 @@ export class Progression {
       return true
     })
   }
+  trackChallenge(id: string) {
+    if (this.#state.ledger.tracked === id ||
+        (id && (!CHALLENGES.some(g => g.id === id) || this.#state.ledger.claimed.includes(id)))) return false
+    return this.#change(({ledger}) => {
+      ledger.tracked = id
+      return true
+    })
+  }
   claimChallenge(id: string) {
     const goal = CHALLENGES.find(g => g.id === id)
     if (!goal) return false
@@ -1818,6 +1829,7 @@ export class Progression {
       if (s.ledger.claimed.includes(id) || goal.read(s) < goal.target) return false
       deliverPrize(s, goal.prize)
       s.ledger.claimed.push(id)
+      if (s.ledger.tracked === id) s.ledger.tracked = ''
       if (!s.ledger.featured) s.ledger.featured = id
       return true
     })

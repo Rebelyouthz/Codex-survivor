@@ -654,3 +654,23 @@
     max-width: none;
   }
 }
+
+.hideout-panel button.open-card-archive {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: linear-gradient(110deg, #224947, #162e34 65%, #23302e);
+  border: 1px solid #cfa568;
+  color: #ffe4ab;
+  font: 600 21px/1.1 var(--display);
+  text-align: left;
+}
+.open-card-archive small {
+  display: block;
+  margin-top: 4px;
+  color: #d3e2de;
+  font: 500 14px/1.25 var(--sans);
+}

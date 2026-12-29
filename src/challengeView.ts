@@ -1,7 +1,7 @@
 import './challengeView.css'
 import { CHALLENGES, ITEMS, type Progression, type ProgressionState } from './progression.ts'
 import { shelves, marketOffers, ranks, sold, type Goal, type Prize } from './challenges.ts'
-import { medallion, readyGoals } from './medallions.ts'
+import { achievements, medallion, readyGoals } from './medallions.ts'
 import { trialArm, isTrialManual, isTrialTerrain } from './trialArms.ts'
 import { traits, partModel, type ModelId } from './makers.ts'
 import { gearGuide } from './outfit.ts'
@@ -31,13 +31,18 @@ function gift(prize: Prize) {
 const owned = (s: ProgressionState,g: Goal) => s.ledger.claimed.includes(g.id)
 const ratio = (s: ProgressionState,g: Goal) => Math.min(1,g.read(s)/g.target)
 
-export function openBoard(p: Progression, market: boolean, ding: () => void, done: () => void) {
+export function openBoard(p: Progression, market: boolean, ding: () => void, done: () => void,
+                          initialGoal?: string, flush?: () => Promise<boolean>) {
   if (document.querySelector('dialog.quest-wall')) return
   const dialog = document.createElement('dialog')
   dialog.className = 'quest-wall'
   dialog.setAttribute('aria-labelledby','quest-wall-title')
-  let shelf = readyGoals(p.state).length ? shelves.length : 0
-  let selected = ''
+  const start = CHALLENGES.find(g => g.id === initialGoal) ??
+    CHALLENGES.find(g => g.id === p.state.ledger.tracked)
+  let shelf = start?.sheet ?? (readyGoals(p.state).length ? shelves.length : 0)
+  let selected = start?.id ?? ''
+  let saving = false
+  let saveFailed = false
   let rows = false
   let message = ''
   let collected = false
@@ -48,7 +53,8 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     const ready = !done && ratio(s,g) === 1
     const state = done ? 'earned' : ready ? 'ready' : 'open'
     const progress = done ? 'Earned' : ready ? 'Claim' : Math.min(g.read(s),g.target) + ' / ' + g.target
-    return `<button data-goal="${g.id}" aria-label="${g.title} · ${progress}" data-rank="${state}"
+    const pin = s.ledger.tracked === g.id
+    return `<button data-goal="${g.id}" ${pin ? 'data-pinned' : ''} aria-label="${pin ? 'Tracked · ' : ''}${g.title} · ${progress}" data-rank="${state}"
       aria-pressed="${selected === g.id}" style="--pct:${ratio(s,g)*100}%">
       ${medallion(g)}<span class="quest-row"><b>${g.title}</b><small>${g.task}</small>
       <em>${progress} · ${gift(g.prize).label}</em></span></button>`
@@ -59,7 +65,11 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     const ready = count >= g.target
     const prize = gift(g.prize)
     const featured = s.ledger.featured === g.id
+    const pinned = s.ledger.tracked === g.id
+    const pair = achievements(s).find(a => a.goals.includes(g))
+    const partner = pair?.goals.find(other => other !== g)
     return `<article class="quest-record ${collected?'new-seal':''}">
+      <div class="quest-copy">
       <div class="quest-heading">${medallion(g)}<div>
       <small>${earned ? 'Medal earned' : ready ? 'Complete' : shelves[g.sheet]} &nbsp;·&nbsp; ${count} / ${g.target}</small>
       <h3>${g.title}</h3></div></div>
@@ -67,10 +77,15 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       <div class="quest-line"><i style="width:${100*count/g.target}%"></i></div>
       <div class="quest-gift"><span>${lootIcon(prize.key)}</span><div><small>${prize.tag}</small><b>${prize.label}</b></div></div>
       ${prize.text ? '<p class="quest-description">'+prize.text+'</p>' : ''}
+      ${pair && partner ? `<button class="quest-pair" data-partner="${partner.id}">
+        ${medallion(partner)}<span><small>${pair.title} · ${pair.earned ? 'Earned' : pair.count + ' / 2'}</small>
+        Pair with ${partner.title} ›</span></button>` : ''}
+      ${!earned && !ready && g.sheet === 0 ? '<small>Story hunts count when you return to camp.</small>' : ''}
+      ${!earned && ready && pinned ? '<button data-board="track" aria-pressed="true">Stop tracking</button>' : ''}
+      </div>
       ${earned ? `<button data-board="feature" ${featured?'disabled':''}>${featured?'On your profile':'Show on profile'}</button>`
         : ready ? '<button class="quest-claim" data-board="collect">Claim medal &amp; prize</button>'
-        : `<small>${g.sheet === 0 ? 'Story hunts count when you return to camp.' :
-          g.prize.kind === 'arm' ? 'Claim to add this card to future level-ups.' : 'Complete this goal to claim the prize.'}</small>`}
+        : `<button data-board="track" aria-pressed="${pinned}">${pinned ? 'Stop tracking' : 'Track challenge'}</button>`}
     </article>`
   }
   function shop(s: ProgressionState) {
@@ -120,7 +135,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
         <button data-board="layout" aria-label="Show ${rows?'medals':'list'}">${rows?'▦':'☰'}</button>
       </nav>
       <section class="quest-book">
-        <div class="quest-grid ${rows?'quest-rows':''}">${goals.map(x=>tile(s,x)).join('')}</div>
+        <div class="quest-atlas"><div class="quest-grid ${rows?'quest-rows':''}">${goals.map(x=>tile(s,x)).join('')}</div></div>
         ${detail(s,g)}</section>`}
       <div class="quest-status" role="status">${message}</div>`
     dialog.querySelector('.quest-grid,.quest-bazaar')!.scrollTop = scroll
@@ -130,21 +145,57 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     collected = false
   }
   dialog.onkeydown = e => e.stopPropagation()
-  dialog.onclick = event => {
+  dialog.oncancel = e => { if (saving) e.preventDefault() }
+  dialog.onclick = async event => {
     event.stopPropagation()
     const b = (event.target as Element).closest('button')
     if (!b || b.disabled) return
     const d = b.dataset
     message = ''
+    if (saving) return
     if (d.board === 'close') return dialog.close()
+    if (saveFailed) return
+    if (d.partner) {
+      const other = CHALLENGES.find(g => g.id === d.partner)!
+      selected = other.id
+      shelf = other.sheet
+      render(true, '[data-goal][aria-pressed=true]')
+      return
+    }
     if (d.board === 'switch') { market = !market; render(true,'[data-board=switch]'); return }
     if (d.board === 'layout') { rows = !rows; render(true,'[data-board=layout]'); return }
     if (d.shelf !== undefined) { shelf = Number(d.shelf); selected=''; render(true,'[data-shelf][aria-pressed=true]'); return }
     if (d.goal) { selected = d.goal; render(false,'[data-goal][aria-pressed=true]'); return }
     try {
-      if (d.board === 'collect') {
+      if (d.board === 'track') {
+        const pin = selected !== p.state.ledger.tracked
+        if (p.trackChallenge(pin ? selected : '')) message = pin ? 'Tracked in the field' : 'Tracking stopped'
+      } else if (d.board === 'collect') {
         const g = CHALLENGES.find(x=>x.id===selected)!
         if (p.claimChallenge(selected)) {
+          if (flush) {
+            // The profile is already updated in memory. Never repeat the transaction to retry a write.
+            saving = true
+            b.disabled = true
+            b.textContent = 'Saving…'
+            let confirmed = false
+            let timeout = 0
+            try {
+              // A suspended browser transaction cannot trap the player in a modal.
+              confirmed = await Promise.race([flush(), new Promise<boolean>(resolve => {
+                timeout = window.setTimeout(() => resolve(false), 6000)
+              })])
+            } catch { /* The storage recovery prompt owns retries. */ }
+            finally { clearTimeout(timeout); saving = false }
+            if (!dialog.open) return
+            if (!confirmed) {
+              saveFailed = true
+              b.textContent = 'Save not confirmed'
+              dialog.querySelector<HTMLButtonElement>('[data-board=close]')?.focus()
+              dialog.querySelector('.quest-status')!.textContent = 'Close this board to check your save.'
+              return
+            }
+          }
           message = 'Received · '+gift(g.prize).label
           collected = true
           shelf = g.sheet
@@ -158,10 +209,15 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       if (message) ding()
       else message = 'That offer is no longer available.'
     } catch { message = 'Could not save. Check device storage and try again.' }
-    render(collected, '[data-goal][aria-pressed=true]')
+    render(collected, d.board === 'track' ? '[data-board=track]' : '[data-goal][aria-pressed=true]')
   }
-  dialog.onclose = () => { dialog.remove(); done() }
+  dialog.onclose = () => {
+    dialog.remove()
+    if (saveFailed) document.querySelector<HTMLDialogElement>('dialog.card-archive[open]')?.close()
+    done()
+  }
   document.body.append(dialog)
   render()
   dialog.showModal()
+  if (!market) dialog.querySelector('[data-goal][aria-pressed=true]')?.scrollIntoView({block:'nearest'})
 }

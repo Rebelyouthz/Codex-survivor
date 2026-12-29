@@ -137,6 +137,7 @@ test('Weaver, old Dogman sketches and Skinwalker remain distinct in drills, loot
   const studies = restoreStudies([weaver, dogman, hunter].map((move) => ({ move, falls: 3 })))
   assert.deepEqual(studies.map(({ move }) => attackKey(move)), ['charge/ram', 'charge/dogman', 'charge/hunter'])
   const drills = studies.map(({ move }) => new GuardPractice(move))
+  assert.ok(drills.every(d => d.sim.powerLevels.aura === 0))
   assert.equal(drills[0].contact, drills[1].contact)
   assert.ok(drills[2].contact > drills[0].contact)
   const foes = drills.map((d) => d.sim.enemies.find((e) => e.active)!)

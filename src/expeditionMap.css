@@ -411,3 +411,34 @@
     font-size: 12px;
   }
 }
+
+.log-body .seal-group summary {
+  padding: 14px 10px;
+  color: #ffe1a3;
+  background: linear-gradient(90deg, #173130, #0d1d21);
+  border-bottom: 1px solid #345051;
+  cursor: pointer;
+}
+.log-body .seal-group summary small { float: right; line-height: 1.5 }
+.log-body .seal-group[open] summary { box-shadow: inset 3px 0 #e4b976 }
+.log-body .seal-goal { box-sizing: border-box; color: #ffedc5; line-height: 1.25; gap: 8px }
+.log-body .seal-goal .quest-medal { width: 39px; flex: none }
+.log-body .seal-goal span span, .log-body .seal-goal em {
+  display: block; color: #bfd0cb; margin-top: 3px; font: 500 14px/1.28 var(--body, system-ui);
+}
+.log-body .seal-goal em { color: #fad394; font-size: 13px }
+.log-body .seal-goal small { text-align: right }
+.log-body .seal-goal small span {
+  display: block; text-align: center; padding: 5px 7px; color: #9af4d9;
+  border: 1px solid #79bfad80; border-radius: 4px; margin-top: 4px;
+}
+.log-body .seal-goal[aria-pressed=true] { box-shadow: inset 3px 0 #70e3bf; background: #193736 }
+#modal-content .log-body .seal-focus { color: #96e5c7; margin: 6px 0 }
+.log-body .seal-focus:empty { display: none }
+.log-body .seal-pair { box-sizing: border-box }
+.log-body .seal-art { flex: 0 0 62px; display: flex; align-items: center }
+.log-body .seal-art > span { width: 37px; border-radius: 50%; filter: saturate(.35) brightness(.65) }
+.log-body .seal-art > span + span { margin: 12px 0 0 -12px }
+.log-body .seal-art > .won { filter: none; box-shadow: 0 0 0 1px #e6bc70; z-index: 1 }
+.log-body .seal-pair.complete { background: linear-gradient(100deg, #3d3426, #192624) }
+.log-body .seal-pair.complete small { color: #98e3be }

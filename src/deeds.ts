@@ -1,67 +1,12 @@
 import { isTrialTerrain } from './trialArms.ts'
 import { isTerrainPower } from './terrainPowers.ts'
-import { DEEDS, isSealed, type Deed } from './arsenal.ts'
+import { DEEDS, type Deed } from './arsenal.ts'
 import { deckCard } from './combat.ts'
 import type { ProgressionState } from './progression.ts'
 import { lootIcon } from './rewards.ts'
 
-/**
- * The discovery shelf on screen: the banner that drops when a deed is done in the middle of a fight,
- * and the row of locks on the cards page that says what opens each one.
- */
 const FAMILY = { manual: 'Manual', power: 'Automatic', stat: 'Passive', weapon: 'Passive' } as const
 export const family = (id: string) => isTerrainPower(id) || isTrialTerrain(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
-
-const waiting: string[] = []
-let plate: HTMLElement | undefined
-let leaving = 0
-
-function build() {
-  const node = document.createElement('div')
-  node.id = 'deed-banner'
-  node.hidden = true
-  node.setAttribute('role', 'status')
-  node.innerHTML =
-    '<i class="deed-light" aria-hidden="true"></i><i class="deed-art" aria-hidden="true"></i>' +
-    '<span><small>Seal broken</small><b></b><em></em></span>'
-  document.getElementById('hud')!.append(node)
-  return node
-}
-
-function next() {
-  const id = waiting.shift()
-  if (!id || !plate) {
-    if (plate) plate.hidden = true
-    leaving = 0
-    return
-  }
-  const card = deckCard(id)!
-  plate.dataset.rarity = card.rarity.toLowerCase()
-  plate.querySelector('.deed-art')!.innerHTML = lootIcon(id)
-  plate.querySelector('b')!.textContent = card.title
-  plate.querySelector('em')!.textContent = 'New ' + family(id).toLowerCase() + ' card · added to your draw pool'
-  plate.hidden = false
-  // Start the entrance over when two seals break after one another.
-  plate.classList.remove('shown')
-  void plate.offsetWidth
-  plate.classList.add('shown')
-  leaving = window.setTimeout(next, 4200)
-}
-
-/** A deed is done: show the card it opened. Several in a row wait for each other. */
-export function deedBanner(id: string) {
-  if (!isSealed(id)) return
-  plate ??= build()
-  waiting.push(id)
-  if (!leaving) next()
-}
-
-export function clearDeeds() {
-  waiting.length = 0
-  window.clearTimeout(leaving)
-  leaving = 0
-  if (plate) plate.hidden = true
-}
 
 const number = new Intl.NumberFormat('en-US')
 /** Closest unlocks first, then the cards already earned. */

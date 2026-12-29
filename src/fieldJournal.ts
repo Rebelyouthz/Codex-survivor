@@ -1,4 +1,6 @@
-import { contracts, type Contract, type Progression } from './progression.ts'
+import { shelves } from './challenges.ts'
+import { achievements, goalValue, medallion, readyGoals, trackedProgress } from './medallions.ts'
+import { CHALLENGES, ITEMS, contracts, type Contract, type Progression } from './progression.ts'
 import { deckCard, type CombatSim } from './combat.ts'
 import { BREEDS, SPECIES } from './bestiary.ts'
 import { describeAttack } from './lessonAttack.ts'
@@ -62,6 +64,75 @@ function itinerary(profile: Progression, sim?: CombatSim) {
   return text
 }
 
+function challengeShelf(profile: Progression, sim?: CombatSim) {
+  const s = profile.state
+  const tracked = trackedProgress(s, sim)
+  const ready = readyGoals(s)
+  const groups = shelves.map((name, sheet) => {
+    const goals = CHALLENGES.filter(g => g.sheet === sheet).map(goal => {
+      const owned = s.ledger.claimed.includes(goal.id)
+      const value = owned ? goal.target : goalValue(s, goal, sim)
+      const rank = owned ? -1 : value / goal.target
+      const gift = goal.prize
+      const reward = gift.kind === 'arm' ? 'Card · ' + deckCard(gift.id)!.title :
+        gift.kind === 'item' ? gift.rarity + ' · ' + ITEMS[gift.id].label :
+        gift.amount + ' ' + (gift.amount === 1 ? gift.kind.replace(/s$/, '') : gift.kind)
+      const status = owned ? 'Earned' : ready.includes(goal) ? 'Claim in camp' :
+        value === goal.target ? 'On return' : value + ' / ' + goal.target
+      const title = `${medallion(goal)}<span><b>${goal.title}</b><span>${goal.task}</span><em>${reward}</em></span>`
+      const line = owned || (ready.includes(goal) && goal.id !== tracked?.goal.id)
+        ? `<article class="seal-goal">${title}<small>${status}</small></article>`
+        : `<button type="button" class="seal-goal" data-track-goal="${goal.id}" aria-pressed="${s.ledger.tracked === goal.id}">
+             ${title}<small>${status}<span>${s.ledger.tracked === goal.id ? 'Untrack' : 'Track'}</span></small></button>`
+      return { owned, rank: goal.id === tracked?.goal.id ? 2 : rank, line }
+    }).sort((a,b) => b.rank - a.rank)
+    return `<details class="seal-group" ${tracked?.goal.sheet === sheet ? 'open' : ''}>
+      <summary>${name}<small>${goals.filter(g => g.owned).length} / ${goals.length}</small></summary>
+      ${goals.map(g => g.line).join('')}</details>`
+  })
+  return `<h3>Challenge Board · ${s.ledger.claimed.length} / ${CHALLENGES.length}</h3>
+    <p>Track one goal in the field. Claim prizes at the board in camp.${ready.length ? ' Ready to claim · ' + ready.length : ''}</p>
+    <p class="seal-focus" role="status">${tracked ? 'Tracking · ' + tracked.goal.title : ''}</p>${groups.join('')}`
+}
+
+/** Toggle only the relevant controls so an open group and its scroll position survive pin changes. */
+export function bindJournalGoals(body: Element, profile: Progression, sim?: CombatSim) {
+  body.addEventListener('click', event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-track-goal]')
+    if (!button) return
+    event.stopPropagation()
+    const id = button.dataset.trackGoal!
+    const status = body.querySelector('.seal-focus')!
+    try {
+      if (!profile.trackChallenge(profile.state.ledger.tracked === id ? '' : id)) return
+    } catch {
+      status.textContent = 'Could not save tracking. Check device storage.'
+      return
+    }
+    const tracked = trackedProgress(profile.state, sim)
+    status.textContent = tracked ? 'Tracking · ' + tracked.goal.title : ''
+    for (const control of body.querySelectorAll<HTMLButtonElement>('[data-track-goal][aria-pressed=true], [data-track-goal="'+id+'"]')) {
+      const pinned = tracked?.goal.id === control.dataset.trackGoal
+      control.setAttribute('aria-pressed', String(pinned))
+      control.querySelector('small span')!.textContent = pinned ? 'Untrack' : 'Track'
+    }
+  })
+}
+
+function insignia(profile: Progression) {
+  const s = profile.state
+  const badges = achievements(s)
+  return `<h3>Paired medals · ${badges.filter(b => b.earned).length} / ${badges.length}</h3>
+    <p>Claim both medals at the Challenge Board to earn a cosmetic badge.</p>
+    ${badges.sort((a,b) => b.count - a.count).map(({title, goals, count, earned}) => {
+      const medals = goals.map(g => `<span class="${s.ledger.claimed.includes(g.id) ? 'won' : ''}">${medallion(g)}</span>`)
+      return `<article class="seal-pair ${earned ? 'complete' : ''}">
+        <div class="seal-art">${medals.join('')}</div>
+        <div><b>${title}</b><p>${goals.map(g => (s.ledger.claimed.includes(g.id) ? '✓ ' : '') + g.title).join(' + ')}</p></div>
+        <small>${earned ? 'Earned' : count + ' / 2'}</small></article>`
+    }).join('')}`
+}
+
 export function journalText(page: JournalPage, profile: Progression, sim?: CombatSim) {
   const s = profile.state
   const has = (k: string) => s.memories.includes(k)
@@ -110,6 +181,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     case 'Challenges': {
       const trial = sim?.trial
       return (
+        challengeShelf(profile, sim) +
         '<h3>Altar trials</h3>' +
         (trial
           ? row(
@@ -126,11 +198,12 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     case 'Achievements': {
       const deeds = shelfOrder(s)
       return (
+        insignia(profile) +
         '<h3>Card unlocks · ' +
         deeds.filter((d) => d.won).length +
         ' / ' +
         deeds.length +
-        '</h3>' +
+        '</h3><p>These seals open cards automatically when you meet their goals.</p>' +
         deeds
           .map(({ deed, won }) =>
             row(

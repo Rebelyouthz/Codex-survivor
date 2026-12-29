@@ -12,7 +12,7 @@ type Load = 'shaft' | 'scatter' | 'bullet' | 'edge' | 'other'
 type Reflex = 'current' | 'arc' | 'cold' | 'heat' | 'wash' | 'drain' | 'plain'
 
 function load(e: CombatEvent): Load {
-  if (bladeContact(e) || e.powerId === 'scythe' || e.powerId === 'blades') return 'edge'
+  if (e.edge || bladeContact(e) || e.powerId === 'scythe' || e.powerId === 'blades') return 'edge'
   switch (deliveryOf(e)) {
     case 'shaft': return 'shaft'
     case 'scatter': return 'scatter'
@@ -73,7 +73,7 @@ export class ContactMotion {
       ? 1 : Math.sign(e.eccentricity || -across || Math.cos(seed * 19)) || 1
     this.zone = e.zone
     this.load = load(e)
-    this.cut = this.load === 'edge' && e.weapon === 'katana'
+    this.cut = this.load === 'edge' && !e.powerId && e.weapon === 'katana'
       ? e.bladeCut || (e.source === 'launch' ? 'rising' : undefined) : undefined
     this.trace = impactTransfer(e)
     this.reflex = e.affinity === 'water' ? 'wash' : e.affinity === 'siphon' ? 'drain'

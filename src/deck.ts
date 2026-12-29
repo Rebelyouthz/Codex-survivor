@@ -7,6 +7,7 @@ import type { Price } from './purse.ts'
 /** What the cards page needs from the desk it lies on. */
 export type DeckDesk = {
   game: Progression
+  openBoard?: (market: boolean, initialGoal?: string, afterBoard?: () => void) => void
   icon(key: string, style: string): HTMLElement
   action(key: string, label: string, run: () => unknown, disabled?: boolean, done?: string): HTMLButtonElement
   priced(button: HTMLButtonElement, price: Price): HTMLButtonElement
@@ -174,7 +175,22 @@ function collection(desk: DeckDesk) {
 /** Win a card, decode a card, look at the cards: in that order, with the picture always first. */
 export function renderDeck(desk: DeckDesk) {
   const page = make('div', 'chest-page')
-  page.append(draw(desk), signals(desk))
+  const archive = make('button', 'open-card-archive')
+  archive.type = 'button'
+  archive.setAttribute('aria-haspopup', 'dialog')
+  const label = make('span', '', 'Level-up cards')
+  const hint = make('small', '', 'Browse cards, unlocks and upgrade paths')
+  label.append(hint)
+  archive.append(desk.icon('cards', 'case-emblem'), label, make('span', '', '›'))
+  archive.onclick = async () => {
+    try {
+      const { openCardArchive } = await import('./cardArchive.ts')
+      if (archive.isConnected) openCardArchive(desk.game, desk.openBoard)
+    } catch {
+      hint.textContent = 'Could not load cards. Tap to retry.'
+    }
+  }
+  page.append(archive, draw(desk), signals(desk))
   const owned = collection(desk)
   if (owned) page.append(owned)
   page.append(sealedShelf(desk.game.state))

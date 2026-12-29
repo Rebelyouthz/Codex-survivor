@@ -62,6 +62,8 @@ const plain = row(['hurt','stagger','gut','neck','head'], ['collapse','headfall'
 
 function impacts(e: Partial<CombatEvent>, family: string | undefined, collection: Collection) {
   const power = e.powerId
+  // The secondary elemental reflex is layered on the contacted joint by ContactMotion.
+  if (e.edge) return e.zone === 'leg' ? leg : e.zone === 'head' ? head : e.zone === 'arm' ? arm : cut
   if (e.source === 'round-arc' || power === 'lightning' || power === 'shock') return arc
   if (e.affinity === 'water') return wave
   if (e.affinity === 'bleed') return bleed

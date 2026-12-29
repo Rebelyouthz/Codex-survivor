@@ -455,7 +455,7 @@ export function weaponStats(
 }
 
 export class HideoutPanel {
-  openBoard?: (market: boolean) => void
+  openBoard?: DeckDesk['openBoard']
   private implant: keyof typeof IMPLANTS = 'infrared-optics'
   survey?: () => HTMLElement | undefined
   trackBuilding?: (site: Building) => void
@@ -794,6 +794,7 @@ export class HideoutPanel {
 
   private renderDeck() {
     return renderDeck({
+      openBoard: this.openBoard,
       game: this.progression,
       icon: art,
       action: (...given) => this.action(...given),

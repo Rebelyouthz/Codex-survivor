@@ -1,3 +1,5 @@
+import type { CombatSim } from './combat.ts'
+import { reached } from './arsenal.ts'
 import { emptyHunt, type Hunt } from './huntLedger.ts'
 import type { ProgressionState as Profile, Building, Rarity } from './progression.ts'
 import type { WearKind } from './sets.ts'
@@ -10,6 +12,7 @@ export type Ledger = {
   hunt: Hunt
   claimed: string[]
   featured: string
+  tracked: string
   market: number
   orders: string[]
   /** Number of approved expeditions at the last purchase. */
@@ -21,7 +24,8 @@ export type Prize =
   | { kind: 'coins' | 'parts' | 'tokens' | 'essence' | 'weave' | 'alloy' | 'couplings'; amount: number }
   | { kind: 'item'; id: WearKind | ModelId; rarity: Rarity }
   | { kind: 'arm'; id: TrialArm }
-type Measure = (s: Profile) => number
+// Passing a live run is a read-only preview. Eligibility and delivery always read saved totals.
+type Measure = (s: Profile, run?: CombatSim) => number
 type Buildings = Record<Building, {phases: readonly unknown[]}>
 export type Goal = {
   id: string; title: string; task: string; target: number; read: Measure; prize: Prize
@@ -36,10 +40,15 @@ const weave = (amount: number): Prize => ({ kind: 'weave', amount })
 const couplings = (amount: number): Prize => ({ kind: 'couplings', amount })
 const item = (id: WearKind | ModelId, rarity: Rarity): Prize => ({ kind: 'item', id, rarity })
 const arm = (id: TrialArm): Prize => ({ kind: 'arm', id })
-const hunt = (id: keyof Hunt): Measure => s => s.ledger.hunt[id]
-const deed = (id: keyof Profile['deeds']): Measure => s => s.deeds[id]
+const hunt = (id: keyof Hunt): Measure => (s, run) =>
+  s.ledger.hunt[id] + (run?.route ? Math.min(run.kills, run.hunt[id]) : 0)
+const deed = (id: keyof Profile['deeds']): Measure => (s, run) =>
+  reached(id, s.deeds[id], Math.floor(run?.tally[id] ?? 0))
 const highestHard: Measure = s => Math.max(...Object.values(s.campaign.hardCleared))
-const bestKills: Measure = s => Math.max(...Object.values(s.records).map(r => r.kills))
+const reloads: Measure = (s, run) => s.perfectReloads + (run?.route || run?.endless ? run.perfectReloads : 0)
+const dodges: Measure = (s, run) => s.perfectDodges + (run?.perfectDodges ?? 0)
+const chain: Measure = (s, run) => Math.max(s.bestChain, run?.bestChain ?? 0)
+const bestKills: Measure = (s, run) => Math.max(run?.kills ?? 0, ...Object.values(s.records).map(r => r.kills))
 const routes: Measure = s => s.paths.clears.filter(Boolean).length
 const knownMagic: Measure = s => Object.values(s.workshop.grimoire.ranks).filter(Boolean).length
 
@@ -79,24 +88,24 @@ export function catalogue(buildings: Buildings): Goal[] {
 
   add('cinder','Hot Brass','Score 60 pistol kills',60,hunt('sidearm'),arm('cinderlock'))
   add('keel','Clear a Lane','Defeat 25 brutes or chargers',25,hunt('heavy'),arm('keelbolt'))
-  add('hornet','Double Sting','Land 8 perfect reloads',8,s=>s.perfectReloads,arm('hornetgun'))
+  add('hornet','Double Sting','Land 8 perfect reloads',8,reloads,arm('hornetgun'))
   add('salt','Close Quarters','Defeat 4 champions',4,deed('champions'),arm('saltshot'))
   add('glacier','White Needle','Score 100 ice kills',100,hunt('ice'),arm('glacerifle'))
   add('kite','First Ember','Score 20 fire kills',20,deed('burned'),arm('emberkite'))
-  add('wheel','Cold Front','Perform 15 perfect dodges',15,s=>s.perfectDodges,arm('hailwheel'))
+  add('wheel','Cold Front','Perform 15 perfect dodges',15,dodges,arm('hailwheel'))
   add('thorn','Bitter Seed','Defeat 50 shooters or seers',50,hunt('shot'),arm('thornshot'))
   add('lance','Grounded','Score 50 electric kills',50,hunt('electric'),arm('voltlance'))
   add('knell','Last Bell','Defeat 180 undead',180,deed('dead'),arm('gravechoir'))
   add('fault','Fault Line','Score 150 fire kills',150,deed('burned'),arm('firefault'))
   add('rift','Across the Ice','Finish the third chapter with Liv',3,s=>s.campaign.cleared.liv,arm('glacialrift'))
   add('briar','Wild Root','Clear 2 trial stones',2,deed('trials'),arm('briarwell'))
-  add('thunder','Storm Line','Reach a chain of 200',200,s=>s.bestChain,arm('thunderhead'))
+  add('thunder','Storm Line','Reach a chain of 200',200,chain,arm('thunderhead'))
   add('twin','Two Falling Stars','Defeat 5 Wardens',5,deed('wardens'),arm('twinfall'))
   add('slug','Long Barrel','Defeat 350 enemies with ranged weapons',350,deed('bullets'),item('mork-eclipse','Rare'))
   add('cuts','Honed Edge','Defeat 150 enemies with the katana',150,deed('cuts'),alloy(2))
   add('arrows','One Breath','Score 150 kills in one run',150,bestKills,parts(3))
-  add('slip','Blue Guard','Perform 40 perfect dodges',40,s=>s.perfectDodges,couplings(1))
-  add('reload','Clockwork','Land 35 perfect reloads',35,s=>s.perfectReloads,item('svale-twin','Epic'))
+  add('slip','Blue Guard','Perform 40 perfect dodges',40,dodges,couplings(1))
+  add('reload','Clockwork','Land 35 perfect reloads',35,reloads,item('svale-twin','Epic'))
   add('duel','Lead Rain','Score 1,000 ranged weapon kills',1000,deed('bullets'),alloy(4))
   add('eye','Red Eye','Finish 50 enemies with a weapon hit to the head',50,hunt('head'),item('svale-whistle','Rare'))
   add('green','Slow Burn','Score 75 poison kills',75,hunt('poison'),essence(6))
@@ -107,7 +116,7 @@ export function catalogue(buildings: Buildings): Goal[] {
   add('time','Another Sunrise','Survive 5 minutes across runs',300,deed('seconds'),essence(2))
   add('gem','Raw Power','Reach level 8 in a run',8,deed('level'),parts(2))
   add('north','True North','Complete 3 supply expeditions',3,s=>s.workshop.sorties,weave(1))
-  add('link','Unbroken','Reach a chain of 25',25,s=>s.bestChain,coins(7))
+  add('link','Unbroken','Reach a chain of 25',25,chain,coins(7))
   add('circle','Pass the Stones','Clear Stonehenge with Liv',1,s=>s.campaign.cleared.liv,tokens(1))
   add('pyramid','Temple of Sand','Clear the second chapter with Liv',2,s=>s.campaign.cleared.liv,couplings(1))
   add('south','Polar Crown','Win 3 chapters in a Hard story',3,highestHard,alloy(6))
@@ -139,7 +148,7 @@ export function catalogue(buildings: Buildings): Goal[] {
   add('clinic','Steady Hands','Build the Implant Clinic',1,built('ripperdoc'),alloy(2))
   add('lens','Night Watch','Align the Observatory lens',1,built('observatory'),essence(4))
   add('home','Nine Lights','Finish all 9 buildings',9,s=>(Object.keys(buildings) as Building[]).filter(id=>s.buildings[id]===buildings[id].phases.length).length,tokens(3))
-  add('timber','Fall Line','Land 12 timber hits on expeditions',12,s=>s.timberHits,parts(2))
+  add('timber','Fall Line','Land 12 timber hits on expeditions',12,(s,run)=>s.timberHits+(run?.timberHits??0),parts(2))
   add('ore','Prospector','Reach 3 field veins',3,s=>s.veins,alloy(1))
   add('coins','Travel Fund','Gather 200 coins on runs',200,deed('coins'),coins(12))
   add('moss','Spore Cloud','Score 20 poison kills',20,hunt('poison'),essence(3))
@@ -157,7 +166,7 @@ export function catalogue(buildings: Buildings): Goal[] {
   // The fifth plate is appended intact so older medals retain their coordinates.
   add('red-saw','Sawtooth','Defeat 90 enemies with the katana',90,deed('cuts'),arm('sawthorn'))
   add('blood-price','Blood Price','Defeat 12 vampires',12,hunt('vampires'),arm('veindrinker'))
-  add('sluice','Water Hammer','Land 18 perfect reloads',18,s=>s.perfectReloads,arm('tidecoil'))
+  add('sluice','Water Hammer','Land 18 perfect reloads',18,reloads,arm('tidecoil'))
   add('dirge','Funeral Bell','Fell 125 cultists or cantors',125,hunt('cult'),arm('wraithbell'))
   add('coal','Furnace Mouth','Fell 20 devils or Cinder Maws',20,hunt('demons'),arm('cindermaw'))
 
@@ -181,7 +190,7 @@ export function catalogue(buildings: Buildings): Goal[] {
   add('nacre-song','Siren Song','Defeat 9 Wardens',9,deed('wardens'),item('nacre-tears','Legendary'))
   add('green-glass','Sea Glass','Score 75 headshot kills with manual weapons',75,hunt('head'),item('lind-swell','Rare'))
   add('reef','Coral Feed','Score 550 ranged kills',550,deed('bullets'),item('mork-reef','Epic'))
-  add('resound','Echo Chamber','Land 55 perfect reloads',55,s=>s.perfectReloads,item('svale-echo','Epic'))
+  add('resound','Echo Chamber','Land 55 perfect reloads',55,reloads,item('svale-echo','Epic'))
   add('relic-key','Treasury Key','Clear 9 trial stones',9,deed('trials'),tokens(4))
   return list
 }
@@ -216,6 +225,7 @@ export function readLedger(raw: unknown, goals: readonly Goal[]): Ledger {
   return {
     hunt, claimed, market: Math.min(num(saved.market), ranks.length),
     featured: claimed.includes(saved.featured ?? '') ? saved.featured! : '',
+    tracked: goals.some(g => g.id === saved.tracked) && !claimed.includes(saved.tracked ?? '') ? saved.tracked! : '',
     orders: ['kit','rail','fitting','relic'].filter(id=>Array.isArray(saved.orders) && saved.orders.includes(id)),
     shipment: num(saved.shipment), trades: num(saved.trades), extracts: num(saved.extracts),
   }

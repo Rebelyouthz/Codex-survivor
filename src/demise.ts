@@ -329,6 +329,24 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
   const variant = responseIndex(e)
   const hit = impactTransfer(e)
   const fall = (['dieBack','stagger','dieKnees','dieSlip','dieFall'] as const)[variant]!
+  // A low edge takes the supporting joint where it actually hit. Keep the
+  // other foot planted for the first transfer. Bosses resolve above.
+  if (e.edge && (zone === 'leg' || zone === 'arm')) {
+    const site = Math.max(.085, Math.min(.72, (e.limbPoint ?? .5) * .77))
+    const lower = zone === 'leg'
+    const saw = e.edge === 'saw' || e.edge === 'hook'
+    const force = e.edge === 'ring' ? 1 : saw ? 1.24 : 1.08
+    const name = lower ? ['heel check','knee buckle','support lost','pivot fall','last step'][variant] : 'blade recoil'
+    return plan(name, {
+      clip: fall, hold: lower ? [.24, .38, .48, .3, .52][variant] : .33,
+      cuts: [cut(lower ? leg : arm, site)], finish: e.element === 'fire' ? 'seared' : e.element === 'ice' ? 'ice' : saw ? 'torn' : 'clean',
+      forward: (lower ? [2.4,.74,1.3,1.68,.56][variant] : 1.6) * force,
+      spin: lean * (lower ? [.6,-1.13,.25,3.8,-.4][variant] : 2.1),
+      slide: lower ? [.46,.08,.23,.35,.1][variant] : .18,
+      up: lower ? .14 : .45, shock: e.element === 'electric' ? .71 : 0,
+      frost: e.element === 'ice' ? .68 : 0, char: e.element === 'fire' ? .78 : 0,
+    })
+  }
   switch (e.powerId) {
     case 'twinfall':
     case 'meteor': {

@@ -1549,7 +1549,7 @@ export class Creatures {
       score = -1e9
     for (let i = 0; i < skin.length; i += 9) {
       const limb = skin[i + 6]
-      let v = -(skin[i + 3] * dx + skin[i + 5] * dz) * (reverse ? -1.2 : 1.2) + fract(i * 0.317 + seed) * (event.round ? .2 : .9)
+      let v = -(skin[i + 3] * dx + skin[i + 5] * dz) * (reverse ? -1.2 : 1.2) + fract(i * 0.317 + seed) * (event.round || event.edge ? .2 : .9)
       if (event.limbPoint !== undefined) {
         v += limb === desired ? 8 - 6.7 * Math.abs(skin[i+8] - along) : 0
         if (event.section === 'horn' && limb === 1) v += skin[i+1]*5 + Math.abs(skin[i+2])*3
@@ -1558,7 +1558,7 @@ export class Creatures {
         v += limb === (side < 0 ? 2 : 3) ? 3 - Math.abs(skin[i+8] - (.37 + .32 * scatter)) * 1.65 : limb === 2 || limb === 3 ? 1 : 0
       else if (event.zone === 'leg') v += limb === (side < 0 ? 4 : 5) ? 3 - skin[i + 8] : limb >= 4 ? 1 : 0
       else v += limb === 0 ? 2.4 + skin[i + 8] * 0.8 : 0
-      v -= Math.abs(skin[i + 1] - altitude) * (event.round ? 2.8 : .8)
+      v -= Math.abs(skin[i + 1] - altitude) * (event.round || event.edge ? 2.8 : .8)
       if (reverse) {
         // Find the opposite wall of this channel, not another plausible
         // wound elsewhere on the same body. Stay near the incident axis.
@@ -1633,7 +1633,7 @@ export class Creatures {
       if (bank) m.hitTake = selectMeshyAction(bank.takes, {
         body: m.breed!, action: 'hit', event, move: m.hitClip, seed: m.seed + m.hitCount++, previous: m.hitTake?.clip, recent: this.recentHits,
       })
-      m.hitMirror = Math.abs(across) > .42 && m.hitClip === 'hitSide'
+      m.hitMirror = event.edge && leg ? (event.eccentricity ?? 0) < 0 : Math.abs(across) > .42 && m.hitClip === 'hitSide'
         ? across < 0 : (event.eccentricity ?? 0) < 0 !== fract(seed) > .82
       m.hitAt = 0
       m.hitForce = force
@@ -1724,11 +1724,11 @@ export class Creatures {
       m.channel = 0
     }
     if (this.gore <= 0) return at
-    const base = event.powerId ? (event.powerId === 'scythe' || event.powerId === 'blades' ? -.067 : .036)
+    // The shader uses a signed radius. A borrowed spell graphic is not a cutting edge.
+    const base = event.edge ? (event.edge === 'ring' ? -.053 : event.edge === 'saw' ? -.079 : -.067)
+      : event.powerId ? (event.powerId === 'meteor' || event.powerId === 'twinfall' ? .068 : .036)
       : event.weapon === 'enemy' ? .022 : channelRadius[event.weapon]
-    const tearing = event.powerId === 'meteor' || event.powerId === 'twinfall'
-    const edge = event.powerId === 'razorwing' || event.powerId === 'bloodmill' || event.weapon === 'sawthorn' && !event.powerId
-    let radius = Math.max(-.139, Math.min(.117, (tearing ? .068 : edge ? -.061 : base) * widening(event, exit) * cavityScale(event)))
+    let radius = Math.max(-.139, Math.min(.117, base * widening(event, exit) * cavityScale(event)))
     if (slot < 0) {
       slot = m.nextWound++ % 4
       // An old entry can be the next slot in the ring when it first exits.
@@ -1787,8 +1787,7 @@ export class Creatures {
     const {x,y,z} = this.skinAnchor(rig,at,m)
     const pattern = fluidTrace(event)
     const { inside } = rig.species
-    const slash = event.powerId ? event.powerId === 'scythe' || event.powerId === 'bloodmill' || event.powerId === 'razorwing'
-      : event.weapon === 'katana' || event.weapon === 'sun' || event.weapon === 'sawthorn'
+    const slash = !!event.edge || (!event.powerId && (event.weapon === 'katana' || event.weapon === 'sun'))
     const through = event.exitX !== undefined
     const spread = pattern.spread * (event.powerId ? .39 :
       event.weapon === 'shotgun' || event.weapon === 'saltshot' || event.weapon === 'cindermaw' ? .74 :
