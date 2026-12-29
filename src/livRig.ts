@@ -9,6 +9,7 @@ import { Sash, type Limb } from './sash.ts'
 import { ScarfPanel } from './scarf.ts'
 import { LEG, Stride } from './stride.ts'
 import type { WeaponId } from './combat.ts'
+import { gunProfiles } from './gunProfiles.ts'
 
 /** Authored root-space constraints. A shared solution drives both gloves and the prop sockets. */
 export interface ContactPose {
@@ -123,6 +124,21 @@ export function shellFeed(progress: number, shells: number) {
   return sin(PI * (phase % 1)) ** 2
 }
 
+// Palm centres at the front of each detachable box in the weapon mesh's own
+// coordinates. The trigger hand carries the receiver, the other owns the box
+// from extraction to seating. Drums, tubes, cylinders and paired guns differ.
+const boxes: Partial<Record<WeaponId, THREE.Vector3>> = {
+  pistol: new THREE.Vector3(-.07, -.15, -.016),
+  smg: new THREE.Vector3(-.065, -.108, .17),
+  rifle: new THREE.Vector3(-.065, -.081, .186),
+  machineGun: new THREE.Vector3(-.099, -.101, .17),
+}
+for (const id of ['keelbolt', 'hornetgun', 'saltshot', 'glacerifle'] as const)
+  boxes[id] = new THREE.Vector3(-.073, -.09, .21 * gunProfiles[id].length)
+for (const id of ['harpoon', 'viper', 'shard'] as const)
+  boxes[id] = new THREE.Vector3(-.076, -.114, .26 * gunProfiles[id].length)
+
+const identity = new THREE.Quaternion()
 const down = new THREE.Vector3(0, -1, 0)
 /** Both hands by the hip, the blade streaming behind her: how a long sword is carried at a run. */
 const TRAILING = new THREE.Quaternion().setFromRotationMatrix(
@@ -1151,11 +1167,13 @@ export class LivRig {
   /** The shirt round her waist, and the legs it hangs against. */
   readonly sash = new Sash()
   private readonly limbs: Limb[]
-  private readonly trailing = new THREE.Quaternion()
+  private readonly localRotation = new THREE.Quaternion()
   private readonly shoulders = new THREE.Vector3()
   private lastTime = -1
   private guard = 0
   private carry = 0
+  private box?: THREE.Vector3
+  private carried = 0
 
   constructor() {
     this.root.name = 'Liv'
@@ -1607,6 +1625,55 @@ export class LivRig {
     upper.scale.y = lower.scale.y = stretch
   }
 
+  /** Keep a single magazine mesh, including any fitted rail, under its gun.
+   * Invert the grip in rig space, after IK, so turning and running don't
+   * separate the glove and the magazine. No scene traversal or reparenting. */
+  placeMagazine(magazine: THREE.Object3D) {
+    if (!this.box || !magazine.parent) return false
+    const { left, right, box, carried } = this
+    const rot = magazine.quaternion
+    if (!carried) {
+      magazine.position.set(0, 0, 0)
+      rot.identity()
+      return true
+    }
+    const inverse = this.localRotation.copy(right.quaternion).invert()
+    rot.multiplyQuaternions(inverse, left.quaternion)
+    if (carried < 1) rot.slerp(identity, 1 - carried)
+    magazine.position.subVectors(left.position, right.position).applyQuaternion(inverse)
+      .divide(magazine.parent.scale).sub(this.point.copy(box).applyQuaternion(rot)).multiplyScalar(carried)
+    return true
+  }
+
+  /** Grasp, draw clear of the receiver, exchange at the belt and press home.
+   * The thumb passes round the outside of the receiver on the way to the bolt. */
+  private reloadBox(t: number, socket: THREE.Vector3, pistol: boolean, rack: number) {
+    const { right, left, point } = this
+    const grip = smoothstep(t, .005, .14) * (1 - smoothstep(t, .69, .79))
+    const pull = smoothstep(t, .15, .31) * (1 - smoothstep(t, .55, .684))
+    const pouch = smoothstep(t, .225, .421) * (1 - smoothstep(t, .452, .62))
+    this.carried = smoothstep(t, .14, .16) * (1 - smoothstep(t, .686, .69))
+    const scale = pistol ? .73 : .87
+    relative(point, right, socket.x * scale, socket.y * scale - pull * .165,
+      socket.z - pull * (pistol ? .038 : .012))
+    left.position.lerp(point, grip)
+    if (pouch) {
+      relative(point, this.hips, -.225, -.02, .113)
+      left.position.lerp(point, pouch)
+    }
+    left.quaternion.slerp(right.quaternion, grip)
+    left.rotateX(-.36 * pouch)
+    left.rotateZ(.43 * pouch)
+    const catchSlide = smoothstep(t, .685, .779) * (1 - smoothstep(t, .884, .992))
+    if (catchSlide) {
+      const arc = 4 * catchSlide * (1 - catchSlide)
+      relative(point, right, -.054 - .092 * arc, .105, (pistol ? .042 : .094) - rack * (pistol ? .075 : .11))
+      left.position.lerp(point, catchSlide)
+      left.quaternion.slerp(right.quaternion, catchSlide)
+      left.rotateZ(-.86 * catchSlide)
+    }
+  }
+
   pose(params: LivPose) {
     const {
       time,
@@ -1629,6 +1696,9 @@ export class LivRig {
     const { chest, hips, head, right, left } = this
     const sword = weapon === 'katana'
     const gun = weapon && !sword
+    this.box = weapon && reload && !params.dual && !params.display && !params.block && params.tool === undefined
+      ? boxes[weapon] : undefined
+    const drawing = this.box ? smoothstep(reload, 0, .28) * (1 - smoothstep(reload, .595, .835)) : 0
     const dt = time - this.lastTime
     this.lastTime = time
     const guard = (this.guard = lerp(
@@ -1666,11 +1736,14 @@ export class LivRig {
     const lead = next % 2 ? 1 : -1
     const blend = params.cutBlend ?? 1
     const swing = blend * smoothstep(t, 0, 0.15) * (1 - smoothstep(t, 0.6, 1))
-    const path = smoothstep(t, 0.115, 0.535)
+    const path = smoothstep(t, 0.087, 0.574)
     const arc = side * lerp(1.38, -1.42, path) * (step === 4 ? 0.61 : 1)
     const heave = swing * (path - 0.5) * (params.rising ? 1 : step === 2 ? -0.12 : step === 4 ? -1.09 : -0.65)
     const weight = 1 - ready
-    const driveCut = weight * swing * (1 - smoothstep(t, 0.34, 0.61))
+    // The first cut starts at t=.30 on its contact frame. Keep the glove on
+    // that contact while the pelvis and ribs continue transferring weight.
+    const loadCut = swing * smoothstep(t, .195, .397)
+    const driveCut = weight * loadCut * (1 - smoothstep(t, .36, .63))
     const thrust = blend * sin(PI * stab) ** 2
     const loading = smoothstep(reload, 0, 0.3) * (1 - smoothstep(reload, 0.73, 1))
     const aimTurn = gun ? clamp(params.aimTurn ?? 0, -1.02, 1.02) * (1 - guard) * (1 - loading) : 0
@@ -1691,19 +1764,19 @@ export class LivRig {
       0.16 * thrust * weight +
       0.22 * driveCut -
       0.058 * ready
-    const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.08, 0.42)), lead * 0.6, ready)
-    const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.03, 0.33)), lead * 0.27, ready)
+    const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.109, 0.487)), lead * 0.6, ready)
+    const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.099, 0.457)), lead * 0.27, ready)
     const drop =
       stop * 0.11 +
       Math.max(0, -heave) * weight * 0.19 +
       0.19 * dash +
       0.085 * guard +
-      0.066 * swing * weight +
+      0.066 * loadCut * weight +
       0.09 * thrust * weight +
       0.084 * stroke
 
     hips.position.set(
-      sway * 0.012 + steps.hipOut * LEG * on - 0.036 * bank + 0.031 * side * swing * weight,
+      sway * 0.012 + steps.hipOut * LEG * on - 0.036 * bank + 0.031 * side * loadCut * weight,
       lerp(0.965, 0.1 + steps.hipUp * LEG, on) - drop,
       -0.035 * guard - 0.037 * acceleration + 0.068 * thrust * weight + 0.115 * driveCut - 0.055 * ready,
     )
@@ -1768,8 +1841,8 @@ export class LivRig {
     head.rotation.set(
       0.42 * tuck -
         0.2 * crouch -
-        0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
-      turn * 0.48 + twist * 0.26 + 0.079 * sway - loading * 0.13,
+        0.027 + 0.13 * lean + 0.17 * loading + .245 * drawing + 0.32 * stroke + 0.022 * breath,
+      turn * 0.48 + twist * 0.26 + 0.079 * sway - loading * 0.13 - .19 * drawing,
       hit * 0.24 + 0.036 * sway - 0.09 * run * strafe,
       'YXZ',
     )
@@ -1867,7 +1940,10 @@ export class LivRig {
       const high = next === 3 ? -0.26 : next === 2 || next === 5 ? 0 : next === 4 ? 0.37 : 0.22
       right.position.set(0.095 + 0.066 * run - 0.028 * transfer, 1.097 + 0.74 * level + 0.038 * run, 0.466 - lilt - 0.045 * run)
       right.position.lerp(
-        this.point.set(0.043 + 0.32 * sin(arc), 1.247 + level + 0.69 * heave, 0.386 + 0.252 * cos(arc)),
+        this.point.set(
+          .043 + .32 * sin(arc), 1.167 + level + .08 * loadCut + .69 * heave,
+          .351 + .035 * loadCut + .252 * cos(arc),
+        ),
         swing,
       )
       right.position.lerp(this.point.set(0.025, 1.29 + level, 0.763), thrust)
@@ -1887,8 +1963,8 @@ export class LivRig {
         // Hung from the shoulders too: the sword rides the stride and never floats beside it.
         relative(this.point, chest, 0.2, -0.07 + 0.35 * (steps.hipUp - 0.9), 0.17)
         right.position.lerp(this.point, carry)
-        this.trailing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, 0.55 * steps.chestYaw * on).multiply(TRAILING)
-        right.quaternion.slerp(this.trailing, carry)
+        this.localRotation.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, 0.55 * steps.chestYaw * on).multiply(TRAILING)
+        right.quaternion.slerp(this.localRotation, carry)
       }
     } else if (gun) {
       const profile = params.profile
@@ -1915,7 +1991,7 @@ export class LivRig {
       right.rotation.set(
         -(params.aimPitch ?? 0) - kick - (heavy ? 0.15 : 0.52) * loading + 0.013 * breath + 0.12 * pump,
         -0.59 * loading + rack * 0.22,
-        (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22,
+        (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22 - 1.24 * drawing,
         'YXZ',
       )
       if (revolver && reload) {
@@ -1942,20 +2018,21 @@ export class LivRig {
         const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
         relative(left.position, right, -0.068, 0, support - pump * 0.19)
       }
-      left.position.lerp(this.point.set(-0.22, 0.94 + level, 0.015), grab)
-      if (!revolver) {
+      if (!this.box) left.position.lerp(this.point.set(-0.22, 0.94 + level, 0.015), grab)
+      if (!revolver && !this.box) {
         const seat = tubeFed ? loading : smoothstep(reload, 0.4, 0.66) * (1 - smoothstep(reload, 0.81, 1))
         if (tubeFed) relative(this.point, right, -0.065, -0.17 + 0.096 * feed, 0.055 + 0.13 * feed)
         else if (heavy) relative(this.point, right, -0.104, 0.018, -0.27 + seatKick * 0.12)
         else relative(this.point, right, -0.036, -0.264 + 0.088 * seatKick, weapon === 'pistol' ? 0.024 : 0.17)
         left.position.lerp(this.point, seat)
       }
-      if (!tubeFed && !heavy && !revolver) {
+      if (!tubeFed && !heavy && !revolver && !this.box) {
         const grip = smoothstep(reload, 0.695, 0.77) * (1 - smoothstep(reload, 0.88, 0.985))
         relative(this.point, right, -0.062, 0.085, (weapon === 'pistol' ? 0.09 : 0.21) - rack * 0.105)
         left.position.lerp(this.point, grip)
       }
       left.rotation.set(-0.11 - rack * 0.4, params.display ? -1.05 : 0.2 * loading, 0.64 - 0.85 * grab - rack * 0.7)
+      if (this.box) this.reloadBox(reload, this.box, weapon === 'pistol', rack)
       if (weapon === 'longbow') {
         // The support glove hooks the nock, follows the draw, then lets the
         // string go. Carry the fingers behind the cheek before re-nocking.
@@ -2023,7 +2100,7 @@ export class LivRig {
       relative(left.position, right, 0, 0, -KNOT_GRIP)
       left.quaternion.copy(right.quaternion)
     }
-    const linked = swordGrip || params.tool !== undefined || (gun && !reload && !guard && !params.dual)
+    const linked = swordGrip || params.tool !== undefined || (gun && (!reload || this.box) && !guard && !params.dual)
     for (const { s, upper } of this.sides) {
       const grip = s > 0 ? right : left
       relative(upper.position, chest, s * 0.222, 0.366, gun && s < 0 ? 0.054 : 0.006)

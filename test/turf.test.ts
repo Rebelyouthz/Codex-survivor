@@ -90,3 +90,49 @@ test('a crowd and a hail of fire cost a small part of a picture', () => {
   assert.ok(each < 1.6, each.toFixed(2) + ' ms')
   assert.equal(turf.bytes.length, TURF.cells ** 2 * 4)
 })
+
+test('footsteps upload only changing rows, keeping skipped draws and a new context exact', () => {
+  const turf = new Turf()
+  const { map, bytes } = turf
+  const side = TURF.cells * 4
+  const gpu = new Uint8Array(bytes.length)
+  function draw() {
+    if (!map.updateRanges.length) gpu.set(bytes)
+    else for (const {start, count} of map.updateRanges) {
+      assert.equal(start % side, 0)
+      assert.equal(count, side)
+      gpu.set(bytes.subarray(start, start + count), start)
+    }
+    assert.deepEqual(gpu, bytes)
+    map.clearUpdateRanges()
+    map.onUpdate?.(map)
+  }
+  function foot(z: number) {
+    turf.tread(3, z, 0, 1, .4, 1)
+    turf.update(1 / 60)
+  }
+  foot(4)
+  assert.equal(map.updateRanges.length, 0, 'send all of the first image')
+  draw()
+  foot(4)
+  assert.ok(map.updateRanges.length > 0 && map.updateRanges.length <= 6)
+  foot(4.32)
+  draw()
+  foot(4.64)
+  turf.resend()
+  gpu.fill(0)
+  foot(4.96)
+  assert.equal(map.updateRanges.length, 0, 'pending restore survives a sparse frame')
+  draw()
+  foot(5.28)
+  foot(-19)
+  assert.equal(map.updateRanges.length, 0, 'one whole upload for a wide spread')
+  draw()
+  turf.reset()
+  for (let i=0; i<180; i++) foot(2)
+  draw()
+  const stable = map.version
+  for (let i=0; i<60; i++) foot(2)
+  assert.equal(map.version, stable, 'no change in encoded bytes for a stationary foot')
+  assert.deepEqual(gpu, bytes)
+})

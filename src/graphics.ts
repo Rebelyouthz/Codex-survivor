@@ -277,6 +277,8 @@ export class Idle {
   private readonly ball = new THREE.Sphere()
   private left = Infinity
   private near = Infinity
+  private right = -Infinity
+  private farEdge = -Infinity
 
   /** Everything back on its layer, for a picture that must have it all. */
   wake() {
@@ -284,14 +286,19 @@ export class Idle {
     for (const mesh of this.far) mesh.layers.mask = 1
     this.pools.length = this.far.length = 0
     this.left = this.near = Infinity
+    this.right = this.farEdge = -Infinity
   }
   /** Now and then: which pools there are, and what stands too far away to matter. */
   gather(scene: THREE.Scene, seen?: Seen, refreshShadows = false) {
     this.wake()
     this.left = seen?.left ?? Infinity
     this.near = seen?.near ?? Infinity
+    this.right = seen?.right ?? -Infinity
+    this.farEdge = seen?.far ?? -Infinity
     const known = seen && Number.isFinite(seen.left) && seen.right > seen.left
-    scene.traverse((o) => {
+    const visit = (o: THREE.Object3D, parentVisible: boolean) => {
+      const visible = parentVisible && o.visible
+      for (let i = 0; i < o.children.length; i++) visit(o.children[i], visible)
       // New casters also include held weapons and pools currently off layer 0.
       if (refreshShadows) stabilizeShadowCaster(o)
       const mesh = o as THREE.InstancedMesh
@@ -300,7 +307,9 @@ export class Idle {
         this.pools.push(mesh)
         return
       }
-      if (!known || !mesh.castShadow || !mesh.frustumCulled || (o as THREE.SkinnedMesh).isSkinnedMesh) return
+      // Holstered weapons deliberately skip transform updates. Their last
+      // position can be a whole sector away when the player draws one.
+      if (!visible || !known || !mesh.castShadow || !mesh.frustumCulled || (o as THREE.SkinnedMesh).isSkinnedMesh) return
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
       const { center, radius } = this.ball.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
       const reach = radius + REACH
@@ -313,11 +322,13 @@ export class Idle {
         return
       mesh.layers.mask = 0
       this.far.push(mesh)
-    })
+    }
+    visit(scene, true)
   }
   /** Before every picture. */
   skip(scene: THREE.Scene, seen?: Seen) {
-    if (seen && (Math.abs(seen.left - this.left) > 5 || Math.abs(seen.near - this.near) > 5)) this.gather(scene, seen)
+    if (seen && (Math.abs(seen.left - this.left) > 5 || Math.abs(seen.near - this.near) > 5 ||
+                 Math.abs(seen.right - this.right) > 5 || Math.abs(seen.far - this.farEdge) > 5)) this.gather(scene, seen)
     for (const pool of this.pools) pool.layers.mask = pool.count > 0 ? 1 : 0
   }
 }

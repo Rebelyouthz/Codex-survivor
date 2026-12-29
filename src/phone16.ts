@@ -44,6 +44,7 @@ export class Phone16 {
   private longest = 0
   private halfRate = 0
   private slow = 0
+  private late = 0
   private steady = 0
   private probing = 0
   private wait = 10
@@ -63,7 +64,7 @@ export class Phone16 {
   /** Don't rate pauses, shader warmup, a rotation or the first pictures after resuming. */
   suspend() {
     this.clear()
-    this.steady = this.slow = 0
+    this.steady = this.slow = this.late = 0
     this.skip = 3
   }
 
@@ -77,21 +78,31 @@ export class Phone16 {
     const dt = Math.min(100, ms)
     this.elapsed += dt
     this.count++
-    if (dt > this.longest) this.longest = dt
+    if (ms > this.longest) this.longest = ms
     if (Math.abs(ms - 1000 / 30) < 1.25) this.halfRate++
     if (this.elapsed < WINDOW_MS) return false
-    // Ignore one isolated stall but keep dropped refreshes and repeated long frames.
-    const mean = this.longest > 42
-      ? (this.elapsed - this.longest) / (this.count - 1)
-      : this.elapsed / this.count
+    // Drop a single interruption (backgrounding, orientation, etc.). Count
+    // real missed refreshes, even if they land exactly once per window.
+    // A one-off hitch still cannot trigger an immediate quality change.
+    const trimmed = (this.elapsed - Math.min(100, this.longest)) / (this.count - 1)
+    const mean = this.longest > 100 ? trimmed : this.elapsed / this.count
     // A perfectly clocked 30 Hz stream can be iOS Low Power Mode. Try two
     // cheaper steps first. Stop sacrificing clarity if it is still locked.
     const limited = this.halfRate >= this.count * 0.9 && mean < 35 && this.at >= 3
+    // At 60 Hz, a repeating hitch can alternate between just above and
+    // just below 55 FPS. Carry time over budget across window boundaries.
+    // A single clamped interval cannot exhaust this allowance.
+    const frames = this.longest > 100 ? this.count - 1 : this.count
+    const late = Math.max(0, this.late + (mean - FALL) * frames)
+    const slipping = this.late > 1e-6 && late > 100
+    this.late = limited || this.at === quality.length - 1 ? 0 : late
     this.clear()
     if (mean > FALL + 1e-6) {
       this.steady = 0
       if (limited || this.at === quality.length - 1) return false
-      if (++this.slow < 2 && mean < 1000 / 43) return false
+      // Wait for confirmation before acting on one large spike.
+      this.slow = trimmed > FALL + 1e-6 ? this.slow + 1 : 0
+      if (this.slow < 2 && trimmed < 1000 / 43 && !slipping) return false
       if (this.probing) this.wait = Math.min(40, this.wait * 2)
       this.probing = 0
       this.at++

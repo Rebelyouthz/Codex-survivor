@@ -45,6 +45,32 @@ function forge(m: T.MeshStandardMaterial, heat: T.Vector3) {
   }
 }
 
+/** Sample the grip on either side of the fractional release tick. A dropped
+ * render frame must not shift the whole arc back to the last visible wrist. */
+export class StoneFlight {
+  private launch = v()
+  private pillar?: RingDuel['intact']
+  private frame = 0
+
+  place(d: RingDuel, grip: T.Vector3, centre: T.Vector3) {
+    const f = d.stoneFlight
+    const frame = d.age / d.windup
+    if (!f || this.pillar !== d.intact) {
+      this.pillar = d.intact
+      this.launch.copy(grip)
+      this.frame = frame
+    } else if (this.frame < d.stoneRelease) {
+      this.launch.lerp(grip, (d.stoneRelease - this.frame) / (frame - this.frame))
+      this.frame = frame
+    }
+    centre.set(d.aim.x, 0.51, d.aim.y).lerp(this.launch, 1 - f)
+    // An overhand cast leaves the arm rising. A hammer blow follows it
+    // down. In both cases the last half metre belongs to the stone itself.
+    centre.y += 4 * f * (1 - f) * (d.mode === 'hurl' ? 1.76 : 0.46)
+    return f
+  }
+}
+
 export class RingBody {
   readonly root = new T.Group()
   readonly neck = v()
@@ -289,13 +315,13 @@ export class RingBody {
     const gather = d.leaping ? pulse(t, 0, 0.21, 0.34) : 0
     const follow = recovery ? 1 - s(a, 8, 47) : 1
     const hold = lift * (d.intact ? s(lift, 0.08, 0.76) : s(t, 0, 0.4))
-    // The stone is released before impact. A bare punch keeps its momentum
-    // through the last few frames before it reaches the floor.
-    const crush = hurl ? s(t, 0.11, 0.4) : fist ? max(0, (t - 0.49) / 0.51) ** 1.8 : s(t, 0.65, 0.996)
+    // Let go near the apex, before the shoulder rotates down and across.
+    // The bare fist keeps driving all the way to the floor.
+    const crush = hurl ? s(t, 0.14, 0.61) : fist ? max(0, (t - 0.49) / 0.51) ** 1.8 : s(t, 0.65, 0.996)
     const wind = hold * (1 - crush)
     const swing = crush * follow
     const strike = fist ? swing : 0
-    const extension = attacking && !fist ? (hurl ? pulse(t, 0.14, 0.335, 0.65) : pulse(t, 0.72, 0.92, 1)) : 0
+    const extension = attacking && !fist ? (hurl ? pulse(t, 0.11, 0.4, 0.69) : pulse(t, 0.72, 0.92, 1)) : 0
     const recoil = recovery ? pulse(a, 0, 4, 20) : 0
     // A captured return hits the plated shoulder. Recoil into the knees,
     // then push upright before the next approach, without sliding the feet.

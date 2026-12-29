@@ -4,7 +4,7 @@ import { hewnStone, weathered } from './nature.ts'
 import type { CombatSim } from './combat.ts'
 import type { Actors } from './actors.ts'
 import type { RingDuel } from './ringbreaker.ts'
-import { RingBody } from './ringBody.ts'
+import { RingBody, StoneFlight } from './ringBody.ts'
 import { RingCamera, contactFrames, hit, type Performance } from './ringCamera.ts'
 import { RingEffects } from './ringEffects.ts'
 import { RingStage } from './ringStage.ts'
@@ -98,10 +98,9 @@ export class RingView {
   private stage?: RingStage
   private lens = new RingCamera()
   private stones = Array.from({ length: 6 }, (_, i) => stone(i, 1.05, 3.05, 0.86, 0x756d5d, true))
-  private release = v()
+  private readonly flight = new StoneFlight()
   private ray = v()
   private offset = v()
-  private flight?: RingDuel
   private step = new T.Group()
   private leaves = [stone(45, 1.68, 0.22, 3.8, 0x554937), stone(52, 1.68, 0.22, 3.8, 0x554937)]
   private seal = band(1.64, 1.68, 0xff8840)
@@ -200,7 +199,6 @@ export class RingView {
       this.lastHit = -1
       this.impact = -1000
       this.previous = d
-      this.flight = undefined
     }
     this.prepare()
     actors.ringReady = this.ready
@@ -255,7 +253,6 @@ export class RingView {
       if (p === d.intact && (swing || d.mode === 'lift')) {
         const grip = this.body.hand
         const lift = d.stoneLift
-        if (!swing) this.flight = undefined
         const wind = swing ? 1 : s(d.age, 0, 18)
         block.material.emissive.setRGB(0.39 * wind, 0.114 * wind, 0.015 * wind)
         // Before the foot breaks loose the top strains towards the hand.
@@ -270,18 +267,12 @@ export class RingView {
         block.position.y += sin(lift * PI) * 2.22
         block.rotation.set(0.03 + pitch - lift * 0.54, yaw + lift * PI, -0.024 + roll + lift * 0.28, 'YXZ')
         if (swing) {
-          const f = d.stoneFlight
-          if (!f || this.flight !== d) {
-            this.release.copy(grip)
-            this.flight = d
-          }
-          if (f > 0) {
-            block.position.copy(this.release).lerp(this.offset.set(d.aim.x, 0.43, d.aim.y), f)
-            block.position.y += 4 * f * (1 - f) * (hurl ? 2.45 : 0.1)
-            block.rotation.x -= f * (hurl ? PI * 2.35 : 1.1)
-            block.rotation.y += f * 1.03
-          }
+          const f = this.flight.place(d, grip, block.position)
+          block.rotation.x -= f * (hurl ? PI * 2.35 : 1.1)
+          block.rotation.y += f * 1.03
         }
+        // Let the existing key light ride the carving from lift to impact.
+        this.fire.position.lerp(this.offset.copy(block.position).setY(block.position.y + 0.79), wind)
       }
       // Hide a whole pillar at a time; don't slice it in half for the tracking shot.
       if (this.inShot) {
@@ -323,10 +314,9 @@ export class RingView {
       this.fire.position.y = 1.28 + 2.13 * s(d.age, 110, 193)
       this.fire.intensity += (quiet ? 12 : 37) * blast
     }
-    if (d.mode === 'lift') this.fire.position.copy(b.hand).y += 0.74
     if (d.mode === 'rest') {
       this.fire.position.set(d.aim.x, 1.3, d.aim.y)
-      this.fire.intensity = 42 * hit(d.age, 0, 0.085)
+      this.fire.intensity = (quiet ? 18 : 42) * hit(d.age, 0, 0.085)
     }
     if (!liv) return
     if (d.phase === 0) this.fire.position.y = 5.6

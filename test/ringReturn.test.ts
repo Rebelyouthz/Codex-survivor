@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
 import { CombatSim, type Enemy } from '../src/combat.ts'
 import { RingDuel, waveHalfWidth } from '../src/ringbreaker.ts'
 import { RingWarning } from '../src/ringWarning.ts'
-import { RingBody } from '../src/ringBody.ts'
+import { RingBody, StoneFlight } from '../src/ringBody.ts'
 import { fieldAdvice } from '../src/seraLesson.ts'
 import { recallLine } from '../src/recall.ts'
 
@@ -26,6 +27,36 @@ function arena(health = 660, armed = true, range = 8) {
   wait(swing)
   return { d, e, p, step, wait, hits, swing }
 }
+
+test('stone releases on the upswing of a throw and keeps its arc across skipped and repeated frames', () => {
+  const body = new RingBody()
+  for (const health of [1800, 450]) for (const range of [3, 7]) {
+    const { d, step, swing } = arena(health, true, range)
+    const at60 = new StoneFlight()
+    // Sample all possible offsets from the same 60 Hz simulation.
+    const at30 = [new StoneFlight(), new StoneFlight()]
+    const at20 = [new StoneFlight(), new StoneFlight(), new StoneFlight()]
+    const centre = new Vector3(), sample = new Vector3()
+    const release = Math.floor(d.windup * d.stoneRelease)
+    assert.equal(d.mode, range === 7 ? 'hurl' : 'smash')
+    while (swing()) {
+      body.pose(d, {} as CombatSim)
+      const lastHeight = centre.y
+      const f = at60.place(d, body.hand, centre)
+      if (!f) assert.ok(centre.distanceTo(body.hand) < 1e-6)
+      if (range === 7 && (d.age === release || d.age === release + 1)) assert.ok(centre.y > lastHeight)
+      at60.place(d, body.hand, sample)
+      assert.deepEqual(centre, sample)
+      at30[d.age % 2]!.place(d, body.hand, sample)
+      assert.ok(centre.distanceTo(sample) < 0.03)
+      at20[d.age % 3]!.place(d, body.hand, sample)
+      assert.ok(centre.distanceTo(sample) < 0.07)
+      step()
+    }
+    assert.equal(d.mode, 'rest')
+    assert.ok(centre.distanceTo(new Vector3(d.aim.x, 0.51, d.aim.y)) < 0.55)
+  }
+})
 
 test('return is committed below 30%, alternates with the normal shock, and never changes a live mark', () => {
   const { d, e, p, wait, swing } = arena(661)
@@ -57,11 +88,19 @@ test('the blue wave starts at the marked outer edge, hits inward once and denies
     assert.match(d.hint(p), /Step out/)
     assert.equal(mark.value.x, d.radius)
     assert.equal(guide.value.x, d.waveOrigin)
+    const geometry = cue.mesh.geometry
+    assert.equal(geometry.drawRange.count, geometry.index!.count)
+    assert.equal(guide.value.w, 0)
+    wait(() => d.age === d.windup - 3)
+    cue.sync(d)
+    assert.equal(guide.value.w, 1)
+    assert.match(d.hint(p), /Dash out now/)
     p.x = d.aim.x + d.waveOrigin + waveHalfWidth - 0.01
     wait(() => d.mode === 'rest')
     cue.sync(d)
     assert.equal(mark.value.x, d.waveOrigin)
     assert.equal(guide.value.x, d.radius - waveHalfWidth)
+    assert.equal(guide.value.w, 0)
     assert.doesNotMatch(d.hint(p, false), /Dash/)
     wait(() => d.age === 10)
     assert.equal(hits.length, 0)
@@ -77,6 +116,7 @@ test('the blue wave starts at the marked outer edge, hits inward once and denies
       assert.equal(mark.value.x, d.wave)
       assert.equal(mark.value.y, d.wave + waveHalfWidth)
       assert.equal(guide.value.x, 0)
+      assert.equal(geometry.drawRange.count, geometry.index!.count / 2)
       step()
     }
     assert.equal(d.guardBroken, false)

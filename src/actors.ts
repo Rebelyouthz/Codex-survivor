@@ -4326,15 +4326,18 @@ export class Actors {
       const gun = this.hero.guns.get(weapon)!
       const length = gunProfiles[weapon].length + (this.extensions[weapon] || 0)
       const action = weapon === 'shotgun' ? pump * 0.19 : this.kick.slide * (weapon === 'pistol' ? 0.055 : 0.035)
-      const detach =
-        THREE.MathUtils.smoothstep(reload, 0.11, 0.34) * (1 - THREE.MathUtils.smoothstep(reload, 0.54, 0.76))
       const chamber = weapon === 'shotgun' || weapon === 'rocket' ? 0 : chamberStroke(reload)
       gun.action.position.z = -action - chamber * (weapon === 'pistol' ? 0.075 : 0.11)
-      gun.magazine.position.x = -detach * (weapon === 'shotgun' ? 0 : weapon === 'machineGun' ? 0.16 : 0.075)
-      gun.magazine.rotation.x = weapon === 'shotgun' ? feed * 0.11 : detach * -0.32
-      gun.magazine.position.y = weapon === 'shotgun' ? -feed * 0.056 : -detach * (weapon === 'machineGun' ? 0.28 : 0.19)
-      gun.magazine.position.z = -detach * (weapon === 'rocket' ? 0.35 : weapon === 'shotgun' ? 0 : 0.09)
-      gun.magazine.rotation.z = weapon === 'shotgun' ? 0 : detach * 0.25
+      if (!this.hero.rig.placeMagazine(gun.magazine)) {
+        const detach =
+          THREE.MathUtils.smoothstep(reload, 0.11, 0.34) * (1 - THREE.MathUtils.smoothstep(reload, 0.54, 0.76))
+        gun.magazine.position.x = -detach * (weapon === 'shotgun' ? 0 : weapon === 'machineGun' ? 0.16 : 0.075)
+        gun.magazine.position.y = weapon === 'shotgun' ? -feed * 0.056 : -detach * (weapon === 'machineGun' ? 0.28 : 0.19)
+        gun.magazine.position.z = -detach * (weapon === 'rocket' ? 0.35 : weapon === 'shotgun' ? 0 : 0.09)
+        gun.magazine.rotation.set(
+          weapon === 'shotgun' ? feed * 0.11 : detach * -0.32, 0, weapon === 'shotgun' ? 0 : detach * 0.25,
+        )
+      }
       if (weapon === 'sunspike') {
         gun.action.position.z -= 0.36 * sim.spearCharge
         gun.action.rotation.z = sim.spearCharge * 1.57

@@ -214,9 +214,12 @@ export class RingDuel {
     const t = Math.max(0, Math.min(1, (this.age - 16) / 32))
     return t * t * (3 - 2 * t)
   }
+  get stoneRelease() {
+    return this.mode === 'hurl' ? 0.3 : 0.76
+  }
   get stoneFlight() {
     if (this.mode !== 'hurl' && this.mode !== 'smash') return 0
-    const release = this.mode === 'hurl' ? 0.3 : 0.76
+    const release = this.stoneRelease
     return Math.max(0, (this.age / this.windup - release) / (1 - release))
   }
   wake(foe: Enemy, door: Point, player: Point, radius = Infinity) {

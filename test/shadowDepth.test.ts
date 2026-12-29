@@ -132,3 +132,44 @@ test('shadow layout distinguishes all sides, texture combinations and morph coun
   mesh.material.dispose()
   mesh.geometry.dispose()
 })
+
+test('a holstered weapon keeps its layer when its stale matrix is outside the camera window', () => {
+  const scene = new THREE.Scene(), idle = new Idle(), holster = new THREE.Group()
+  const gun = caster(new THREE.Mesh(box, new THREE.MeshStandardMaterial()))
+  holster.add(gun)
+  scene.add(holster)
+  holster.position.x = -48
+  scene.updateMatrixWorld()
+  holster.visible = false
+  holster.position.x = 0
+  const window = { left:-10, right:10, near:-10, far:10 }
+  idle.gather(scene, window, true)
+  assert.ok(gun.customDepthMaterial, 'shadow program is still primed')
+  holster.visible = true
+  scene.updateMatrixWorld()
+  idle.skip(scene, window)
+  assert.equal(gun.layers.mask, 1, 'drawn the first frame after a swap')
+  gun.material.dispose()
+})
+
+test('widening only the right or far camera edge unculls the newly visible casters immediately', () => {
+  const scene = new THREE.Scene(), idle = new Idle()
+  const skin = new THREE.MeshStandardMaterial()
+  const wall = caster(new THREE.Mesh(box, skin)), stone = caster(new THREE.Mesh(box, skin))
+  wall.position.x = 26
+  stone.position.z = 26
+  scene.add(wall, stone)
+  scene.updateMatrixWorld()
+  const window = {left:-9, right:9, near:-9, far:9}
+  idle.gather(scene, window)
+  assert.equal(wall.layers.mask, 0)
+  assert.equal(stone.layers.mask, 0)
+  window.right = 30
+  idle.skip(scene, window)
+  assert.equal(wall.layers.mask, 1)
+  assert.equal(stone.layers.mask, 0)
+  window.far = 30
+  idle.skip(scene, window)
+  assert.equal(stone.layers.mask, 1)
+  skin.dispose()
+})

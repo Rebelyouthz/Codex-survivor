@@ -93,3 +93,22 @@ test('a failed attempt to increase quality gives the device more time before the
   assert.equal(run(p, 60, 12), 0)
   assert.equal(run(p, 60, 7), 1)
 })
+
+test('recurring 60 Hz hitches survive window boundaries, one stutter and 55 Hz stay sharp', () => {
+  // One picture stretches over six refreshes. The old trimmed average
+  // discarded every hitch and tried to sharpen the scene at 54 FPS.
+  for (const dropped of [2, 3, 4, 5]) {
+    for (const interval of [9, 11]) {
+      const p = new Phone16()
+      const period = interval * dropped
+      for (let i = 0; i < 540; i++) p.sample((i % period === 9 ? dropped + 1 : 1) * 1000 / 60)
+      if (interval === 9) assert.ok(p.tier.scale < 1.8, '54 Hz needs relief')
+      else assert.equal(p.tier.scale, 1.8, '55 Hz needs no change')
+    }
+  }
+  const p = new Phone16()
+  run(p, 60, .4)
+  assert.equal(p.sample(100), false)
+  assert.equal(run(p, 60, 2), 0)
+  assert.equal(p.tier.scale, 1.8)
+})

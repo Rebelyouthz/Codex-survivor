@@ -15,6 +15,10 @@ export const TURF = { cells: 256, cell: 0.32 }
 const N = TURF.cells,
   MASK = N - 1,
   SPAN = N * TURF.cell
+// Three uploads a separate strip per texture row. A few rows for footsteps
+// are cheaper than the entire field. Keep a crowded fight to one GL call.
+const ROW = N * 4
+const STRIPS = 6
 /** Radians per second, and how much of the swing each second takes away. */
 const STIFF = 13.5,
   LOSS = 5.4,
@@ -46,9 +50,13 @@ export class Turf {
   private count = 0
   private healed = 0
   private since = 0
-  private stale = false
   private frame = 0
   readonly bytes = new Uint8Array(N * N * 4)
+  private readonly packed = new Uint32Array(this.bytes.buffer)
+  private first = N
+  private last = -1
+  private fullPending = true
+  private readonly rows = Array.from({ length: STRIPS }, () => ({ start: 0, count: ROW }))
   readonly map: THREE.DataTexture
   /** Something shook the ground here: the trees around it answer. Set by the world. */
   onShock?: (x: number, z: number, radius: number, power: number, inner?: number, outer?: number) => void
@@ -82,6 +90,7 @@ export class Turf {
     this.map.wrapS = this.map.wrapT = THREE.RepeatWrapping
     this.map.magFilter = this.map.minFilter = THREE.LinearFilter
     this.map.userData.shared = true
+    this.map.onUpdate = () => { this.fullPending = false }
     this.reset()
   }
 
@@ -121,6 +130,36 @@ export class Turf {
       this.bytes[i] = this.bytes[i + 1] = 128
       this.bytes[i + 2] = this.bytes[i + 3] = 0
     }
+    this.since = 0
+    this.resend()
+  }
+
+  /** The GPU has no previous image on first use or after context loss. */
+  resend() {
+    this.first = N
+    this.last = -1
+    this.fullPending = true
+    this.map.clearUpdateRanges()
+    this.map.needsUpdate = true
+  }
+
+  private send() {
+    // Include rows queued during a missed draw. Keep a pending full upload
+    // intact until Three actually consumes it, even behind a dialog.
+    const pending = this.map.updateRanges
+    if (pending.length) {
+      this.first = Math.min(this.first, pending[0].start / ROW)
+      this.last = Math.max(this.last, pending[pending.length - 1].start / ROW)
+    }
+    if (this.fullPending || this.last - this.first >= STRIPS) return this.resend()
+    this.map.clearUpdateRanges()
+    for (let i = this.first; i <= this.last; i++) {
+      const strip = this.rows[i - this.first]
+      strip.start = i * ROW
+      pending.push(strip)
+    }
+    this.first = N
+    this.last = -1
     this.map.needsUpdate = true
   }
 
@@ -394,7 +433,6 @@ export class Turf {
       rushZ[i] = vz
       this.write(i)
     }
-    if (this.count) this.stale = true
     this.count = kept
     // Old paths grow out, a few cells at a time.
     const turns = N * N
@@ -406,19 +444,18 @@ export class Turf {
       worn[i] = worn[i]! < 0.03 ? 0 : worn[i]! * fade
       flat[i] = worn[i]!
       this.write(i)
-      this.stale = true
     }
     // Once for every sixtieth of a second is enough, however fast the screen is.
     this.since += delta
-    if (this.stale && this.since > 1 / 75) {
+    if (this.last >= 0 && this.since > 1 / 75) {
       this.since = 0
-      this.stale = false
-      this.map.needsUpdate = true
+      this.send()
     }
   }
 
   private write(i: number) {
     const { bytes, flat } = this
+    const old = this.packed[i]
     const f = flat[i]!,
       upright = 1 - f,
       laid = this.forgets ? 0 : Math.min(1, f * 1.12)
@@ -427,6 +464,12 @@ export class Turf {
     bytes[o + 1] = 128 + 127 * clamp(this.leanZ[i]! * (0.35 + 0.65 * upright) + this.wayZ[i]! * laid, -1, 1)
     bytes[o + 2] = 255 * f
     bytes[o + 3] = 255 * this.harm[i]!
+    // Springs can move less than one encoded step. Keep simulating them,
+    // but do not pay for a transfer unless the GPU will see the difference.
+    if (this.last - this.first >= STRIPS || old === this.packed[i]) return
+    const row = Math.floor(i / N)
+    this.first = Math.min(this.first, row)
+    this.last = Math.max(this.last, row)
   }
 }
 

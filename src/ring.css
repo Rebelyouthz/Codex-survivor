@@ -185,22 +185,21 @@ body.last-strike::after {
   }
 }
 body.ring-fight #boss-hud:not([hidden]) {
-  background: linear-gradient(90deg, transparent, #130f0aab 20%, #130f0aab 80%, transparent);
+  background: linear-gradient(90deg, transparent, #130f0ae3 18%, #130f0ae3 82%, transparent);
   text-transform: uppercase;
   letter-spacing: 0.09em;
   color: #ffe0a6;
 }
 body.ring-fight #boss-health {
+  appearance: none;
+  height: 8px;
+  background: #190908;
   accent-color: #e66738;
   box-shadow: 0 1px 5px #0f0604;
   border: 1px solid #c99557;
 }
 body.last-strike #hud .hud-top button[data-action='pause'] {
   margin-top: 3.85vh;
-}
-body.ring-fight #boss-health {
-  appearance: none;
-  background: #190908;
 }
 body.ring-fight #boss-health::-webkit-progress-bar {
   background: #190908;
@@ -210,6 +209,43 @@ body.ring-fight #boss-health::-webkit-progress-value {
 }
 body.ring-fight #boss-health::-moz-progress-bar {
   background: linear-gradient(180deg, #ffc265, #d45529 48%, #892919);
+}
+body.ring-fight #hud #objective-guide {
+  color: #ffe3a9;
+  font: 600 17px/1.1 var(--display);
+}
+body.ring-fight #hud .hud-readout:has(#boss-hud[data-opening]) #objective-guide {
+  color: #b7ffe6;
+}
+@media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
+  /* The compact HUD hides the objective kicker. Keep the bonus on the
+     health rail and don't let a pickup displace a live dodge instruction. */
+  body.ring-fight #boss-hud[data-opening] #boss-name::after {
+    content: ' · +40% DMG';
+    letter-spacing: 0.02em;
+  }
+  body.ring-fight #hud #objective-guide {
+    font-size: 15px;
+  }
+  body.ring-fight #hud .hud-readout:has(#work[hidden]) #quest-panel:not([hidden]) {
+    display: block;
+  }
+  body.ring-fight #hud .hud-readout #notification {
+    grid-area: auto / 1 / auto / -1;
+    order: 1;
+    padding-block: 3px;
+  }
+}
+@media (orientation: landscape) and (max-width: 555px) {
+  body.ring-fight #hud #boss-name {
+    font-size: 13px;
+    letter-spacing: 0.03em;
+  }
+  body.ring-fight #hud #objective { font-size: 11px }
+  body.ring-fight #hud[data-screen='run'] .hud-readout #quest-panel #objective-guide {
+    font-size: 13px;
+    white-space: normal;
+  }
 }
 @media (max-width: 620px) {
   body.ring-fight #hud #build-tray {

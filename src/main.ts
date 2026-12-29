@@ -2770,8 +2770,9 @@ function updateHud(): void {
     }
   hide(element('boss-hud'), !boss && !champion)
   element('boss-hud').toggleAttribute('data-duel', !!boss && sim.route)
-  const opening = !!boss && sim.route && boss !== sim.guardian?.foe && !sim.finale &&
-    (boss.warden?.opportunity(boss) ?? sim.host.opportunity)
+  const opening = !!boss && sim.route && !sim.finale && (boss === sim.guardian?.foe
+    ? sim.guardian.guardBroken
+    : boss.warden?.opportunity(boss) ?? sim.host.opportunity)
   element('boss-hud').toggleAttribute('data-opening', opening)
   if (champion) {
     changeText('boss-name', championName(champion))
@@ -4790,6 +4791,7 @@ renderer.domElement.addEventListener('webglcontextlost', (event) => {
 })
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   contextLost = false
+  turf.resend()
   clearTimeout(recovery)
   document.querySelector<HTMLDialogElement>('dialog[data-alert="graphics"]')?.close()
   delete game.dataset.graphicsPaused
