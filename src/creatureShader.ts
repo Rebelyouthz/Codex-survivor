@@ -184,12 +184,17 @@ for (int i = 0; i < 4; i++) {
     r *= .19 * (1.08 - abs(t) / r);
   }
   float g = (n3(vBind * 110.) - .5) * .7;
-  float hole = splash ? 0. : 1. - smoothstep(.5, .85, length(d) / r + g);
+  float rim = length(d) / r + g;
+  // Only an open cut or a widened channel breaches the surface. Transfer
+  // stains and light rounds remain paint on the same material.
+  if (!splash && (w.w < 0. || r > .032) && rim < (w.w < 0. ? .15 : .31)) discard;
+  float hole = splash ? 0. : 1. - smoothstep(.5, .85, rim);
   if (splash) g *= 2.25;
   vec3 run = d; run.y = run.y < 0. ? run.y * .32 : run.y * 1.3;
   float soak = 1. - smoothstep(.7, 2.7, length(run) / r + g * 1.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, juice, soak * .88);
-  diffuseColor.rgb = mix(diffuseColor.rgb, juice * .16, hole);
+  float lip = max(0., 1. - 4.5 * abs(rim - .56));
+  diffuseColor.rgb = mix(diffuseColor.rgb, juice * (.12 + lip * 1.35), hole);
   wet = max(wet, soak * (body.y < 1.5 ? 1. : .2));
 }
 #endif

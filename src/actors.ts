@@ -23,6 +23,7 @@ import { RiteView } from './riteView.ts'
 import { FEATS, type FeatId } from './feats.ts'
 import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
 import { Gore } from './gore.ts'
+import { cavityScale, fluidTrace } from './impactMotion.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { flightHull, flightMetal, HOSTILE_CAPACITY, HostileFlight } from './hostileFlight.ts'
 import { claw } from './hunt.ts'
@@ -416,6 +417,28 @@ const box = new THREE.BoxGeometry(1, 1, 1)
 const bevel = new THREE.DodecahedronGeometry(0.7, 0)
 const hard = new THREE.IcosahedronGeometry(0.7, 0)
 const oct = new THREE.OctahedronGeometry(0.7)
+
+// Rounded leading bead with a thinner rear edge. The directional sheen
+// lives on a single shared geometry. No light, texture or object per drop.
+function bead() {
+  const shape = new THREE.SphereGeometry(.54,6,4)
+  const p = shape.getAttribute('position')
+  const rgb = new Float32Array(p.count * 3)
+  for (let i=0; i<p.count; i++) {
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
+    const size = .83 + z*.41
+    p.setXYZ(i,x*size,y*size,z*(z < 0 ? 1.53 : 1))
+    const gloss = Math.max(0, .8*y + .42*z - .32*x)
+    const shine = .61 + .55*y + .34*z + 6*gloss**4
+    rgb[i*3]=shine
+    rgb[i*3+1]=shine*(1+4*gloss)
+    rgb[i*3+2]=shine*(1+2*gloss)
+  }
+  shape.setAttribute('color',new THREE.BufferAttribute(rgb,3))
+  return shape
+}
+const dropMesh = bead()
+const dropSurface = new THREE.MeshBasicMaterial({vertexColors:true})
 const tube = new THREE.CylinderGeometry(0.42, 0.55, 1, 7)
 
 /**
@@ -557,12 +580,36 @@ const radiance = phantom.clone()
 radiance.vertexColors = true
 radiance.opacity = 0.39
 const glowGeometry = lightBloom(false)
+// All smoke shares one 64px alpha field and one indexed quad per puff.
+// Rotate the field in screen space, so neither the game nor the close-up
+// camera can reveal a polygon silhouette when smoke expands or rises.
+function mistMap() {
+  const size=64, rgba=new Uint8Array(size*size*4)
+  for (let j=0; j<size; j++) for (let i=0; i<size; i++) {
+    const u=(i+.5)/32-1, v=(j+.5)/32-1
+    const a=u+.076*Math.sin(7*v+1.6*Math.sin(8*u))
+    const b=v+.104*Math.cos(8*u-1.5*Math.sin(6*v))
+    const rim=Math.max(0,1-1.23*(u*u+v*v))
+    const opacity=rim*Math.max(0,1-a*a-b*b)*(.78+.18*Math.cos(8*a+4*b)+.04*Math.sin(31*b))
+    const at=(j*size+i)*4
+    rgba[at]=rgba[at+1]=rgba[at+2]=255
+    rgba[at+3]=Math.min(255,Math.round(255*opacity))
+  }
+  const map=new THREE.DataTexture(rgba,size,size)
+  map.magFilter=map.minFilter=THREE.LinearFilter
+  map.needsUpdate=true
+  return map
+}
 const mist = new THREE.MeshBasicMaterial({
-  color: 0xffffff,
-  transparent: true,
-  opacity: 0.31,
-  depthWrite: false,
+  map:mistMap(), transparent:true, opacity:.48, depthWrite:false,
 })
+mist.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+    vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+    mvPosition.xy += mat2(instanceMatrix[0].xz,instanceMatrix[2].xz)*position.xy;
+    gl_Position = projectionMatrix * mvPosition;
+  `)
+}
 
 function part(
   parent: THREE.Object3D,
@@ -854,7 +901,7 @@ export class Actors {
   private readonly runes = new RuneView(contactShadow())
   private readonly tumble = new THREE.Euler()
   private readonly sparks = batch(hard, whiteBasic, FX_CAPACITY)
-  private readonly splatter = batch(oct, whiteBasic, FX_CAPACITY)
+  private readonly splatter = batch(dropMesh, dropSurface, FX_CAPACITY)
   private readonly bolides = batch(fallingStone(), basalt(false), 16)
   private readonly basins = batch(impactBasin(), basalt(true), 12)
   private readonly debris = batch(bevel, standard(0x9b7b76), FX_CAPACITY)
@@ -882,7 +929,7 @@ export class Actors {
   private readonly flares = batch(glowGeometry, radiance, 160)
   private readonly hostileRounds = batch(flightHull(), flightMetal(), HOSTILE_CAPACITY)
   private readonly hostileFlight = new HostileFlight(this.draw.bind(this), this.hostileRounds, this.flares)
-  private readonly smoke = batch(hard, mist, 160)
+  private readonly smoke = batch(new THREE.PlaneGeometry(2.24,2.24), mist, 160)
   private readonly slashes = batch(
     crescentGeometry(),
     new THREE.MeshBasicMaterial({
@@ -2876,8 +2923,9 @@ export class Actors {
   }
 
   private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean) {
+    const trace = fluidTrace(event)
     const severity = intensity(event)
-    const strength = Math.sqrt(this.effects.blood) * severity * momentum(event)
+    const strength = Math.sqrt(this.effects.blood) * severity * momentum(event) * cavityScale(event)
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const wound = direct && event.weapon !== 'enemy' ? WOUNDS[event.weapon] : undefined
     let { dx, dy } = event
@@ -2898,7 +2946,7 @@ export class Actors {
     const scatter = shot ? (event.scatter ?? 0) : 0
     // Rigged denizens and finisher contacts have already been projected
     // onto posed skin. Only generic contacts need a zone height correction.
-    const posed = !!event.denizen || (!!sim.finale && event.source === sim.finale.rite.source)
+    const posed = !!event.denizen || !!(event.section && (event.breed || event.guise)) || (!!sim.finale && event.source === sim.finale.rite.source)
     const offset = posed ? 0 : .085 * scatter
     const height = crown && !posed ? 1.46 + Math.max(0,event.z - .7) : (event.exitZ ?? event.z) + offset
     const bx = event.exitX ?? event.x + dx * (crown ? event.defeatedRadius ?? .3 : 0)
@@ -2918,11 +2966,11 @@ export class Actors {
         jetY = (vy + vx * drift) * norm
         const mass = Math.min(1, chord * 1.35) * Math.min(1.3, .72 + event.power * .008)
         const opening = strength * Math.sqrt(widening(event, true))
-        jetSpan = wound.exit * opening * mass
+        jetSpan = wound.exit * opening * mass * (event.responseVariant === undefined ? 1 : .65 + .35*trace.speed)
         // At extreme ranks the fan still widens and grows, but its cover
         // query stays local (under 6.5 m even with maximum blood settings).
         if (jetSpan > 3.2) jetSpan = 3.2 + (jetSpan - 3.2) / (1 + jetSpan - 3.2)
-        jetWidth = wound.width * opening
+        jetWidth = wound.width * opening * (event.responseVariant === undefined ? 1 : .81 + .19*trace.spread)
       }
     }
     if (fractured || shorn || event.exitX !== undefined) {
@@ -2951,12 +2999,12 @@ export class Actors {
     // entry and exit, so only the additional damage at the far side belongs here.
     if (killed && event.round) {
       if (crown) this.splitJet(bx,by,height,dx,dy,.21,.56 + crown,tone)
-      this.gore.lay('splat',bx,by,dx,dy,.67*strength,.87*strength,10,tone,.25)
+      this.gore.lay('splat',bx,by,dx,dy,.67*strength,.87*strength*trace.run,10,tone,.25)
       return
     }
-    if (event.powerId === 'blades' || event.powerId === 'scythe') {
+    if (event.powerId === 'blades' || event.powerId === 'scythe' || event.powerId === 'razorwing' || event.powerId === 'bloodmill') {
       // Steel on its way round: the blood leaves with the edge, low and long.
-      const reap = event.powerId === 'scythe'
+      const reap = event.powerId === 'scythe' || event.powerId === 'bloodmill'
       const length = (reap ? 2.1 : 1.05) * strength * (killed ? 1.3 : 0.9)
       const width = (reap ? 1.05 : 0.6) * strength
       this.gore.fan(event.x + dx * 0.15, event.y + dy * 0.15, event.z, dx, dy, reap ? 0.18 : 0.3, width, length, reap ? 0.36 : 0.26, tone)
@@ -6153,7 +6201,7 @@ export class Actors {
             effect.z,
             size,
             size * 0.82,
-            size * (effect.blood ? 1 + horizontal * 0.44 : 1.52),
+            size * (effect.blood ? 1 + Math.min(2.7,horizontal * .28 + Math.abs(effect.dz) * .17) : 1.52),
             direction,
             effect.color,
             -Math.atan2(effect.dz, horizontal),

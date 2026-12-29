@@ -202,3 +202,13 @@ test('the impulse follows the actual wound or its surviving socket, with element
   }
   assert.equal(poses.size,6)
 })
+
+test('mixed zones in a single sweep use different recordings and retain only four prior takes',()=>{
+  for (const action of ['hit','death'] as const) for(const collection of ['temple','field'] as const) {
+    const recent: string[]=[]
+    const clips = (['arm','leg','core','arm','head'] as const).map((zone,i)=>
+      reactionClip(collection,action,{...hit,zone,responseVariant:i},'bullet',undefined,recent))
+    assert.equal(new Set(clips).size,5)
+    assert.equal(recent.length,4)
+  }
+})

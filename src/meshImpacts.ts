@@ -96,8 +96,21 @@ function impacts(e: Partial<CombatEvent>, family: string | undefined, collection
   return plain
 }
 
-export function reactionClip(collection: Collection, action: Reaction, e: Partial<CombatEvent>, family?: string, previous?: string) {
+export function reactionClip(collection: Collection, action: Reaction, e: Partial<CombatEvent>, family?: string, previous?: string, recent?: string[]) {
   const clips = impacts(e,family,collection)[collection][action]
   const n = responseIndex(e)
-  return clips[n] === previous ? clips[(n+1)%5] : clips[n]
+  if (!recent) return clips[n] === previous ? clips[(n+1)%5] : clips[n]
+  // Different zones have different preferred takes. A sweep can therefore
+  // otherwise pick the same performance twice even with different indices.
+  // Reserve at most four, so there is always a free take in the next row.
+  let choice = clips[n]!
+  for (let i=0; i<5; i++) {
+    const next = clips[(n+i)%5]!
+    if (recent.includes(next)) continue
+    choice = next
+    if (choice !== previous) break
+  }
+  if (recent.length === 4) recent.shift()
+  recent.push(choice)
+  return choice
 }

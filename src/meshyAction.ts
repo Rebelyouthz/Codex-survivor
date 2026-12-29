@@ -29,6 +29,7 @@ export interface MeshyMotion {
   event?: Partial<CombatEvent>
   seed?: number
   previous?: string
+  recent?: string[]
 }
 
 // Physical means of delivery, independent of ammunition and of the element.
@@ -166,7 +167,7 @@ export function selectMeshyAction<T extends MeshyTake>(takes: readonly T[], m: M
     if (take.captures && e && (m.action === 'hit' || m.action === 'death')) {
       // These catalogues already resolve the event to five actual takes.
       // No allocation, tag scoring or random draw in the hot path.
-      requested ??= reactionClip(take.captures, m.action, e, deliveryOf(e), m.previous)
+      requested ??= reactionClip(take.captures, m.action, e, deliveryOf(e), m.previous, m.recent)
       if (take.clip === requested) return take
       continue
     }

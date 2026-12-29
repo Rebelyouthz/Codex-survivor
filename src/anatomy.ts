@@ -10,7 +10,7 @@ export const sections = {
 } as const
 export type Section = typeof sections[HitZone][number]
 
-const horned = new Set(['devil','ashmaw','bockfot','wendigo','draconian','reptile','lamassu'])
+export const horned = new Set(['goatman','devil','ashmaw','bockfot','wendigo','draconian','reptile','lamassu'])
 export function sectionOf(zone: HitZone, amount: number, body?: string): Section {
   const part = sections[zone][Math.min(4, Math.max(0, Math.floor(amount * 5)))]
   return part === 'horn' && !horned.has(body ?? '') ? 'crown' : part

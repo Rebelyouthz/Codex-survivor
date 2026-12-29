@@ -12,19 +12,20 @@ export class WoundTrack {
   private next = 0
   private sequence = 0
   scatter = 0
+  anchor = 0
   channel = 0
   private heights = new Float32Array(4)
 
   clear() {
     this.depth.fill(0)
-    this.next = this.sequence = this.scatter = this.channel = 0
+    this.next = this.sequence = this.scatter = this.anchor = this.channel = 0
   }
 
-  strike(zone: HitZone, x: number, y: number, side: number, seed?: number) {
+  strike(zone: HitZone, x: number, y: number, side: number, seed?: number, point?: number) {
     // Stratify the contact on the target without consuming gameplay RNG.
     let bits = Math.imul((seed ?? 0) ^ (++this.sequence * 0x9e3779b9), 0x45d9f3b)
     bits = Math.imul(bits ^ (bits >>> 16), 0x45d9f3b)
-    this.scatter = seed === undefined ? 0 : (bits >>> 0) / 2147483648 - 1
+    this.scatter = point !== undefined ? point * 2 - 1 : seed === undefined ? 0 : (bits >>> 0) / 2147483648 - 1
     const key = zone === 'core' ? 1 : zone === 'head' ? 2 : zone === 'arm' ? 3 : 4
     let best = -1, error = 0.145
     for (let i = 0; i < 4; i++) {
@@ -36,11 +37,12 @@ export class WoundTrack {
       // The four slots wrap, but their serial numbers never repeat within
       // a life. Recover the most recent serial assigned to this slot.
       this.channel = this.next - ((this.next - 1 - best) & 3)
+      this.anchor = this.heights[best]
       return this.depth[best] = Math.min(5, this.depth[best] + 1)
     }
     const i = this.next++ % 4
     this.channel = this.next
-    this.heights[i] = this.scatter
+    this.anchor = this.heights[i] = this.scatter
     this.zone[i] = key
     this.x[i] = x
     this.y[i] = y

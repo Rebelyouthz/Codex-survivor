@@ -103,3 +103,103 @@ test('native curses do not amplify their own first hit. Water combines with ice 
   iced.hit('pistol',10,'ice')
   near(a.hit('pistol',10,'electric'),iced.hit('pistol',10,'electric'))
 })
+
+test('five meteor releases compress only the struck side, with a gentler load at the rim',()=>{
+  for (const [zone,limb] of [['arm',3],['leg',5],['core',0],['head',1]] as const) {
+    const names = new Set<string>()
+    for(let i=0;i<5;i++){
+      const e = {powerId:'meteor',source:'power',weapon:'pistol',element:'fire',zone,
+        x:0,y:0,z:1,dx:1,dy:0,responseVariant:i,limbPoint:.39,eccentricity:.55,blastRadiusFraction:.04} as CombatEvent
+      const centre=planDemise(e,{height:1.9,inside:'blood'},99,2)
+      const rim=planDemise({...e,blastRadiusFraction:.9},{height:1.9,inside:'blood'},99,2)
+      assert.ok(centre.cuts.some(x=>x.limb===limb))
+      assert.equal(centre.compact?.limb,limb)
+      assert.ok(centre.compact!.ratio<rim.compact!.ratio)
+      assert.equal(centre.crush,0)
+      names.add(centre.name)
+    }
+    assert.equal(names.size,5)
+  }
+})
+
+test('a grazing projectile reaches an exposed hand, misses a lost one and cannot drill an invented torso',()=>{
+  for (const missing of [false,true]) {
+    const {sim,e}=arena()
+    e.breed='acolyte'
+    e.lostArm=missing ? -1 : 0
+    const shot=sim['fireFriendly'](0,20,'rifle','physical')!
+    shot.radius=.009
+    shot.y=e.y+e.radius*1.23
+    shot.hitsRemaining=3
+    for(let i=0;i<12;i++)sim['updateProjectiles']()
+    const hit=sim.events.find(v=>v.type==='hit' && v.targetId===e.id)
+    if (missing) assert.equal(hit,undefined)
+    else {
+      assert.equal(hit?.section,'hand')
+      assert.equal(hit?.eccentricity,-1)
+      assert.equal(hit?.exitX,undefined)
+    }
+  }
+})
+
+test('outer horn is hittable once, while a human at the same offset remains outside the shot',()=>{
+  for (const breed of ['goatman','acolyte'] as const) {
+    const {sim,e}=arena()
+    e.breed=breed
+    e.armCut=.1
+    e.armSide=-1
+    const shot=sim['fireFriendly'](0,230,'rifle','physical')!
+    shot.radius=.007
+    shot.y=e.y+e.radius*1.12
+    for(let i=0;i<12;i++)sim['updateProjectiles']()
+    const hit=sim.events.find(v=>v.type==='hit' && v.targetId===e.id)
+    if (breed==='goatman'){
+      assert.equal(hit?.section,'horn')
+      assert.ok(e.crownCut! < .9)
+      const follow=sim['fireFriendly'](0,30,'rifle','physical')!
+      follow.radius=.007
+      follow.y=e.y+e.radius*1.12
+      for(let i=0;i<12;i++)sim['updateProjectiles']()
+      assert.equal(sim.events.filter(v=>v.type==='hit' && v.targetId===e.id).length,1)
+    } else assert.equal(hit,undefined)
+  }
+})
+
+test('the cartridge travels with the projectile after a loadout change',()=>{
+  const {sim,e}=arena()
+  sim['origin'].weaponAmmo={pistol:'dumdum'}
+  sim['fireFriendly'](0,12,'pistol','physical')
+  sim['origin'].weaponAmmo={pistol:'armor'}
+  for(let i=0;i<12;i++) sim['updateProjectiles']()
+  assert.equal(sim.events.find(v=>v.type==='hit' && v.targetId===e.id)?.round,'dumdum')
+})
+
+test('all five passive cards apply to a real hit without boosting the shot that first sets the mark',()=>{
+  const {sim,e,hit}=arena()
+  sim.player.health=30
+  for (const id of ['scarlet-thread','hollow-heart','rimeheart','drowned-pearl','witch-oath']) sim.cardLevels[id]=1
+  const base=arena().hit('pistol')
+  const dealt=hit('pistol')
+  assert.ok(Math.abs(dealt-base)<1e-6)
+  assert.ok(sim.player.health>30 && sim.player.health<31)
+  assert.ok(e.chill>0 && e.wetUntil!>sim.tick && e.curseUntil!>sim.tick && e.bleeding?.remaining===90)
+  e.tracks?.clear()
+  const empowered=hit('pistol',10,'electric')
+  assert.ok(empowered>arena().hit('pistol',10,'electric')*1.25)
+})
+
+test('the visual queue cap never disables local injury or drops the next hit into a pooled event',()=>{
+  const {sim,e}=arena()
+  e.breed='goatman'
+  while(sim.events.length<512) sim['emit']('hit',1,1,1)
+  const last=sim.events.at(-1)!
+  sim['hit'](e,260,'rifle','physical',1,0,'head','rifle',{born:sim.tick,point:.95})
+  assert.equal(e.crownCut,.84)
+  assert.equal(sim.events.length,512)
+  assert.equal(last.section,undefined)
+  sim.events.length=0
+  sim['hit'](e,6,'pistol','physical',1,0,'leg','pistol',{born:sim.tick,point:.87})
+  const next=sim.events.find(v=>v.type==='hit')!
+  assert.equal(next.section,'foot')
+  assert.equal(next.strikeCount,1)
+})

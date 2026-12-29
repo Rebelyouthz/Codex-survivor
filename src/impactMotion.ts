@@ -34,3 +34,26 @@ export function impactWeight(e: Partial<CombatEvent>) {
   const local = Math.min(1,Math.max(0,e.tissue ?? 0))
   return (1 + rank * .022 + packed * .032 + local * .075) * (1 - passed * .057) * (1 - .41 * radial)
 }
+
+// Radius, crosswind and launch speed are relative to the source weapon.
+// These redistribute the same particle allowance, including at low detail.
+const patterns = [
+  { spread:.52, speed:1.28, lift:.71, drop:.78, fork:0, run:.86 },
+  { spread:1.12, speed:.96, lift:1.03, drop:1.04, fork:.37, run:1.03 },
+  { spread:1.61, speed:.71, lift:.27, drop:1.46, fork:0, run:1.49 },
+  { spread:.96, speed:1.05, lift:1.46, drop:.62, fork:.14, run:.68 },
+  { spread:1.26, speed:.88, lift:.65, drop:1.12, fork:.06, run:1.23 },
+] as const
+
+export function fluidTrace(e: Partial<CombatEvent>) {
+  return patterns[responseIndex(e)]!
+}
+
+/** Volume follows *landed* shots. A second entry gets its own particles.
+ * Reinforcing an existing channel grows area, not diameter, with load. */
+export function cavityScale(e: Partial<CombatEvent>) {
+  const prior = Math.max(0, (e.tissue ?? 0) - (e.trauma ?? 0))
+  const extra = Math.min(5, Math.max(0, (e.strikeCount ?? 1) - 1))
+  const fine = !e.powerId && (e.weapon === 'smg' || e.weapon === 'pistol' || e.weapon === 'hornetgun')
+  return Math.sqrt(1 + Math.min(fine ? .36 : 1.41, 1.45*prior + .058*extra))
+}

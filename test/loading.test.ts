@@ -218,8 +218,8 @@ test('every body has a lighter copy for phones, and the one-file edition uses th
   delete page.window
 })
 
-test('a shot meets exactly those who stand in its way', () => {
-  let met = 0
+test('a shot meets the torso or the projected limbs in its way', () => {
+  let met = 0, extensions = 0
   for (let i = 0; i < 400; i++) {
     const sim = new CombatSim({ seed: 3 })
     sim['spawnTimer'] = 1e9
@@ -242,9 +242,25 @@ test('a shot meets exactly those who stand in its way', () => {
     const t = Math.max(0, Math.min(step, (foe.x - x) * ux + (foe.y - y) * uy))
     const near = Math.hypot(x + ux * t - foe.x, y + uy * t - foe.y)
     if (Math.abs(near - room) < 1e-6) continue
+    // Independent nearest-point test in local space, including shots whose
+    // infinite line reaches the torso but whose current step falls short.
+    assert.equal(foe.guise, 'goblin')
+    const bearing = Math.atan2(sim.player.y - foe.y, sim.player.x - foe.x)
+    const fx=Math.cos(bearing), fy=Math.sin(bearing)
+    let limb = false
+    if (Math.abs(past)>room) for (const [wide,depth,size] of [[.98,.1,.18],[1.12,.37,.16],[.72,.87,.16]]) {
+      for (const side of [-1,1]) {
+        const ox=foe.x-x+(depth*fx-wide*side*fy)*foe.radius
+        const oy=foe.y-y+(depth*fy+wide*side*fx)*foe.radius
+        const u=Math.max(0,Math.min(step,ox*ux+oy*uy))
+        if (Math.hypot(ox-u*ux,oy-u*uy)<=radius+size*foe.radius) limb=true
+      }
+    }
     sim['updateProjectiles']()
-    assert.equal(foe.health < before, near < room, `shot ${i}: ${near} against ${room}`)
+    assert.equal(foe.health < before, near < room || limb, `shot ${i}: ${near} against ${room}`)
     if (near < room) met++
+    if (limb) extensions++
   }
+  assert.ok(extensions>0)
   assert.ok(met > 80 && met < 380, String(met))
 })

@@ -1,3 +1,4 @@
+import { responseIndex, impactTransfer } from './impactMotion.ts'
 import { armRemaining, crownLoss, intensity, transfer } from './woundTrack.ts'
 import type { CombatEvent } from './combat.ts'
 import type { Species } from './bestiary.ts'
@@ -59,6 +60,8 @@ export interface Demise {
   implode: number
   /** Flattens the body into the ground. */
   crush: number
+  /** Compress only the detached piece. The rest can tumble freely. */
+  compact?: { limb: number, ratio: number }
   /** Drag of the slide along the ground. */
   slide: number
 }
@@ -188,6 +191,32 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       if (e.element === 'electric' && !d.shock) d.shock = 0.84
       if (e.element === 'fire' && !d.char) d.char = 0.74
     }
+    if (e.responseVariant !== undefined && e.enemyKind !== 'boss') {
+      // Preserve the actual point on the moving bone. A glancing hit on a
+      // shin should not take the whole thigh, even when it kills outright.
+      const selected = zone === 'leg' ? leg : zone === 'arm' ? arm : zone === 'head' ? LIMB.head : LIMB.torso
+      if (e.section && !d.slice && !d.compact && !d.frost && !d.burst && !e.powerId && e.source === e.weapon) {
+        const site = e.limbPoint ?? .5
+        if (e.section === 'horn' && e.element === 'physical') {
+          d.cuts = [cut(LIMB.head, .84)]
+        } else if (zone === 'arm' || zone === 'leg') {
+          const heavy = e.weapon === 'rifle' || e.weapon === 'machineGun' || e.weapon === 'shotgun' ||
+            e.weapon === 'keelbolt' || e.weapon === 'saltshot' || e.weapon === 'cindermaw' || e.weapon === 'sawthorn'
+          const edge = e.weapon === 'katana' || e.weapon === 'chakram' || e.weapon === 'sun'
+          if (edge || (heavy && (e.tissue ?? 0) > .27 && (e.grouping ?? 1) >= 2)) {
+            const depth = Math.max(.085, Math.min(.69, site*.77 - Math.min(.15, (e.tissue ?? 0)*.083)))
+            d.cuts = [cut(selected,depth)]
+            if (depth < .35 && (e.tissue ?? 0) > .63 && (e.strikeCount ?? 1) > 1)
+              d.cuts = [cut(selected,.59),cut(selected,depth,.065)]
+          }
+        }
+      }
+      const trace = impactTransfer(e)
+      // Contact timing also changes an unanimated, pure physics release.
+      d.tumble += trace.pitch * Math.min(1.7, Math.abs(d.forward)*.32)
+      d.spin += lean * trace.turn * Math.min(2.4, Math.abs(d.forward)*.55)
+      d.up *= .68 + .32 * trace.lift
+    }
     // Dry bones never fall as one piece for long.
     if (bony && !d.burst && !d.frost) {
       d.brittle = true
@@ -295,7 +324,51 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       () => plan('last steps', { clip: 'stagger', hold: 0.95, forward: 0.9, up: 0 }),
       () => plan('folded', { clip: 'dieFall', hold: 1, forward: 0.3, up: 0 }),
     )()
+  // The ten relics have their own release instead of inheriting the sidearm
+  // Liv happened to have out at the time. The same applies to the older trials.
+  const variant = responseIndex(e)
+  const hit = impactTransfer(e)
+  const fall = (['dieBack','stagger','dieKnees','dieSlip','dieFall'] as const)[variant]!
   switch (e.powerId) {
+    case 'twinfall':
+    case 'meteor': {
+      const centre = 1 - Math.min(1, Math.max(0, e.blastRadiusFraction ?? .27))
+      const crushed = zone === 'arm' ? arm : zone === 'leg' ? leg : zone === 'head' ? LIMB.head : LIMB.torso
+      const at = zone === 'head' ? neck : zone === 'core' ? .34 + .14 * (e.limbPoint ?? .5)
+        : Math.max(.08, Math.min(.57, (e.limbPoint ?? .46) * .59))
+      // At the rim a shockwave knocks a foot out rather than flattening
+      // the entire actor. At the centre the upper piece takes the load.
+      const cuts = [cut(crushed,at,.01)]
+      if (variant === 2 && centre > .38 && (zone === 'leg' || zone === 'arm') && at < .34)
+        cuts.unshift(cut(crushed,.61))
+      if (variant === 4 && centre > .65 && zone === 'core') cuts.unshift(cut(arm, upperArm))
+      const names = ['meteor crater','meteor half','meteor crush','meteor recoil','meteor incline']
+      return plan(names[variant]!, {
+        cuts, compact:{limb:crushed, ratio:.89 - .46*centre - .072*variant},
+        char:.31+.66*centre, finish:centre > .46 ? 'seared' : 'torn',
+        forward:[2.15,5.2,.6,3.8,1.3][variant]! * (1.24 - .51*centre),
+        up:[.76,1.7,0,2.1,.38][variant]! * (.52 + .56*centre),
+        slide:[.61,.39,.83,.31,.2][variant]!, spin:lean*hit.turn*4.8, tumble:hit.pitch*2.7,
+      })
+    }
+    case 'razorwing':
+      return plan('twin incisions', {cuts:[cut(arm,.29+variant*.057)], spin:3.3*lean, forward:2.9, finish:'clean'})
+    case 'bloodmill':
+      return plan('wheel shear', {slice:{x:.16,y:1,z:lean*(.14+.52*hit.turn),height:.42+.04*variant,delay:hit.delay,part:2.3}, spin:lean*4.6,forward:3.2,finish:'clean'})
+    case 'soulfang': case 'redtithe':
+      return plan(e.powerId === 'soulfang' ? 'fang pull' : 'tithe', {clip:fall, hold:.32+hit.delay, rattle:.48, forward:e.powerId === 'soulfang' ? -1.68 : -.53,up:.12+hit.lift*.34})
+    case 'tidefork': case 'floodgate':
+      return plan(e.powerId === 'tidefork' ? 'riptide' : 'undertow', {slide:.12, forward:e.powerId === 'tidefork' ? 4.1 : 7.3, up:1.75*hit.lift, spin:2.3*lean, tumble:hit.pitch*3})
+    case 'cindercoil': case 'emberkite': case 'firefault':
+      return plan('ember eddy', {char:1, finish:'seared', forward:e.powerId === 'firefault' ? 5.2 : 2.4, up:2.1*hit.lift, spin:(e.powerId === 'cindercoil' ? 6.4 : 3.2)*lean})
+    case 'voidloom': case 'nightveil': case 'gravechoir':
+      return plan('shadow snare', {clip:fall, hold:.38+hit.delay, forward:e.powerId === 'voidloom' ? -2.7 : .68, char:.65, up:hit.lift*.72, spin:lean*3.1*hit.turn, crush:e.powerId === 'nightveil' ? .56 : 0})
+    case 'blightpool': case 'thornshot': case 'briarwell':
+      return plan('last spasm', {venom:1,clip:fall, hold:.54+hit.delay, rattle:.73, forward:.65,up:0})
+    case 'hailwheel': case 'glacialrift':
+      return plan('fracture front', {frost:1,finish:'ice',brittle:true, burst:.67, burstDelay:.17+hit.delay,forward:2.65,up:1.4*hit.lift})
+    case 'voltlance': case 'thunderhead':
+      return plan('voltaic recoil', {shock:1.1,char:.68,clip:fall,hold:.28+hit.delay,forward:1.73,up:hit.lift,finish:'seared'})
     case 'sunwheel':
       return pick(
         () => plan('scored across the ribs', { slice:{x:.08,y:1,z:.13*lean,height:.5,delay:.04,part:2.1}, finish:'clean', spin:4*lean }),
@@ -462,20 +535,6 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
         () => plan('bones rung loose', { shock: 0.3, stand: 0.36, burst: 0.8, burstDelay: 0.38, forward: 2, up: 1.4 }),
         () => plan('deafened', { clip: 'dieKnees', hold: 0.9, rattle: 0.7, forward: 0.5, up: 0 }),
         () => plan('swept by the sound', { forward: 6.2, up: 0.7, spin: 7 * lean, slide: 0.1 }),
-      )()
-    case 'meteor':
-      return pick(
-        () => plan('meteor crater', { burst: 1, char: 1, forward: 4.6, up: 4.4, finish: 'seared' }),
-        () =>
-          plan('meteor half', {
-            cuts: [cut(LIMB.torso, span(0.3, 0.55))],
-            char: 1,
-            forward: 5.2,
-            up: 4.6,
-            tumble: span(3, 7) * lean,
-            finish: 'seared',
-          }),
-        () => plan('meteor crush', { crush: 1, char: 1, forward: 0.6, up: 0, finish: 'seared' }),
       )()
     case 'waterfall':
       return plan('washed away', { forward: 7.4, up: 0.9, spin: span(2, 5) * lean, slide: 0.05 })
