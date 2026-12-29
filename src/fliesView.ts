@@ -208,6 +208,9 @@ export class FliesView {
   }
 
   /** Fetch both flies. The fight can go on without them: nothing is drawn until they are here. */
+  get available() {
+    return this.ready && !this.closed
+  }
   get asked() {
     return !!this.request || this.closed || this.time < this.retryAt
   }

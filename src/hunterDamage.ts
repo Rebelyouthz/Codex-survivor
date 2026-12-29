@@ -36,11 +36,14 @@ export function breakMask(e: CombatEvent, side: number) {
   if (e.weapon === 'rocket' || e.weapon === 'mortar' || e.source === 'launch' || e.source === 'air') return TORSO
   return blade ? 0 : arm(side)
 }
+/** Meshy's quadruped includes toes, dewclaws and toe tips. GLTFLoader strips the
+ * period from names such as frontLeg.L_14, retaining the side before the suffix. */
 function tag(name: string) {
-  if (/head|nose|hair|jaw|tongue|muzzle/.test(name)) return HEAD | TORSO
-  if (/clavicle|arm|hand|claw/.test(name)) return arm(name.endsWith('_l') ? -1 : 1) | TORSO
-  if (/shin|foot|thigh/.test(name)) return name.endsWith('_l') ? LEG_L : LEG_R
-  if (/spine2|chest|neck/.test(name)) return TORSO
+  const left = /L(?:_\d+)?$/.test(name)
+  if (name.startsWith('head')) return HEAD | TORSO
+  if (/^(front|clavicle)/.test(name)) return (left ? LEFT : RIGHT) | TORSO
+  if (name.startsWith('rear')) return left ? LEG_L : LEG_R
+  if (/^(spine_03|chest|neck)/.test(name)) return TORSO
   return 0
 }
 const dark = new T.Color(0x230914),

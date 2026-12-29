@@ -36,12 +36,12 @@ audio = {
 if audio:
     html = html.replace('</head>', '<script>window.nollAudio=' + json.dumps(audio, separators=(',', ':')) + ';</script></head>', 1)
 media = {}
-for asset in sorted((dist / 'media').glob('*')):
+for asset in sorted((dist / 'media').rglob('*')):
     # The copies for phones would only make the one file larger. It shrinks the full pictures itself.
-    if asset.name.endswith('.small.glb'):
+    if not asset.is_file() or asset.name.endswith('.small.glb'):
         continue
-    mime = {'.png':'image/png', '.mp4': 'video/mp4', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.webp': 'image/webp'}[asset.suffix]
-    media[asset.name] = 'data:' + mime + ';base64,' + base64.b64encode(asset.read_bytes()).decode()
+    mime = {'.png':'image/png', '.mp4': 'video/mp4', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.rig': 'application/octet-stream', '.webp': 'image/webp'}[asset.suffix]
+    media[asset.relative_to(dist / 'media').as_posix()] = 'data:' + mime + ';base64,' + base64.b64encode(asset.read_bytes()).decode()
 if media:
     html = html.replace('</head>', '<script>window.zeroMedia=' + json.dumps(media, separators=(',', ':')) + ';</script></head>', 1)
 logo = base64.b64encode((dist/'meridian.png').read_bytes()).decode()
@@ -62,13 +62,16 @@ for key, directory, suffix in [('nollAudio', 'audio', '.mp3'), ('zeroMedia', 'me
     target.mkdir(parents=True, exist_ok=True)
     table = html.split('<script>window.'+key+'=', 1)[1].split(';</script>', 1)[0]
     for name, value in json.loads(table).items():
-        if not name or Path(name).name != name or name in ('.','..'):
+        rel = Path(name + suffix)
+        dest = target / rel
+        if not name or rel.is_absolute() or '..' in rel.parts or not rel.name or not dest.resolve().is_relative_to(target.resolve()):
             raise ValueError(name)
-        (target / (name+suffix)).write_bytes(base64.b64decode(value.split(',', 1)[1], validate=True))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(base64.b64decode(value.split(',', 1)[1], validate=True))
 """)
   for path in files:
     if path.startswith('.') or ('/' not in path and path.endswith('.png') and '=>' in path):continue
     if path.startswith('public/audio/') and Path(path).stem in audio: continue
-    if path.startswith('public/media/') and Path(path).name in media: continue
+    if path.startswith('public/media/') and path[len('public/media/'):] in media: continue
     z.write(path,'Zero Point Recalled/Source/'+path)
 (dist/'.nojekyll').touch()

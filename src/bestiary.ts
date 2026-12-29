@@ -851,12 +851,14 @@ const seen = (mask: number, breed: Breed) => (mask >> BREEDS.indexOf(breed)) & 1
  * Pick the next arrival. A breed that is due and has not been met yet always goes first,
  * so every run introduces them one at a time. `roll` is 0..1, `met` a bit mask of BREEDS.
  */
-export function nextBreed(elapsed: number, stage: number, met: number, roll: number): Breed | undefined {
+export function nextBreed(elapsed: number, stage: number, met: number, roll: number,
+  available?: (breed: Breed) => boolean): Breed | undefined {
   let total = 0,
     debut: Breed | undefined
   for (const breed of BREEDS) {
     const s = SPECIES[breed]
-    if (!s.weight || elapsed < arrival(breed, stage) || (breed === 'cantor' && seen(met, breed))) continue
+    if (!s.weight || elapsed < arrival(breed, stage) || (breed === 'cantor' && seen(met, breed)) ||
+        (available && !available(breed))) continue
     if (!seen(met, breed) && (!debut || arrival(breed, stage) < arrival(debut, stage))) debut = breed
     total += s.weight
   }
@@ -864,7 +866,8 @@ export function nextBreed(elapsed: number, stage: number, met: number, roll: num
   let left = roll * total
   for (const breed of BREEDS) {
     const s = SPECIES[breed]
-    if (!s.weight || elapsed < arrival(breed, stage) || (breed === 'cantor' && seen(met, breed))) continue
+    if (!s.weight || elapsed < arrival(breed, stage) || (breed === 'cantor' && seen(met, breed)) ||
+        (available && !available(breed))) continue
     left -= s.weight
     if (left <= 0) return breed
   }

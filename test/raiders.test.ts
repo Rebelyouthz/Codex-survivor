@@ -67,7 +67,7 @@ test('no raiders before the rig is due, when it is unavailable, in packs or in t
 test('a variant keeps its slot’s original rune roll and only announces its name once', () => {
   for (const role of ['fencer', 'thornbinder'] as const) {
     function drop(enabled: boolean) {
-      const sim = field({ creatureReady: () => enabled })
+      const sim = field({ creatureReady: (_body, exact) => !exact || enabled })
       const foe = spawn(sim, role)
       if (enabled) {
         assert.equal(foe.breed, RAIDERS[role].body)

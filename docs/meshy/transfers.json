@@ -1,0 +1,524 @@
+{
+  "motionTakes": {
+    "bones": {
+      "Gait": {
+        "motion": "01a2c05f-3e27-73f3-9528-683d201b1e4a",
+        "animation": "01a2c060-3b14-77c9-b0c5-1474ba2ebdaa"
+      },
+      "Strike": {
+        "motion": "01a2c05a-0b93-74ed-bb3d-c10608769011",
+        "animation": "01a2c05b-8e27-75af-8f13-03ed06be96a1"
+      }
+    },
+    "rake": {
+      "Gait": {
+        "motion": "01a2c05f-494b-7086-bade-88221278cd1e",
+        "animation": "01a2c060-3839-71cb-8a12-83c0baf6c2b5"
+      },
+      "Strike": {
+        "motion": "01a2c05a-1299-76a3-9feb-a40277144a2b",
+        "animation": "01a2c05b-9606-70ac-8aaf-bd88783ec72e"
+      }
+    },
+    "skeleton": {
+      "Gait": {
+        "motion": "01a2c05f-43f1-70b3-b4a8-a6f3d4049f9e",
+        "animation": "01a2c060-34e7-7150-914f-ae1a2c1e8cdb"
+      },
+      "Strike": {
+        "motion": "01a2c05a-1a5b-76a7-ac85-3c89448b34a1",
+        "animation": "01a2c05b-91ad-77fb-9302-d512845e6543"
+      }
+    },
+    "dogman": {
+      "Gait": {
+        "motion": "01a2c05f-5c69-747a-8e37-46dd1a90b0f7",
+        "animation": "01a2c060-40f7-7713-b1ad-ccf4c1474cdc"
+      },
+      "Strike": {
+        "motion": "01a2c05a-39b2-7246-965e-38db62ec53ac",
+        "animation": "01a2c05b-9a66-7500-bc9c-9840ecd11376"
+      }
+    },
+    "mantid": {
+      "Gait": {
+        "motion": "01a2c05f-512b-70b6-a9a6-491ea919590a",
+        "animation": "01a2c060-4434-7327-99a4-193931ea5286"
+      },
+      "Strike": {
+        "motion": "01a2c05a-24c5-71ac-a761-6b3843498995",
+        "animation": "01a2c05b-a203-76e5-b7a1-4e5d7a5bc5aa"
+      }
+    },
+    "grey": {
+      "Gait": {
+        "motion": "01a2c05f-625e-70a6-b601-709c3d146562",
+        "animation": "01a2c060-47ed-7036-8c69-dec5381851a7"
+      },
+      "Strike": {
+        "motion": "01a2c05a-2f2c-76ed-9d77-58ab40f76d5e",
+        "animation": "01a2c05b-9e61-744d-8f33-083736a7006f"
+      }
+    },
+    "werewolf": {
+      "Gait": {
+        "motion": "01a2c05f-73f5-767d-a480-9b5d25ee59bf",
+        "animation": "01a2c060-4e80-70a2-a4b7-bf471eb1ad0f"
+      },
+      "Strike": {
+        "motion": "01a2c05a-4596-7537-82f0-eaba3cae219c",
+        "animation": "01a2c05b-afc5-71a7-8a90-143e6d824497"
+      }
+    },
+    "wendigo": {
+      "Gait": {
+        "motion": "01a2c05f-7ab9-758d-a7b4-3b3263e8bb52",
+        "animation": "01a2c060-5652-725f-973b-4e51ace35855"
+      },
+      "Strike": {
+        "motion": "01a2c05a-4adf-7349-a35f-07e9d075fdf3",
+        "animation": "01a2c05b-ab65-7438-9bdf-14f389eed408"
+      }
+    },
+    "king": {
+      "Gait": {
+        "motion": "01a2c05f-6bd7-72ff-a786-8d8aea0c2a8e",
+        "animation": "01a2c060-525c-715f-899e-43d4d6c4e6db"
+      },
+      "Strike": {
+        "motion": "01a2c05c-d7ee-72b6-91f3-661e949ec328",
+        "animation": "01a2c05e-8102-77cf-b39b-da75ac7f77df"
+      }
+    },
+    "troll": {
+      "Gait": {
+        "motion": "01a2c05f-9004-70aa-b19e-f538bf3384e5",
+        "animation": "01a2c060-5df0-75a6-b4e2-01782916cb4f"
+      },
+      "Strike": {
+        "motion": "01a2c05a-716f-71dc-87f3-5a43ab57eb6c",
+        "animation": "01a2c05b-a7b9-72a1-9855-7e09cef0ef9e"
+      }
+    },
+    "jotun": {
+      "Gait": {
+        "motion": "01a2c05f-9b62-7684-afe5-a7614dbc5154",
+        "animation": "01a2c060-615e-7285-9503-f8822cb3c930"
+      },
+      "Strike": {
+        "motion": "01a2c05c-cc8b-75ed-bac1-65bfe8637163",
+        "animation": "01a2c05d-896f-738f-bbbb-a9fbcaf0cbd1"
+      }
+    },
+    "hollow": {
+      "Gait": {
+        "motion": "01a2c05f-95a2-7397-a217-dda330cb3a59",
+        "animation": "01a2c060-64c5-70b5-bac3-1f28538eebd2"
+      },
+      "Strike": {
+        "motion": "01a2c05a-76fa-7200-8e08-88d0852142c1",
+        "animation": "01a2c05b-b490-7313-b11e-6ca0a478eb51"
+      }
+    },
+    "acolyte": {
+      "Gait": {
+        "motion": "01a2c05f-ac85-7435-84b7-522d9f8df10a",
+        "animation": "01a2c060-6d27-717d-a023-c3035e10fd2a"
+      },
+      "Strike": {
+        "motion": "01a2c05a-9316-72a5-8516-41899100ecaa",
+        "animation": "01a2c05b-bbcc-70ef-8a6f-d4532241335e"
+      }
+    },
+    "hexer": {
+      "Gait": {
+        "motion": "01a2c05f-a699-7051-93f7-57becab04021",
+        "animation": "01a2c060-70cb-763e-af20-2f444b804df3"
+      },
+      "Strike": {
+        "motion": "01a2c05a-9a67-7602-be3b-7d2d886d54f2",
+        "animation": "01a2c05b-b804-7205-94eb-aed93a60d2de"
+      }
+    },
+    "goblin": {
+      "Gait": {
+        "motion": "01a2c05f-b1c4-771b-9c5a-f067e2a55dcd",
+        "animation": "01a2c060-6983-75fe-89ed-fdc98a7098ce"
+      },
+      "Strike": {
+        "motion": "01a2c05a-9f55-7643-a160-15e1d52cae92",
+        "animation": "01a2c05d-85f4-7222-894f-a1b6e7e40ba0"
+      }
+    },
+    "quiet": {
+      "Gait": {
+        "motion": "01a2c05f-b861-709d-9c9c-2a748e97e777",
+        "animation": "01a2c060-8089-7233-a536-b55976153eb2"
+      },
+      "Strike": {
+        "motion": "01a2c05a-af42-716a-ad71-066f42fd3e8a",
+        "animation": "01a2c05d-80fd-7382-a459-374a52e066cc"
+      }
+    },
+    "reptile": {
+      "Gait": {
+        "motion": "01a2c05f-c2eb-737d-9ff8-84dc8b464c73",
+        "animation": "01a2c060-ea8a-714f-a42f-6d734c991b79"
+      },
+      "Strike": {
+        "motion": "01a2c05c-d296-7372-b8db-822e359e1126",
+        "animation": "01a2c05d-a636-77b0-98dd-7eca05d69f42"
+      }
+    },
+    "draugr": {
+      "Gait": {
+        "motion": "01a2c05f-bdf0-712d-9772-9190e31842f2",
+        "animation": "01a2c060-7d41-7459-b3d3-ec4d0f4e9664"
+      },
+      "Strike": {
+        "motion": "01a2c05a-a996-70bc-ad2a-db8a6319033a",
+        "animation": "01a2c05d-a2a1-7093-8bf3-c55965b45d27"
+      }
+    },
+    "visitor": {
+      "Gait": {
+        "motion": "01a2c05f-cf3e-7250-b392-aa48ebd82f56",
+        "animation": "01a2c060-75fe-7155-a598-d4f1cab54820"
+      },
+      "Strike": {
+        "motion": "01a2c05a-b823-732c-8550-a63176241c37",
+        "animation": "01a2c05b-c089-71c7-8089-a35bc5b28631"
+      }
+    },
+    "bockfot": {
+      "Gait": {
+        "motion": "01a2c05f-d56b-7457-8bcd-f31d714cc963",
+        "animation": "01a2c060-e732-75d3-96c8-9ab4c821a6c9"
+      },
+      "Strike": {
+        "motion": "01a2c05c-e031-740c-8b16-00d97b0f62b5",
+        "animation": "01a2c05e-8426-7732-af4a-b7bd4893d7ef"
+      }
+    },
+    "vampire": {
+      "Gait": {
+        "motion": "01a2c05f-c99d-77ed-b969-bbc55a59ed07",
+        "animation": "01a2c060-8b91-736b-b7cc-0d676acf929d"
+      },
+      "Strike": {
+        "motion": "01a2c05a-bfb0-7223-8d05-95b105ae29ff",
+        "animation": "01a2c05d-a9ab-7294-9d50-cbc05b820b4b"
+      }
+    },
+    "goatman": {
+      "Gait": {
+        "motion": "01a2c05f-e226-70a4-954c-e9166b0145f7",
+        "animation": "01a2c060-ee28-7776-942c-a40aa432c08c"
+      },
+      "Strike": {
+        "motion": "01a2c05a-f275-72c8-baa4-e641d1c4c53a",
+        "animation": "01a2c05d-ae9e-77ca-8bd9-2c9355c8d2ce"
+      }
+    },
+    "ashguard": {
+      "Gait": {
+        "motion": "01a2c05f-ec23-75de-beed-0bebb5c3281d",
+        "animation": "01a2c060-f448-74aa-880b-eae39835706a"
+      },
+      "Strike": {
+        "motion": "01a2c05a-ed3f-72b5-8856-414b2c003105",
+        "animation": "01a2c05d-b4fb-77e0-ad92-a7a69264e856"
+      }
+    },
+    "devil": {
+      "Gait": {
+        "motion": "01a2c05f-dcfa-73f2-8ff7-f9a61ddb2687",
+        "animation": "01a2c060-888a-735f-9980-1d5281a4b247"
+      },
+      "Strike": {
+        "motion": "01a2c05a-e6e8-742b-bd5a-aa2ca04643ed",
+        "animation": "01a2c05d-b1ac-7064-ad9d-cfeaf2505f97"
+      }
+    },
+    "rimejaw": {
+      "Gait": {
+        "motion": "01a2c060-02dd-740d-934b-253d325ae3eb",
+        "animation": "01a2c060-faca-7732-93ea-638a0365737b"
+      },
+      "Strike": {
+        "motion": "01a2c05a-f89a-76b4-b55f-c7301d3f5ee1",
+        "animation": "01a2c05d-c0b1-7535-ae23-4cb432dcf275"
+      }
+    },
+    "frostseer": {
+      "Gait": {
+        "motion": "01a2c05f-fdbb-7761-a083-684f4ebdc3cb",
+        "animation": "01a2c060-f7a6-746c-820e-b2204382a172"
+      },
+      "Strike": {
+        "motion": "01a2c05b-0655-716e-8ada-9404d7dff423",
+        "animation": "01a2c05d-bd75-7099-93f9-610a9c6db046"
+      }
+    },
+    "veil": {
+      "Gait": {
+        "motion": "01a2c05f-f59d-71a7-900a-8388abdefc78",
+        "animation": "01a2c061-0031-72e0-9558-eac9bbb82fdf"
+      },
+      "Strike": {
+        "motion": "01a2c05a-ffbd-744f-8ba5-a07d511820c4",
+        "animation": "01a2c05d-ba5c-76c2-ade7-f2a72267328e"
+      }
+    },
+    "cantor": {
+      "Gait": {
+        "motion": "01a2c060-10fe-72f1-a5aa-56ba555dae11",
+        "animation": "01a2c061-04a7-774d-94d3-cb1a3cc267cf"
+      },
+      "Strike": {
+        "motion": "01a2c05b-2bd7-74de-8545-51735100107f",
+        "animation": "01a2c05d-ccdd-71a6-a069-cba966f16a0b"
+      }
+    },
+    "ashmaw": {
+      "Gait": {
+        "motion": "01a2c060-1679-7785-99b3-824d695523a7",
+        "animation": "01a2c061-079b-74fb-8a69-9e48d92294e5"
+      },
+      "Strike": {
+        "motion": "01a2c05b-25c4-7730-96ae-50ea15e6cb3d",
+        "animation": "01a2c05d-c945-722d-a724-cd09dc2888e8"
+      }
+    },
+    "lizard": {
+      "Gait": {
+        "motion": "01a2c060-0ad0-701b-afc4-ad92396fa18f",
+        "animation": "01a2c061-0c36-7153-8a62-6c8ecd69208c"
+      },
+      "Strike": {
+        "motion": "01a2c05b-1f38-7732-a3fe-5daada87efd8",
+        "animation": "01a2c05d-c579-7749-b51a-92c9b5565666"
+      }
+    },
+    "draconian": {
+      "Gait": {
+        "motion": "01a2c060-1e46-70ed-8518-4f9a892ea5ab",
+        "animation": "01a2c061-0f71-75ef-8644-f5a86a5a69e0"
+      },
+      "Strike": {
+        "motion": "01a2c05b-3dbd-7302-bca3-914952bc70a9",
+        "animation": "01a2c05d-d1d5-7364-9682-4c92d8b4b01b"
+      }
+    }
+  },
+  "extraLibrary": {
+    "huntPounce": {
+      "breed": "skinwalker",
+      "id": 1192,
+      "task": "01a2c057-d81f-73db-8336-57b55713767f"
+    },
+    "huntLunge": {
+      "breed": "skinwalker",
+      "id": 1196,
+      "task": "01a2c059-b27f-7325-9fc2-d2540b004402"
+    },
+    "huntSnarl": {
+      "breed": "skinwalker",
+      "id": 1195,
+      "task": "01a2c059-b6c8-71e1-8236-e931fb3fa5d2"
+    },
+    "huntFlinch": {
+      "breed": "skinwalker",
+      "id": 1190,
+      "task": "01a2c059-ba83-735c-a1c4-262f3860df84"
+    },
+    "huntBack": {
+      "breed": "skinwalker",
+      "id": 1258,
+      "task": "01a2c059-c605-7124-8070-c93d8c2a8e42"
+    },
+    "huntDeath": {
+      "breed": "skinwalker",
+      "id": 1180,
+      "task": "01a2c059-c23c-76bb-a728-d01d9a7bfade"
+    },
+    "huntShot": {
+      "breed": "skinwalker",
+      "id": 1181,
+      "task": "01a2c059-bef9-7271-b644-51caf51b61b1"
+    },
+    "huntFall": {
+      "breed": "skinwalker",
+      "id": 1250,
+      "task": "01a2c059-ce99-7601-b3d1-6e255074b3c0"
+    },
+    "huntIdle": {
+      "breed": "skinwalker",
+      "id": 1182,
+      "task": "01a2c059-caf7-7747-810f-c047c7e7da0e"
+    },
+    "ringStagger": {
+      "breed": "ringbreaker",
+      "id": 178,
+      "task": "01a2c05c-eb3a-7487-b3d3-3c8e6b30aa76"
+    },
+    "ringCollapse": {
+      "breed": "ringbreaker",
+      "id": 188,
+      "task": "01a2c05c-edd2-748e-bc3d-1a5a1c566479"
+    },
+    "ringBlow": {
+      "breed": "ringbreaker",
+      "id": 214,
+      "task": "01a2c05c-e899-74a3-8ee1-8d8ab43ea9e2"
+    },
+    "ringIdle": {
+      "breed": "ringbreaker",
+      "id": 89,
+      "task": "01a2c05c-f533-765c-8479-6cb94683c9ff"
+    },
+    "ringWind": {
+      "breed": "ringbreaker",
+      "id": 99,
+      "task": "01a2c05c-f7ba-7675-abff-25c2a47ac3ab"
+    },
+    "ringHammer": {
+      "breed": "ringbreaker",
+      "id": 128,
+      "task": "01a2c05c-f1ef-74a0-ba7f-2f25157da69a"
+    },
+    "huntImpact": {
+      "breed": "skinwalker",
+      "id": 1188,
+      "task": "01a2c05c-fbbf-7422-b503-4ba3e112066b"
+    },
+    "headsplitter": {
+      "breed": "goatman",
+      "id": 237,
+      "task": "01a2c06a-5e55-7503-b472-110c8f64e991"
+    },
+    "groundSlam": {
+      "breed": "troll",
+      "id": 127,
+      "task": "01a2c06a-625e-7469-8056-58f9b045dcbe"
+    },
+    "uppercut": {
+      "breed": "werewolf",
+      "id": 194,
+      "task": "01a2c06a-67bd-734f-8d90-fe7440599df0"
+    },
+    "duelist": {
+      "breed": "reptile",
+      "id": 199,
+      "task": "01a2c06a-6baa-7328-bfc6-b573698ebd07"
+    },
+    "legion": {
+      "breed": "skeleton",
+      "id": 202,
+      "task": "01a2c06a-6f88-73d1-a017-08d53f231357"
+    },
+    "overhand": {
+      "breed": "wendigo",
+      "id": 4,
+      "task": "01a2c06a-735e-73ee-bab8-cbc0eb6513c2"
+    },
+    "hornCharge": {
+      "breed": "ashmaw",
+      "id": 212,
+      "task": "01a2c06a-774c-76f0-9260-90ac39022774"
+    },
+    "dodge": {
+      "breed": "dogman",
+      "id": 93,
+      "task": "01a2c06a-7b5e-74d7-9de7-ccea03c27c18"
+    },
+    "billhook": {
+      "breed": "bockfot",
+      "id": 241,
+      "task": "01a2c06a-7efa-7538-bd7c-ca388adf6204"
+    },
+    "kneel": {
+      "breed": "bockfot",
+      "id": 365,
+      "task": "01a2c065-3aa9-74e9-bfd8-ce0cd6a274b9"
+    }
+  },
+  "skinwalker": {
+    "model": "01a2b59f-9025-7758-b977-2ac084d1e0bd",
+    "rig": "01a2c055-6c59-7543-9ef7-9a70080f4f81"
+  },
+  "ringbreaker": {
+    "model": "01a2aa13-a8b8-70d2-9224-836f9006fc1f",
+    "rig": "01a2c055-7155-7548-b814-4885a63e1e60"
+  },
+  "custom": {
+    "ringThrow": {
+      "motion": "01a2c05c-b77f-748c-b7ae-8eb3bf73ec22",
+      "animation": "01a2c05d-5fbb-70fa-9ac5-7f82ec970f29"
+    },
+    "ringPound": {
+      "motion": "01a2c05c-bca8-754a-acc1-fe683b8b924c",
+      "animation": "01a2c05e-785a-7752-8998-cf434baf5376"
+    },
+    "ringSweep": {
+      "motion": "01a2c05c-c235-7216-973b-53584cf3bfda",
+      "animation": "01a2c05d-6366-72c9-8338-9bfdca014f0f"
+    }
+  },
+  "unsupportedRigs": {
+    "bat": {
+      "image": "01a2c052-a179-70de-9edc-70ae7bf1c630",
+      "model": "01a2c053-7935-702e-aa78-68454997b89f",
+      "check": "01a2c05e-8be6-76a5-a35b-32b5308a8f06",
+      "reason": "unsupported_body_type"
+    },
+    "gold": {
+      "image": "01a2c052-abfc-7304-a209-28c81f5f4b38",
+      "model": "01a2c053-81a5-773f-b888-6bf2a65ad1f7",
+      "check": "01a2c05e-917b-7414-b761-d82aa760e1f5",
+      "reason": "unsupported_body_type"
+    },
+    "gorefly": {
+      "image": "01a2c053-897f-7725-9365-3e32b6e6ca18",
+      "model": "01a2c054-69ae-7086-b845-d0e7dcffaa10",
+      "check": "01a2c05e-947b-706d-8e3e-ea1ffb027352",
+      "reason": "unsupported_body_type"
+    },
+    "spitter": {
+      "image": "01a2c053-91f4-7197-bbff-aaac449deded",
+      "model": "01a2c054-7103-719c-8d69-3402ec62649c",
+      "check": "01a2c05e-ba25-7512-8978-d2eae186d7bb",
+      "reason": "unsupported_body_type"
+    },
+    "snake": {
+      "model": "01a2b7d7-2c5f-775a-bd43-c41f97afa5ee",
+      "check": "01a2c055-08a3-77d3-bc92-f003bd1b3e07",
+      "reason": "unsupported_body_type"
+    },
+    "worm": {
+      "model": "01a2b7d7-0e79-7561-bc5e-6bb61c428656",
+      "check": "01a2c055-0b98-739c-be9f-c260c2c38769",
+      "reason": "unsupported_body_type"
+    },
+    "scarab": {
+      "model": "01a2b7d7-3487-72c3-9208-bb294999916c",
+      "check": "01a2c055-03de-74b5-9a60-b30a9469c11e",
+      "reason": "unsupported_body_type"
+    },
+    "lamassu": {
+      "model": "01a2aafc-9d30-7491-a220-015eb8f370bd",
+      "check": "01a2c055-0eba-752a-879e-e29cd89354da",
+      "reason": "unsupported_body_type"
+    },
+    "spider": {
+      "model": "01a2adff-7057-7064-8245-f5e386801efd",
+      "check": "01a2c055-11d2-770d-b65a-acffe5190c46",
+      "reason": "unsupported_body_type"
+    },
+    "weaver": {
+      "model": "01a2adee-243e-75f4-849a-9fa9ea8b6303",
+      "check": "01a2c055-1542-7572-bbff-4ff822f144b6",
+      "reason": "unsupported_body_type"
+    }
+  }
+}

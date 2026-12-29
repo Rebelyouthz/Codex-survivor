@@ -1,0 +1,126 @@
+{
+  "bones": {
+    "model": "01a2b664-60f9-7228-972f-15b65b3b830b",
+    "rig": "01a2c053-9a3c-7739-a920-bf9d98e54a00"
+  },
+  "rake": {
+    "model": "01a2b664-5386-76ed-8161-68757d40be62",
+    "rig": "01a2c055-cd29-738d-9b2b-fc9846e41702"
+  },
+  "skeleton": {
+    "model": "01a2b664-5a16-7580-985b-ccd527345a26",
+    "rig": "01a2c055-c7e9-7664-9fa5-c43957b1592a"
+  },
+  "dogman": {
+    "model": "01a2b68d-5f1a-72e7-b1a1-fe437ec99161",
+    "rig": "01a2c055-a065-700a-a663-d5c1b3cd9858"
+  },
+  "mantid": {
+    "model": "01a2b68d-8747-7250-a489-f70537d093e2",
+    "rig": "01a2c055-7c5f-7072-b8dd-ddb6c4afcbf5"
+  },
+  "grey": {
+    "model": "01a2b68d-79d6-72c6-ae1f-2b2d2cd051cb",
+    "rig": "01a2c055-8c97-72aa-8f3a-b5e79a7fc075"
+  },
+  "werewolf": {
+    "model": "01a2b68d-67bd-7346-9d4d-043bd49086de",
+    "rig": "01a2c055-9ac4-7796-bd03-29dafc3be3c0"
+  },
+  "wendigo": {
+    "model": "01a2b68d-7013-75ba-b7f4-a8e89345cf19",
+    "rig": "01a2c055-9584-72b0-8961-47ab9acee921"
+  },
+  "king": {
+    "model": "01a2b61f-17b3-7058-8fc4-05fefe2d05c6",
+    "rig": "01a2c055-e964-77ed-93f7-322c4dedd32e"
+  },
+  "troll": {
+    "model": "01a2b667-8637-71ab-940d-724cb656d8e9",
+    "rig": "01a2c055-be6c-7049-8993-9c570b48017f"
+  },
+  "jotun": {
+    "model": "01a2b624-f347-76c3-bb37-340f64ab2cce",
+    "rig": "01a2c055-dfcb-72ba-81fd-02a0cd4e9abe"
+  },
+  "hollow": {
+    "model": "01a2b667-8de2-7543-8cd3-47237c1dd9bb",
+    "rig": "01a2c055-b972-75be-87b0-f1dfe2a36034"
+  },
+  "acolyte": {
+    "model": "01a2aaf9-7edc-70aa-9969-328d049f7ba2",
+    "rig": "01a2aafb-6f34-766a-901e-03520aac440e"
+  },
+  "hexer": {
+    "model": "01a2b668-9c9f-74cb-970d-72827ba895dd",
+    "rig": "01a2c055-af20-767c-a7cd-e771553875ee"
+  },
+  "goblin": {
+    "model": "01a2b667-954b-7049-8d4e-210baf998327",
+    "rig": "01a2c055-b403-7479-ab3a-82025033e1ed"
+  },
+  "quiet": {
+    "model": "01a2b668-ab96-777f-97f3-a6cafed86e8c",
+    "rig": "01a2c055-a5a0-71d1-9ad5-584f23ceaddd"
+  },
+  "reptile": {
+    "model": "01a2b621-4ead-73fe-bb28-bf59dd07d7ad",
+    "rig": "01a2c055-e4ef-74e5-825e-bbb79c68da25"
+  },
+  "draugr": {
+    "model": "01a2b668-a4fe-7557-9d9e-865b2107cbcd",
+    "rig": "01a2c055-a9fd-779a-b5ff-a010819e645c"
+  },
+  "visitor": {
+    "model": "01a2b664-670d-76eb-8246-5f642faa1b8e",
+    "rig": "01a2c055-c38b-76bb-9017-a13423b9c96b"
+  },
+  "bockfot": {
+    "model": "01a2b627-6d15-73e5-b4a6-feb2f1ef7955",
+    "rig": "01a2c055-dae0-774e-b6a2-07348caea225"
+  },
+  "vampire": {
+    "model": "01a2b612-d0ae-75f7-a43d-a2cce027c6d9",
+    "rig": "01a2c056-032b-748e-a3f5-171173633f19"
+  },
+  "goatman": {
+    "model": "01a2b616-ba45-751f-b2e6-de2ac20bfbac",
+    "rig": "01a2c055-f898-7268-a644-cb7104783d20"
+  },
+  "ashguard": {
+    "model": "01a2b614-b99c-7695-9c62-2a8e3d82e230",
+    "rig": "01a2c055-fdc3-7710-b3de-dce130a1a34f"
+  },
+  "devil": {
+    "model": "01a2b618-e2bb-7382-9d0d-a1828a8e2b0d",
+    "rig": "01a2c055-f35c-7538-b020-2d8525012e2d"
+  },
+  "rimejaw": {
+    "model": "01a2b60f-0558-72f1-9d12-c832fbec4452",
+    "rig": "01a2c056-0803-74f9-9e99-13e8943ab4c0"
+  },
+  "frostseer": {
+    "model": "01a2b61b-a91d-7733-8275-aef0fbe74300",
+    "rig": "01a2c055-ee80-75b2-8cff-e6fbf947d348"
+  },
+  "veil": {
+    "model": "01a2b68d-90ac-7600-b508-d51d2260b4b0",
+    "rig": "01a2c055-7791-7605-b047-235bb523db99"
+  },
+  "cantor": {
+    "model": "01a2aaf9-773e-713d-80fe-a4d2cc927d8b",
+    "rig": "01a2aafb-699e-73b1-b27d-328f2713ed36"
+  },
+  "ashmaw": {
+    "model": "01a2b5c2-d331-7601-be1b-5b8992f55a6b",
+    "rig": "01a2c056-0c86-7084-9794-8cb1f241ce50"
+  },
+  "lizard": {
+    "model": "01a2b62d-1909-75b5-983e-c760e35fa2fc",
+    "rig": "01a2c055-d222-709f-8d0c-ce830e168c5c"
+  },
+  "draconian": {
+    "model": "01a2b62b-4c14-744f-a45c-6045cca255b6",
+    "rig": "01a2c055-d6a2-75aa-b710-3647e62b5aa9"
+  }
+}

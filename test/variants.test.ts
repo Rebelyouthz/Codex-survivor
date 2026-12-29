@@ -91,13 +91,36 @@ test('lightning draws a horizontal link across the jump, then fades on simulatio
   actors.dispose()
 })
 
-test('a Barrow Weaver crouches along its locked lane and the seer levitates without planted feet', () => {
+test('a late mesh never builds a dummy and its electric arc follows the actual actor', (t) => {
+  const scene = new THREE.Scene(), actors = new Actors(scene), sim = new CombatSim()
+  t.after(() => actors.dispose())
+  sim['spawnEnemy']('grunt', 4)
+  const enemy = sim['activeEnemies'][0]!
+  Object.assign(enemy, { x: 8, y: -7, z: 1, statusTime: 1, statusElement: 'electric' })
+  actors.sync(sim, frame)
+  assert.equal(scene.getObjectByName('foe-grunt-chest'), undefined)
+  const arcs = batch(scene, 'Light streaks')
+  arcs.count = 0
+  actors['arcs'](enemy, 1, 0)
+  assert.ok(arcs.count > 0)
+  for (let i = 0; i < arcs.count; i++) {
+    const [x, z, y] = transform(arcs, i).elements.slice(12)
+    assert.ok(Math.hypot(x - enemy.x, y - enemy.y) < .6)
+    assert.ok(z >= enemy.z && z < enemy.z + 1.5)
+  }
+  sim['kill'](enemy, 'pistol', 'physical', 1, 0, 'core')
+  sim.tick++
+  actors.sync(sim, frame)
+  assert.equal(actors['dummies'], undefined)
+})
+
+test('a Barrow Weaver crouches along its locked lane and the seer dummy levitates without planted feet', () => {
   const scene = new THREE.Scene()
   const actors = new Actors(scene)
   const sim = new CombatSim()
   const [ram, seer] = sim.enemies
   Object.assign(ram, { active: true, x: 0, y: 5, radius: 0.62, kind: 'ram' })
-  Object.assign(seer, { active: true, x: 2, y: 4, radius: 0.48, z: 0.6, kind: 'seer' })
+  Object.assign(seer, { active: true, x: 2, y: 4, radius: 0.48, z: 0.6, kind: 'seer', practiceDummy: true })
   actors.sync(sim, frame)
   const brood = batch(scene, 'Weavers')
   const head = () => actors['weavers'].contact(ram, new THREE.Vector3(0, 1.54, 0.1))
@@ -169,6 +192,7 @@ test('a full crowd preserves each articulated part and all transforms stay finit
   for (const enemy of sim.enemies) {
     if (enemy.id % 2) {
       enemy.kind = 'seer'
+      enemy.practiceDummy = true
       enemy.z = 0.6
       enemy.telegraph = 0.72
       enemy.generation++
@@ -235,7 +259,7 @@ test('the Weaver keeps her own body when a kill and a respawn share a slot', (t)
   actors.sync(sim, frame)
   assert.equal(actors['fallen'][0].pose, 'shock')
   assert.equal(batch(scene, 'Weavers').count, 2)
-  assert.equal(batch(scene, 'foe-ram-head').count, 0)
+  assert.equal(scene.getObjectByName('foe-ram-head'), undefined)
   assert.equal(actors['weavers']['bodies'][0], before)
   assert.notEqual(actors['weavers']['liveSlots'][0], before)
   const head = before.joints[2].clone()

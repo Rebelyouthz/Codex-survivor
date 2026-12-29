@@ -6,14 +6,17 @@ import { bodyFile } from './media.ts'
 import { Slices } from './slices.ts'
 import { hunterFall, hunterImpulse } from './hunt.ts'
 import { arm, breakMask, HunterDamage } from './hunterDamage.ts'
-import { HunterRig } from './hunterRig.ts'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { HunterMotion } from './hunterMotion.ts'
 
 const smooth = THREE.MathUtils.smoothstep
 export class SkinwalkerView {
   readonly root = new THREE.Group()
   readonly fragments = new THREE.Group()
   private damage?: HunterDamage
-  private rig?: HunterRig
+  private motion?: HunterMotion
+  private warmed = false
+  private retryAt = 0
   private body?: THREE.Group
   private material?: THREE.MeshStandardMaterial
   private loading = false
@@ -28,9 +31,7 @@ export class SkinwalkerView {
   private woundTime = 0
   private force = 0
   private recovery = 0.24
-  private twist = 1
   private spin = 2
-  private zone: CombatEvent['zone'] = 'core'
   private fall: ReturnType<typeof hunterFall> = 'fold'
   private initialY = 0
   private initialTurn = 0
@@ -49,30 +50,40 @@ export class SkinwalkerView {
     this.root.visible = false
   }
   get ready() {
-    return !!this.rig && !!this.material
+    return this.warmed && !this.disposed
   }
   prepare() {
-    if (this.loading || this.disposed || typeof window === 'undefined') return
+    if (this.loading || this.warmed || this.disposed || typeof window === 'undefined' || performance.now()<this.retryAt) return
     this.loading = true
-    const { url } = bodyFile('skinwalker', this.slim)
-    new GLTFLoader().load(
-      url.startsWith('./media/') ? url + '?rig=fallow1' : url,
-      async (gltf) => {
-        const work = new Slices(() => 14, this.onWork)
-        for (const _ of this.build(gltf.scene)) await work.breath(true)
-        work.stop()
-      },
-      undefined,
-      () => {
-        this.disposed = true
-      },
-    )
+    const path = (small: boolean) => {
+      const { url } = bodyFile('skinwalker',small)
+      return url.startsWith('./media/') ? url + '?rig=quadruped2' : url
+    }
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    const url = path(this.slim)
+    const request = loader.loadAsync(url).catch(error => {
+      if (url===path(false)) throw error
+      return loader.loadAsync(path(false))
+    })
+    return request.then(async ({scene,animations}) => {
+      const work = new Slices(() => 14, this.onWork)
+      for (const _ of this.build(scene,animations)) {
+        await work.breath(true)
+        if (this.disposed) return
+      }
+      work.stop()
+    }).catch(error => {
+      this.release()
+      if (this.disposed) return
+      this.retryAt = performance.now()+8000
+      console.warn('Skinwalker unavailable',error)
+    }).finally(() => { this.loading = false })
   }
-  bind(model: THREE.Group, _clip?: THREE.AnimationClip) {
-    for (const _ of this.build(model));
+  bind(model: THREE.Group, clips: THREE.AnimationClip[]) {
+    for (const _ of this.build(model,clips));
   }
   /** Every step is a piece of work short enough to share a picture with a fight. */
-  private *build(model: THREE.Group) {
+  private *build(model: THREE.Group, clips: THREE.AnimationClip[]) {
     this.body = model
     this.root.add(model)
     if (this.disposed) {
@@ -94,8 +105,10 @@ export class SkinwalkerView {
         this.material.emissiveIntensity = 0
       }
     })
+    if (skins.length!==1) throw Error('Expected the Meshy hunter skin')
     for (const skin of skins) {
-      this.rig = new HunterRig(skin)
+      this.motion = new HunterMotion(model,clips)
+      yield
       this.damage = new HunterDamage(skin)
       this.fragments.add(this.damage.root)
       yield
@@ -103,6 +116,7 @@ export class SkinwalkerView {
     this.warm?.(this.root)
     yield
     this.warm?.(this.fragments)
+    this.warmed = !!this.material && !!this.motion
   }
   clear() {
     this.id = -1
@@ -113,10 +127,9 @@ export class SkinwalkerView {
   }
   hit(e: CombatEvent, blood: number) {
     if (this.id !== e.targetId || this.generation !== e.targetGeneration) return false
-    const [duration, impulse, twist] = hunterImpulse(e)
+    const [duration, impulse] = hunterImpulse(e)
     this.woundTime = this.recovery = duration
-    this.twist = twist
-    this.zone = e.zone
+    this.motion?.react(e)
     this.side = Math.sign(e.eccentricity || e.dy) || 1
     this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse * intensity(e))
     if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
@@ -126,7 +139,7 @@ export class SkinwalkerView {
     return true
   }
   down(e: CombatEvent, blood: number) {
-    if (!this.rig || this.id !== e.targetId || this.generation !== e.targetGeneration) return false
+    if (!this.motion || this.id !== e.targetId || this.generation !== e.targetGeneration) return false
     this.duration = 7
     this.age = this.lastTrail = this.lastPulse = 0
     this.side = Math.sign(e.eccentricity || e.dy) || 1
@@ -142,21 +155,21 @@ export class SkinwalkerView {
     this.root.position.x = e.x
     this.root.position.z = e.y
     this.root.updateMatrixWorld(true)
-    this.rig.capture()
+    this.motion.capture(e,this.fall)
     const mask = blood > 0 ? breakMask(e, this.side) : 0
     this.pulseJoint = !mask
       ? undefined
       : mask === arm(this.side)
         ? this.side > 0
-          ? 'upper_arm_r'
-          : 'upper_arm_l'
+          ? 'clavicleR'
+          : 'clavicleL'
         : e.zone === 'leg'
           ? this.side > 0
-            ? 'thigh_r'
-            : 'thigh_l'
+            ? 'rearUprR'
+            : 'rearUprL'
           : e.zone === 'core'
-            ? 'spine'
-            : 'neck'
+            ? 'spine_03'
+            : 'neck1'
     if (mask) this.damage?.detach(mask, e.dx, e.dy, force * 0.68)
     this.id = -1
     return true
@@ -169,7 +182,7 @@ export class SkinwalkerView {
   ) {
     this.root.visible = false
     this.fragments.visible = false
-    if (!this.duration || !this.material || !this.rig) return
+    if (!this.duration || !this.material || !this.motion) return
     this.age += dt
     const a = this.age
     if (living > 16) this.duration = Math.min(this.duration, Math.max(a + 0.38, 1.9))
@@ -191,7 +204,7 @@ export class SkinwalkerView {
     this.root.position.y = this.initialY * (1 - f) + flight - Math.max(0, a - this.duration + 0.4) * 3
     this.root.rotation.set(0, this.initialTurn + this.side * sliding * this.spin, 0, 'YXZ')
     this.root.scale.y = crush ? 1 - 0.68 * smooth(a, 0, 0.16) : 1
-    this.rig.fall(this.fall, this.side, a, f)
+    this.motion.fall(a-delay)
     this.material.emissive.setHex(shock ? 0x8beeff : this.fall === 'freeze' ? 0x579dee : 0xee4e19)
     this.material.emissiveIntensity = shock
       ? 2 * (1 - smooth(a, 0.08, 0.22))
@@ -214,7 +227,7 @@ export class SkinwalkerView {
     }
   }
   draw(e: Enemy, yaw: number, dt: number, blood: number) {
-    if (!this.rig || !this.material) return false
+    if (!this.motion || !this.material) return false
     const fresh = this.id !== e.id || this.generation !== e.generation
     if (fresh) {
       this.damage?.reset()
@@ -230,11 +243,11 @@ export class SkinwalkerView {
     const kick = this.force * Math.sin(Math.PI * (this.woundTime / this.recovery) ** 3)
     this.root.visible = true
     this.root.position.set(e.x, e.z, e.y)
-    this.root.rotation.set(0, this.yaw - Math.PI / 2, 0, 'YXZ')
+    this.root.rotation.set(0, this.yaw, 0, 'YXZ')
     this.root.scale.y = 1
-    const load = this.rig.live(e, this.yaw, dt, fresh, kick, this.twist, this.side, this.zone)
+    const load = this.motion.live(e, this.yaw, dt, fresh, kick, 1-this.woundTime/this.recovery)
     this.material.emissive.setHex(e.statusTime > 0 && e.statusElement === 'electric' ? 0x6daaff : 0xff4924)
-    this.material.emissiveIntensity = 0.016 + kick * 0.65 + load * 0.18 + e.flash * 0.8
+    this.material.emissiveIntensity = 0.016 + kick * 0.49 + load * 0.045 + e.flash * 0.8
     this.root.updateMatrixWorld(true)
     if (e.torn && !this.torn && blood > 0) {
       this.torn = e.torn
@@ -246,8 +259,15 @@ export class SkinwalkerView {
   }
   dispose() {
     this.disposed = true
-    this.rig = undefined
+    this.release()
+  }
+  private release() {
+    this.warmed = false
+    this.motion?.dispose()
+    this.motion = undefined
     this.damage?.dispose()
+    this.damage = undefined
+    this.material = undefined
     this.body?.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) {
         o.skeleton.dispose()

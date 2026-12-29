@@ -120,6 +120,7 @@ import {
   SPECIES,
   STANDOFF,
   guiseOf,
+  guises,
   nextBreed,
   LANDING_RING,
   strikes,
@@ -468,6 +469,10 @@ export interface CombatOptions {
   attuned?: Attuned
   /** Says whether a breed can be drawn yet. One that cannot waits outside the ring. */
   denizenReady?: (id: Denizen) => boolean
+  /** Keep a scheduled Skinwalker outside the map until its own quadruped is ready. */
+  hunterReady?: () => boolean
+  /** The escaping scarab and the two sweep insects own their own meshes. */
+  flightReady?: (kind: 'sweep' | 'scarab') => boolean
   /** Optional variants require their own loaded body and never request an early download. */
   creatureReady?: (breed: Breed, exact?: boolean) => boolean
 }
@@ -1895,6 +1900,8 @@ export class CombatSim {
   readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
   readonly events: CombatEvent[] = []
   readonly guardian?: RingDuel
+  // Only a live renderer can defer the encounter while media streams.
+  ringBodyReady = true
   readonly hearthWard?: HearthWard
   finale?: WardenFinale
   private finaleAvailable: boolean
@@ -2223,6 +2230,7 @@ export class CombatSim {
   private readonly trainingOpening: boolean
   private readonly traceScenery: CombatOptions['traceScenery']
   private readonly sweepScenery: CombatOptions['sweepScenery']
+  private readonly hunterReady: CombatOptions['hunterReady']
   private readonly creatureReady: CombatOptions['creatureReady']
   private readonly activePowerLevels: Record<SurvivorPowerId, number>
   private readonly nextPowerTick: Record<SurvivorPowerId, number> = {
@@ -2492,6 +2500,10 @@ export class CombatSim {
   private readonly venom: number
   private hunterPaid=false
   private nextHunt = 35 * 60
+  private huntDue() {
+    return this.profileRun && (this.route || this.endless) && this.tick >= this.nextHunt &&
+      !this.hunter?.active && (this.hunterReady?.() ?? true)
+  }
   readonly burrow = new Burrow()
   readonly shafts = new Shafts()
   private nextPack = 18 * 60
@@ -2903,14 +2915,16 @@ export class CombatSim {
     const kind: EnemyKind = breed ? SPECIES[breed].kind : roll > 0.8 ? 'brute' : 'grunt'
     const ready = !breed || !this.creatureReady || this.creatureReady(breed)
     const temper = ready && captain ? captain : pickTemper(crest, this.lastTemper)
-    if (!this.spawnEnemy(ready ? kind : 'grunt', 8.2, bearing, ready ? breed : undefined)) return false
+    // The marked altar needs a real target even if the whole cast is offline.
+    // A Gravebinder ships in the game and can carry the same champion rules.
+    if (!this.spawnEnemy(ready ? kind : 'grunt', 8.2, bearing, ready ? breed : undefined, 'single') &&
+        (scheduled || !this.spawnEnemy('brute', 8.2, bearing))) return false
     const enemy = this.activeEnemies[this.activeEnemies.length - 1]!
     if (enemy.swarm) {
       // It is no runner of a pack: give it back the size and the health of its kind.
       enemy.swarm = false
       enemy.radius = ENEMIES.grunt.radius
       enemy.maxHealth = Math.ceil(enemy.maxHealth / SWARM_HEALTH)
-      this.dressUp(enemy)
     }
     this.lastTemper = temper
     if (isCaptain(temper)) {
@@ -3391,6 +3405,17 @@ export class CombatSim {
 
   private beginTrial(altar: Altar) {
     let id = altar.trial
+    if (id === 'marked') {
+      if (!this.callChampion()) {
+        // A full pool must neither start an unwinnable countdown nor assign
+        // credit for a previous champion. Retry when the stone is approached.
+        altar.worked = 0
+        altar.readyAt = this.tick + 60
+        return
+      }
+      this.nextChampion = Math.max(this.nextChampion, this.elapsed + 40)
+      this.markedFoe = this.champions.at(-1)
+    }
     const lights = id === 'lights' || id === 'ferry'
       ? layLights(altar.x, altar.y, this.arenaRadius, this.fortune, TRIALS[id].goal, this.openGround)
       : []
@@ -3410,8 +3435,6 @@ export class CombatSim {
       goal: rule.goal,
       lights,
     }
-    if (id === 'marked' && this.callChampion()) this.nextChampion = Math.max(this.nextChampion, this.elapsed + 40)
-    if (id === 'marked') this.markedFoe = this.champions[this.champions.length - 1]
     this.spawnTimer = Math.min(this.spawnTimer, 0.2)
     const event = this.emit('objective', altar.x, altar.y, 0.6, 1)
     if (event) event.source = 'trial'
@@ -3458,7 +3481,8 @@ export class CombatSim {
   private callScarab() {
     if (this.scarabs >= SCARAB.most || this.tick < this.nextScarab || (this.scarab?.active && this.scarab.gilded))
       return
-    if (this.bossSpawned || !this.spawnEnemy('wing', 8.6, this.fortune() * TWO_PI)) return
+    if (this.bossSpawned || !(this.origin.flightReady?.('scarab') ?? true) ||
+      !this.spawnEnemy('wing', 8.6, this.fortune() * TWO_PI, undefined, 'scarab')) return
     this.scarabs++
     this.nextScarab = this.tick + 60 * (SCARAB.stay + SCARAB.gap + this.fortune() * SCARAB.spread)
     const foe = this.activeEnemies[this.activeEnemies.length - 1]!
@@ -3805,7 +3829,12 @@ export class CombatSim {
         Math.hypot(this.player.x, this.player.y) > this.arenaRadius - 9
           ? bearing + (this.random() - 0.5) * 2.1
           : this.random() * TWO_PI
-      if (!this.spawnEnemy(kind, 7 + this.random() * 1.5, angle)) return false
+      // A room cannot advance past a missing spawn. Use another real opponent
+      // with the room's authored HP, down to the Weaver shipped with the game.
+      const distance = 7 + this.random() * 1.5
+      if (!this.spawnEnemy(kind, distance, angle, undefined, 'single') &&
+          (kind === 'grunt' || !this.spawnEnemy('grunt', distance, angle, undefined, 'single')) &&
+          (heavy >= 2 || !this.spawnEnemy('ram', distance, angle))) return false
       const e = this.activeEnemies.at(-1)!
       if (path.house && path.sent + 1 === path.boundary) {
         this.witness = e
@@ -3813,8 +3842,7 @@ export class CombatSim {
       }
       e.maxHealth = e.health = hp
       e.swarm = false
-      this.dressUp(e)
-      e.radius = ENEMIES[kind].radius
+      e.radius = ENEMIES[e.kind].radius
       return true
     })
     if (due && path.gust) this.hurt(14, false, 'whiteout')
@@ -4002,6 +4030,7 @@ export class CombatSim {
     this.bladeElement = options.bladeElement
     this.traceScenery = options.traceScenery
     this.sweepScenery = options.sweepScenery
+    this.hunterReady = options.hunterReady
     this.creatureReady = options.creatureReady
     this.attuned = options.attuned
     this.relicPower = this.expedition && !this.perimeter && !this.pursuit ? options.relic : undefined
@@ -4228,8 +4257,11 @@ export class CombatSim {
    * Keep earned pickups, chests and Liv's shots in play. */
   private beginDuel(kind: 'brute' | 'boss', distance: number, bearing?: number) {
     // A completely full pool must never lock a necessary fight out.
-    if (!this.enemyFree.length) this.releaseEnemy(this.activeEnemies.at(-1)!)
-    if (!this.spawnEnemy(kind, distance, bearing)) return
+    if (!this.enemyFree.length) {
+      if (kind === 'boss' && this.creatureReady && !this.creatureReady(rites[this.realm - 1].body)) return
+      this.releaseEnemy(this.activeEnemies.at(-1)!)
+    }
+    if (!this.spawnEnemy(kind, distance, bearing, undefined, kind === 'brute' ? 'ring' : undefined)) return
     const boss = this.activeEnemies.at(-1)!
     for (let i = this.activeEnemies.length - 2; i >= 0; i--) this.releaseEnemy(this.activeEnemies[i])
     for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
@@ -4264,7 +4296,7 @@ export class CombatSim {
       const o = this.activeObjective
       if (o?.id !== 'door1' || this.sealRemaining(o) > 0 || Math.hypot(o.x - this.player.x, o.y - this.player.y) > 8)
         return
-      if (this.preparationBlocked) return
+      if (this.preparationBlocked || !this.ringBodyReady) return
       const e = this.beginDuel('brute', 6, 0)
       if (!e) return
       e.maxHealth = e.health = 2200 * (1 + 0.18 * this.threat)
@@ -7850,7 +7882,8 @@ export class CombatSim {
       // The warning was a reservation for a regular solitary spawn. It
       // expires even if the pool is full or the terrain has changed.
       nest.due = 0
-      if ((!this.openGround || this.openGround(nest.x, nest.y, .54)) && this.spawnEnemy('grunt', 4))
+      if ((!this.openGround || this.openGround(nest.x, nest.y, .54)) && (this.origin.denizenReady?.('worm') ?? true) &&
+          this.spawnEnemy('grunt', 4, undefined, undefined, 'burrow'))
         nest.wake(this.activeEnemies.at(-1)!, 'worm', this.tick)
     }
     this.spawnTimer -= STEP / (this.trial ? ALTAR.haste : 1)
@@ -7866,8 +7899,7 @@ export class CombatSim {
     const pressure = this.endless ? minute * 0.42 : (this.elapsed / this.duration) * 3.2
     const roll = this.random()
     let kind: EnemyKind = 'grunt'
-    if (this.profileRun && (this.route || this.endless) && this.tick >= this.nextHunt && !this.hunter?.active)
-      kind = 'ram'
+    if (this.huntDue()) kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1000 && roll > 0.54 && roll < 0.64) kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1750 && roll > 0.32 && roll < 0.39) kind = 'seer'
     else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54 &&
@@ -7899,7 +7931,7 @@ export class CombatSim {
         nest.eligible(this.stage, this.tick) && (this.origin.denizenReady?.(type) ?? true)
       const distance = this.tick === 1 ? (this.route && this.stage > 2 ? 5.8 : 3.7) : 5 + this.random() * 4.5
       if (!(replace && type === 'worm' && nest.dive(this.player, this.tick, this.arenaRadius, this.openGround))) {
-        if (this.spawnEnemy(kind, distance)) {
+        if (this.spawnEnemy(kind, distance, undefined, undefined, replace && type !== 'worm' ? 'burrow' : undefined)) {
           const foe = this.activeEnemies.at(-1)!
           if (replace && type !== 'worm') nest.wake(foe, type, this.tick)
           else if (!replace && this.tick >= this.nextRaider) this.dressRaider(foe)
@@ -7990,16 +8022,23 @@ export class CombatSim {
       if (e.breed === 'king') crowned = true
     }
     if (living >= 10 + 26 * late) return false
-    let breed = nextBreed(time, stage, this.met, this.wild())
+    const roll = this.wild()
+    let breed = nextBreed(time, stage, this.met, roll)
     const royal = time >= this.nextKing && !crowned && !this.bossSpawned
     if (royal) breed = 'king'
     else if (breed && heavy >= 3 + 6 * late && SPECIES[breed].health > 90) breed = 'bones'
     if (!breed) return false
     if (this.creatureReady && !this.creatureReady(breed)) {
-      this.nextBeast = time + 0.75
-      return false
+      // One stalled debut must not block every other species. Keep the same
+      // roll and the overdue debut, and only consider already-loaded breeds.
+      const ready = this.creatureReady
+      breed = nextBreed(time, stage, this.met, roll, b =>
+        (heavy < 3 + 6 * late || SPECIES[b].health <= 90) && ready(b, true))
+      if (!breed) {
+        this.nextBeast = time + 0.75
+        return false
+      }
     }
-    if (royal) this.nextKing = time + 120
     const species = SPECIES[breed]
     const pack = species.pack + (species.pack > 1 ? Math.floor(late * 2.4) : 0)
     let bearing = this.wild() * TWO_PI
@@ -8020,6 +8059,7 @@ export class CombatSim {
         arrived = this.activeEnemies[this.activeEnemies.length - 1]
     }
     if (!arrived) return false
+    if (breed === 'king') this.nextKing = time + 120
     this.met |= 1 << BREEDS.indexOf(breed)
     if (first || breed === 'king') {
       const event = this.emit(
@@ -8173,7 +8213,9 @@ export class CombatSim {
     if (e.hunter) sim.hunter = e
     e.swarm = move.type === 'melee' && !!move.swarm
     e.radius = breed ? SPECIES[breed].radius : e.swarm ? 0.32 : ENEMIES[kind].radius
-    e.guise = 'guise' in move ? move.guise : undefined
+    e.guise = move.type === 'dive' ? 'mothman'
+      : move.type === 'melee' && move.kind === 'grunt' ? move.guise ?? guiseOf('grunt', !!e.swarm, sim.realm, 0)
+      : 'guise' in move ? move.guise : undefined
     e.shrike = move.type === 'dive'
     e.swiping = move.type === 'swipe'
     if (move.type === 'swipe') e.rakeStyle = move.style
@@ -8187,12 +8229,28 @@ export class CombatSim {
     return sim
   }
 
-  private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number, breed?: Breed) {
+  private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number, breed?: Breed,
+    form?: 'single' | 'sweep' | 'scarab' | 'burrow' | 'ring') {
     if (this.inDuel) return false
-    const id = this.enemyFree.pop()
+    const id = this.enemyFree.at(-1)
     if (id === undefined) return false
     const enemy = this.enemies[id]
     if (!enemy) return false
+    // Reserve only after resolving a drawable body. A postponed spawn consumes
+    // neither a generation nor a random roll and cannot enter combat invisibly.
+    const runner = !breed && kind === 'grunt' && packAngle !== undefined && form !== 'single'
+    let guise: Breed | undefined
+    if (breed) {
+      if (this.creatureReady && !this.creatureReady(breed)) return false
+    } else if (kind === 'boss') {
+      guise = rites[this.realm - 1].body
+      if (this.creatureReady && !this.creatureReady(guise)) return false
+    } else if (!form || form === 'single') {
+      guise = this.dressUp(kind, runner, id * 131 + (enemy.generation + 1) * 7)
+      // These two roles have their own always-resident eight-legged bodies.
+      if (!guise && kind !== 'ram' && kind !== 'brute') return false
+    }
+    this.enemyFree.pop()
     const angle = packAngle ?? this.random() * TWO_PI
     let x = this.player.x + Math.cos(angle) * distance
     let y = this.player.y + Math.sin(angle) * distance
@@ -8250,13 +8308,7 @@ export class CombatSim {
       this.nextDive = this.tick + 60 * (20 - 2 * this.stage)
       enemy.maxHealth = Math.round(enemy.maxHealth * 1.55)
     }
-    enemy.hunter =
-      !breed &&
-      kind === 'ram' &&
-      this.profileRun &&
-      (this.route || this.endless) &&
-      this.tick >= this.nextHunt &&
-      !this.hunter?.active
+    enemy.hunter = !breed && kind === 'ram' && this.huntDue()
     enemy.swiping = false
     enemy.rakeStyle = -1
     enemy.followThrough = enemy.torn = 0
@@ -8298,21 +8350,24 @@ export class CombatSim {
     enemy.gored = 0
     enemy.temper = undefined
     enemy.bulk = 1
-    this.dressUp(enemy)
-    if (kind === 'boss' && (this.route || this.endless)) {
+    enemy.guise = guise
+    if (kind === 'boss') {
       const rite = rites[this.realm - 1]
-      enemy.guise = rite.body
       enemy.bulk = rite.height / SPECIES[rite.body].height
     }
     this.activeEnemies.push(enemy)
     return true
   }
 
-  /** Give a plain foe one of the faces of this map. No random stream is drawn from: the run stays the same. */
-  private dressUp(enemy: Enemy) {
-    enemy.guise = enemy.breed || enemy.hunter
-      ? undefined
-      : guiseOf(enemy.kind, !!enemy.swarm, this.realm, enemy.id * 131 + enemy.generation * 7)
+  /** Pick once, before the first frame. Branches, death events and rendering
+   * all see the same member of this chapter's cast for the entire encounter. */
+  private dressUp(kind: EnemyKind, runner: boolean, turn: number) {
+    const preferred = guiseOf(kind, runner, this.realm, turn)
+    if (!preferred || !this.creatureReady || this.creatureReady(preferred)) return preferred
+    for (const other of guises(kind, runner, this.realm))
+      if (other !== preferred && this.creatureReady(other)) return other
+    if (kind === 'grunt')
+      for (const other of guises(kind, !runner, this.realm)) if (this.creatureReady(other)) return other
   }
 
   /** The map whose creatures walk here. Endless goes through them all as it sinks. */
@@ -12386,7 +12441,8 @@ export class CombatSim {
           !sim.trial &&
           !sim.inTrainingOpening &&
           sim.elapsed >= sim.lullUntil &&
-          sim.activeEnemies.length < 130
+          sim.activeEnemies.length < 130 &&
+          (sim.origin.flightReady?.('sweep') ?? true)
         )
       },
       hatch: (bug, x, y) => sim.hatch(bug, x, y),
@@ -12451,7 +12507,8 @@ export class CombatSim {
   private hatch(bug: Bug, x: number, y: number) {
     // A fly of the sweep must not use up the shrike that is due.
     const { nextDive } = this
-    if (this.activeEnemies.length >= 178 || !this.spawnEnemy('wing', 9, 0)) return undefined
+    if (this.activeEnemies.length >= 178 || !(this.origin.flightReady?.('sweep') ?? true) ||
+      !this.spawnEnemy('wing', 9, 0, undefined, 'sweep')) return undefined
     this.nextDive = nextDive
     const foe = this.activeEnemies[this.activeEnemies.length - 1]!
     const spec = BUGS[bug]

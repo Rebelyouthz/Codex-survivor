@@ -3,10 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { loadSceneBody, mediaFile } from './media.ts'
 import type { CombatSim } from './combat.ts'
 import { liftDuration, type RingDuel } from './ringbreaker.ts'
+import { RingRig } from './ringRig.ts'
 
 const { sin, cos, PI, max, min } = Math
 const { smoothstep: s, lerp: mix } = T.MathUtils
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
+const up = v(0, 1, 0)
 const pulse = (t: number, from: number, peak: number, end: number) => s(t, from, peak) - s(t, peak, end)
 
 // One shared PBR material. Rest-space masks follow the carved channels in the
@@ -49,19 +51,29 @@ function forge(m: T.MeshStandardMaterial, heat: T.Vector3) {
  * render frame must not shift the whole arc back to the last visible wrist. */
 export class StoneFlight {
   private launch = v()
+  private rotation = new T.Quaternion()
+  private turn = new T.Quaternion()
+  private angles = new T.Euler()
   private pillar?: RingDuel['intact']
   private frame = 0
 
-  place(d: RingDuel, grip: T.Vector3, centre: T.Vector3) {
+  place(d: RingDuel, grip: T.Vector3, centre: T.Vector3, shaft?: T.Quaternion, out?: T.Quaternion) {
     const f = d.stoneFlight
     const frame = d.age / d.windup
     if (!f || this.pillar !== d.intact) {
       this.pillar = d.intact
       this.launch.copy(grip)
+      if (shaft) this.rotation.copy(shaft)
       this.frame = frame
     } else if (this.frame < d.stoneRelease) {
-      this.launch.lerp(grip, (d.stoneRelease - this.frame) / (frame - this.frame))
+      const t = (d.stoneRelease - this.frame) / (frame - this.frame)
+      this.launch.lerp(grip, t)
+      if (shaft) this.rotation.slerp(shaft, t)
       this.frame = frame
+    }
+    if (out) {
+      this.angles.set(-f * (d.mode === 'hurl' ? PI * 2.35 : 1.1), f * 1.03, 0, 'YXZ')
+      out.copy(this.rotation).premultiply(this.turn.setFromEuler(this.angles))
     }
     centre.set(d.aim.x, 0.51, d.aim.y).lerp(this.launch, 1 - f)
     // An overhand cast leaves the arm rising. A hammer blow follows it
@@ -79,36 +91,45 @@ export class RingBody {
   readonly back = v()
   readonly shoulder = v()
   readonly foot = v()
+  readonly shaft = new T.Quaternion()
+  private axis = v()
   private heat = v()
   private loaded = false
+  private retryAt = 0
+  private fetched?: Promise<T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>>
+  private motion?: Promise<RingRig>
   private metal?: T.MeshStandardMaterial
-  private bones: T.Bone[] = []
-  private pivots: T.Vector3[] = []
-  private bone(parent: T.Object3D, x: number, y: number, z = 0) {
-    const b = new T.Bone()
+  private rig?: RingRig
+  private fracture?: {
+    shell: T.BufferGeometry; body: number; cap: T.Mesh; base: T.Mesh; underside: T.Mesh
+    vertex: number; contact: T.Vector3
+  }
+
+  // Gameplay contacts, kept available to the camera and cutscene even while
+  // the mesh is in transit. These are targets, not a second render skeleton.
+  private pivots = new Map<T.Object3D, T.Vector3>()
+  private anchor(parent: T.Object3D, x: number, y: number, z = 0) {
+    const b = new T.Object3D()
     b.position.set(x, y, z)
-    const p = this.pivots[this.bones.indexOf(parent as T.Bone)]
-    this.pivots.push(b.position.clone())
+    const p = this.pivots.get(parent)
+    this.pivots.set(b, b.position.clone())
     if (p) b.position.sub(p)
-    this.bones.push(b)
     parent.add(b)
     return b
   }
-  private hips = this.bone(this.root, 0, 0)
-  private spine = this.bone(this.hips, 0, 2.38)
-  private helm = this.bone(this.spine, 0, 3.52, 0.04)
+  private hips = this.anchor(this.root, 0, 0)
+  private spine = this.anchor(this.hips, 0, 2.38)
+  private helm = this.anchor(this.spine, 0, 3.52, 0.04)
   private limbs = [-1, 1].map((side) => {
-    const upper = this.bone(this.spine, side * 1.08, 3.2, 0.015)
-    const elbow = this.bone(upper, side * 1.56, 3.19, 0.015)
-    const wrist = this.bone(elbow, side * 2.02, 3.19, 0.015)
-    const knuckle = this.bone(wrist, side * 2.15, 3.151, 0.115)
-    const tips = this.bone(knuckle, side * 2.277, 3.14, 0.115)
-    const thigh = this.bone(this.hips, side * 0.54, 2.14)
-    const knee = this.bone(thigh, side * 0.64, 1.12)
-    const boot = this.bone(knee, side * 0.715, 0.31)
-    return { side, upper, elbow, wrist, thigh, knee, boot, knuckle, tips }
+    const upper = this.anchor(this.spine, side * 1.08, 3.2, 0.015)
+    const elbow = this.anchor(upper, side * 1.56, 3.19, 0.015)
+    const wrist = this.anchor(elbow, side * 2.02, 3.19, 0.015)
+    const thigh = this.anchor(this.hips, side * 0.54, 2.14)
+    const knee = this.anchor(thigh, side * 0.64, 1.12)
+    const boot = this.anchor(knee, side * 0.715, 0.31)
+    return { side, upper, elbow, wrist, thigh, knee, boot }
   })
-  private lintel = this.bone(this.root, 0.98, 3.76)
+  private lintel = this.anchor(this.root, 0.98, 3.76)
   private tmp = v()
   private spin = new T.Quaternion()
   private direction = new T.Euler()
@@ -117,20 +138,56 @@ export class RingBody {
   }
 
   load() {
-    if (this.loaded) return
+    if (this.loaded || performance.now() < this.retryAt) return
     this.loaded = true
-    void loadSceneBody('ringbreaker', new GLTFLoader()).then(
-      ({ scene }) => {
-        const mesh = scene.getObjectByName('Mesh_0') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
-        this.skin(mesh)
-        this.metal = mesh.material
-        forge(this.metal, this.heat)
-      },
-      () => console.warn('Ringbreaker model unavailable. Using the combat stand-in.'),
-    )
+    // Keep a successful half through a transient failure. Never download the
+    // large surface again just because the much smaller motion file failed.
+    this.motion ??= fetch(mediaFile('ringbreaker.rig')).then(async response => {
+      if (!response.ok) throw new Error('Ringbreaker rig ' + response.status)
+      return new RingRig(await response.arrayBuffer())
+    }).catch(error => {
+      this.motion = undefined
+      throw error
+    })
+    this.fetched ??= loadSceneBody('ringbreaker', new GLTFLoader()).then(({ scene }) => {
+      const mesh = scene.getObjectByName('Mesh_0')
+      if (!(mesh instanceof T.Mesh)) throw new Error('Ringbreaker surface missing')
+      return mesh
+    }).catch(error => {
+      this.fetched = undefined
+      throw error
+    })
+    void Promise.all([this.fetched, this.motion]).then(([mesh, rig]) => {
+      this.skin(mesh, rig)
+      this.metal = mesh.material
+      forge(this.metal, this.heat)
+      this.fetched = this.motion = undefined
+    }).catch(error => {
+      this.loaded = false
+      this.retryAt = performance.now() + 5000
+      console.warn('Ringbreaker model unavailable.', error)
+    })
   }
 
-  private skin(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>) {
+  private attach(rig: RingRig) {
+    this.rig = rig
+    const lock = (key: string, marker: T.Object3D) => rig.lock(key, marker, this.pivots.get(marker)!)
+    lock('Hips', this.hips)
+    lock('Spine', this.spine)
+    lock('Neck', this.helm)
+    for (const limb of this.limbs) {
+      const side = limb.side > 0 ? 'Left' : 'Right'
+      lock(side + 'Arm', limb.upper)
+      lock(side + 'ForeArm', limb.elbow)
+      lock(side + 'Hand', limb.wrist)
+      lock(side + 'UpLeg', limb.thigh)
+      lock(side + 'Leg', limb.knee)
+      lock(side + 'Foot', limb.boot)
+    }
+    this.root.add(rig.bones[0])
+  }
+
+  private skin(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>, rig: RingRig) {
     const g = mesh.geometry
     g.computeBoundingBox()
     const bounds = g.boundingBox!,
@@ -138,49 +195,12 @@ export class RingBody {
       k = 4.65 / bounds.getSize(v()).y
     g.translate(-c.x, -bounds.min.y, -c.z).scale(k, k, k)
     const p = g.attributes.position
-    const index = new Uint16Array(p.count * 4)
-    const weight = new Float32Array(p.count * 4)
+    if (p.count !== rig.weights.count) throw new Error('Ringbreaker skin and geometry mismatch')
+    this.attach(rig)
     const cap = (i: number) =>
       p.getX(i) > 0.514 && p.getY(i) > 3.595 && !(p.getY(i) > 3.77 && Math.abs(p.getZ(i)) < 0.065 && p.getX(i) < 0.57)
-    for (let i = 0; i < p.count; i++) {
-      const x = Math.abs(p.getX(i)),
-        y = p.getY(i),
-        z = Math.abs(p.getZ(i))
-      const arm = this.limbs[+(p.getX(i) > 0)]
-      const blend = (a: T.Bone, b: T.Bone, t: number) => {
-        index[i * 4] = this.bones.indexOf(a)
-        index[i * 4 + 1] = this.bones.indexOf(b)
-        weight[i * 4] = 1 - t
-        weight[i * 4 + 1] = t
-      }
-      if (y > 3.535 && x > 0.512 && y < 3.9) {
-        blend(this.spine, this.spine, 0)
-      } else if (y > 3.405 && x < 0.588) {
-        // Keep the entire halo rigidly attached to the helm.
-        blend(this.spine, this.helm, s(y, 3.418, 3.61) * (1 - s(x, 0.34, 0.57) * (1 - s(y, 3.54, 3.8))))
-      } else if (y > 2.9 && x > 1.046) {
-        // The pauldrons are part of the mantle. The arms turn underneath them.
-        const joint = 1.054 + 0.165 * s(z, 0.08, 0.28) + 0.135 * s(y, 3.26, 3.43)
-        if (x < 1.46) blend(this.spine, arm.upper, s(x, joint, 1.45) * (1 - s(y, 3.43, 3.59)))
-        else if (x < 1.9) blend(arm.upper, arm.elbow, s(x, 1.46, 1.69))
-        else if (x < 2.1) blend(arm.elbow, arm.wrist, s(x, 1.94, 2.1))
-        else if (x < 2.225) blend(arm.wrist, arm.knuckle, s(x, 2.11, 2.225))
-        else blend(arm.knuckle, arm.tips, s(x, 2.225, 2.34))
-      } else if (y < 2.1) {
-        // The fauld, cape and centre panel share the hip, with cloth following the nearer leg.
-        const split = s(x, 0.115, 0.43) * (1 - 0.62 * s(z, 0.42, 0.67))
-        if (y > 1.34) blend(this.hips, arm.thigh, (1 - s(y, 1.47, 2.1)) * split)
-        else if (y > 0.52) {
-          blend(arm.thigh, arm.knee, s(1.34 - y, 0, 0.49))
-          const f = mix(split, 1, 1 - s(y, 0.48, 0.96))
-          weight[i * 4] *= f
-          weight[i * 4 + 1] *= f
-          weight[i * 4 + 2] = 1 - f
-        } else blend(arm.knee, arm.boot, 1 - s(y, 0.23, 0.52))
-      } else blend(this.hips, this.spine, s(y, 2.17, 2.68))
-    }
-    // Duplicate only vertices on the fracture rim. Stitch a rough stone underside
-    // and two closed column tops, so breaking the lintel cannot expose the mesh.
+    // Keep the entire surface skinned until the finisher fracture. At
+    // impact only the detached lintel switches to a rigid piece of debris.
     const corners = g.index!.array
     const top: number[] = [],
       body: number[] = []
@@ -204,43 +224,42 @@ export class RingBody {
         add(c, a)
       } else body.push(a, b, c)
     }
-    const seam = new Set<string>()
-    for (const [a, b] of edge.values()) {
-      seam.add(key(a))
-      seam.add(key(b))
-    }
-    for (let i = 0; i < p.count; i++) {
-      if (p.getX(i) < 0.45 || p.getY(i) < 3.5 || !seam.has(key(i))) continue
-      p.setY(i, 3.595)
-      index[i * 4] = 1
-      weight[i * 4] = 1
-      weight[i * 4 + 1] = 0
-    }
-    g.setIndex(body)
-    g.setAttribute('skinIndex', new T.Uint16BufferAttribute(index, 4))
-    g.setAttribute('skinWeight', new T.Float32BufferAttribute(weight, 4))
+    g.setIndex(body.concat(top))
+    g.setAttribute('skinIndex', rig.joints)
+    g.setAttribute('skinWeight', rig.weights)
     const shell = new T.SkinnedMesh(g, mesh.material)
     this.root.add(shell)
     shell.frustumCulled = false
-    shell.bind(
-      new T.Skeleton(
-        this.bones,
-        this.pivots.map((p) => new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z)),
-      ),
-      new T.Matrix4(),
-    )
+    shell.bind(rig.skeleton, new T.Matrix4())
     const capGeometry = new T.BufferGeometry()
     for (const name of ['position', 'normal', 'uv']) capGeometry.setAttribute(name, g.attributes[name])
     capGeometry.setIndex(top)
     const block = new T.Mesh(capGeometry, mesh.material)
     block.position.copy(this.lintel.position).negate()
     this.lintel.add(block)
-    const fracture: number[] = []
+    // The rim left behind flexes with the armour. Reuse each cut vertex's
+    // exact four Meshy influences. Only the ejected piece stays rigid.
+    const fracture: number[] = [], joints: number[] = [], weights: number[] = []
+    const centre = v(0.975, 3.595, 0.01)
+    let middle = 0, nearest = Infinity
+    for (const i of top) {
+      const d = this.tmp.fromBufferAttribute(p, i).distanceToSquared(centre)
+      if (d < nearest) {
+        nearest = d
+        middle = i
+      }
+    }
     for (const [a, b] of edge.values()) {
-      fracture.push(p.getX(a), p.getY(a), p.getZ(a), p.getX(b), p.getY(b), p.getZ(b), 0.975, 3.595, 0.01)
+      fracture.push(p.getX(a), p.getY(a), p.getZ(a), p.getX(b), p.getY(b), p.getZ(b), centre.x, centre.y, centre.z)
+      for (const i of [a, b, middle]) for (let j = 0; j < 4; j++) {
+        joints.push(rig.joints.getComponent(i, j))
+        weights.push(rig.weights.getComponent(i, j))
+      }
     }
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(fracture, 3))
+    geo.setAttribute('skinIndex', new T.Uint8BufferAttribute(joints, 4))
+    geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
     const uv: number[] = []
     for (let i = 0; i < fracture.length; i += 3) uv.push(fracture[i] - 0.485, (fracture[i + 2] + 0.55) * 0.87)
     geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
@@ -263,12 +282,26 @@ export class RingBody {
         `,
         )
     }
-    const base = new T.Mesh(geo, cut)
-    const underside = base.clone()
-    base.position.set(0, -2.38, 0)
-    this.spine.add(base)
+    const base = new T.SkinnedMesh(geo, cut)
+    const underside = new T.Mesh(geo, cut)
+    base.frustumCulled = false
+    base.bind(rig.skeleton, new T.Matrix4())
+    this.root.add(base)
     underside.position.copy(block.position)
     this.lintel.add(underside)
+    // Mark an actual point of the struck stone, not the underlying clavicle.
+    const contact = v(0.98, 3.86, 0)
+    let vertex = 0, distance = Infinity
+    for (const i of top) {
+      const d = this.tmp.fromBufferAttribute(p, i).distanceToSquared(contact)
+      if (d < distance) {
+        distance = d
+        vertex = i
+      }
+    }
+    contact.fromBufferAttribute(p, vertex)
+    this.fracture = { shell: g, body: body.length, cap: block, base, underside, vertex, contact }
+    block.visible = base.visible = underside.visible = false
   }
 
   /** The pelvis and feet share the same local ground plane. Thigh and shin solve
@@ -479,30 +512,59 @@ export class RingBody {
       curl = mix(curl, (right ? 0.17 : 0.32) + 0.28 * pain + 0.12 * kick, fall)
       upper.rotation.set(-forward, 0, -side * (PI * 0.5 - out))
       elbow.rotation.set(0, -side * curl, 0.044 * side)
-      const clench = (0.55 + 0.24 * walk + 0.26 * wind + 0.28 * quake + 0.23 * pain + 0.21 * grunt +
-        (driving ? 0.39 * strike : 0)) * (1 - 0.83 * death)
-      leg.knuckle.rotation.z = -side * 1.04 * clench
-      leg.tips.rotation.z = -side * 1.43 * clench
       wrist.rotation.set(0.18 * side * wind, -side * (0.14 + 0.27 * wind), -side * 0.085)
     }
     // The hand strikes before the upper body climbs out of the breach.
 
-    this.root.updateWorldMatrix(true, true)
+    this.root.updateWorldMatrix(true, false)
+    this.hips.updateWorldMatrix(false, true)
     this.hand.set(0.19 * sideOfBlow, 0, 0).applyMatrix4(this.limbs[sideOfBlow > 0 ? 1 : 0].wrist.matrixWorld)
     if (rise > 36 && rise < 106) {
       this.hips.position.y += (0.168 - this.hand.y) * pulse(rise, 36, 46, 106)
-      this.root.updateWorldMatrix(false, true)
+      this.hips.updateWorldMatrix(false, true)
       this.hand.set(0.19, 0, 0).applyMatrix4(this.limbs[1].wrist.matrixWorld)
     }
     this.foot.set(0, -0.309, 0.27).applyMatrix4(this.limbs[1].boot.matrixWorld)
     this.neck.set(0.088, -0.005, 0.236).applyMatrix4(this.helm.matrixWorld)
     this.visor.set(0.076, 0.29, 0.26).applyMatrix4(this.helm.matrixWorld)
     this.back.set(0.4, 0.47, -0.65).applyMatrix4(this.spine.matrixWorld)
+    if (this.rig) {
+      this.rig.pose(d)
+      if (!fist && (attacking || d.mode === 'lift')) {
+        // The hammer capture holds a long handle. Line the megalith up
+        // through both palms, transferring its weight to the throwing hand
+        // before the left arm opens for balance.
+        const letGo = hurl ? s(t, 0, 0.115) : 0
+        this.rig.marker(16, -2.175, 3.19, 0.11, this.hand)
+        this.rig.marker(11, 2.175, 3.19, 0.11, this.tmp)
+        this.axis.subVectors(this.tmp, this.hand).normalize()
+        this.hand.lerp(this.tmp, 0.5 * (1 - letGo))
+        this.hand.y += 0.23 + 0.125 * letGo
+        const bearing = d.face + PI * 0.5 * s(t, 0.14, 0.32)
+        this.axis.lerp(this.tmp.set(sin(bearing), -0.12, cos(bearing)), letGo).normalize()
+        this.shaft.setFromUnitVectors(up, this.axis)
+      } else this.rig.marker(sideOfBlow > 0 ? 11 : 16, sideOfBlow * 2.21, 3.19, 0.015, this.hand)
+      this.rig.marker(20, 0.715, 0.001, 0.27, this.foot)
+      this.rig.marker(5, 0.088, 3.515, 0.276, this.neck)
+      this.rig.marker(5, 0.076, 3.81, 0.3, this.visor)
+      this.rig.marker(2, 0.4, 2.85, -0.65, this.back)
+    }
+    if (this.fracture && this.fracture.cap.visible !== (impact >= 22)) {
+      const { shell, body, cap, base, underside } = this.fracture
+      cap.visible = base.visible = underside.visible = impact >= 22
+      shell.setDrawRange(0, cap.visible ? body : Infinity)
+    }
     // Keep the fractured lintel in the scene. After separation it tumbles in
     // arena coordinates, independent of the giant rolling onto his back.
     this.lintel.position.set(0.98, 1.38, 0).applyMatrix4(this.spine.matrixWorld)
     this.root.worldToLocal(this.lintel.position)
     this.lintel.quaternion.copy(this.hips.quaternion).multiply(this.spine.quaternion)
+    if (this.rig && this.fracture && impact < 29) {
+      const { vertex, contact } = this.fracture
+      this.rig.surface(vertex, contact, this.lintel.position)
+      this.root.worldToLocal(this.lintel.position)
+      this.lintel.position.sub(this.tmp.set(0, 0.1, 0).applyQuaternion(this.lintel.quaternion))
+    }
     if (impact >= 22) {
       const fly = min(1, (impact - 22) / 38)
       const release = s(fly, 0, 0.18)

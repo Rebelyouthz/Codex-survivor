@@ -97,9 +97,11 @@ function setupHit() {
   const sim = new CombatSim({ autoPowers: { aura: 0 } })
   sim.step(idle)
   const enemy = sim.enemies.find((e) => e.active)!
-  Object.assign(enemy, { x: 2, y: 0, kind: 'grunt', z: 0 })
+  // Exercise the articulated lesson target and its local contact matrices.
+  Object.assign(enemy, { x: 2, y: 0, kind: 'grunt', z: 0, guise: undefined, practiceDummy: true })
   const hit: CombatEvent = {
     type: 'hit',
+    practiceDummy: true,
     enemyKind: 'grunt',
     weapon: 'pistol',
     element: 'physical',

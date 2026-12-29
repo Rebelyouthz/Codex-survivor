@@ -370,6 +370,7 @@ let markers = false
 let blind = 0
 // Bring in the chapter-specific actors under the existing travel cover.
 async function prepareChapter(run: CombatSim, move: number) {
+  if (run.guardian) run.ringBodyReady = !!ringView?.ready
   if (run.guardian && !ringView) {
     const { RingView } = await import('./ringView.ts')
     if (move !== moves || run !== sim) return
@@ -1801,6 +1802,9 @@ function enterIntro(): void {
   showScreen('intro')
   sim = undefined
   actors.clear()
+  // The pursuit only needs the two local sentries. Warm them on the walk to the seal.
+  actors.creatures.prepare('hollow')
+  actors.creatures.prepare('acolyte')
   travelTo('salisbury', 31)
   coverPlace('PROLOGUE', 'Salisbury Plain')
   world.setCapsule(TRAIL.capsule.x, TRAIL.capsule.y, false)
@@ -2313,6 +2317,8 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     duration: trial ? trialDuration : undefined,
     trainingOpening: trial,
     denizenReady: id => actors.bestiary.ready(id),
+    hunterReady: () => actors.hunter.ready,
+    flightReady: kind => kind === 'sweep' ? actors.flies.available : actors.spoils.scarabReady,
     creatureReady: (breed, exact) => exact ? actors.creatures.ready(breed) : actors.creatures.welcome(breed),
     breakDeposit: (x, y, r) => {
       const node = field.resonate(x, y, r)
@@ -5294,8 +5300,10 @@ function updateField(p: Location, dt: number, interact: boolean) {
     }
   } else if (aim) {
     const relay = aim.id === 'door1' && sim?.preparationBlocked && !sim.sealRemaining(aim)
+    const waiting = aim.id === 'door1' && sim?.guardian && !sim.ringBodyReady
     changeText('work-title', relay ? 'Return relay' : aim.label)
-    changeText('work-info', relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies' : 'Stay in the ring · hands free')
+    changeText('work-info', relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies'
+      : waiting ? 'Loading Ringbreaker…' : 'Stay in the ring · hands free')
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
@@ -5619,7 +5627,10 @@ function exploreIntro(delta: number, now: number) {
     if (activation === 0)
       playScene('stone', () => {
         introStep++
-        pursuit = new CombatSim({ pursuit: true, seed: 91, moveSpeed: 7.2 })
+        pursuit = new CombatSim({
+          pursuit: true, seed: 91, moveSpeed: 7.2,
+          creatureReady: (breed, exact) => exact ? actors.creatures.ready(breed) : actors.creatures.welcome(breed),
+        })
         pursuit.player.x = p.x
         pursuit.player.y = p.y
         accumulator = 0

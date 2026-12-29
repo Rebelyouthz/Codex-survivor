@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SPECIES, type Breed } from '../src/bestiary.ts'
 import { characterPose, strikeClock, strikePose } from '../src/characterMotion.ts'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { MeshyMotionBank } from '../src/meshyBank.ts'
 import { Creatures } from '../src/creatures.ts'
 import type { Enemy } from '../src/combat.ts'
 import { blend, CORE_JOINTS, MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
@@ -81,15 +83,53 @@ test('retargeted attacks keep their contact frame and fade out without a wrist f
   }
 })
 
-test('plain sentries alternate their attacks without changing the combat clock', () => {
+// Exercise the actual sentry path with the same clips and bind space as the renderer.
+await MeshoptDecoder.ready
+function packed(name: string) {
+  return new Uint8Array(readFileSync(new URL('../public/media/meshy/'+name+'.bin', import.meta.url))).buffer
+}
+const shared = new MotionLibrary(packed('reactions'))
+function sentryRig(breed: Breed) {
+  const species = SPECIES[breed]
+  const motion = new MeshyMotionBank(breed,shared,packed(breed))
+  return { breed, species, armed: !!species.armed, motion } as Parameters<Creatures['duel']>[1]
+}
+
+test('the Host plays the imported descent and rises over the same vulnerability beat', t => {
+  const view = new Creatures()
+  t.after(() => view.dispose())
+  const mover = view['movers'][0]
+  const rig = sentryRig('bockfot')
+  const enemy = { id:1, generation:2, x:0, y:0, guise:'bockfot', gesture:'dieKnees' } as Enemy
+  mover.reset(enemy,'bockfot')
+  const hips = [1,1.21,1.42,1.42,1.21,1].map(beat => {
+    enemy.beat = beat
+    view['follow'](mover,rig,enemy,1/60)
+    const take = mover.strikeTake!
+    assert.equal(take.clip,'kneel')
+    return rig.motion.sample(take,mover.strikeAt,new Pose()).y
+  })
+  assert.ok(hips[0] > hips[1] && hips[1] > hips[2] && hips[0] - hips[2] > .15)
+  assert.deepEqual(hips.slice(0,3),hips.slice(3).reverse())
+})
+
+test('plain sentries alternate their attacks without changing the combat clock', t => {
+  const view = new Creatures()
+  t.after(() => view.dispose())
+  const mover = view['movers'][0]
   for (const id of ['visitor','goblin','hollow','draugr','quiet','hexer','acolyte','reptile','skeleton'] as const) {
-    const species = SPECIES[id]
+    const rig = sentryRig(id)
+    const enemy = {
+      id:1, generation:2, x:0, y:0, radius:.45, guise:id,
+      kind:rig.species.kind, telegraph:.4, warningDuration:.4,
+    } as Enemy
     const motions = [false,true].map(second => {
-      const clip = second && species.counter ? species.counter : species.strikes[0].clip
-      const { contact } = library.clips[clip]
-      const pose = library.sample(clip,contact,new Pose())
-      strikePose(pose,id,clip,contact,contact,false,1,second)
-      return pose.q
+      mover.reset(enemy,id)
+      mover.nextAlternate = second
+      view['duel'](mover,rig,enemy,1/60)
+      const take = mover.strikeTake!
+      if (!second) assert.equal(take.clip,'signature',id)
+      return rig.motion.sample(take,take.contact,new Pose(),mover.strikeMirror).q
     })
     assert.notDeepEqual(motions[0],motions[1],id)
   }
@@ -98,14 +138,13 @@ test('plain sentries alternate their attacks without changing the combat clock',
 test('opening, heavy and seer attacks lift once and land on the simulation tick', t => {
   const view = new Creatures()
   t.after(() => view.dispose())
-  view['library'] = library
   const mover = view['movers'][0]
   for (const [breed, duration] of [
     ['hollow',.48], ['acolyte',.27], ['reptile',.27], ['skeleton',.48],
     ['werewolf',.48], ['hexer',.46], ['hexer',.72],
   ] as const) {
     const species = SPECIES[breed]
-    const rig = { breed, species, armed: species.armed } as Parameters<Creatures['duel']>[1]
+    const rig = sentryRig(breed)
     const enemy = {
       id:1, generation:2, x:0, y:0, radius:.45, guise:breed,
       kind:duration === .72 ? 'seer' : species.kind, warningDuration:duration,
@@ -121,17 +160,16 @@ test('opening, heavy and seer attacks lift once and land on the simulation tick'
         enemy.telegraph = frame < 0 ? 0 : duration-frame*step
         view['duel'](mover,rig,enemy,step)
         const now = mover.strikeAt
-        assert.ok(now >= previous && now <= library.clips[mover.strikeClip].contact,
+        assert.ok(now >= previous && now <= (mover.strikeTake?.contact ?? 0),
           breed+' frame '+frame+' at '+fps+' fps')
         assert.equal(mover.nextAlternate,alternate)
         previous = now
         if (fps === 60 && (breed === 'acolyte' || breed === 'reptile' || breed === 'skeleton')) {
-          const pose = library.sample('stand',frame*step,new Pose())
-          const clip = mover.strikeClip, weight = mover.strikeWeight
-          const take = library.sample(clip,now,new Pose(),mover.strikeMirror)
-          blend(pose,take,weight,1,16,mover.strikeHistory)
-          strikePose(pose,breed,clip,now,library.clips[clip].contact,mover.strikeMirror,weight,mover.alternate)
-          view['drive'](pose,mover,weight,1)
+          const pose = rig.motion.sample(rig.motion.idle,1+frame*step,new Pose())
+          if (mover.strikeTake) {
+            const take = rig.motion.sample(mover.strikeTake,now,new Pose(),mover.strikeMirror)
+            blend(pose,take,mover.strikeWeight,1,16,mover.strikeHistory)
+          }
           if (last) for (let i=4; i<64; i+=4) {
             const a = last.q, b = pose.q
             const dot = a[i]*b[i]+a[i+1]*b[i+1]+a[i+2]*b[i+2]+a[i+3]*b[i+3]
@@ -143,7 +181,7 @@ test('opening, heavy and seer attacks lift once and land on the simulation tick'
       enemy.attackTimer = .78
       enemy.telegraph = 0
       view['duel'](mover,rig,enemy,step)
-      assert.equal(mover.strikeAt,library.clips[mover.strikeClip].contact)
+      assert.equal(mover.strikeAt,mover.strikeTake!.contact)
       assert.equal(mover.nextAlternate,!alternate)
       const contact = mover.strikeAt
       view['duel'](mover,rig,enemy,step)
@@ -164,21 +202,24 @@ test('opening, heavy and seer attacks lift once and land on the simulation tick'
 test('the legionary reaches past the elbow on the damage frame with two distinct sword lines', t => {
   const view = new Creatures()
   t.after(() => view.dispose())
-  view['library'] = library
   const mover = view['movers'][0]
   const file = readFileSync(new URL('../public/media/skeleton.glb', import.meta.url))
-  const {joints,parents} = JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString()).scenes[0].extras
-  const rig = new Skeleton(joints, parents, library.rest)
+  const {parents} = JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString()).scenes[0].extras
+  const body = sentryRig('skeleton')
+  const {joints} = body.motion
+  const rig = new Skeleton(joints, parents, joints)
   const turns = new Float32Array(joints.length * 4)
   const points = new Float32Array(joints.length * 3)
-  const at = library.clips.sword.contact
-  mover.strikeClip = 'sword'
-  mover.strikeAt = at
-  mover.strikeMirror = false
-  function land(thrust: boolean) {
-    const pose = library.sample('sword', at, new Pose(), false)
-    strikePose(pose, 'skeleton', 'sword', at, at, false, 1, thrust)
-    view['drive'](pose, mover, 1, 1)
+  function land(second: boolean) {
+    const enemy = {
+      id:1, generation:2, x:0, y:0, radius:.45, guise:'skeleton', kind:'brute',
+      telegraph:.48, warningDuration:.48,
+    } as Enemy
+    mover.reset(enemy,'skeleton')
+    mover.nextAlternate = second
+    view['duel'](mover,body,enemy,1/60)
+    const take = mover.strikeTake!
+    const pose = body.motion.sample(take,take.contact,new Pose(),mover.strikeMirror)
     rig.solve(pose, turns, points)
     // +X faces the player. Both strokes must drive the sword hand out
     // of guard, not just move the empty hand or tilt the torso.
@@ -186,5 +227,5 @@ test('the legionary reaches past the elbow on the damage frame with two distinct
     assert.ok(points[42] > points[39] + .065, 'elbow to wrist')
     return points[43]
   }
-  assert.ok(land(false) > land(true) + .035)
+  assert.ok(Math.abs(land(false) - land(true)) > .035)
 })

@@ -5,7 +5,8 @@ import { CombatSim } from '../src/combat.ts'
 import { SPECIES } from '../src/bestiary.ts'
 
 function field(seed: number, elapsed = 125, ready = true) {
-  const sim = new CombatSim({ seed, profileLevel: 5, route: true, stage: 1, expedition: true, creatureReady: () => ready })
+  const sim = new CombatSim({ seed, profileLevel: 5, route: true, stage: 1, expedition: true,
+    creatureReady: breed => ready || breed === 'hollow' || breed === 'goblin' })
   sim.tick = elapsed * 60
   sim['nextChampion'] = Infinity
   Object.assign(sim.player, { x: 0, y: 0, health: 500, maxHealth: 500, invulnerable: 0 })

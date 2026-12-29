@@ -125,7 +125,6 @@ function draw(dt: number, pad: boolean) {
 
   camera.position.set(e.x + 2.35, 10.55, e.y + 6.6)
   camera.lookAt(e.x + 0.44, 1.53, e.y + 2.28)
-  actors.ringReady = view.ready
   actors.sync(sim, dt, camera)
   view.sync(sim, actors, camera, dt, quiet.matches, 1, playing, pad)
   camera.updateMatrixWorld()
@@ -176,6 +175,7 @@ const help =
   'Se entrén och första stenkastet. Vid 5 % liv tar du över. Tryck på ringen, F eller R3 fyra gånger, en gång för varje uppmaning. Inget sparas.'
 const deadline = performance.now() + 90000
 function check() {
+  view.prepare()
   if (view.ready) {
     draw(0, false)
     info.textContent = help

@@ -15,7 +15,7 @@ import { petSkin } from './petBody.ts'
 import { SunPack } from './sunPack.ts'
 import { PETS } from './pets.ts'
 import { FEATS } from './feats.ts'
-import type { CombatOptions, ElementId } from './combat.ts'
+import type { CombatEvent, CombatOptions, ElementId } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
 import { SunNames } from './sunNames.ts'
@@ -951,6 +951,7 @@ export async function openSunGate(
       left = false,
       companion?: { damage: number; element: ElementId; angle: number },
       conductor?: Foe,
+      priorPasses = 0,
     ) {
       if ((duel && !execute) || e.dead) return
       const a = e.actor,
@@ -1036,13 +1037,21 @@ export async function openSunGate(
       }
       e.spin = plan ? clamp(plan.spin, -3, 3) * 0.51 : (bullet ? 0.12 : heavy ? 1.32 : -0.58) * (e.turn % 2 ? 1 : -1)
       a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal)
+      const contact: Partial<CombatEvent> = {
+        weapon, element, source: companion ? 'pet' : conductor ? 'round-arc' : weapon,
+        round: bullet && !conductor ? kit.round : undefined, priorPasses,
+        pelletTravel: bullet && kit.spread ? distance : undefined,
+        zone: part === 'head' || heavy ? 'head' : part === 'legL' || part === 'legR' ||
+          (!companion && !bullet && combo === 2) ? 'leg' : part === 'body' ? 'core' : 'arm',
+        trauma: damage / e.max, targetId: foes.indexOf(e),
+      }
       if (lethal) {
         pack?.kill()
         e.dead = 0.001
         e.zone.visible = e.beam.visible = false
         e.marker.hidden = true
         const fall = a.collapse.begin(plan!, part, weapon, bullet && !companion ? kit.round : 'standard', dir - a.root.rotation.y, seed)
-        a.play('Fall', fall, 0.12)
+        a.play('Fall', fall, 0.12, contact)
         sound.sunCry(a.unit, 'death')
         if (a.role === 'priest') sound.sunCue('electric')
         sound.impact('fall')
@@ -1055,7 +1064,7 @@ export async function openSunGate(
       ) {
         e.stun = guardFor(a.unit)?.stun ?? (a.unit === 'jackal' ? (bullet ? 0.24 : 0.35) : a.unit === 'oracle' ? 0.58
           : a.role === 'king' ? 0.67 : a.role === 'priest' ? 0.49 : bullet ? 0.29 : 0.4)
-        a.play('Hit', e.stun + 0.14, 0.045)
+        a.play('Hit', e.stun + 0.14, 0.045, contact)
       } else if (!lethal) e.spin *= 0.3
       if (origin) {
         startPoint.copy(origin).y = 1.15
@@ -1451,11 +1460,12 @@ export async function openSunGate(
             d = player.distanceTo(p)
           const dot = ray.dot(temp.subVectors(p, player).normalize())
           if (passed < kit.carry.length && !other.dead && d < 13 && dot > 0.996) {
-            impact(other, true, kit.carry[passed++] * volley.right)
+            const carry = kit.carry[passed++]
+            impact(other, true, carry * volley.right, false, false, undefined, undefined, passed)
             continue
           }
           if (pierce && !other.dead && d < 13 && dot > 0.996) {
-            impact(other, true, 0.55 * volley.right)
+            impact(other, true, 0.55 * volley.right, false, false, undefined, undefined, 1)
             pierce = false
             continue
           }

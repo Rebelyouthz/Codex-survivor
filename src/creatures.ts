@@ -1,14 +1,16 @@
+import { MeshyMotionBank } from './meshyBank.ts'
 import { remainsFar } from './remains.ts'
 import { isTrialManual } from './trialArms.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
+import { selectMeshyAction, type MeshyTrack } from './meshyAction.ts'
 import { channelRadius, intensity, pressureAt, transfer, widening } from './woundTrack.ts'
-import { Recoil, frozenTilt, characterPose, collapsePose, releaseAccent, strikeClock, strikePose, strideArms } from './characterMotion.ts'
+import { Recoil, frozenTilt, releaseAccent } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { fieldSpec, RAIDERS } from './raiders.ts'
-import { BREEDS, due, guises, SPECIES, type Breed, type Species } from './bestiary.ts'
+import { BREEDS, due, guises, SPECIES, type Breed, type Species, type Strike } from './bestiary.ts'
 import { ContactMotion, contract } from './contactMotion.ts'
 import { Conduction, roundStatus } from './electric.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
@@ -23,8 +25,8 @@ import {
   uploadRows,
 } from './creatureShader.ts'
 import { LIMB, planDemise, stream, type Demise } from './demise.ts'
-import { bodyFile, mediaFile } from './media.ts'
-import { blend, layer, CORE_JOINTS, MAX_JOINTS, MotionLibrary, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
+import { bodyFile } from './media.ts'
+import { blend, layer, CORE_JOINTS, MAX_JOINTS, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
 import { Ragdoll, WHOLE } from './ragdoll.ts'
 import { reaction } from './reaction.ts'
 import { DevilBats } from './devilBat.ts'
@@ -67,6 +69,11 @@ export interface CreatureEffects {
 /** How long before the blow a plain foe starts to raise its weapon, and how long it follows through. */
 const RAISE = { near: 0.35, far: 0.36 }
 const FOLLOW = 0.5
+// A second weapon line for sentries whose ordinary attack timer has no
+// named counter. Use the same move identifiers as the imported tracks.
+const COUNTER: Partial<Record<Breed, ClipName>> = {
+  acolyte: 'slash', reptile: 'sword', skeleton: 'chop', hexer: 'howl',
+}
 
 interface Segment {
   c: number[]
@@ -344,6 +351,7 @@ export class CreatureBatch {
 class Rig {
   readonly breed: Breed
   readonly species: Species
+  readonly motion: MeshyMotionBank
   readonly skeleton: Skeleton
   readonly count: number
   /** The first loose joint, 0 or less for none. Every joint after it hangs from the one before. */
@@ -359,11 +367,15 @@ class Rig {
   skin = new Float32Array(0)
   readonly textures: THREE.Texture[] = []
 
-  constructor(breed: Breed, scene: THREE.Group, library: MotionLibrary) {
+  constructor(breed: Breed, scene: THREE.Group, motion: MeshyMotionBank) {
     const data = scene.userData as { joints: number[][]; parents: number[]; fragments: Segment[]; tail: number }
     this.breed = breed
     this.species = SPECIES[breed]
-    this.skeleton = new Skeleton(data.joints, data.parents, library.rest, breed === 'mantid' ? 0.45 : 0)
+    this.motion = motion
+    // Keep accessory joints (tails) beyond the avatar's shared joint palette.
+    // Motion frames are already in this character's own service bind space.
+    const bind = motion.joints.concat(data.joints.slice(CORE_JOINTS))
+    this.skeleton = new Skeleton(bind, data.parents, bind)
     this.count = data.joints.length
     this.tail = data.tail
     this.cloth = !!this.species.cloth
@@ -381,6 +393,7 @@ class Rig {
     const near = unpack(found.near)
     await work.breath()
     const far = unpack(found.far)
+    this.motion.dress(near, far)
     await work.breath()
     const source = found.near.material
     for (const t of [source.map, source.normalMap, source.roughnessMap])
@@ -549,6 +562,8 @@ class Mover {
   /** Which way each strike is played; alternates between blows. */
   strikeMirror = false
   strikeClip: ClipName = 'claw'
+  strikeTake?: MeshyTrack
+  strikeCount = 0
   alternate = false
   nextAlternate = false
   strikeAt = 0
@@ -557,6 +572,8 @@ class Mover {
   readonly strikeHistory = new Float32Array(4 * CORE_JOINTS)
   striking = false
   hitClip: ClipName = 'hitGut'
+  hitTake?: MeshyTrack
+  hitCount = 0
   hitAt = 9
   hitLength = 0.5
   readonly recoil = new Recoil()
@@ -603,6 +620,19 @@ class Mover {
   recentCut = 0
   bleed = 0
   readonly tint = new Float32Array(3)
+  /** Resolve once at the beginning of a warning, even if the body is off camera. */
+  startStrike(rig: Rig, clip: ClipName, shape?: Strike['shape']) {
+    this.strikeHistory.fill(0)
+    this.strikeClip = clip
+    const move = this.alternate && rig.breed === 'quiet' && clip === 'shoot' ? 'counter' : clip
+    const track = selectMeshyAction(rig.motion.takes, {
+      body: rig.breed, action: 'attack', move, strike: {clip, shape},
+      seed: this.seed + this.strikeCount++, previous: this.strikeTake?.clip,
+    })
+    // The Host's kneel is a vulnerable window, never a generic attack.
+    this.strikeTake = clip === 'dieKnees' && !track?.tags?.length ? undefined : track
+  }
+
   reset(enemy: Enemy, breed: Breed) {
     this.generation = enemy.generation
     this.breed = breed
@@ -622,6 +652,8 @@ class Mover {
     this.warned = this.alternate = false
     this.nextAlternate = this.seed < 20
     this.strikeClip = styled.strikes[0].clip
+    this.strikeTake = this.hitTake = undefined
+    this.strikeCount = this.hitCount = 0
     this.look = this.shoveX = this.shoveZ = this.sag = this.sink = this.tumble = this.height = 0
     this.sway.fill(0)
     this.size = SPECIES[breed].height * (0.94 + r() * 0.13)
@@ -684,6 +716,7 @@ class Part {
   squash = 1
   /** The scripted part of a death. Loose limbs have none. */
   plan?: Demise
+  deathTake?: MeshyTrack
   readonly pose = new Pose()
   x = 0
   y = 0
@@ -769,8 +802,6 @@ export class Creatures {
   private readonly shared: SharedUniforms = { palette: { value: this.texture }, clock: { value: 0 } }
   private readonly rigs = new Map<Breed, Rig>()
   private readonly loading = new Set<Breed>()
-  private library?: MotionLibrary
-  private libraryRequest?: Promise<MotionLibrary>
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   private readonly movers = Array.from({ length: BODIES }, () => new Mover())
   private readonly parts = Array.from({ length: PARTS }, () => new Part())
@@ -789,7 +820,6 @@ export class Creatures {
     this.texture.needsUpdate = true
   }
 
-  /** Fetch a breed ahead of its first appearance. Safe to call every frame. */
   /** The bodies still to come, and the one being unpacked. Two at once would share one frame's hitch. */
   private readonly queue: Breed[] = []
   private unpacking = false
@@ -852,26 +882,31 @@ export class Creatures {
   }
   private async unpack(breed: Breed) {
     try {
-      this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
-        .then((r) => r.arrayBuffer())
-        .then((data) => (this.library = new MotionLibrary(data)))
       const { url, small } = bodyFile(breed, this.slim)
       let mark = performance.now()
       const lap = () => {
         const from = mark
         return (mark = performance.now()) - from
       }
-      const [library, file] = await Promise.all([this.libraryRequest, this.loader.loadAsync(url)])
+      // A stale mobile asset may be missing while a deploy rolls out.
+      // Keep exactly this rig, and reduce the full texture after loading.
+      let downsample = this.slim && !small
+      const surface = this.loader.loadAsync(url).catch(error => {
+        if (!small) throw error
+        downsample = true
+        return this.loader.loadAsync(bodyFile(breed, false).url)
+      })
+      const [file, motion] = await Promise.all([surface, MeshyMotionBank.load(breed)])
       if (this.disposed) return
       const landing: Landing = { name: breed, fetch: lap(), rig: 0, maps: 0, shaders: 0, worst: 0 }
       const work = new Slices(() => this.pause, this.onWork)
-      const rig = new Rig(breed, file.scene, library)
+      const rig = new Rig(breed, file.scene, motion)
       await rig.assemble(file.scene, this.shared, work)
       const body = new THREE.Group()
       body.name = breed
       for (const batch of rig.batches) body.add(batch.mesh)
       this.root.add(body)
-      if (this.slim && !small) for (const texture of rig.textures) await halve(texture)
+      if (downsample) for (const texture of rig.textures) await halve(texture)
       work.start()
       landing.rig = lap()
       const parts: THREE.Object3D[] = [...body.children],
@@ -903,9 +938,8 @@ export class Creatures {
       this.weight += rig.weight()
       this.onLanding?.(landing)
     } catch (error) {
-      // Another body stands in, and a later wave tries again.
+      // Keep the breed unavailable until a later wave can retry its own rig.
       console.warn('Creature unavailable:', breed, error)
-      this.libraryRequest = this.library ? this.libraryRequest : undefined
       setTimeout(() => {
         this.loading.delete(breed)
         this.rehearsed = 0
@@ -915,64 +949,21 @@ export class Creatures {
   ready(breed: Breed) {
     return breed === 'mothman' ? this.bats.surface.ready : this.rigs.has(breed)
   }
-  /** Bodies a fight has asked for in vain, and since when. */
-  private readonly missed = new Map<Breed, number>()
-  /**
-   * May this breed step into the fight? A body that is on its way is waited for, but not for ever: after five
-   * seconds one that is already here goes in its place.
-   */
-  welcome(breed: Breed, now = performance.now()) {
+  /** Only a fully loaded body with its own performance is eligible to spawn. */
+  welcome(breed: Breed) {
     if (this.ready(breed)) return true
     this.prepare(breed)
-    if (breed === 'mothman') return false
-    const since = this.missed.get(breed) ?? now
-    this.missed.set(breed, since)
-    return now - since > 5000 && !!this.standIn(breed)
+    return false
   }
-  /** The loaded body most like the one that is missing: the same kind of fighter first, then the same size. */
-  private standIn(breed: Breed) {
-    const { kind, height, armed } = SPECIES[breed]
-    let best: Breed | undefined,
-      least = Infinity
-    for (const other of this.rigs.keys()) {
-      const that = SPECIES[other]
-      // These have parts or manners that belong to them alone.
-      if (other === 'mothman' || other === 'bockfot' || other === 'king') continue
-      const off = Math.abs(that.height - height) + (that.kind === kind ? 0 : 0.6) + (!that.armed === !armed ? 0 : 0.8)
-      if (off < least) {
-        least = off
-        best = other
-      }
-    }
-    return best
-  }
-  /** The body someone was drawn with last, if it still is the same someone. */
-  private worn(id: number | undefined, generation: number | undefined) {
-    const m = id === undefined ? undefined : this.movers[id % BODIES]
-    return m && m.breed && m.generation === generation && this.rigs.has(m.breed) ? m.breed : undefined
-  }
-  /** The body a foe has right now: its own, or the one that stands in until that one has arrived. */
+
   bodyOf(enemy: Pick<Enemy, 'id' | 'generation' | 'breed' | 'guise'>) {
     const own = enemy.breed ?? enemy.guise
-    if (own === 'mothman') return own
-    return own && (this.worn(enemy.id, enemy.generation) ?? (this.rigs.has(own) ? own : undefined))
+    return own && (own === 'mothman' || this.rigs.has(own)) ? own : undefined
   }
-  /** The body an event speaks of. */
+
   bodyIn(event: CombatEvent) {
     const own = event.breed ?? event.guise
-    if (own === 'mothman') return own
-    return own && (this.worn(event.targetId, event.targetGeneration) ?? (this.rigs.has(own) ? own : undefined))
-  }
-  /** Which body to draw a foe with. One that has started with a face keeps it to the end. */
-  private wear(enemy: Enemy, own: Breed, stage: number) {
-    const worn = this.worn(enemy.id, enemy.generation)
-    if (worn) return worn
-    if (this.rigs.has(own)) return own
-    this.prepare(own)
-    if (!enemy.breed)
-      for (const role of [!!enemy.swarm, !enemy.swarm])
-        for (const other of guises(enemy.kind, role, stage)) if (this.rigs.has(other)) return other
-    return this.standIn(own) ?? own
+    return own && (own === 'mothman' || this.rigs.has(own)) ? own : undefined
   }
 
   /** Start a frame. Everything drawn afterwards claims its own run of the palette. */
@@ -994,21 +985,19 @@ export class Creatures {
   }
 
   /** Draw a living creature. Returns false while its body is still loading. */
-  live(enemy: Enemy, heading: number, dt: number, visible = true, stage = 1) {
-    const own = enemy.breed ?? enemy.guise
-    if (!own) return false
-    if (own === 'mothman') return this.bats.live(enemy, heading, dt, visible, this.gore)
-    const breed = this.wear(enemy, own, stage)
+  live(enemy: Enemy, heading: number, dt: number, visible = true) {
+    const breed = enemy.breed ?? enemy.guise
+    if (!breed) return false
+    if (breed === 'mothman') return this.bats.live(enemy, heading, dt, visible, this.gore)
     const rig = this.rigs.get(breed)
-    if (!rig || !this.library) {
+    if (!rig) {
       this.prepare(breed)
       return false
     }
     const m = this.movers[enemy.id % BODIES]
     if (m.generation !== enemy.generation || m.breed !== breed) {
       m.reset(enemy, breed)
-      // Whoever stands in for another stands as tall.
-      m.size *= ((enemy.bulk ?? 1) * SPECIES[own].height) / SPECIES[breed].height
+      m.size *= enemy.bulk ?? 1
     }
     m.contact = -1
     this.advance(m, rig, enemy, heading, dt)
@@ -1106,16 +1095,13 @@ export class Creatures {
       // Feet also move when a body only turns on the spot.
       const step = m.pace + Math.abs(m.look) * 0.5 * (1 - m.walk)
       const relative = step / m.size
-      const clips = this.library!.clips
-      m.run = species.run ? damp(m.run, smoothstep(relative, 0.95, 1.6), 7, dt) : 0
+      const bank = rig.motion
+      m.run = damp(m.run, smoothstep(relative, 0.95, 1.6), 7, dt)
       m.walk = damp(m.walk, smoothstep(relative, 0.04, 0.32), 9, dt)
       const crawling = enemy.lostLeg ? 1 : 0
       m.crawl = damp(m.crawl, crawling, 7, dt)
-      const stride = lerp(
-        lerp(clips[species.walk].stride, species.run ? clips[species.run].stride : 1, m.run),
-        clips.crawl.stride,
-        m.crawl,
-      )
+      const ground = lerp(bank.walk.stride, bank.run.stride, m.run)
+      const stride = lerp(ground, bank.crawl.stride, m.crawl)
       m.phase = fract(m.phase + (step * dt * ahead) / (stride * m.size) + 1)
     }
     m.x = enemy.x
@@ -1142,22 +1128,24 @@ export class Creatures {
     this.pull(s, 10, m.walk * 0.24 + Math.sin(m.clock * 1.3) * 0.07, 40, 6, dt)
 
     if (enemy.strike !== undefined) {
-      // The blow is its own, whoever's body it wears.
       const { strikes } = enemy.breed ? fieldSpec(enemy.breed, enemy.raider) : species
       const strike = strikes[enemy.strike] ?? strikes[0]
-      if (!m.striking) {
+      if (!m.striking || m.strikeClip !== strike.clip) {
         m.striking = true
-        m.strikeHistory.fill(0)
-        m.strikeClip = strike.clip
+        m.startStrike(rig, strike.clip, strike.shape)
         // A creature that lost an arm strikes with the other one. A weapon stays in its hand.
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && rig.breed !== 'frostseer' && !m.strikeMirror
       }
-      const contact = this.library!.clips[strike.clip].contact
       const t = enemy.strikeTime ?? 0
-      m.strikeAt = strikeClock(strike.clip,t,strike.windup,contact)
+      const track = m.strikeTake
+      // The import's own anticipation and release meet the exact damage tick.
+      // Keep the strike and recovery durations entirely on the simulation clock.
+      if (track) m.strikeAt = t < strike.windup
+        ? track.contact * t / strike.windup
+        : lerp(track.contact, track.seconds, Math.min(1, (t - strike.windup) / strike.recovery))
       const left = strike.windup + strike.recovery - t
       m.strikeWeight = damp(m.strikeWeight, smoothstep(left, 0, 0.24), 16, dt)
-    } else if (enemy.guise === 'bockfot') this.follow(m, enemy, dt)
+    } else if (enemy.guise === 'bockfot') this.follow(m, rig, enemy, dt)
     else if (!enemy.breed) this.duel(m, rig, enemy, dt)
     else {
       m.striking = false
@@ -1231,9 +1219,7 @@ export class Creatures {
     const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
     const close = distance < (far ? 10.4 : enemy.radius + 0.95)
     if (m.after < FOLLOW && !warned) {
-      // Ease out of heavy contact before the hips regain their stride.
-      const speed = m.strikeClip === 'swing' ? .78 + .37 * smoothstep(m.after, .05, .28) : 1.15
-      m.strikeAt = this.library!.clips[m.strikeClip].contact + m.after * speed
+      if (m.strikeTake) m.strikeAt = lerp(m.strikeTake.contact, m.strikeTake.seconds, m.after / FOLLOW)
       m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
     } else if (warned || (close && enemy.attackTimer < lead && !enemy.warden)) {
       if (!m.striking) {
@@ -1241,24 +1227,23 @@ export class Creatures {
         // A body first seen during the warning blends straight into
         // guard. Never compress an entire overhead swing into 0.27 s.
         m.prepared = warned ? .48 : 0
-        m.strikeHistory.fill(0)
         // A one-armed legionary needs its remaining hand for the sword.
         m.alternate = m.nextAlternate && !(m.lostArm && rig.breed === 'skeleton')
-        m.strikeClip = enemy.volley
+        const clip = enemy.volley
           ? enemy.volley.slam ? 'slam'
             : enemy.guise === 'king' ? 'swing'
             : enemy.guise === 'jotun' ? (enemy.volley.inward ? 'swing' : 'chop')
             : enemy.volley.flank ? 'cast' : 'cut'
-          : m.alternate && rig.species.counter ? rig.species.counter : strike.clip
+          : m.alternate ? rig.species.counter ?? COUNTER[rig.breed] ?? strike.clip : strike.clip
+        m.startStrike(rig, clip, enemy.volley ? undefined : strike.shape)
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
       }
-      const { contact } = this.library!.clips[m.strikeClip]
+      const contact = m.strikeTake?.contact ?? 0
       // A sentry can enter range at any point in its cooldown. Preserve
       // the lift it actually made when the warning starts. Guessing a
       // 270 ms warning rewound the longer opening and heavy attacks.
       if (enemy.volley) {
-        const windup = enemy.volley.windup
-        m.strikeAt = strikeClock(m.strikeClip, windup - enemy.telegraph, windup, contact)
+        m.strikeAt = contact * clamp(1 - enemy.telegraph / enemy.volley.windup, 0, 1)
       } else if (!warned) {
         const ready = smoothstep(lead - enemy.attackTimer, 0, lead)
         m.prepared = ready * (m.strikeClip === 'slash' ? .46 : .6)
@@ -1266,11 +1251,7 @@ export class Creatures {
       } else {
         const duration = enemy.warningDuration || enemy.telegraph
         const u = clamp(1 - enemy.telegraph / duration, 0, 1)
-        // These captures accelerate sharply in the last fifth of their
-        // arc. Give the wrist travel a little more of the warning.
-        const heavy = m.strikeClip === 'swing' || m.strikeClip === 'chop' || m.strikeClip === 'slash'
-        const phase = u * (1 + (heavy ? .55 : -.25) * (1 - u))
-        m.strikeAt = contact * lerp(m.prepared, 1, phase)
+        m.strikeAt = contact * lerp(m.prepared, 1, u)
       }
       m.strikeWeight = damp(m.strikeWeight, 1, warned ? 15 : 10, dt)
       return
@@ -1279,20 +1260,23 @@ export class Creatures {
   }
 
   /** The host is told by his evening what to do. One gesture is let go of before the next begins. */
-  private follow(m: Mover, enemy: Enemy, dt: number) {
+  private follow(m: Mover, rig: Rig, enemy: Enemy, dt: number) {
     const clip = enemy.gesture
+    const fresh = !m.striking
     m.striking = !!clip
     if (!clip || (clip !== m.strikeClip && m.strikeWeight > 0.1)) {
       m.strikeWeight = damp(m.strikeWeight, 0, clip ? 26 : 10, dt)
       m.strikeAt += dt
       return
     }
-    const { contact } = this.library!.clips[clip],
+    if (fresh || m.strikeClip !== clip) m.startStrike(rig, clip)
+    const contact = m.strikeTake?.contact ?? 0,
       beat = enemy.beat ?? 0
-    if (m.strikeClip !== clip || m.strikeWeight < .01) m.strikeHistory.fill(0)
-    m.strikeClip = clip
     m.strikeMirror = false
-    m.strikeAt = beat < 1 ? contact * beat : contact + beat - 1
+    // The vulnerability beat in Host.pose runs 1 → 1.42 → 1. It is the
+    // depth of a kneel. Scrub the service take down and back up with it.
+    m.strikeAt = clip === 'dieKnees' ? contact * clamp((beat - 1) / .42, 0, 1)
+      : beat < 1 ? contact * beat : contact + beat - 1
     m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)
   }
 
@@ -1332,51 +1316,29 @@ export class Creatures {
     s[i] = clamp(s[i] + s[i + 1] * step, -1.1, 1.1)
   }
 
+  /** One shared distance clock keeps walk and run on the same foot during a transition. */
+  private gait(m: Mover, bank: MeshyMotionBank) {
+    const { idle, walk, run, crawl } = bank
+    if (m.crawl >= .99) return bank.sample(crawl, m.phase * crawl.seconds, poseA, m.lostLeg < 0)
+    if (m.walk <= .01) bank.sample(idle, m.clock, poseA, m.mirror)
+    else {
+      const base = m.run >= .99 ? run : walk
+      bank.sample(base, m.phase * base.seconds, poseA, m.mirror)
+      if (m.run > .01 && m.run < .99)
+        blend(poseA, bank.sample(run, m.phase * run.seconds, poseB, m.mirror), m.run)
+      if (m.walk < .99) blend(poseA, bank.sample(idle, m.clock, poseB, m.mirror), 1 - m.walk)
+    }
+    if (m.crawl > .01) blend(poseA, bank.sample(crawl, m.phase * crawl.seconds, poseB, m.lostLeg < 0), m.crawl)
+    return poseA
+  }
+
   /** Build the pose of a living creature in `poseA`, then place it in the world. */
   private compose(m: Mover, rig: Rig, enemy: Enemy) {
-    const library = this.library!,
-      species = enemy.raider ? RAIDERS[enemy.raider] : rig.species,
-      skeleton = rig.skeleton,
-      { clips } = library
-    const pose = library.sample(species.walk, m.phase * clips[species.walk].seconds, poseA, m.mirror)
-    if (m.run > 0.01 && species.run)
-      blend(pose, library.sample(species.run, m.phase * clips[species.run].seconds, poseB, m.mirror), m.run)
-    if (m.walk < 0.99) {
-      // Standing still is a held breath, never a frozen frame.
-      // A call starts with the elbows already flared. Rest on the neutral
-      // stance instead so slowing to a stop never reads as an attack.
-      const idle = library.sample(species.idle ?? 'stand', m.clock, poseB, m.mirror)
-      swing(idle, 1, 15, 0, 0, 1, 0.03 * Math.sin(m.clock * 1.9 + m.seed))
-      blend(pose, idle, 1 - m.walk)
-    }
-    if (m.crawl > 0.01)
-      blend(pose, library.sample('crawl', m.phase * clips.crawl.seconds, poseB, m.lostLeg < 0), m.crawl)
-    const breath = Math.sin(m.clock * (1.7 + 0.5 * fract(m.seed)) + m.seed)
-    if (species.hunch) {
-      const lean = -species.hunch * (0.8 + 0.4 * fract(m.seed * 7)) * (1 - m.crawl)
-      swing(pose, 1, 15, 0, 0, 1, lean * 0.5)
-      swing(pose, 3, 15, 0, 0, 1, lean * 0.5)
-      swing(pose, 4, 5, 0, 0, 1, -lean * 0.95)
-    }
-    swing(pose, 3, 15, 0, 0, 1, breath * 0.022)
-    strideArms(pose, rig.breed, skeleton, m.walk, m.run, 1 - m.crawl)
-    if (m.strikeWeight > 0.01) {
-      const take = library.sample(m.strikeClip, m.strikeAt, poseB, m.strikeMirror)
-      // The simulation carries a leap across the ground; the clip only shapes it.
-      if (m.strikeClip === 'pounce') take.x *= 0.12
-      if (m.strikeClip === 'cast') this.summon(take, m)
-      if (enemy.raider && enemy.strike !== undefined) {
-        const press = 1 - smoothstep(m.strikeAt, clips[m.strikeClip].contact * .73, clips[m.strikeClip].contact)
-        if (enemy.raider === 'thornbinder') {
-          // Draw both darts apart, then bring the wrists together at release.
-          swing(take, 7, 10, 1, 0, 0, .51 * press)
-          swing(take, 12, 15, 1, 0, 0, -.51 * press)
-        } else if (m.strikeClip === 'sword') {
-          // Load on the back foot before driving a low, straight blade.
-          swing(take, 1, 15, 0, 0, 1, .19 * press - .13)
-          swing(take, 3, 15, 0, 1, 0, -.26 * press)
-        }
-      }
+    const species = enemy.raider ? RAIDERS[enemy.raider] : rig.species
+    const { skeleton, motion: bank } = rig
+    const pose = this.gait(m, bank)
+    if (m.strikeWeight > 0.01 && m.strikeTake) {
+      const take = bank.sample(m.strikeTake, m.strikeAt, poseB, m.strikeMirror)
       // Legs keep walking under a light swipe; heavy blows take the whole body.
       const light =
         m.strikeClip === 'claw' ||
@@ -1388,19 +1350,17 @@ export class Creatures {
       blend(pose, take, w * whole, 0, 1, m.strikeHistory)
       blend(pose, take, w, 1, 16, m.strikeHistory)
       blend(pose, take, w * whole, 16, CORE_JOINTS, m.strikeHistory)
-      strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w, m.alternate)
-      if (rig.armed && light !== true) this.drive(pose, m, w, enemy.breed ? 0.7 : 1)
     }
     if (m.hitAt < m.hitLength && m.hitWeight > 0) {
       const u = m.hitAt / m.hitLength
       const contact = m.contactMotion
       const w = m.hitWeight * contact.base * smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.45, 1))
-      layer(
-        pose,
-        library.sample(m.hitClip, u * (m.hitClip === 'stagger' ? .79 : .5), poseB, m.hitMirror),
-        library.sample(m.hitClip, 0, poseC, m.hitMirror),
-        w,
-      )
+      if (m.hitTake && w > 0) {
+        // Add only the change from the take's first frame. Preserve the active
+        // weapon swing, rather than snapping to the hit capture's guard pose.
+        layer(pose, bank.sample(m.hitTake, u * m.hitTake.seconds, poseB, m.hitMirror),
+          bank.sample(m.hitTake, 0, poseC, m.hitMirror), w)
+      }
       m.recoil.pose(pose, u, w)
       contact.pose(pose, u, m.hitWeight, m.to, false)
       bodyReaction(pose, rig.breed, false, u, m.recoil.side, w * Math.min(1, .34 + .52 * m.recoil.jolt) * (1 - .75 * m.frost))
@@ -1417,8 +1377,6 @@ export class Creatures {
       swing(pose, 3, 15, 0, 1, 0, eyes * 0.22)
       swing(pose, 4, 5, 0, 1, 0, eyes * 0.42)
     }
-    const flinch=m.hitLength>0&&m.hitAt<m.hitLength?Math.sin(Math.PI*m.hitAt/m.hitLength)*m.hitWeight:0
-    characterPose(pose,rig.breed,m.phase,m.walk,m.strikeWeight,flinch,1-m.crawl,skeleton)
     this.behold(pose, m, enemy)
     this.give(pose, m)
     if (m.shock > 0.05) contract(pose, m.clock, m.shock * .8, m.to)
@@ -1522,46 +1480,6 @@ export class Creatures {
     }
   }
 
-  /** Put the body behind a swing: the shoulder draws back, then the hips step in and the trunk follows through. */
-  private drive(pose: Pose, m: Mover, weight: number, share: number) {
-    const { contact } = this.library!.clips[m.strikeClip]
-    const wound = smoothstep(m.strikeAt, 0, contact * 0.62) * (1 - smoothstep(m.strikeAt, contact * 0.72, contact))
-    const thrown =
-      smoothstep(m.strikeAt, contact * 0.74, contact + 0.05) *
-      (1 - smoothstep(m.strikeAt, contact + 0.18, contact + 0.62))
-    const w = weight * share
-    const hand = m.strikeMirror ? -1 : 1
-    swing(pose, 1, 15, 0, 1, 0, (0.55 * thrown - 0.42 * wound) * w * hand)
-    swing(pose, 1, 15, 0, 0, 1, (0.14 * wound - 0.3 * thrown) * w)
-    swing(pose, 4, 5, 0, 1, 0, (0.36 * wound - 0.42 * thrown) * w * hand)
-    // The weapon hand passes through the target instead of stopping at it.
-    const arm = m.strikeMirror ? 7 : 12
-    if (m.strikeClip === 'cut') swing(pose, arm, arm + 3, 0, 0, 1, (0.2 * wound - 0.75 * thrown) * w)
-    // One foot goes forward with the blow.
-    const thigh = m.strikeMirror ? 20 : 16
-    swing(pose, thigh, thigh + 3, 0, 0, 1, 0.42 * thrown * w)
-    swing(pose, thigh + 1, thigh + 3, 0, 0, 1, -0.3 * thrown * w)
-    swing(pose, thigh + 2, thigh + 3, 0, 0, 1, -0.12 * thrown * w)
-    pose.x += (0.13 * thrown - 0.03 * wound) * w
-  }
-
-  /** Both arms rise slowly, then snap towards the target. */
-  private summon(pose: Pose, m: Mover) {
-    const contact = this.library!.clips.cast.contact
-    const rise = smoothstep(m.strikeAt, 0, contact * 0.62),
-      throwing = smoothstep(m.strikeAt, contact * 0.8, contact)
-    const settle = 1 - smoothstep(m.strikeAt, contact + 0.15, contact + 0.6)
-    const raise = (0.9 * rise + 0.75 * throwing) * settle
-    // One with a staff lifts the staff; its other hand only helps.
-    const off = SPECIES[m.breed!].armed ? 0.45 : 1
-    swing(pose, 7, 10, 1, 0, 0, 0.42 * rise * settle * (1 - throwing * 0.7))
-    swing(pose, 12, 15, 1, 0, 0, -0.42 * rise * settle * (1 - throwing * 0.7))
-    swing(pose, 7, 10, 0, 0, 1, raise * off)
-    swing(pose, 12, 15, 0, 0, 1, raise)
-    swing(pose, 1, 15, 0, 0, 1, (0.16 * rise - 0.34 * throwing) * settle)
-    swing(pose, 4, 5, 0, 0, 1, (0.2 * rise - 0.1 * throwing) * settle)
-  }
-
   /** Where on the body a blow landed: writes the sample's index and returns it. */
   private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number, entry = -1) {
     const reverse = entry >= 0
@@ -1641,12 +1559,12 @@ export class Creatures {
     if (event.exitX !== undefined && this.gore > 0) this.wound(m, rig, event, seed, at)
     const round = m.charge.strike(event, m.channel)
     m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
-    this.flinch(m, event, force, !!round, seed, rig.species.height)
+    this.flinch(m, event, force, !!round, seed, rig.species.height, rig.motion)
     this.splash(rig, at, m, event, force * transfer(event))
     return true
   }
 
-  private flinch(m: Mover, event: CombatEvent, force: number, charged: boolean, seed: number, height: number) {
+  private flinch(m: Mover, event: CombatEvent, force: number, charged: boolean, seed: number, height: number, bank?: Rig['motion']) {
     const c = Math.cos(m.yaw), s = Math.sin(m.yaw)
     const along = event.dx * c - event.dy * s, across = event.dx * s + event.dy * c
     const head = event.zone === 'head', leg = event.zone === 'leg'
@@ -1656,6 +1574,9 @@ export class Creatures {
     if (m.hitAt >= .13 || force > m.hitForce * 1.35) {
       const side = event.zone === 'arm' || Math.abs(across) > Math.abs(along)*1.6
       m.hitClip = head ? 'hitHead' : leg || force > .92 ? 'stagger' : side ? 'hitSide' : force > .75 ? 'stagger' : 'hitGut'
+      if (bank) m.hitTake = selectMeshyAction(bank.takes, {
+        body: m.breed!, action: 'hit', event, move: m.hitClip, seed: m.seed + m.hitCount++, previous: m.hitTake?.clip,
+      })
       m.hitMirror = Math.abs(across) > .42 && m.hitClip === 'hitSide'
         ? across < 0 : (event.eccentricity ?? 0) < 0 !== fract(seed) > .82
       m.hitAt = 0
@@ -1863,6 +1784,7 @@ export class Creatures {
     part.rig = rig
     part.shatter = undefined
     part.plan = undefined
+    part.deathTake = undefined
     part.plane.fill(0)
     part.caps.fill(0)
     part.side = 1
@@ -1912,7 +1834,7 @@ export class Creatures {
     const breed = this.bodyIn(event)
     if (breed === 'mothman') return this.bats.fell(event, distance, this.gore)
     const rig = breed && this.rigs.get(breed)
-    if (!breed || !rig || !this.library) return false
+    if (!breed || !rig) return false
     const id = (event.targetId ?? 0) % BODIES
     const m = this.movers[id]
     if (m.generation !== event.targetGeneration || m.breed !== breed) {
@@ -1949,6 +1871,12 @@ export class Creatures {
     const part = this.claimPart(rig)
     this.dress(part, m)
     part.plan = plan
+    // A solid freeze, disintegration or crushing impact goes directly to
+    // physics. A limb detached later must never inherit the body's take.
+    if (plan.frost < .5 && !plan.implode && !plan.crush && !plan.burst)
+      part.deathTake = selectMeshyAction(rig.motion.takes, {
+        body: rig.breed, action: 'death', event, move: plan.clip, seed,
+      })
     part.pose.copy(poseA)
     part.x = m.x
     part.z = m.y
@@ -2202,21 +2130,17 @@ export class Creatures {
 
   /** The performed part of a death: a clip, tremors or a rigid topple. */
   private act(part: Part, plan: Demise, t: number) {
-    const library = this.library!
     const pose = poseA.copy(part.pose)
-    const { skeleton } = part.rig
+    const { skeleton, motion: bank } = part.rig
     const played = t - plan.stand
     const contact = part.contactMotion
-    if (plan.clip && played > 0) {
-      const clip = plan.clip
-      const speed = (clip === 'stagger' ? 1.1 : 1.25) * (plan.frost > .5 ? 1 : contact.pace)
-      blend(pose, library.sample(clip, 0.1 + played * speed, poseB, plan.mirror), smoothstep(played, 0, 0.16), 0, CORE_JOINTS, part.deathHistory)
-    } else if (plan.frost < 0.5 && plan.stand) {
-      // Upright but no longer alive: the knees start to give and the head drops.
-      const give = smoothstep(t, 0, plan.stand + 0.05)
-      swing(pose, 3, 15, 0, 0, 1, -0.24 * give)
-      swing(pose, 4, 5, 0, 0, 1, -0.42 * give)
-      pose.low -= 0.025 * give
+    if (part.deathTake && played > 0) {
+      // Capture the first loss of balance, then let the existing release,
+      // cuts and impulse drive the fall. Never rush a long take into a blast.
+      const take = part.deathTake
+      const at = Math.min(take.seconds, played * contact.pace)
+      blend(pose, bank.sample(take, at, poseB, plan.mirror),
+        smoothstep(played, 0, .13), 0, CORE_JOINTS, part.deathHistory)
     }
     if (plan.rattle && !part.shock && plan.frost < .5) {
       // A mechanical rebound runs from the chest into the neck. Use
@@ -2227,7 +2151,6 @@ export class Creatures {
     }
     if (plan.frost < .5 && !plan.implode && !plan.crush && !plan.burst) {
       const phase = smoothstep(t, 0, Math.max(.15, plan.stand + plan.hold))
-      collapsePose(pose, part.rig.breed, phase)
       bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, .8)
       const span = clamp(plan.stand + plan.hold + .08, .24, .81)
       contact.pose(pose, t / span, Math.min(1, 1.1 / part.rig.species.bulk), part.to, true)

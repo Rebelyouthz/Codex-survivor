@@ -135,9 +135,9 @@ export class RingView {
     return this.body.ready
   }
   prepare() {
+    this.body.load()
     if (!this.requested) {
       this.requested = true
-      this.body.load()
       this.fx = new RingEffects()
       this.stage = new RingStage()
       this.root.add(this.fx.root, this.stage.root)
@@ -201,7 +201,7 @@ export class RingView {
       this.previous = d
     }
     this.prepare()
-    actors.ringReady = this.ready
+    sim.ringBodyReady = this.ready
     const door = sim.objectives[3]
     this.step.visible = sim.activeObjective === door
     this.step.position.set(door.x, 0, door.y)
@@ -266,11 +266,8 @@ export class RingView {
         block.position.lerp(grip, lift)
         block.position.y += sin(lift * PI) * 2.22
         block.rotation.set(0.03 + pitch - lift * 0.54, yaw + lift * PI, -0.024 + roll + lift * 0.28, 'YXZ')
-        if (swing) {
-          const f = this.flight.place(d, grip, block.position)
-          block.rotation.x -= f * (hurl ? PI * 2.35 : 1.1)
-          block.rotation.y += f * 1.03
-        }
+        if (swing) this.flight.place(d, grip, block.position, this.body.shaft, block.quaternion)
+        else block.quaternion.slerp(this.body.shaft, lift)
         // Let the existing key light ride the carving from lift to impact.
         this.fire.position.lerp(this.offset.copy(block.position).setY(block.position.y + 0.79), wind)
       }

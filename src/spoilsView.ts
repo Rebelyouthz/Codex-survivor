@@ -746,6 +746,10 @@ export class SpoilsView {
     this.root.add(this.wing.mesh)
   }
 
+  get scarabReady() {
+    return !!this.body && !!this.wing && !this.closed
+  }
+
   // The first scarab cannot arrive before 65 s. Keep it off the launch path.
   private async prepareScarab() {
     this.scarabLoading = true

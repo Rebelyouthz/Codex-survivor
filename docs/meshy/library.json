@@ -1,0 +1,217 @@
+{
+  "brace": {
+    "breed": "skeleton",
+    "id": 89,
+    "task": "01a2c058-1738-72b6-8547-9cc3c701b7d1"
+  },
+  "rest": {
+    "breed": "grey",
+    "id": 0,
+    "task": "01a2c058-198f-7413-9dcc-a79e498f23fd"
+  },
+  "crawl": {
+    "breed": "rimejaw",
+    "id": 340,
+    "task": "01a2c058-1bc5-70e4-9372-19aa16390d97"
+  },
+  "slash": {
+    "breed": "bones",
+    "id": 219,
+    "task": "01a2c057-dfa9-763d-8586-d69032ee1d83"
+  },
+  "sweep": {
+    "breed": "mantid",
+    "id": 99,
+    "task": "01a2c058-30fb-7280-99ce-0bd96811b63e"
+  },
+  "cut": {
+    "breed": "visitor",
+    "id": 240,
+    "task": "01a2c058-2e0e-714a-853d-866c4531e5a2"
+  },
+  "bash": {
+    "breed": "jotun",
+    "id": 128,
+    "task": "01a2c058-3342-758d-9038-f02d759c84f4"
+  },
+  "chop": {
+    "breed": "troll",
+    "id": 242,
+    "task": "01a2c058-4d23-7230-9299-2bc628d9e32e"
+  },
+  "fist": {
+    "breed": "werewolf",
+    "id": 214,
+    "task": "01a2c058-51e8-7448-bea5-d8d7d7b6f8a7"
+  },
+  "flank": {
+    "breed": "rake",
+    "id": 97,
+    "task": "01a2c058-4f5c-75bd-bd78-bf2322c3274e"
+  },
+  "upper": {
+    "breed": "ashguard",
+    "id": 221,
+    "task": "01a2c058-6fef-7378-a9c8-e67d5bc06c54"
+  },
+  "spin": {
+    "breed": "bockfot",
+    "id": 238,
+    "task": "01a2c058-6dbb-7388-86a0-48f13fb61c96"
+  },
+  "pounce": {
+    "breed": "dogman",
+    "id": 86,
+    "task": "01a2c058-6ba6-760e-bf8e-65d1df58cf62"
+  },
+  "shoot": {
+    "breed": "quiet",
+    "id": 232,
+    "task": "01a2c058-9113-70b7-a2f9-3f1e5cc8b583"
+  },
+  "mage": {
+    "breed": "hexer",
+    "id": 129,
+    "task": "01a2c058-8c3b-769f-a75b-38b81ef32261"
+  },
+  "thunder": {
+    "breed": "grey",
+    "id": 125,
+    "task": "01a2c058-8ece-76b9-8968-df14e9c7ed9d"
+  },
+  "howl": {
+    "breed": "draconian",
+    "id": 386,
+    "task": "01a2c058-a98c-761c-991d-9ca2a1101166"
+  },
+  "ward": {
+    "breed": "cantor",
+    "id": 135,
+    "task": "01a2c058-ac06-773d-b836-c585459266a2"
+  },
+  "jab": {
+    "breed": "dogman",
+    "id": 96,
+    "task": "01a2c058-af07-7577-80b8-aa66bd390083"
+  },
+  "sting": {
+    "breed": "goblin",
+    "id": 90,
+    "task": "01a2c058-b2e7-72da-9b9a-283830f6b98e"
+  },
+  "hurt": {
+    "breed": "acolyte",
+    "id": 178,
+    "task": "01a2c058-b778-7129-8941-accb131973ba"
+  },
+  "stagger": {
+    "breed": "troll",
+    "id": 179,
+    "task": "01a2c058-b546-7572-8ec8-4e5623c1cd32"
+  },
+  "gut": {
+    "breed": "hollow",
+    "id": 171,
+    "task": "01a2c058-c0eb-71a2-96dc-843e4ec3dbd4"
+  },
+  "shock": {
+    "breed": "veil",
+    "id": 172,
+    "task": "01a2c058-bbb4-7469-a17e-65dc9b5f1efc"
+  },
+  "head": {
+    "breed": "rake",
+    "id": 174,
+    "task": "01a2c058-bece-733e-ae1d-07fe5afa3e55"
+  },
+  "face": {
+    "breed": "dogman",
+    "id": 176,
+    "task": "01a2c058-c4dd-753e-a07e-60db499c95a3"
+  },
+  "gun": {
+    "breed": "king",
+    "id": 177,
+    "task": "01a2c058-c99a-705e-a382-ac5faa9e687a"
+  },
+  "back": {
+    "breed": "visitor",
+    "id": 416,
+    "task": "01a2c058-c705-7263-8936-e83c2021f229"
+  },
+  "thrown": {
+    "breed": "goblin",
+    "id": 7,
+    "task": "01a2c058-d275-7475-a9bf-fa2bd275dab0"
+  },
+  "neck": {
+    "breed": "goblin",
+    "id": 173,
+    "task": "01a2c058-ce2a-7727-91eb-f7550ee7f834"
+  },
+  "bow": {
+    "breed": "draugr",
+    "id": 150,
+    "task": "01a2c058-d053-7034-a46c-655025cef0d1"
+  },
+  "fallBack": {
+    "breed": "ashmaw",
+    "id": 183,
+    "task": "01a2c058-e848-730f-b6a7-a6fa74e1027a"
+  },
+  "spine": {
+    "breed": "skeleton",
+    "id": 180,
+    "task": "01a2c058-ea7f-70b9-89b7-b2cb9b2f8006"
+  },
+  "electric": {
+    "breed": "acolyte",
+    "id": 181,
+    "task": "01a2c058-ecf4-75d6-84d2-02669fc5b36f"
+  },
+  "blast": {
+    "breed": "troll",
+    "id": 182,
+    "task": "01a2c059-2db1-715f-a474-1eadf327c54c"
+  },
+  "fallFront": {
+    "breed": "bones",
+    "id": 184,
+    "task": "01a2c059-3333-7008-ada6-3fe5e449ea89"
+  },
+  "slow": {
+    "breed": "jotun",
+    "id": 185,
+    "task": "01a2c059-30c6-711e-8a6b-bcd42889b00c"
+  },
+  "throat": {
+    "breed": "draugr",
+    "id": 186,
+    "task": "01a2c059-573a-70e2-a25b-6861ce9e05fc"
+  },
+  "trip": {
+    "breed": "visitor",
+    "id": 187,
+    "task": "01a2c059-59ad-748b-817a-a58c46324907"
+  },
+  "bleed": {
+    "breed": "frostseer",
+    "id": 188,
+    "task": "01a2c059-5f2c-77ab-a808-b538a97bcacd"
+  },
+  "collapse": {
+    "breed": "devil",
+    "id": 189,
+    "task": "01a2c059-9813-76f1-a8d1-e8af6ccdd19c"
+  },
+  "thump": {
+    "breed": "king",
+    "id": 190,
+    "task": "01a2c059-95b1-7514-8538-e6e0cdedaa7e"
+  },
+  "headfall": {
+    "breed": "vampire",
+    "id": 366,
+    "task": "01a2c059-9a5e-756c-94ff-cf71d191e717"
+  }
+}

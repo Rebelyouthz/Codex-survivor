@@ -10,6 +10,8 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { loadSceneBody } from './media.ts'
+import { SunReactions, sunReactions } from './sunReactions.ts'
+import type { CombatEvent } from './combat.ts'
 
 export const roles = ['cult', 'priest', 'king'] as const
 export type Role = (typeof roles)[number]
@@ -24,7 +26,20 @@ export const bodyFor = (unit: SunEnemy): SunModel => unit === 'jackal' || unit =
 export const moves = ['Walk', 'Run', 'Strike', 'Sweep', 'Hit', 'Fall'] as const
 export type Move = (typeof moves)[number]
 const loader = new GLTFLoader()
-export const loadSun = (role: SunModel | 'lamassu') => loadSceneBody('sun-' + role, loader)
+type SunAsset = GLTF & { reactions?: SunReactions }
+export async function loadSun(role: SunModel | 'lamassu'): Promise<SunAsset> {
+  const [asset, pack] = await Promise.all([
+    loadSceneBody('sun-' + role, loader), role === 'lamassu' ? undefined : sunReactions(),
+  ])
+  if (pack && role !== 'lamassu') {
+    try {
+      return Object.assign(asset, {reactions:new SunReactions(role,asset.scene,pack)})
+    } catch (error) {
+      console.warn('Using the embedded temple reactions for ' + role, error)
+    }
+  }
+  return asset
+}
 
 // Keep one attack per clip. The two long recordings have a hold after
 // Sobek's axe chop and a second cast by Ibis. Share the edits across spawns.
@@ -329,6 +344,9 @@ export class SunBody {
   private ritual: Ritual
   private arc: WeaponArc
   private current?: T.AnimationAction
+  private readonly reactions?: SunReactions
+  private lastHit?: string
+  private contactCount = 0
   private hips: T.Bone
   private response = 0
   private impactTime = 0
@@ -342,8 +360,9 @@ export class SunBody {
   readonly unit: SunEnemy
   readonly crown?: SunCrown
   readonly mantle?: ReturnType<typeof sunMantle>
-  constructor(asset: GLTF, unit: SunEnemy) {
+  constructor(asset: SunAsset, unit: SunEnemy) {
     this.unit = unit
+    this.reactions = asset.reactions
     const role = this.role = rigFor(unit)
     const rig = clone(asset.scene)
     this.root.add(rig)
@@ -387,8 +406,17 @@ export class SunBody {
     }
     this.play('Walk')
   }
-  play(move: Move, seconds = 0, fade = 0.11) {
-    const next = this.actions.get(move)!
+  play(move: Move, seconds = 0, fade = 0.11, event?: Partial<CombatEvent>) {
+    let next = this.actions.get(move)!
+    if (event && this.reactions && (move === 'Hit' || move === 'Fall')) {
+      const clip = this.reactions.select(move === 'Hit' ? 'hit' : 'death', event,
+        this.unit.charCodeAt(0) * 157 + this.contactCount++, this.lastHit)
+      if (clip) {
+        next = this.mixer.clipAction(clip).setLoop(T.LoopOnce,1)
+        next.clampWhenFinished = true
+        if (move === 'Hit') this.lastHit = clip.name
+      }
+    }
     const prior = this.current
     if (prior && prior !== next) {
       if (fade) prior.fadeOut(fade)
@@ -430,15 +458,16 @@ export class SunBody {
       this.hips.position.z = this.base.z
     }
     this.impactTime = Math.max(0, this.impactTime - dt)
-    const impulse = this.response * Math.sin((this.impactTime / this.responseTime) * Math.PI)
+    const captured = (this.move === 'Hit' || this.move === 'Fall') && this.current !== this.actions.get(this.move)
+    const impulse = captured ? 0 : this.response * Math.sin((this.impactTime / this.responseTime) * Math.PI)
     const body = this.root.children[0]
     body.rotation.z = impulse * (this.unit === 'ibis' ? -.28 : this.unit === 'warden' ? .085 : .17)
     body.rotation.x = Math.abs(impulse) * (this.unit === 'sobek' ? .15 : this.unit === 'scribe' ? -.22 : -.12)
     this.ritual.apply(bodyFor(this.unit) === 'priest' ? 'priest' : this.role === 'king' ? 'king' : 'cult', this.root, this.move, this.progress, dt, this.materials)
     const at = contact(this.unit, this.move)
     this.crown?.pose(this.move, this.progress, at, impulse, dt)
-    if (this.move === 'Fall') this.collapse.apply(this.root.children[0], this.progress, this.step)
-    this.arc.sample(this.root, this.blade, bodyFor(this.unit), this.move, this.progress, at)
+    if (this.move === 'Fall' && !captured) this.collapse.apply(this.root.children[0], this.progress, this.step)
+    if (!captured) this.arc.sample(this.root, this.blade, bodyFor(this.unit), this.move, this.progress, at)
     if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
     if (
       this.move === 'Fall' &&

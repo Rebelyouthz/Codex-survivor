@@ -787,7 +787,17 @@ export class Actors {
   private spill = 0
   readonly bestiary = new DenizenRig()
   private readonly weavers = new Weavers(ENEMY_CAPACITY + FALLEN_CAPACITY)
-  private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
+  // Only the recorded lesson dummies use the old articulated shapes. Keep
+  // their geometry, instance buffers and draw-list entries out of live runs.
+  private dummies?: Foes
+  private get foes() {
+    if (!this.dummies) {
+      this.dummies = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
+      this.batches.push(...this.dummies.batches)
+      this.root.add(...this.dummies.batches)
+    }
+    return this.dummies
+  }
   private readonly trail = new BladeTrail()
   private readonly travel = new ShotLight()
   private readonly light = new THREE.PointLight(0xff9933, 0, 6)
@@ -875,7 +885,6 @@ export class Actors {
   private readonly objectiveTicks = batch(ringGeometry(0.98, 1.035, TAU / 32), whiteBasic, 120)
   private readonly objectiveCores = batch(oct, whiteBasic, 50)
   private readonly batches: THREE.InstancedMesh[] = [
-    ...this.foes.batches,
     this.shadows,
     this.shots,
     this.hostileRounds,
@@ -1232,7 +1241,7 @@ export class Actors {
     this.omens.clear()
     this.host?.clear()
     this.weavers.clear()
-    this.foes.clear()
+    this.dummies?.clear()
     this.trail.clear()
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
     this.lastMotion = undefined
@@ -1293,7 +1302,7 @@ export class Actors {
     this.weavers.pieces.dispose()
     this.weavers.batch.dispose()
     this.weavers.heavies.dispose()
-    this.foes.dispose()
+    this.dummies?.dispose()
     this.image?.skeleton.dispose()
     this.image?.material.dispose()
     this.hero.disposeRelics()
@@ -2287,7 +2296,7 @@ export class Actors {
     const x = enemy.x + rightX * side * size * 0.55
     const y = enemy.y + rightY * side * size * 0.55
     const z = enemy.z + size * 0.95
-    if (this.effects.blood > 0 && (enemy.breed ?? enemy.guise) !== 'mothman')
+    if (this.effects.blood > 0 && enemy.practiceDummy)
       this.sever(
         ENEMY_KINDS.indexOf(event.enemyKind),
         'wing',
@@ -2487,7 +2496,7 @@ export class Actors {
       const rigged = creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood)
       if (!rigged) {
         if (weaverEvent(event)) this.weavers.hit(event)
-        else this.foes.hit(event)
+        else if (event.practiceDummy) this.foes.hit(event)
       }
     }
     const fire = event.source === 'flame'
@@ -2579,7 +2588,8 @@ export class Actors {
       if (event.denizen) event = this.bestiary.hit(event, true, this.effects.blood)
       else if (event.bug) this.flies.fell(event)
       else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
-      else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
+      else if (event.hunter) this.hunter.down(event, this.effects.blood)
+      else if (weaverEvent(event) || event.practiceDummy) this.defeat(event, sim, living)
       // Collapse from the feet, but emit at the actual blade / refracted ray contact.
       const finale = sim.finale
       const finishing = finale && event.source === finale.rite.source
@@ -2656,10 +2666,11 @@ export class Actors {
       const rigged = !!event.denizen || !!event.bug || (creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood))
       if (!rigged) {
         if (weaverEvent(event)) this.weavers.hit(event)
-        else this.foes.hit(event)
+        else if (event.practiceDummy) this.foes.hit(event)
       }
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
-      if (!rigged && event.spiderLeg === undefined && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
+      if (!rigged && event.spiderLeg === undefined && enemy?.active && enemy.generation === event.targetGeneration &&
+          (enemy.practiceDummy || isWeaver(enemy)) && (ballistic || cut)) {
         const mark = this.marks[this.nextMark]
         this.nextMark = (this.nextMark + 1) % this.marks.length
         mark.enemy = enemy.id
@@ -4052,7 +4063,6 @@ export class Actors {
     }
   }
 
-  ringReady = false
   private ringClock = -1
   finishPose(d: RingDuel, body: RingBody) {
     const { rig, leftPistol, secondary } = this.hero
@@ -4466,7 +4476,7 @@ export class Actors {
       this.nextDenizenCheck = sim.tick + 60
       void this.bestiary.prepare(sim.burrow.species(sim.stage), this.creatures.crew)
     }
-    const stage = sim.endless ? 1 : sim.stage
+    const stage = sim.realm
     if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(rites[stage - 1].body)
     if (sim.endless && sim.elapsed >= 30 && sim.tick % 60 === 0)
       this.creatures.prepare(rites[Math.min(STAGES, sim.depth + 1) - 1].body)
@@ -4508,11 +4518,12 @@ export class Actors {
         )
       }
     }
-    if (!this.creatures.live(enemy, heading, dt, visible, sim.realm)) return false
+    if (!this.creatures.live(enemy, heading, dt, visible)) return false
     if (!visible) return true
     const r = enemy.radius
     this.draw(this.shadows, enemy.x, enemy.y, 0.016, r * (1.5 - Math.min(0.6, enemy.z * 0.5)), 1, r * 1.35, heading)
-    if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, species.height * 0.7, sim.tick)
+    if (enemy.statusTime > 0 && enemy.statusElement === 'electric')
+      this.arcs(enemy, species.height * (enemy.bulk ?? 1) * 0.67, sim.tick)
     return true
   }
 
@@ -4753,6 +4764,8 @@ export class Actors {
       this.animateHero(sim, dt)
     }
     if (sim.route || sim.endless) this.scout(sim)
+    else if (!sim.perimeter && !sim.pursuit && !sim.passage && (sim.tick <= 1 || sim.tick % 60 === 0))
+      this.creatures.prepare(rites[sim.realm - 1].body)
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
@@ -4877,7 +4890,7 @@ export class Actors {
   private drawEnemies(sim: CombatSim, dt: number, cull: boolean, sample: boolean) {
     for (const enemy of sim.enemies) {
       if (sim.finale && enemy !== sim.finale.foe) continue
-      if (!enemy.active || (this.ringReady && enemy === sim.guardian?.foe)) continue
+      if (!enemy.active || enemy === sim.guardian?.foe) continue
       const ram = enemy.kind === 'ram'
       const aerial = enemy.shrike && !enemy.crippled
       const charging = (ram || aerial) && (enemy.chargeTime ?? 0) > 0
@@ -4958,8 +4971,10 @@ export class Actors {
       if (!risen) {
         const weaver = isWeaver(enemy)
         if (weaver) this.weavers.live(enemy, heading, beat)
-        else if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
+        else if (enemy.hunter) this.hunter.draw(enemy, heading, beat, this.effects.blood)
+        else if (enemy.practiceDummy)
           this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
+        else continue
         if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
         this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram || weaver ? 0.91 : 0.57), heading)
       }
@@ -5736,7 +5751,11 @@ export class Actors {
     // A flickering arc follows each electrified foe, even after the initial flash has faded.
     const pulse = Math.floor(tick / 3) + enemy.id * 11
     if (pulse % 5 > 2) return
-    const p = (isWeaver(enemy) ? this.weavers : this.foes).contact(enemy, this.contactPoint.set(0, 1.14, 0))
+    // A skinned actor never writes the practice rig's joint matrices. Its
+    // discharge follows the same world centre as its body and shadow.
+    const p = isWeaver(enemy) || enemy.practiceDummy
+      ? (enemy.practiceDummy ? this.foes : this.weavers).contact(enemy, this.contactPoint.set(0, 1.14, 0))
+      : this.contactPoint.set(enemy.x, enemy.z + size * .8, enemy.y)
     let x = p.x,
       y = p.z,
       z = p.y + size * 0.69
