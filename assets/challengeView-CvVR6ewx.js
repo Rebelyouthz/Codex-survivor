@@ -1,0 +1,47 @@
+import{ah as g,ak as v,d1 as I,d2 as V,cS as N,d3 as W,I as G,ao as z,d4 as D,d5 as F}from"./progression-DIfMaKZS.js";import{r as x,l as L,m as P,a as J}from"./rewards-BynVJfl7.js";import{p as K,d as Q}from"./goods-BjfJQBRm.js";import{g as X}from"./outfit-BIeLOvYc.js";import{x as Y}from"./equipment-CEWfphd3.js";import"./woundTrack-BLmgeQPe.js";import"./ringbreaker-CA12SDn9.js";import"./bossFootwork-Cj7AMIDs.js";import"./urns-Ci8EOxuL.js";const Z={coins:"coins",tokens:"tokens",parts:"precision parts",weave:"weave",alloy:"alloy",couplings:"couplings",essence:"essence"};function q(l){if(l.kind==="arm"){const d=V(l.id),y=N(d.id)?"Manual":W(d.id)?"Environment":"Auto";return{label:d.title,tag:d.rarity+" · "+y,text:d.description+(N(d.id)?" Leave a holster open in Gear → Weapons, or pick Third Holster from level 5.":""),key:d.id}}if(l.kind==="item"){const d=l.id,y=K(d)?.slot??G[d].slot;return{label:G[d].label,tag:l.rarity+" · "+y,text:z(d)?X(d,l.rarity):Q(d,Y.edge),key:d}}const p=Z[l.kind];return{label:l.amount+" "+(l.amount===1?p.replace(/s$/,""):p),tag:"Camp supply",key:l.kind,text:""}}const E=(l,p)=>l.ledger.claimed.includes(p.id),T=(l,p)=>Math.min(1,p.read(l)/p.target);function ne(l,p,d,y,O,A){if(document.querySelector("dialog.quest-wall"))return;const i=document.createElement("dialog");i.className="quest-wall",i.setAttribute("aria-labelledby","quest-wall-title");const B=g.find(a=>a.id===O)??g.find(a=>a.id===l.state.ledger.tracked);let h=B?.sheet??(x(l.state).length?v.length:0),b=B?.id??"",w=!1,C=!1,k=!1,f="",S=!1;const R=a=>h===v.length?x(a):g.filter(e=>e.sheet===h);function j(a,e){const t=E(a,e),s=!t&&T(a,e)===1,r=t?"earned":s?"ready":"open",c=t?"Earned":s?"Claim":Math.min(e.read(a),e.target)+" / "+e.target,n=a.ledger.tracked===e.id;return`<button data-goal="${e.id}" ${n?"data-pinned":""} aria-label="${n?"Tracked · ":""}${e.title} · ${c}" data-rank="${r}"
+      aria-pressed="${b===e.id}" style="--pct:${T(a,e)*100}%">
+      ${P(e)}<span class="quest-row"><b>${e.title}</b><small>${e.task}</small>
+      <em>${c} · ${q(e.prize).label}</em></span></button>`}function H(a,e){const t=E(a,e),s=t?e.target:Math.min(e.target,e.read(a)),r=s>=e.target,c=q(e.prize),n=a.ledger.featured===e.id,u=a.ledger.tracked===e.id,o=J(a).find(M=>M.goals.includes(e)),m=o?.goals.find(M=>M!==e);return`<article class="quest-record ${S?"new-seal":""}">
+      <div class="quest-copy">
+      <div class="quest-heading">${P(e)}<div>
+      <small>${t?"Medal earned":r?"Complete":v[e.sheet]} &nbsp;·&nbsp; ${s} / ${e.target}</small>
+      <h3>${e.title}</h3></div></div>
+      <p>${e.task}</p>
+      <div class="quest-line"><i style="width:${100*s/e.target}%"></i></div>
+      <div class="quest-gift"><span>${L(c.key)}</span><div><small>${c.tag}</small><b>${c.label}</b></div></div>
+      ${c.text?'<p class="quest-description">'+c.text+"</p>":""}
+      ${o&&m?`<button class="quest-pair" data-partner="${m.id}">
+        ${P(m)}<span><small>${o.title} · ${o.earned?"Earned":o.count+" / 2"}</small>
+        Pair with ${m.title} ›</span></button>`:""}
+      ${!t&&!r&&e.sheet===0?"<small>Story hunts count when you return to camp.</small>":""}
+      ${!t&&r&&u?'<button data-board="track" aria-pressed="true">Stop tracking</button>':""}
+      </div>
+      ${t?`<button data-board="feature" ${n?"disabled":""}>${n?"On your profile":"Show on profile"}</button>`:r?'<button class="quest-claim" data-board="collect">Claim medal &amp; prize</button>':`<button data-board="track" aria-pressed="${u}">${u?"Stop tracking":"Track challenge"}</button>`}
+    </article>`}function U(a){const e=a.ledger.market,t=l.buildInfo("shop").completed,s=D[e],r=t?I(a):[],c=(n,u,o)=>`<span class="${n>=u?"met":""}">${Math.min(n,u)} / ${u} ${o}</span>`;return`<section class="quest-bazaar"><div class="quest-permit">
+      <small>Trading Post · Rank ${e} / 3</small>
+      <h3>${s?s.title:"The vault"}</h3>
+      <p>${e===0?"Open the night counter for rare weapon parts and supplies.":e===1?"The next rank adds epic parts and couplings.":e===2?"The final rank adds legendary Nightglass gear.":"All four stalls are open."}</p>
+      ${s?`<div class="quest-requirements">
+        <span class="${t?"met":""}">${t?"Trading Post built":"Build the Trading Post"}</span>
+        ${c(a.ledger.claimed.length,s.medals,"medals")}
+        ${s.victories?c(a.stats.victories,s.victories,"wins"):""}</div>
+        <button data-upgrade="${e+1}" class="quest-claim"
+          ${!t||a.coins<s.cost||a.ledger.claimed.length<s.medals||a.stats.victories<s.victories?"disabled":""}>
+          ${e?"Upgrade":"Unlock"} · ${s.cost} coins</button>`:""}
+      </div>${r.length?"<p>One per stall. Stock changes with the next supply shipment.</p>":""}
+      <div class="quest-stalls">${r.map(n=>{const u=q(n.prize),o=F(a,n.id);return`<article><div class="quest-gift"><span>${L(u.key)}</span><div><small>${u.tag}</small><b>${u.label}</b></div></div>
+          <p>${u.text}</p><button data-buy="${n.id}" data-cycle="${a.workshop.sorties}"
+            ${o||a.coins<n.price?"disabled":""}>${o?"Sold":"Buy · "+n.price+" coins"}</button></article>`}).join("")}</div></section>`}function $(a=!1,e=""){const t=l.state,s=x(t);h===v.length&&!s.length&&(h=g.find(o=>o.id===b)?.sheet??0);const r=R(t),c=r.find(o=>o.id===b)??r.find(o=>s.includes(o))??r.filter(o=>!E(t,o)).sort((o,m)=>T(t,m)-T(t,o))[0]??r[0];b=c.id;const n=a?0:i.querySelector(".quest-grid,.quest-bazaar")?.scrollTop??0;i.innerHTML=`<header>
+      <div><small>${p?t.coins+" coins":t.ledger.claimed.length+" / "+g.length+" medals"}</small>
+      <h2 id="quest-wall-title">${p?"Black Market":"Challenge Board"}</h2></div>
+      <button data-board="switch">${p?"Challenges":"Black Market"}</button>
+      <button data-board="close" aria-label="Close">×</button></header>
+      ${p?U(t):`<nav aria-label="Challenge categories">
+        ${[...v,"Ready "+s.length].map((o,m)=>`<button data-shelf="${m}" aria-pressed="${m===h}"
+          ${m===v.length&&!s.length?"disabled":""}>${o}</button>`).join("")}
+        <button data-board="layout" aria-label="Show ${k?"medals":"list"}">${k?"▦":"☰"}</button>
+      </nav>
+      <section class="quest-book">
+        <div class="quest-atlas"><div class="quest-grid ${k?"quest-rows":""}">${r.map(o=>j(t,o)).join("")}</div></div>
+        ${H(t,c)}</section>`}
+      <div class="quest-status" role="status">${f}</div>`,i.querySelector(".quest-grid,.quest-bazaar").scrollTop=n;const u=e?i.querySelector(e):void 0;(u&&!u.disabled?u:i.querySelector('[data-board="close"]'))?.focus({preventScroll:!0}),a&&i.querySelector("[data-goal][aria-pressed=true]")?.scrollIntoView({block:"nearest"}),S=!1}i.onkeydown=a=>a.stopPropagation(),i.oncancel=a=>{w&&a.preventDefault()},i.onclick=async a=>{a.stopPropagation();const e=a.target.closest("button");if(!e||e.disabled)return;const t=e.dataset;if(f="",!w){if(t.board==="close")return i.close();if(!C){if(t.partner){const s=g.find(r=>r.id===t.partner);b=s.id,h=s.sheet,$(!0,"[data-goal][aria-pressed=true]");return}if(t.board==="switch"){p=!p,$(!0,"[data-board=switch]");return}if(t.board==="layout"){k=!k,$(!0,"[data-board=layout]");return}if(t.shelf!==void 0){h=Number(t.shelf),b="",$(!0,"[data-shelf][aria-pressed=true]");return}if(t.goal){b=t.goal,$(!1,"[data-goal][aria-pressed=true]");return}try{if(t.board==="track"){const s=b!==l.state.ledger.tracked;l.trackChallenge(s?b:"")&&(f=s?"Tracked in the field":"Tracking stopped")}else if(t.board==="collect"){const s=g.find(r=>r.id===b);if(l.claimChallenge(b)){if(A){w=!0,e.disabled=!0,e.textContent="Saving…";let r=!1,c=0;try{r=await Promise.race([A(),new Promise(n=>{c=window.setTimeout(()=>n(!1),6e3)})])}catch{}finally{clearTimeout(c),w=!1}if(!i.open)return;if(!r){C=!0,e.textContent="Save not confirmed",i.querySelector("[data-board=close]")?.focus(),i.querySelector(".quest-status").textContent="Close this board to check your save.";return}}f="Received · "+q(s.prize).label,S=!0,h=s.sheet}}else if(t.board==="feature"&&l.featureChallenge(b))f="Profile medal changed";else if(t.upgrade&&l.openMarket(Number(t.upgrade)))f="Market rank "+l.state.ledger.market+" opened";else if(t.buy){const s=I(l.state).find(r=>r.id===t.buy);s&&l.buyMarket(t.buy,Number(t.cycle))&&(f="Purchased · "+q(s.prize).label)}f?d():f="That offer is no longer available."}catch{f="Could not save. Check device storage and try again."}$(S,t.board==="track"?"[data-board=track]":"[data-goal][aria-pressed=true]")}}},i.onclose=()=>{i.remove(),C&&document.querySelector("dialog.card-archive[open]")?.close(),y()},document.body.append(i),$(),i.showModal(),p||i.querySelector("[data-goal][aria-pressed=true]")?.scrollIntoView({block:"nearest"})}export{ne as openBoard};
