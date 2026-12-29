@@ -1412,7 +1412,8 @@ export class Creatures {
       }
       m.recoil.pose(pose, u, w)
       contact.pose(pose, u, m.hitWeight, m.to, false)
-      bodyReaction(pose, rig.breed, false, u, m.recoil.side, w * Math.min(1, .34 + .52 * m.recoil.jolt) * (1 - .75 * m.frost))
+      bodyReaction(pose, rig.breed, false, u, m.recoil.side,
+        w * Math.min(1, .34 + .52 * m.recoil.jolt) * (1 - .75 * m.frost), contact, skeleton, m.to)
     }
     const s = m.spring
     swing(pose, 1, 15, 0, 0, 1, s[0] * 0.5)
@@ -2279,7 +2280,7 @@ export class Creatures {
     }
     if (plan.frost < .5 && !plan.implode && !plan.crush && !plan.burst) {
       const phase = smoothstep(t, 0, Math.max(.15, plan.stand + plan.hold))
-      bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, .8)
+      bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, .8, contact, skeleton, part.to)
       const span = clamp(plan.stand + plan.hold + .08, .24, .81)
       contact.pose(pose, t / span, Math.min(1, 1.1 / part.rig.species.bulk), part.to, true)
     }

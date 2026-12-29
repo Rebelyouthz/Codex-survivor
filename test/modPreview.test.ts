@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import { Box3, Vector3 } from 'three'
 import { gunProfiles } from '../src/gunProfiles.ts'
 import { buildGun } from '../src/gunModels.ts'
 import { addSockets, Inspection } from '../src/inspect.ts'
@@ -19,7 +19,7 @@ function bench() {
     view.set(canvas, model, { id: 'gun', kind: 'pistol', rarity: 'Common', level: 1, tier: 1, mods, patterns }, undefined, trial, undefined, focus, install)
   const step = (t: number, reduced = false) => view.animate(view['start'] + t * 1000, 1 / 60, reduced)
   const socket = (name: string) => view['pivot'].getObjectByName('fitting-' + name)!
-  return { view, knocks, show, step, socket }
+  return { view, knocks, show, step, socket, canvas }
 }
 
 test('studio bench mounts from the actual floating part and ends on the real socket', () => {
@@ -151,5 +151,52 @@ test('fitted silencer stays on its barrel while the assembly slides and locks', 
     step(i / 60)
     assert.ok(socket('barrel').position.equals(socket('muzzle').position))
     assert.ok(socket('barrel').quaternion.equals(socket('muzzle').quaternion))
+  }
+})
+
+test('switching directly from a replacement to another socket restores the old part silently', () => {
+  const { show, step, socket, knocks } = bench()
+  show({ sight: 'spare' }, 'sight')
+  step(.4)
+  show({ sight: 'equipped' }, undefined, undefined, 'magazine')
+  step(.26)
+  assert.equal(socket('sight').position.length(), 0)
+  step(1.2)
+  assert.deepEqual(knocks, [])
+})
+
+test('redrawing a floating part before Fit never starts at the seated position', () => {
+  const { show, step, socket } = bench()
+  const mods = { muzzle: 'spare' }
+  show(mods, 'muzzle')
+  step(.46)
+  const held = socket('muzzle').position.clone()
+  show(mods, 'muzzle')
+  show(mods, undefined, undefined, undefined, 'muzzle')
+  step(0)
+  assert.ok(socket('muzzle').position.distanceTo(held) < 1e-6)
+})
+
+test('mobile stages show both the moving part and its destination above the caption', () => {
+  for (const key of ['muzzle', 'barrel', 'magazine', 'sight']) {
+    const { view, canvas, show, step, socket, knocks } = bench()
+    show({ [key]: 'part' }, key)
+    for (const [w, h] of [[288, 146], [365, 306]]) {
+      Object.assign(canvas, { clientWidth: w, clientHeight: h })
+      for (let i = 0; i < 80; i++) {
+        step(i / 60)
+        if (i < 25) continue
+        view['pivot'].updateMatrixWorld(true)
+        const box = new Box3().setFromObject(socket(key))
+        const slot = view['sockets'].find(s => s.key === key)!
+        box.union(slot.bounds.clone().applyMatrix4(slot.node.parent!.matrixWorld))
+        const px = view.pixelsPerMetre(w, h)
+        assert.ok(box.min.x * px >= -w / 2 && box.max.x * px <= w / 2, key)
+        assert.ok(box.max.y * px <= h / 2 && box.min.y * px >= 34 - h / 2, key)
+      }
+    }
+    step(2, true)
+    assert.equal(socket(key).position.length(), 0)
+    assert.deepEqual(knocks, [])
   }
 })

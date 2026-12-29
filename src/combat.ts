@@ -1776,6 +1776,7 @@ export const OVERDRIVE: CardDefinition = {
 
 /** Seconds a Warden is meant to last against the strongest builds of its map. */
 const SWARM_HEALTH = 0.42
+const STONE_VOLLEY_GAP = 12 // 200 ms at 60 simulation ticks per second
 const ROUTE_DAMAGE = [1, 0.97, 1, 1.16]
 const WARDEN_SHOTS = [1, 0.92, 0.86, 1]
 const WARDEN_PACE = [34, 46, 57, 50]
@@ -2375,10 +2376,17 @@ export class CombatSim {
   private spawnTimer = 0
   private awayFromHearth = false
   private nextTrainingWindup = 0
-  private nextGlassVolley = 0
+  private nextVolley = 0
+  private volleyRecovery = 0
+  private readonly stoneCrossfire: boolean
 
   glassVolley(kind: EnemyKind) {
     return this.passage?.stage === 2 && !this.passage.archive && (kind === 'shooter' || kind === 'seer')
+  }
+
+  /** Only ordinary shooters. Named creatures and bosses own their attack choreography. */
+  lockedVolley(e: Enemy) {
+    return !e.breed && (e.kind === 'shooter' || e.kind === 'seer') && (this.stoneCrossfire || this.glassVolley(e.kind))
   }
   private trainingRecoveryDropped = false
   private readonly cadenceDebt: Partial<Record<WeaponId, number>> = {}
@@ -3979,6 +3987,7 @@ export class CombatSim {
       1 - 0.02 * ['relay', 'duplex', 'trinity', 'array'].filter((id) => this.skills.includes(id)).length
     const profile = options.profileLevel !== undefined
     this.profileRun = profile
+    this.stoneCrossfire = profile && this.route && this.stage === 1 && !this.hard
     const veteran = !!options.veteranControls || !profile
     this.oneHand = !!options.oneHand
     this.canDash = veteran || (options.profileLevel ?? 1) >= 2 || this.skills.includes('dash')
@@ -7833,8 +7842,10 @@ export class CombatSim {
           player.y,
           player.radius + projectile.radius,
         )
-        if (time !== Infinity && player.invulnerable > 0 && this.dodgeWindow) {
-          this.evade(projectile.damage)
+        // Consume a protected contact now. Otherwise a slow shot that is
+        // already leaving can hit again on the first unprotected frame.
+        if (time !== Infinity && player.invulnerable > 0) {
+          if (this.dodgeWindow) this.evade(projectile.damage)
           this.releaseProjectile(i, projectile)
           continue
         }
@@ -8431,7 +8442,24 @@ export class CombatSim {
       x = this.player.x + (this.activeEnemies.length % 2 ? -1 : 1) * 1.5
       y = this.player.y + (this.tick === 1 && this.activeEnemies.length === 2 ? -distance : distance)
     }
-    const radius = Math.hypot(x, y)
+    let radius = Math.hypot(x, y)
+    const rim = this.arenaRadius - 1.2
+    if (radius > rim && this.route && kind !== 'boss' && (!form || form === 'single')) {
+      // Projecting an outward wave onto the rim can put a runner on top
+      // of Liv. Reflect its bearing into the playable arc at the original
+      // distance. Preserve pack order and don't consume another random roll.
+      const { x: px, y: py } = this.player
+      const r = Math.hypot(px, py)
+      if (distance > 0 && r > 0 && Math.abs(r - distance) <= rim) {
+        const half = Math.acos(limit((r*r + distance*distance - rim*rim) / (2*r*distance), -1, 1))
+        const along = Math.atan2(py, px)
+        const offset = Math.atan2(Math.sin(angle - along), Math.cos(angle - along))
+        const inward = along + Math.PI - offset * Math.min(1, half / (Math.PI - half))
+        x = px + Math.cos(inward) * distance
+        y = py + Math.sin(inward) * distance
+        radius = Math.hypot(x, y)
+      }
+    }
     if (this.perimeter && (radius < CLEAR_RADIUS + 1.2 || radius > FIELD_RADIUS - 1.2)) {
       // Move around the ring instead of clipping the spawn onto a player near either boundary.
       const ring = limit(Math.hypot(this.player.x, this.player.y), CLEAR_RADIUS + 1.2, FIELD_RADIUS - 1.2)
@@ -8439,7 +8467,7 @@ export class CombatSim {
       x = Math.cos(bearing) * ring
       y = Math.sin(bearing) * ring
     }
-    const scale = this.perimeter ? 1 : Math.min(1, (this.arenaRadius - 1.2) / Math.max(0.01, radius))
+    const scale = this.perimeter ? 1 : Math.min(1, rim / Math.max(0.01, radius))
     const species = breed && SPECIES[breed]
     const spec = species ?? ENEMIES[kind]
     const pressure = this.endless ? endlessThreat(this.elapsed, ENDLESS_TOUGHENS) : 1 + (this.phase - 1) * 0.22
@@ -8753,9 +8781,11 @@ export class CombatSim {
       }
       if (enemy.kind === 'seer') {
         enemy.z = 0.6 + Math.sin(this.elapsed * 3 + enemy.id) * 0.2
-        const a = Math.atan2(enemy.y - player.y, enemy.x - player.x)
-        enemy.x -= Math.sin(a) * STEP * 1.1
-        enemy.y += Math.cos(a) * STEP * 1.1
+        if (!this.stoneCrossfire || !enemy.telegraph) {
+          const a = Math.atan2(enemy.y - player.y, enemy.x - player.x)
+          enemy.x -= Math.sin(a) * STEP * 1.1
+          enemy.y += Math.cos(a) * STEP * 1.1
+        }
       } else if (enemy.kind === 'wing' && enemy.crippled) {
         // One wing gone: it spirals down, then runs at the hero on foot.
         if (enemy.z > 0 || enemy.liftSpeed > 0) {
@@ -8887,8 +8917,18 @@ export class CombatSim {
         }
         if (ranged) {
           const locked = enemy.volley
-          if (this.glassVolley(enemy.kind)) this.enemyFire(enemy, enemy.chargeX!, enemy.chargeY!)
-          else this.enemyFire(enemy, directionX, directionY)
+          if (this.lockedVolley(enemy)) {
+            // A freeze can move an earlier shot into a later reservation.
+            // Keep its warning in place until the previous shot has cleared.
+            if (this.stoneCrossfire) {
+              if (this.tick < this.volleyRecovery) {
+                enemy.telegraph = STEP
+                continue
+              }
+              this.volleyRecovery = this.tick + STONE_VOLLEY_GAP
+            }
+            this.enemyFire(enemy, enemy.chargeX!, enemy.chargeY!)
+          } else this.enemyFire(enemy, directionX, directionY)
           if (locked) {
             enemy.attackTimer = locked.delay
             enemy.volley = undefined
@@ -8939,11 +8979,11 @@ export class CombatSim {
       if (enemy.attackTimer === 0 && distance < attackDistance) {
         // The two kinds share an attack window. Reserve the actual firing time
         // so the seer's longer warning cannot collapse the gap between volleys.
-        if (this.glassVolley(enemy.kind)) {
+        if (this.lockedVolley(enemy)) {
           const warning = enemy.kind === 'seer' ? 0.72 : 0.46
           const fireAt = this.tick + Math.ceil(warning / STEP)
-          if (fireAt < this.nextGlassVolley) continue
-          this.nextGlassVolley = fireAt + 18
+          if (fireAt < this.nextVolley) continue
+          this.nextVolley = fireAt + (this.stoneCrossfire ? STONE_VOLLEY_GAP : 18)
           enemy.chargeX = distance < 0.001 ? 1 : directionX
           enemy.chargeY = directionY
           enemy.warningDuration = enemy.telegraph = warning

@@ -5033,7 +5033,7 @@ export class Actors {
       let heading =
         enemy.breed && enemy.strike !== undefined
           ? Math.atan2(enemy.strikeX ?? 0, enemy.strikeY ?? 1)
-          : enemy.volley || ((ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY))
+          : enemy.volley || (enemy.telegraph > 0 && sim.lockedVolley(enemy)) || ((ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY))
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : enemy.gesture || (sim.host.here && enemy.guise === 'bockfot')
           ? Math.atan2(sim.host.dx, sim.host.dy)
@@ -5139,6 +5139,17 @@ export class Actors {
     if (enemy.kind === 'ram') {
       this.omens.add('line', enemy.x, enemy.y, x, y, RAM_REACH * legSpeed(enemy.missingLegs),
         enemy.radius + .18, progress, DANGER, 1, true)
+      return
+    }
+    if (sim.route && sim.lockedVolley(enemy)) {
+      // A committed centre line and two short edges show the fan without
+      // drawing seven full-length beams through neighbouring attackers.
+      const centre = Math.atan2(enemy.chargeY!, enemy.chargeX!)
+      this.aimLineFrom(enemy.x, enemy.y, centre, enemy.radius, seer ? 6.4 : 4.2, progress, seer ? STORM : METEOR)
+      if (seer) {
+        this.aimLineFrom(enemy.x, enemy.y, centre + volleyOffset(0, 7), enemy.radius, 2.4, progress, STORM)
+        this.aimLineFrom(enemy.x, enemy.y, centre + volleyOffset(6, 7), enemy.radius, 2.4, progress, STORM)
+      }
       return
     }
     if (sim.glassVolley(enemy.kind)) {

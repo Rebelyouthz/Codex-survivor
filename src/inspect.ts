@@ -274,8 +274,8 @@ function matchMediaSafe(query: string) {
   return typeof matchMedia === 'undefined' ? { matches: true } : matchMedia(query)
 }
 /** What a part is doing: held before its place, being fitted, or going away again. */
-type Move = { how: 'hover' | 'mount' | 'leave' | 'fly'; since: number; knocks: number; from?: HeldPart }
-type Socket = { key: string; node: THREE.Object3D; middle: THREE.Vector3; bands: THREE.Object3D[] }
+type Move = { how: 'hover' | 'mount' | 'leave' | 'fly'; since: number; knocks: number; from?: HeldPart; previewId?: string }
+type Socket = { key: string; node: THREE.Object3D; middle: THREE.Vector3; bounds: THREE.Box3; bands: THREE.Object3D[] }
 /** Laid on bit by bit instead of moved as one. */
 const LAID = new Set(['wrap', 'edge'])
 const LEAVE = 0.38
@@ -315,6 +315,9 @@ export class Inspection {
   private selected?: string
   private holdUntil = 0
   private readonly rest = new THREE.Vector3()
+  private readonly framed = new THREE.Box3()
+  private readonly seated = new THREE.Box3()
+  private readonly fittingScale = new THREE.Vector3()
   private readonly frameSize = new THREE.Vector3()
   private readonly spot = new THREE.Vector3()
   private readonly there = new THREE.Vector3()
@@ -362,6 +365,7 @@ export class Inspection {
     this.start = performance.now()
     this.lastTime = this.start - 34
     const previous = this.sockets.find(s => this.moves.get(s.key)?.how === 'hover')
+    const lastTrial = previous && this.moves.get(previous.key)?.previewId
     this.pivot.clear()
     if (item.id !== this.lastId) {
       this.angle = 0
@@ -392,6 +396,7 @@ export class Inspection {
     const bounds = new THREE.Box3()
     this.sockets.length = 0
     this.action = clone.getObjectByName('action')
+    this.fittingScale.copy(clone.scale)
     this.assembly = undefined
     // Keep the installed identities separate from the trial. "Original"
     // should restore it silently and should never strike a fitting hammer.
@@ -410,16 +415,22 @@ export class Inspection {
         const identity = key === 'muzzle' ? id + '-' + (item.choke ?? 'echo') : tuning ? id + ':tuned' : id
         if (key === tried) {
           start('hover')
+          this.moves.get(key)!.previewId = id
           // A fast tap on Fit can arrive before the first rendered preview.
           // Start it at the same approach pose as the first visible frame.
-          if (before?.how !== 'hover') {
+          if (previous?.key === key && before?.how === 'hover') {
+            node.position.copy(previous.node.position)
+            node.scale.copy(previous.node.scale)
+          } else {
             const out = hoverPose(key, 0, this.pose3, node.userData.mount)
             node.position.set(out.x, out.y, out.z)
             node.scale.setScalar(out.size)
           }
         } else {
           mounted.set(key, identity)
-          const restored = previous?.key === key && this.selected === key
+          // Switching slots, clearing a filter and Original all cancel the
+          // trial. Only committing the same candidate should play a fitting.
+          const restored = previous?.key === key && lastTrial !== id
           if ((!restored && this.mounted.get(key) !== identity) || fitting === key) {
             start(opened && fitting !== key ? 'fly' : 'mount')
             if (!opened && previous?.key === key) {
@@ -439,7 +450,7 @@ export class Inspection {
         node.scale.setScalar(1)
       }
       node.rotation.set(0, 0, 0)
-      this.sockets.push({ key, node, middle: new THREE.Vector3(), bands: LAID.has(key) ? [...node.children] : [] })
+      this.sockets.push({ key, node, middle: new THREE.Vector3(), bounds: new THREE.Box3(), bands: LAID.has(key) ? [...node.children] : [] })
     })
     // A silencer already screwed onto the barrel travels with that assembly.
     const tip = clone.getObjectByName('fitting-muzzle')
@@ -455,10 +466,9 @@ export class Inspection {
     })
     this.mounted = mounted
     turn.position.copy(bounds.getCenter(new THREE.Vector3())).negate()
-    const own = new THREE.Box3(), mesh = new THREE.Box3()
-    for (const { node, middle } of this.sockets) {
+    const mesh = new THREE.Box3(), meshFrame = new THREE.Matrix4()
+    for (const { node, middle, bounds: own } of this.sockets) {
       // Hidden choke variants can be longer than the fitted one.
-      own.makeEmpty()
       // A selected empty rail still has a destination. Measure the seated
       // geometry once here, never the temporary pose of a moving part.
       for (const part of node.children) part.traverseVisible(child => {
@@ -467,6 +477,9 @@ export class Inspection {
         own.union(mesh.copy(child.geometry.boundingBox!).applyMatrix4(child.matrixWorld))
       })
       own.getCenter(middle).add(turn.position)
+      // Cache the box relative to its socket so non-uniform weapon scales
+      // and the part's own rotation both survive the preview transform.
+      own.applyMatrix4(meshFrame.copy(node.matrixWorld).invert())
     }
     const size = bounds.getSize(new THREE.Vector3())
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
@@ -545,7 +558,10 @@ export class Inspection {
     this.pivot.rotation.z += k < 0.5 ? 0.09 * force * Math.sin(k * 30) * Math.exp(-k * 8) : 0
     // The lens leans in to where the work is done, and the part comes to the middle of the window.
     let wants = 0
-    for (const { key, middle, node } of this.sockets) {
+    let moving: Socket | undefined
+    let approach = 1
+    for (const socket of this.sockets) {
+      const { key, middle, node } = socket
       const move = this.moves.get(key)
       const mounting = move?.how === 'mount'
       const preview = move?.how === 'hover'
@@ -553,6 +569,7 @@ export class Inspection {
       if (weight <= wants) continue
       wants = weight
       this.there.copy(middle)
+      moving = undefined
       if (preview || mounting) {
         // Keep the jaws of the magazine well, the rail or the muzzle and
         // the approaching part in view together. Follow the last turn.
@@ -563,6 +580,13 @@ export class Inspection {
           const bore = node.userData.mount.bore
           delta.y -= bore * (1 - Math.cos(node.rotation.z))
           delta.z += bore * Math.sin(node.rotation.z)
+        }
+        if (node.userData.mount) {
+          moving = socket
+          approach = preview ? THREE.MathUtils.smoothstep(now - move.since, 0, 250) : 1
+          delta.x *= this.fittingScale.z
+          delta.y *= this.fittingScale.y
+          delta.z *= this.fittingScale.x
         }
         this.there.addScaledVector(delta, key === 'magazine' ? .62 : .5)
         if (key === 'sight') this.there.y -= .044
@@ -581,6 +605,27 @@ export class Inspection {
     this.there.copy(this.spot).applyEuler(this.pivot.rotation)
     this.pivot.position.copy(this.there).multiplyScalar(-Math.min(.94, this.focus * 1.22))
     this.pivot.position.y += k < 0.5 ? -0.05 * force * Math.sin(k * 34) * Math.exp(-k * 9) : 0
+    // Keep the entire moving attachment inside the stage and clear of
+    // the bottom caption. Reuse its seated box, never rescan the meshes.
+    if (moving && this.zoom === 1 && this.canvas) {
+      const w = this.canvas.clientWidth, h = this.canvas.clientHeight
+      if (w > 0 && h > 0) {
+        moving.node.updateWorldMatrix(true, false)
+        this.framed.copy(moving.bounds).applyMatrix4(moving.node.matrixWorld)
+        // The socket has an identity transform when seated. Include the
+        // destination too, so a detached magazine never floats alone.
+        if (moving.node.parent)
+          this.framed.union(this.seated.copy(moving.bounds).applyMatrix4(moving.node.parent.matrixWorld))
+        const { min, max } = this.framed
+        const space = Math.min(36, h * .25)
+        const scale = this.pixelsPerMetre(w, h)
+        const fit = Math.min(scale, w * .92 / (max.x - min.x), (h * .96 - space) / (max.y - min.y))
+        this.near *= fit / scale
+        const shift = this.pivot.position
+        shift.x += approach * THREE.MathUtils.clamp(0, -w * .46 / fit - min.x, w * .46 / fit - max.x)
+        shift.y += approach * THREE.MathUtils.clamp(0, (space - h / 2) / fit - min.y, h * .46 / fit - max.y)
+      }
+    }
   }
   /** Turned by the hand, with a slow sway of its own. Parts that are new come in, each in its own way. */
   private pose(now: number, reduced = calm.matches) {
@@ -598,8 +643,12 @@ export class Inspection {
       if (!move) continue
       const t = reduced ? 9 : (at - move.since) / 1000
       const out = this.pose3
-      if (move.how === 'hover') hoverPose(key, t, out, node.userData.mount)
-      else if (move.how === 'leave') {
+      if (move.how === 'hover') {
+        // Reduced motion shows the complete seated preview without the
+        // close-up. The floating pose could otherwise be off the screen.
+        if (reduced) mountPose(key, t, out)
+        else hoverPose(key, t, out, node.userData.mount)
+      } else if (move.how === 'leave') {
         leavePose(key, t / LEAVE, out, node.userData.mount)
         if (t >= LEAVE) {
           node.visible = false

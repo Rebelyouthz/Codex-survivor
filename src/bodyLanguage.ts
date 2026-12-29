@@ -1,3 +1,4 @@
+import type { ContactMotion } from './contactMotion.ts'
 import type { Breed } from './bestiary.ts'
 import { spin, swing, type Pose, type Skeleton } from './motion.ts'
 
@@ -67,7 +68,14 @@ function turn(p: Pose, joint: Joint, side: number, a: number) {
   }
 }
 
-export function bodyReaction(pose: Pose, breed: Breed, fall: boolean, t: number, side: number, strength: number) {
+export function bodyReaction(
+  pose: Pose, breed: Breed, fall: boolean, t: number, side: number, strength: number,
+  contact?: ContactMotion, rig?: Skeleton, limbs?: Float32Array,
+) {
+  if (breed === 'hollow' && contact && rig && limbs && contact.reflex === 'plain' && contact.transfer > 0) {
+    hollowCatch(pose, fall, t, strength, contact, rig, limbs)
+    return
+  }
   const response = responses[breed]
   const g = fall ? response.fall : response.hit
   for (let i=0; i<3; i++) {
@@ -93,7 +101,7 @@ const stance: Partial<Record<Breed, number>> = {
 }
 const legVectors = new Float32Array(18)
 
-function support(p: Pose, rig: Skeleton, width: number, strength: number) {
+function readLegs(p: Pose, rig: Skeleton) {
   const rest = rig.rest, v = legVectors
   // Only six bone directions. No joint palettes, temporary objects or a
   // second skeleton solve. Left hip, thigh, shin, then their right peers.
@@ -105,6 +113,68 @@ function support(p: Pose, rig: Skeleton, width: number, strength: number) {
       spin(p.q,parent*4,rest[a]-rest[b],rest[a+1]-rest[b+1],rest[a+2]-rest[b+2],v,9*side+limb*3)
     }
   }
+  return v
+}
+
+function smooth(value: number) {
+  const x = Math.max(0, Math.min(1, value))
+  return x*x*(3-2*x)
+}
+
+// The Possessed lurches forward, then checks the blow with the loaded foot.
+// Keep the original Meshy step: compensate only for motion added here,
+// using the lower ankle as the pivot and sharing the load at double support.
+function hollowCatch(
+  p: Pose, fall: boolean, t: number, weight: number, c: ContactMotion, rig: Skeleton, limbs: Float32Array,
+) {
+  if (t <= 0 || (!fall && t >= 1) || weight <= 0) return
+  const side = c.side
+  const shot = c.load === 'scatter'
+  const blade = c.load === 'edge'
+  const force = weight * Math.min(1.34, c.transfer) * (.8 + .2 * c.trace.drive)
+  const delay = c.lag * .65 + (c.zone === 'leg' ? 0 : c.load === 'shaft' ? .19 : shot ? .035 : .09)
+  const snap = 6.75 * t * (1-t) * (1-t) * force
+  const catchStep = smooth((t-delay)/.39) * force * (fall ? 1 : 1-smooth((t-.58)/.42))
+  // The head momentarily resists the displaced chest. On a head hit it
+  // leads instead. A slash carries the far shoulder through the cut.
+  const recoil = (shot ? .27 : .17) * snap * (c.zone === 'head' ? -1 : 1)
+  swing(p,4,5,0,0,1,c.along * recoil - (fall ? .21 : .08) * catchStep)
+  swing(p,4,5,1,0,0,-c.across * recoil)
+  swing(p,2,15,0,1,0,(side*c.along-c.across) * (blade ? .26 : .13) * catchStep)
+  const free = side > 0 ? 7 : 12
+  if (limbs[side > 0 ? 2 : 3] > .37) {
+    // Brace with the free arm, then let its wrist go slack on a fall.
+    swing(p,free,free+3,1,0,0,side * (shot ? .43 : .26) * catchStep)
+    swing(p,free+1,free+3,0,0,1,(fall ? .34*snap - .18*catchStep : .45*catchStep))
+    if (fall) swing(p,free+2,free+3,0,0,1,-.38 * smooth((t-.54)/.46) * force)
+  }
+  if (!catchStep || limbs[4] < .75 || limbs[5] < .75) return
+  const v = readLegs(p,rig)
+  const left = v[1]+v[4]+v[7], right = v[10]+v[13]+v[16]
+  // Keep the authored crawl or an already fallen body.
+  const upright = smooth((-Math.min(left,right)-.17)/.21)
+  if (!upright) return
+  const onRight = smooth(.5 + (left-right)*12)
+  const sink = upright * catchStep * (fall ? .36 : shot ? .3 : c.zone === 'leg' ? .25 : .16)
+  const x = (v[3]+v[6])*(1-onRight) + (v[12]+v[15])*onRight
+  const z = (v[5]+v[8])*(1-onRight) + (v[14]+v[17])*onRight
+  for (let i=0; i<2; i++) {
+    const thigh = 16 + 4*i
+    const struck = (i === 1) === (side > 0)
+    const fold = sink * (struck ? 1 : .65 + .2*t)
+    // Keep soles level. Shift the hips along the force, never along
+    // whichever mirrored take happened to be chosen for the collapse.
+    swing(p,thigh,thigh,0,0,1,fold - .34*c.along*sink)
+    swing(p,thigh+1,thigh+1,0,0,1,-fold - .34*c.along*sink)
+    swing(p,thigh,thigh+1,1,0,0,.34*c.across*sink)
+  }
+  readLegs(p,rig)
+  p.x += x - ((v[3]+v[6])*(1-onRight) + (v[12]+v[15])*onRight)
+  p.z += z - ((v[5]+v[8])*(1-onRight) + (v[14]+v[17])*onRight)
+}
+
+function support(p: Pose, rig: Skeleton, width: number, strength: number) {
+  const v = readLegs(p,rig)
   const left = -v[4]-v[7], right = -v[13]-v[16]
   const gap = v[11]+v[14]+v[17]-v[2]-v[5]-v[8]
   // Equal and opposite abduction, softened near the limit. In prone
