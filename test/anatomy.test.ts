@@ -174,6 +174,61 @@ test('the cartridge travels with the projectile after a loadout change',()=>{
   assert.equal(sim.events.find(v=>v.type==='hit' && v.targetId===e.id)?.round,'dumdum')
 })
 
+function firingLine(primary: 'pistol' | 'shotgun') {
+  const sim = new CombatSim({seed:4, primary})
+  sim['allocations'][primary] = {form:true,force:0,tempo:0}
+  Object.assign(sim.player,{aimX:1,aimY:0})
+  for (const x of [2,3.6,5.2]) {
+    assert.ok(sim['spawnEnemy']('grunt',2,0,'bones'))
+    Object.assign(sim['activeEnemies'].at(-1)!,{x,y:0,health:10000,maxHealth:10000,radius:.4})
+  }
+  return sim
+}
+
+test('Dead Reckoning inherits the fired round and rank, a fresh trigger uses the new loadout',()=>{
+  const sim = firingLine('pistol')
+  sim['origin'].weaponAmmo = {pistol:'dumdum'}
+  sim.cardLevels.pistol = 3
+  sim['ricochet'] = true
+  sim['attack']()
+  sim['origin'].weaponAmmo = {pistol:'armor'}
+  sim.cardLevels.pistol = 7
+  for(let i=0;i<14;i++) sim['updateProjectiles']()
+  const hits = sim.events.filter(e=>e.type==='hit')
+  assert.deepEqual(hits.map(e=>[e.round,e.rank]),[['dumdum',3],['dumdum',3]])
+  assert.notEqual(hits[0].targetId,hits[1].targetId)
+  assert.ok(Math.abs(hits[1].power - .45*hits[0].power) < 1e-8)
+  sim['attackTimer'] = 0
+  sim['attack']()
+  for(let i=0;i<14;i++) sim['updateProjectiles']()
+  const fresh = sim.events.filter(e=>e.type==='hit').slice(hits.length)
+  assert.equal(fresh.length,2)
+  assert.ok(fresh.every(e=>e.round==='armor' && e.rank===7))
+})
+
+test('Wedge replaces first-pass resistance with 50%, keeps pass upgrades and resumes normal resistance',()=>{
+  for(const upgraded of [false,true]) {
+    const sim = firingLine('shotgun')
+    if (upgraded) {
+      sim['pathRanks'].shotgun = {through:1}
+      sim['pathRanks'].pierce = {p2:1}
+    }
+    sim['attack']()
+    const slug = sim['activeProjectiles'].find(p=>p.charged)!
+    const start = slug.damage, energy:number[] = []
+    for(let i=0;i<14 && slug.active;i++) {
+      const remaining = slug.hitsRemaining
+      const power = slug.damage
+      sim['updateProjectiles']()
+      if (remaining !== slug.hitsRemaining) energy.push(power/start)
+    }
+    const gain = 1.15 * 1.05
+    const expected = upgraded ? [1,.5*gain,.5*gain*.85*gain] : [1,.5]
+    assert.equal(energy.length,expected.length)
+    energy.forEach((value,i)=>assert.ok(Math.abs(value-expected[i]) < 1e-8))
+  }
+})
+
 test('all five passive cards apply to a real hit without boosting the shot that first sets the mark',()=>{
   const {sim,e,hit}=arena()
   sim.player.health=30

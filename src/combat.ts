@@ -22,7 +22,7 @@ import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetratio
 import { spellPicks, perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
 import { deliveryEdge, edgeSite, kneeDepth, kneeWidth, lowReach, type Edge } from './edgeContact.ts'
 import { Responses, Tissue, horned, localPoint, meteorContact, affinityOf, type Affinity, type Section, type Bleeding } from './anatomy.ts'
-import { bleed, drench, brand, thread, heart, rime, pearl, curse, frostTime, isRelicArt } from './relicArts.ts'
+import { bleed, drainBleed, drench, brand, thread, heart, rime, pearl, curse, frostTime, isRelicArt } from './relicArts.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
 import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
@@ -585,6 +585,7 @@ export interface Enemy {
   curseBonus?: number
   woundWeapon?: WeaponId | 'enemy'
   woundPower?: PowerEffectId
+  woundShares?: { weapon: WeaponId | 'enemy'; power?: PowerEffectId; share: number }[]
   /** The power of a champion, and the tick it uses it next. */
   temper?: TemperId
   temperAt?: number
@@ -7075,7 +7076,13 @@ export class CombatSim {
       Math.max(0.15, parent.life),
       hits,
     )
-    if (child) child.previousTarget = foe.id
+    if (child) {
+      // A split keeps the cartridge and rank that were paid for. Flight,
+      // remaining hits and contact history still belong to the new round.
+      child.launchRound = parent.launchRound
+      child.launchRank = parent.launchRank
+      child.previousTarget = foe.id
+    }
     return child
   }
   private formContact(p: Projectile, e: Enemy, zone: HitZone, wasPoisoned: boolean, wasChilled: boolean) {
@@ -7733,9 +7740,11 @@ export class CombatSim {
           if (projectile.hitsRemaining > 1) {
             const pass = (projectile.piercedCount ?? 0) + 1
             const marked = projectile.charged && projectile.weapon === 'rifle'
-            let carry = bullet && !marked ? remainingEnergy(pass) : 1
-            if (projectile.charged && projectile.weapon === 'shotgun') carry *= 0.5
-            else if (!marked) carry *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
+            // Wedge specifies the first pass itself, before pass bonuses.
+            // Subsequent bodies use the ordinary curve at the real pass index.
+            const wedge = projectile.charged && projectile.weapon === 'shotgun'
+            let carry = wedge ? 0.5 : bullet && !marked ? remainingEnergy(pass) : 1
+            if (!marked) carry *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
             if (pass <= 3) carry *= 1 + 0.05 * (this.pathRanks.pierce?.p2 ?? 0)
             projectile.damage *= carry
             projectile.piercedCount = pass
@@ -8456,7 +8465,7 @@ export class CombatSim {
     enemy.held = 0
     enemy.nails = enemy.rung = enemy.slowed = enemy.gustUntil = enemy.crossUntil = 0
     enemy.wound = 0
-    enemy.woundWeapon = enemy.woundPower = undefined
+    enemy.woundWeapon = enemy.woundPower = enemy.woundShares = undefined
     enemy.tracks?.clear()
     enemy.tissue?.reset()
     enemy.wetUntil = enemy.hexUntil = enemy.curseUntil = enemy.curseBonus = 0
@@ -8506,6 +8515,39 @@ export class CombatSim {
     // budget so scatter, burns and bleeds still share the damage ceiling.
     enemy.wardLoad += amount * (this.guardian?.guardBroken ? 1.4 : 1) / enemy.maxHealth
     return (temper(enemy.wardLoad, 0.039, 65) - temper(prior, 0.039, 65)) * enemy.maxHealth
+  }
+
+  // The slow wound decays as one pool. Relative shares stay constant between
+  // hits. Only a second source needs storage and no work is added per tick.
+  private addWound(enemy: Enemy, amount: number, weapon: WeaponId | 'enemy', power?: PowerEffectId) {
+    if (!(amount > 0)) return
+    const prior = enemy.wound ?? 0
+    const total = enemy.wound = prior + amount
+    if (!prior || !enemy.woundWeapon) {
+      enemy.woundWeapon = weapon
+      enemy.woundPower = power
+      enemy.woundShares = undefined
+      return
+    }
+    const matches = (w: WeaponId | 'enemy', p?: PowerEffectId) => power ? p === power : !p && w === weapon
+    if (!enemy.woundShares && matches(enemy.woundWeapon, enemy.woundPower)) return
+    const owners = enemy.woundShares ??= [{weapon:enemy.woundWeapon, power:enemy.woundPower, share:1}]
+    let best = owners[0], found = false
+    for (const owner of owners) {
+      owner.share *= prior / total
+      if (matches(owner.weapon, owner.power)) {
+        owner.share += amount / total
+        found = true
+      }
+      if (owner.share > best.share) best = owner
+    }
+    if (!found) {
+      const owner = { weapon, power, share:amount / total }
+      owners.push(owner)
+      if (owner.share > best.share) best = owner
+    }
+    enemy.woundWeapon = best.weapon
+    enemy.woundPower = best.power
   }
 
   private lingeringDamage(enemy: Enemy, amount: number, duel?: RingDuel) {
@@ -8561,7 +8603,7 @@ export class CombatSim {
         }
       }
       if (enemy.bleeding?.remaining) {
-        const lost = enemy.bleeding.drain()
+        const lost = drainBleed(enemy)
         if (this.lingeringDamage(enemy, lost, duel)) return
         const weapon = enemy.bleedWeapon ?? this.currentWeapon
         if (enemy.kind === 'boss') this.openFinale(enemy, weapon, 'physical', 'core', 0, 0, enemy.bleedPower, 'bleed')
@@ -9759,9 +9801,7 @@ export class CombatSim {
     if (impact > 0) {
       this.contactTick = this.tick
       if (contact?.powerId === 'ravens' && this.pathRank('ravens', 'echo')) {
-        enemy.wound = (enemy.wound ?? 0) + impact * 0.45
-        enemy.woundWeapon = weapon
-        enemy.woundPower = 'ravens'
+        this.addWound(enemy, impact * .45, weapon, 'ravens')
       }
       // Check the remaining fraction after all modifiers. Reaping never executes minibosses.
       if (contact?.powerId === 'scythe' && enemy.kind !== 'boss' && enemy.kind !== 'brute' &&
@@ -9853,9 +9893,7 @@ export class CombatSim {
           ? 0.3 * this.pathRank(weapon, 'bleed') + 0.1 * this.weight('linger') + 0.05 * this.pathRank('linger', 'p1')
           : 0
     if (cut && enemy.health > 0) {
-      enemy.wound = (enemy.wound ?? 0) + impact * cut * this.affliction
-      enemy.woundWeapon = weapon
-      enemy.woundPower = contact?.powerId
+      this.addWound(enemy, impact * cut * this.affliction, weapon, contact?.powerId)
     }
     enemy.flash = this.finale ? 0 : 0.105
     const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)

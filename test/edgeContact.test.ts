@@ -184,3 +184,23 @@ test('a lingering power cannot borrow the held katana to complete Sawtooth',()=>
     assert.equal(s.events.find(a=>a.type==='kill')?.edge,undefined)
   }
 })
+
+test('overlapping slow wounds pay the largest surviving source without refreshing its damage',()=>{
+  const s = arena()
+  const e = spawn(s,'grunt','bones')
+  s['addWound'](e,9,'pistol','blades')
+  s['addWound'](e,.01,'katana')
+  assert.equal(e.woundPower,'blades')
+  for(let i=0;i<60;i++) s['updateEnemies']()
+  assert.ok(e.wound! > 0 && e.wound! < 4)
+  const prior = e.wound!
+  s['addWound'](e,4,'katana')
+  assert.equal(e.wound,prior+4)
+  assert.equal(e.woundWeapon,'katana')
+  assert.equal(e.woundPower,undefined)
+  s['addWound'](e,.001,'pistol','ravens')
+  e.health=.001
+  s['updateEnemies']()
+  assert.equal(s.tally.cuts,1)
+  assert.equal(s.tally.powers,0)
+})

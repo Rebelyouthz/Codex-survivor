@@ -1,4 +1,4 @@
-import type { CombatEvent, HitZone } from './combat.ts'
+import type { CombatEvent, HitZone, PowerEffectId, WeaponId } from './combat.ts'
 
 // Proportions are local to the skinned limb, never a world-space height.
 // The same contact survives crouches, rotation, a change of LOD and a fall.
@@ -96,11 +96,28 @@ export function meteorContact(radial: number): HitZone {
 
 // Stacked wounds add their own damage
 // over exactly 90 ticks. A subsequent shot cannot extend the previous dose.
-export class Bleeding {
+type BleedWeapon = WeaponId | 'enemy'
+class BleedRate {
+  weapon?: BleedWeapon
+  power?: PowerEffectId
   private due = new Float64Array(90)
   private cursor = 0
   private rate = 0
   remaining = 0
+  // For automatic powers the gun in hand is only a rendering proxy.
+  matches(weapon?: BleedWeapon, power?: PowerEffectId) {
+    return this.power === power && (power !== undefined || this.weapon === weapon)
+  }
+  protected snapshot() {
+    const copy = new BleedRate()
+    copy.due.set(this.due)
+    copy.cursor = this.cursor
+    copy.rate = this.rate
+    copy.remaining = this.remaining
+    copy.weapon = this.weapon
+    copy.power = this.power
+    return copy
+  }
   add(amount: number) {
     if (!(amount > 0)) return
     this.due[this.cursor] += amount / 90
@@ -115,5 +132,54 @@ export class Bleeding {
     this.due[this.cursor] = 0
     if (!--this.remaining) this.rate = 0
     return loss
+  }
+}
+
+// Keep the original aggregate ring as the sole damage authority, down to its
+// rounding order. Only overlapping owners need additional expiry rings.
+export class Bleeding extends BleedRate {
+  private owners?: BleedRate[]
+  override add(amount: number, weapon?: BleedWeapon, power?: PowerEffectId) {
+    if (!(amount > 0)) return
+    if (!this.remaining) {
+      this.weapon = weapon
+      this.power = power
+    } else if (!this.owners && !this.matches(weapon, power)) {
+      this.owners = [this.snapshot()]
+    }
+    if (this.owners) {
+      let i = 0
+      while (i < this.owners.length && !this.owners[i].matches(weapon, power)) i++
+      if (i === this.owners.length) {
+        const owner = new BleedRate()
+        owner.weapon = weapon
+        owner.power = power
+        this.owners.push(owner)
+      }
+      this.owners[i].add(amount)
+    }
+    super.add(amount)
+  }
+
+  override drain() {
+    const owners = this.owners
+    if (owners) {
+      // Largest contribution on this tick wins. Ties stay with the earlier
+      // active owner. Compact in place after paying each final tick.
+      let highest = -1, kept = 0
+      for (let i = 0; i < owners.length; i++) {
+        const owner = owners[i]
+        const loss = owner.drain()
+        if (loss > highest) {
+          this.weapon = owner.weapon
+          this.power = owner.power
+          highest = loss
+        }
+        if (owner.remaining) owners[kept++] = owner
+      }
+      owners.length = kept
+      if (!kept) this.owners = undefined
+    }
+    return super.drain()
   }
 }

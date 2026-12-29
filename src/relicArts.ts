@@ -74,9 +74,16 @@ export function relicMetric(id: RelicArt, weight: number, p?: Ranks) {
 
 export function bleed(e: Enemy, amount: number, weapon: WeaponId | 'enemy', power?: PowerEffectId) {
   if (amount <= 0 || e.health <= 0) return
-  ;(e.bleeding ??= new Bleeding()).add(amount)
-  e.bleedWeapon = weapon
-  e.bleedPower = power
+  ;(e.bleeding ??= new Bleeding()).add(amount, weapon, power)
+}
+
+export function drainBleed(e: Enemy) {
+  const pool = e.bleeding
+  if (!pool?.remaining) return 0
+  const loss = pool.drain()
+  e.bleedWeapon = pool.weapon
+  e.bleedPower = pool.power
+  return loss
 }
 
 export function drench(e: Enemy, tick: number, duration: number, slow: number) {
