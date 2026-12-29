@@ -54,6 +54,7 @@ export class ContactMotion {
   reflex: Reflex = 'plain'
   cut: CombatEvent['bladeCut']
   zone: HitZone = 'core'
+  private section: CombatEvent['section']
   side = 1
   along = 0
   across = 0
@@ -72,6 +73,7 @@ export class ContactMotion {
     this.side = e.eccentricity === 0 && (e.zone === 'arm' || e.zone === 'leg')
       ? 1 : Math.sign(e.eccentricity || -across || Math.cos(seed * 19)) || 1
     this.zone = e.zone
+    this.section = e.section
     this.load = load(e)
     this.cut = this.load === 'edge' && !e.powerId && e.weapon === 'katana'
       ? e.bladeCut || (e.source === 'launch' ? 'rising' : undefined) : undefined
@@ -147,8 +149,25 @@ export class ContactMotion {
     } else if (this.zone === 'leg' && leg > .47) {
       buckle(p, side, .34 * force)
     } else if (this.zone === 'head') {
-      swing(p, 4, 5, 0, 1, 0, -.32 * twist * force)
-      swing(p, 4, 5, 0, 0, 1, -.21 * this.along * force)
+      // A force below the jaw pushes the neck first. The skull lags
+      // behind the displaced socket, then settles as the chest follows.
+      if (this.section === 'neck') {
+        const follow = pull * (this.reflex === 'cold' ? .26 : 1)
+        swing(p, 4, 4, 0, 0, 1, -.22 * this.along * force)
+        swing(p, 4, 4, 1, 0, 0, .21 * this.across * force)
+        swing(p, 5, 5, 0, 0, 1, this.along * (.11 * force - .23 * follow))
+        swing(p, 5, 5, 0, 1, 0, -.23 * twist * follow)
+      } else if (this.section === 'horn') {
+        // The off-centre lever turns the head; keep the neck's travel
+        // smaller. A lateral blow rolls it in the direction of impact.
+        swing(p, 4, 4, 0, 1, 0, -.16 * twist * force)
+        swing(p, 5, 5, 0, 1, 0, (.25 * side * this.along - .2 * twist) * force)
+        swing(p, 4, 5, 1, 0, 0, .19 * this.across * force)
+        swing(p, 4, 5, 0, 0, 1, -.12 * this.along * force)
+      } else {
+        swing(p, 4, 5, 0, 1, 0, -.32 * twist * force)
+        swing(p, 4, 5, 0, 0, 1, -.21 * this.along * force)
+      }
     }
     if (this.reflex === 'wash' || this.reflex === 'drain') {
       // Water drives the shoulders away first. A siphon pulls them toward

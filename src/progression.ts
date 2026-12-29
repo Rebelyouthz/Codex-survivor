@@ -1918,8 +1918,13 @@ export class Progression {
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
       if (result.hunt && result.id && run?.mode === 'map' + stage) {
         const h = state.ledger.hunt
-        for (const id of Object.keys(h) as (keyof Hunt)[])
-          h[id] = count(h[id] + Math.min(count(run.kills), count(result.hunt[id])))
+        // Several hits can land on one target, even on a run without a kill.
+        const hits = count(result.hunt.headHits)
+        const kills = count(run.kills)
+        for (const id of Object.keys(h) as (keyof Hunt)[]) {
+          const cap = id === 'headHits' ? hits : id === 'headKills' ? Math.min(hits, kills) : kills
+          h[id] = count(h[id] + Math.min(cap, count(result.hunt[id])))
+        }
       }
       if (result.tally)
         for (const id of TALLIES)

@@ -1542,6 +1542,10 @@ export class Creatures {
     const scatter = event.scatter ?? 0
     const altitude = clamp((event.z - .05) / size + (event.section ? 0 : .085 * scatter), .035, .99)
     const zone = event.zone
+    // A horn is on the head limb, but only on the side that was hit.
+    // In bind space the creature faces +X and its right horn lies on +Z.
+    const horn = zone === 'head' && event.section === 'horn'
+    const hornSide = horn ? side || Math.sign(-dz) : 0
     const desired = zone === 'core' ? 0 : zone === 'head' ? 1 :
       (zone === 'arm' ? 2 : 4) + (side < 0 ? 0 : 1)
     const along = (event.limbPoint ?? .5) * (desired > 1 ? .75 : 1)
@@ -1549,10 +1553,15 @@ export class Creatures {
       score = -1e9
     for (let i = 0; i < skin.length; i += 9) {
       const limb = skin[i + 6]
-      let v = -(skin[i + 3] * dx + skin[i + 5] * dz) * (reverse ? -1.2 : 1.2) + fract(i * 0.317 + seed) * (event.round || event.edge ? .2 : .9)
+      const facing = skin[i + 3] * dx + skin[i + 5] * dz
+      let v = facing * (reverse ? 1.2 : -1.2) + fract(i * 0.317 + seed) * (event.round || event.edge ? .2 : .9)
       if (event.limbPoint !== undefined) {
         v += limb === desired ? 8 - 6.7 * Math.abs(skin[i+8] - along) : 0
-        if (event.section === 'horn' && limb === 1) v += skin[i+1]*5 + Math.abs(skin[i+2])*3
+        if (horn && limb === LIMB.head) {
+          const lateral = skin[i+2]
+          v += skin[i+1]*5 + Math.abs(lateral)*3
+          if (lateral * hornSide < 0) v -= 5
+        }
       } else if (event.zone === 'head') v += limb === 1 ? 3 : 0
       else if (event.zone === 'arm')
         v += limb === (side < 0 ? 2 : 3) ? 3 - Math.abs(skin[i+8] - (.37 + .32 * scatter)) * 1.65 : limb === 2 || limb === 3 ? 1 : 0
@@ -1564,7 +1573,12 @@ export class Creatures {
         // wound elsewhere on the same body. Stay near the incident axis.
         const x = skin[i] - skin[entry], z = skin[i + 2] - skin[entry + 2]
         if (x * dx + z * dz <= .003) continue
-        v -= 10 * (Math.abs(x * dz - z * dx) + Math.abs(skin[i + 1] - skin[entry + 1]))
+        const drift = Math.abs(x * dz - z * dx) + Math.abs(skin[i + 1] - skin[entry + 1])
+        // On a curved face, a nearby entry-side sample can also be
+        // downstream. Only let the shot leave through an outward normal.
+        if (zone === 'head' && (limb !== LIMB.head || facing <= 0 || drift > .085 ||
+            (horn && skin[entry+2] * skin[i+2] < 0))) continue
+        v -= 10 * drift
         if (skin[entry + 6] !== limb) v -= 4
       }
       if (v > score) {
@@ -1612,11 +1626,11 @@ export class Creatures {
     const force = this.force(event) * intensity(event) * (event.round === 'dumdum' ? 1.13 : 1)
     const seed = event.round ? 9 * (event.eccentricity ?? 0) : m.clock * 7.3
     const at = this.wound(m, rig, event, seed)
-    if (event.exitX !== undefined && this.gore > 0) this.wound(m, rig, event, seed, at)
+    const exit = event.exitX !== undefined && this.gore > 0 ? this.wound(m, rig, event, seed, at) : -1
     const round = m.charge.strike(event, m.channel)
     m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
     this.flinch(m, event, force, !!round, seed, rig.species.height, rig.motion)
-    this.splash(rig, at, m, event, force * transfer(event))
+    this.splash(rig, at, m, event, force * transfer(event), exit)
     return true
   }
 
@@ -1782,28 +1796,35 @@ export class Creatures {
   }
 
   /** Throw matter from the point of a hit, in the direction the shot leaves. */
-  private splash(rig: Rig, at: number, m: Mover, event: CombatEvent, force: number) {
+  private splash(rig: Rig, at: number, m: Mover, event: CombatEvent, force: number, exit = -1) {
     if (!this.effects || this.gore <= 0) return
     const {x,y,z} = this.skinAnchor(rig,at,m)
     const pattern = fluidTrace(event)
     const { inside } = rig.species
     const slash = !!event.edge || (!event.powerId && (event.weapon === 'katana' || event.weapon === 'sun'))
-    const through = event.exitX !== undefined
+    // skinAnchor returns a shared vector. Keep the entry coordinates in
+    // scalars before skinning the far point once for the forward spray.
+    // Sparse rigs may lack a far sample. The simulation still has the
+    // chord endpoint in ground X/Y and vertical Z for a penetrating hit.
+    const outlet = exit >= 0 ? this.skinAnchor(rig,exit,m) :
+      event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined
+        ? va.set(event.exitX, event.exitZ, event.exitY) : undefined
     const spread = pattern.spread * (event.powerId ? .39 :
       event.weapon === 'shotgun' || event.weapon === 'saltshot' || event.weapon === 'cindermaw' ? .74 :
       event.weapon === 'rifle' ? .075 : event.weapon === 'smg' ? .19 : .31)
     const n = Math.min(19, Math.max(2, Math.round((2 + force * 5) * this.gore * cavityScale(event))))
     for (let i = 0; i < n; i++) {
       // Most of it leaves with the round; a little spits back towards the shooter.
-      const back = i % 4 === 3 || (!through && !slash && event.weapon !== 'shotgun') ? -0.45 : 1
+      const back = i % 4 === 3 || (!outlet && !slash && event.weapon !== 'shotgun') ? -0.45 : 1
       const side = (i & 1 ? 1 : -1) * pattern.fork + (slash
         ? Math.sign(event.eccentricity || 1)*.84
         : (i & 1 ? 1 : -1)*spread*(.24 + Math.random()*.76))
       const speed = (2 + Math.random() * 5) * (0.6 + force * 0.7) * back * pattern.speed
+      const far = back > 0 && outlet
       this.effects.spray(
-        x + event.dx * 0.12 * back,
-        y,
-        z + event.dy * 0.12 * back,
+        far ? far.x : x + event.dx * 0.12 * back,
+        far ? far.y : y,
+        far ? far.z : z + event.dy * 0.12 * back,
         (event.dx - event.dy * side) * speed,
         pattern.lift*(0.5 + Math.random() * 2.4 * (0.5 + force)),
         (event.dy + event.dx * side) * speed,
@@ -1941,8 +1962,9 @@ export class Creatures {
     const reuse = m.contact >= 0 && event.trauma !== undefined &&
       (!event.woundId || m.channels[m.channel] === event.woundId)
     const at = reuse ? m.contact : this.wound(m, rig, event, m.clock)
+    let exit = -1
     if (!reuse) {
-      if (event.perforated && this.gore > 0) this.wound(m, rig, event, m.clock, at)
+      if (event.perforated && this.gore > 0) exit = this.wound(m, rig, event, m.clock, at)
       m.charge.strike(event, m.channel)
     }
     this.compose(m, rig, {
@@ -2013,7 +2035,7 @@ export class Creatures {
     part.ragdoll.push(node, part.dx * forward + part.dz * lateral,
       (.14 + .36 * impulse.lift) * contact.transfer * trace.lift, part.dz * forward - part.dx * lateral, spread)
     m.generation = -1
-    if (!reuse) this.splash(rig, at, m, event, 1.1 * contact.transfer)
+    if (!reuse) this.splash(rig, at, m, event, 1.1 * contact.transfer, exit)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
     return true
   }

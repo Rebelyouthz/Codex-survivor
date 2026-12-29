@@ -609,7 +609,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
   if (execution) combatCue('Mercy cut', 'Execution')
   if (type === 'hit' && event.opening) combatCue('Riposte', event.opening)
   else if (type === 'hit' && event.message?.toLowerCase().includes('critical'))
-    combatCue(event.message, (event.zone === 'head' && event.source === event.weapon && event.weapon !== 'katana' ? 'Headshot · ' : '') + Math.round(event.power) + ' damage')
+    combatCue(event.message, (event.zone === 'head' && event.section !== 'horn' && event.source === event.weapon && event.weapon !== 'katana' ? 'Headshot · ' : '') + Math.round(event.power) + ' damage')
   if (type === 'attack' && event.message === 'spin') combatCue('Red orbit', '360° cut')
   if (type === 'evade' || type === 'parry')
     combatCue(

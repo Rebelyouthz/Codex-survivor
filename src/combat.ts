@@ -1,4 +1,4 @@
-import { countHunt, emptyHunt } from './huntLedger.ts'
+import { countHeadHit, countHunt, emptyHunt } from './huntLedger.ts'
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
 import { chamberPercent, hardDamage, hardPace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
@@ -21,7 +21,7 @@ import { JUMP_CARRY, JUMP_METRES, canJump, roundJumps } from './electric.ts'
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
 import { spellPicks, perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
 import { deliveryEdge, edgeSite, kneeDepth, kneeWidth, lowReach, type Edge } from './edgeContact.ts'
-import { Responses, Tissue, horned, localPoint, meteorContact, affinityOf, type Affinity, type Section, type Bleeding } from './anatomy.ts'
+import { Responses, Tissue, horned, sectionOf, localPoint, meteorContact, affinityOf, type Affinity, type Section, type Bleeding } from './anatomy.ts'
 import { bleed, drainBleed, drench, brand, thread, heart, rime, pearl, curse, frostTime, isRelicArt } from './relicArts.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
 import { GoldFlight } from './goldFlight.ts'
@@ -7343,6 +7343,7 @@ export class CombatSim {
         let struckLeg: number | undefined
         let outerZone: HitZone | undefined
         let outerSide = 0, outerPoint = 0
+        let jointX = 0, jointY = 0, jointRadius = 0
         let first = Infinity
         // How far the shot reaches in this step. Whoever stands outside that box cannot be met: nearly everyone.
         const spanX = Math.abs(dx) + projectile.radius + 1e-6,
@@ -7372,7 +7373,11 @@ export class CombatSim {
             const wing = shape === 'mothman'
             const horns = horned.has(shape)
             const radius = enemy.radius
-            const ax = player.x - enemy.x, ay = player.y - enemy.y
+            // Once the strike locks, dodging to its flank exposes the
+            // forward foot. Do not swivel that foot to follow the shooter.
+            const locked = enemy.strike !== undefined && (enemy.strikeX || enemy.strikeY)
+            const ax = locked ? enemy.strikeX ?? 0 : player.x - enemy.x
+            const ay = locked ? enemy.strikeY ?? 0 : player.y - enemy.y
             const len = Math.sqrt(ax * ax + ay * ay) || 1
             const fx = ax / len, fy = ay / len
             const reaching = enemy.telegraph > 0
@@ -7387,10 +7392,13 @@ export class CombatSim {
                 const wide = wing ? 1 + .5*k : k === 0 ? .98 : k === 1 ? (reaching ? .94 : 1.12) : k === 2 ? .72 : 1.06
                 const depth = wing ? -.12*k : k === 0 ? .1 : k === 1 ? (reaching ? 1.02 : .37) : k === 2 ? .87 : -.56
                 const size = wing ? .29 : k === 0 ? .18 : k === 3 ? .105 : .16
-                const at = collisionTime(projectile.x, projectile.y, dx, dy,
-                  enemy.x + (fx * depth - fy * wide * side) * radius,
-                  enemy.y + (fy * depth + fx * wide * side) * radius, size * radius + projectile.radius)
+                const cx = enemy.x + (fx * depth - fy * wide * side) * radius
+                const cy = enemy.y + (fy * depth + fx * wide * side) * radius
+                const at = collisionTime(projectile.x, projectile.y, dx, dy, cx, cy, size * radius + projectile.radius)
                 if (at >= first) continue
+                jointX = cx
+                jointY = cy
+                jointRadius = size * radius
                 first = at
                 target = enemy
                 struckLeg = undefined
@@ -7411,10 +7419,13 @@ export class CombatSim {
             const row = leg & 3
             const wide = kneeWidth[row] * (leg < 4 ? -1 : 1)
             const depth = kneeDepth[row]
-            const at = collisionTime(projectile.x, projectile.y, dx, dy,
-              enemy.x + cos * wide + sin * depth, enemy.y + cos * depth - sin * wide,
-              0.15 * scale + projectile.radius)
+            const cx = enemy.x + cos * wide + sin * depth
+            const cy = enemy.y + cos * depth - sin * wide
+            const at = collisionTime(projectile.x, projectile.y, dx, dy, cx, cy, 0.15 * scale + projectile.radius)
             if (at < first) {
+              jointX = cx
+              jointY = cy
+              jointRadius = 0.15 * scale
               first = at
               target = enemy
               struckLeg = leg
@@ -7601,35 +7612,78 @@ export class CombatSim {
               target.knockX += directionX * 1.7
               target.knockY += directionY * 1.7
             }
-            const offsetX = projectile.x + dx * first - target.x
-            const offsetY = projectile.y + dy * first - target.y
+            // Resolve entry on the circle that actually won the sweep. A
+            // hand, horn or knee may sit well outside the torso radius.
+            const joint = outerZone !== undefined || struckLeg !== undefined
+            const cx = joint ? jointX : target.x, cy = joint ? jointY : target.y
+            const radius = joint ? jointRadius : target.radius
+            const offsetX = projectile.x + dx * first - cx
+            const offsetY = projectile.y + dy * first - cy
             const offsetLength = Math.hypot(offsetX, offsetY)
-            const surfaceX = target.x + (offsetLength > 0.001 ? offsetX / offsetLength : -directionX) * target.radius
-            const surfaceY = target.y + (offsetLength > 0.001 ? offsetY / offsetLength : -directionY) * target.radius
-            // A grazing shot crosses the outside of the silhouette. Only a
-            // central chord or a guaranteed critical can reach the head.
-            const graze =
-              Math.abs((surfaceX - target.x) * directionY - (surfaceY - target.y) * directionX) / target.radius
+            let surfaceX = cx + (offsetLength > .001 ? offsetX / offsetLength : -directionX) * radius
+            let surfaceY = cy + (offsetLength > .001 ? offsetY / offsetLength : -directionY) * radius
+            // Keep the aim-assist thresholds on the original swept radius.
+            const lever = ((surfaceX-target.x)*directionY - (surfaceY-target.y)*directionX) / target.radius
+            const graze = Math.abs(lever)
+            if (projectile.mainForm && projectile.weapon === 'rifle') {
+              if (this.rifleMark !== bodyKey(target)) {
+                this.rifleMark = bodyKey(target)
+                this.marks = 0
+              }
+              if (++this.marks === 4) {
+                this.marks = 0
+                if (projectile.hitsRemaining + (projectile.piercedCount ?? 0) <= MAX_PASSES) projectile.hitsRemaining++
+                projectile.charged = true
+              }
+            }
+            // A wide round can brush the silhouette without its centreline
+            // entering. Only a real chord can leave a second wound.
+            let chord = 0
+            if (!joint && projectile.hitsRemaining > 1 && projectile.weapon !== 'sawthorn') {
+              const offset = offsetX*directionY - offsetY*directionX
+              const halfSquared = radius*radius - offset*offset
+              if (halfSquared > 0 && offsetX*directionX + offsetY*directionY <= 0) {
+                const half = Math.sqrt(halfSquared)
+                surfaceX = cx + directionY*offset - directionX*half
+                surfaceY = cy - directionX*offset - directionY*half
+                chord = 2*half
+              }
+            }
             // Use the weapon that fired, even if Liv swapped while the shot
             // was in flight. Preserve the same roll and the existing crit clock.
+            const headhunter = this.skills.includes('headhunter')
             const specialist = projectile.weapon !== 'enemy' && graze <= 0.66 && this.bonuses[projectile.weapon]?.specialist &&
-              this.skills.includes('critical') && this.skills.includes('headhunter') &&
+              this.skills.includes('critical') && headhunter &&
               this.cleanHits + 1 >= this.criticalInterval()
             // Sawthorn follows its leading tooth. The spread roll above is
             // still consumed so later attacks keep their seeded sequence.
             const hook = projectile.weapon === 'sawthorn' && !outerZone && struckLeg === undefined && !specialist
               ? edgeSite(target, 'hook', directionX, directionY, player.x-target.x, player.y-target.y,
                 projectile.z + projectile.radius * (1 - 2*graze)) : undefined
-            const zone = outerZone ?? (struckLeg !== undefined ? 'leg' : projectile.critical || specialist
+            const headChance = headhunter ? .23 : .13
+            let zone: HitZone = outerZone ?? (struckLeg !== undefined ? 'leg' : projectile.critical || specialist
               ? 'head'
               : hook ? (graze > .66 && hook.zone === 'core' ? 'arm' : hook.zone)
               : graze > 0.66
                 ? 'arm'
-                : roll < (this.skills.includes('headhunter') ? 0.23 : 0.13)
-                  ? 'head'
-                  : roll < (this.skills.includes('headhunter') ? 0.31 : 0.21)
-                    ? 'leg'
-                    : 'core')
+                : roll < headChance ? 'head' : roll < (headhunter ? .31 : .21) ? 'leg' : 'core')
+            // A missing limb cannot absorb the torso hit behind it. The
+            // swept outer tests already excluded the missing extremities.
+            const side = lever < 0 ? -1 : 1
+            if (!joint && ((zone === 'arm' && target.lostArm === side) ||
+                (zone === 'leg' && target.lostLeg === side))) zone = 'core'
+            let point = outerZone ? outerPoint : hook?.zone === zone ? hook.point : undefined
+            if (struckLeg !== undefined) point = .5
+            // A horn is a separate swept target. Reuse the head roll for
+            // neck through crown without creating horns on the centre line.
+            if (!joint && zone === 'head' && horned.has(target.breed ?? target.guise ?? ''))
+              point = .79 * (projectile.critical || specialist || hook ? roll : roll / headChance)
+            // Partial losses use the same local .77 scale as the damage
+            // ledger. Sample only what remains, never the vanished tip.
+            if (!joint && zone === 'arm' && target.armSide === side && (target.armCut ?? 1) < .77)
+              point = (point ?? roll) * target.armCut! / .77
+            if (!joint && zone === 'leg' && target.legSide === side && (target.legCut ?? 1) < .77)
+              point = (point ?? (roll - headChance) / .08) * target.legCut! / .77
             // A shell into the chest at arm's length sends its man sliding.
             const near =
               projectile.weapon === 'shotgun' &&
@@ -7642,24 +7696,12 @@ export class CombatSim {
             target.knockY += directionY * impulse
             const poisoned = target.statusTime > 0 && target.statusElement === 'poison',
               chilled = frosted(target)
-            if (projectile.mainForm && projectile.weapon === 'rifle') {
-              if (this.rifleMark !== bodyKey(target)) {
-                this.rifleMark = bodyKey(target)
-                this.marks = 0
-              }
-              if (++this.marks === 4) {
-                this.marks = 0
-                if (projectile.hitsRemaining + (projectile.piercedCount ?? 0) <= MAX_PASSES) projectile.hitsRemaining++
-                projectile.charged = true
-              }
-            }
             const crossed =
               projectile.crossX !== undefined &&
               Math.hypot(target.x - projectile.crossX, target.y - projectile.crossY!) <= 0.25 + target.radius
             const railExit = projectile.guide !== undefined && projectile.hitsRemaining === 1
             const direct = railExit ? projectile.guide! : projectile.damage
             const base = projectile.branchCap?.(target, direct) ?? direct
-            const chord = 2 * ((target.x - surfaceX) * directionX + (target.y - surfaceY) * directionY)
             const energy = this.hit(
               target,
               base *
@@ -7681,8 +7723,8 @@ export class CombatSim {
                 born: projectile.bornTick,
                 rank: projectile.launchRank,
                 launched: projectile.launchRound,
-                point: outerZone ? outerPoint : hook?.zone === zone ? hook.point : undefined,
-                side: outerZone ? outerSide : undefined,
+                point,
+                side: outerZone ? outerSide : struckLeg !== undefined ? (struckLeg < 4 ? -1 : 1) : undefined,
                 railExit,
                 x: surfaceX,
                 y: surfaceY,
@@ -7690,7 +7732,7 @@ export class CombatSim {
                 pelletTravel: projectile.boreOrigin === undefined ? undefined
                   : Math.max(0, surfaceX * directionX + surfaceY * directionY - projectile.boreOrigin),
                 priorPasses: bullet ? projectile.piercedCount : undefined,
-                exitDistance: projectile.weapon !== 'sawthorn' && !outerZone && struckLeg === undefined && projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
+                exitDistance: chord > .02 ? chord : undefined,
               },
             )
             if (projectile.jumps) {
@@ -9809,7 +9851,8 @@ export class CombatSim {
         enemy.health - impact < enemy.maxHealth * (0.12 + 0.1 * this.pathRank('scythe', 'echo')))
         impact = Math.max(impact, enemy.health)
     }
-    const paid = Math.max(0, Math.min(impact, enemy.health))
+    const beforeHit = enemy.health
+    const paid = Math.max(0, Math.min(impact, beforeHit))
     enemy.health -= impact
     if (eligible && paid > 0) {
       const levels = this.cardLevels, paths = this.pathRanks
@@ -9896,6 +9939,19 @@ export class CombatSim {
       this.addWound(enemy, impact * cut * this.affliction, weapon, contact?.powerId)
     }
     enemy.flash = this.finale ? 0 : 0.105
+    // Resolve before presentation. A variant roll must never turn a central
+    // impact into a horn or award a headshot to a borrowed weapon effect.
+    const body = enemy.denizen ?? enemy.breed ?? enemy.guise
+    let point = contact?.point ?? site?.point
+    if (zone === 'head') {
+      if (grouping) point = (enemy.tracks!.anchor + 1) * .5
+      else if (contact?.powerId === 'meteor') point = .74
+      else if (point === undefined && horned.has(body ?? '')) point = .52
+    }
+    const directHead = zone === 'head' && !enemy.practiceDummy &&
+      (manual || source === 'execution' || source === contact?.powerId) &&
+      sectionOf(zone, point ?? .52, body) !== 'horn' &&
+      countHeadHit(this.hunt, zone, Math.min(paid, beforeHit - enemy.health))
     const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
     const eccentricity = contact?.side ?? site?.side ?? (
       contact?.x !== undefined && contact.y !== undefined
@@ -9953,7 +10009,7 @@ export class CombatSim {
       event.blastRadiusFraction = contact?.radial
       this.responses.stamp(event, enemy.health <= 0)
       ;(enemy.tissue ??= new Tissue()).record(event, contact?.born ?? (contact?.powerId ? this.tick : undefined),
-        enemy.denizen ?? enemy.breed ?? enemy.guise, contact?.point ?? site?.point ??
+        body, point ??
         (edge === 'hook' ? .5 + .43*eccentricity : localPoint(event)))
       const shape = enemy.breed ?? enemy.guise
       if (!site && shape && !enemy.hunter && !enemy.bug && !enemy.denizen && enemy.kind !== 'boss' && shape !== 'mothman') {
@@ -10086,7 +10142,7 @@ export class CombatSim {
       const shattered = enemy.held > 0 && enemy.statusElement === 'ice' && enemy.statusTime > 0 &&
         element === 'physical' && weapon !== 'enemy' && !contact?.powerId && source === weapon
       this.kill(enemy, weapon, shattered ? 'ice' : element, dx, dy, zone, contact?.powerId,
-        shattered ? 'shatter' : source, eccentricity, impact, bladeCut, bladeStep, event)
+        shattered ? 'shatter' : source, eccentricity, impact, bladeCut, bladeStep, event, directHead)
     }
     if (
       this.mirrorStitch &&
@@ -10216,6 +10272,7 @@ export class CombatSim {
     bladeCut?: Cut,
     bladeStep?: number,
     strike?: CombatEvent,
+    directHead = false,
   ) {
     if (this.guardian?.foe === enemy) {
       this.guardian.check(this.player)
@@ -10228,7 +10285,7 @@ export class CombatSim {
       if (cue) cue.message = fires.complete ? 'Four fires secured · Passage open' : 'Fire secured · ' + fires.index + ' / ' + fires.sites.length
     }
     this.kills++
-    const slainBreed = countHunt(this.hunt, enemy, zone, element, weapon, powerId, source)
+    const slainBreed = countHunt(this.hunt, enemy, strike?.section === 'horn' ? 'horn' : zone, element, weapon, powerId, source, directHead)
     if (this.route && this.stage === 1 && this.profileRun && this.level === 1 && this.kills <= 30) this.xp++
     if (enemy.kind === 'wing') {
       if (enemy.bug !== 'gorefly') this.wingKills++

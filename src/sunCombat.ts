@@ -122,6 +122,32 @@ export function sunKit(kit: CombatOptions) {
   }
 }
 
+// Temple targeting is independent of expedition hunts. A later cut in the
+// death animation must not change the original flash or reaction.
+const targets = {
+  core: { zone: 'core', part: 'body' },
+  arm: { zone: 'arm', part: 'right' },
+  leg: { zone: 'leg', part: 'legL' },
+  head: { zone: 'head', part: 'head' },
+} as const
+export function sunTarget(weapon: WeaponId, combo: number, execute = false) {
+  if (execute) return targets.head
+  if (weapon !== 'katana') return targets.core
+  return combo === 3 ? targets.head : combo === 2 ? targets.leg : targets.arm
+}
+
+export function sunDamage(foe: { hp: number; max: number }, damage: number, boss: boolean, execute = false) {
+  const threshold = foe.max * finishFraction
+  // Only a king already in the finish window accepts an execution. During
+  // that window a second ordinary hit cannot spend the remaining HP.
+  const inWindow = boss && foe.hp <= threshold
+  if (foe.hp <= 0 || execute !== inWindow) return
+  const remaining = execute ? 0 : Math.max(0, foe.hp - damage)
+  const opensFinish = boss && !execute && remaining <= threshold
+  const hp = opensFinish ? Math.max(1, remaining) : remaining
+  return { hp, opensFinish, trauma: (foe.hp - hp) / foe.max }
+}
+
 export function sunDeath(
   weapon: WeaponId,
   element: ElementId,
@@ -134,7 +160,7 @@ export function sunDeath(
   conducted = false,
 ) {
   const side = Math.sin(dir - heading)
-  const zone = boss || combo === 3 ? 'head' : weapon === 'katana' ? (combo === 2 ? 'leg' : 'arm') : 'core'
+  const { zone } = sunTarget(weapon, combo, boss)
   return planDemise(
     {
       type: 'kill',

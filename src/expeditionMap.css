@@ -442,3 +442,25 @@
 .log-body .seal-art > .won { filter: none; box-shadow: 0 0 0 1px #e6bc70; z-index: 1 }
 .log-body .seal-pair.complete { background: linear-gradient(100deg, #3d3426, #192624) }
 .log-body .seal-pair.complete small { color: #98e3be }
+
+.log-body .head-record {
+  padding: 5px 10px 7px;
+  background: linear-gradient(120deg, #173130, #0d1d21);
+  border: 1px solid #485d54;
+  border-radius: 6px;
+}
+.head-record table { width: 100%; border-collapse: collapse; font-size: 15px; color: #e6eee6 }
+.head-record th, .head-record td { padding: 5px 0; text-align: right; border-bottom: 1px solid #91b9a02e }
+.head-record th:first-child { text-align: left }
+.head-record thead { color: #ffe1a3; font: 500 17px/1.2 var(--display) }
+.head-record tbody th { font-weight: 500 }
+.head-record td { font: 600 14px var(--mono); color: #94e5ca; padding-left: 4px; overflow-wrap: anywhere }
+.head-record td:last-child { color: #e6eee6 }
+.head-record p b { color: #fad394; font-weight: 600; white-space: nowrap }
+@media (orientation:landscape) and (max-height:510px) and (min-width:720px) {
+  .log-body .head-record {
+    display:grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);
+    gap:16px; align-items:center;
+  }
+  .head-record th, .head-record td { padding-block: 3px }
+}

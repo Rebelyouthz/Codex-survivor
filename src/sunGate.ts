@@ -10,7 +10,7 @@ import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { guardFor, guardContact, type GuardAttack } from './sunGuard.ts'
 import { contact } from './sunMotion.ts'
-import { SunRack, sunDeath, SunFinishWindow, finishSeconds, finishFraction, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
+import { SunRack, sunDamage, sunDeath, sunTarget, SunFinishWindow, finishSeconds, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
 import { PetsView } from './petsView.ts'
 import { petSkin } from './petBody.ts'
 import { SunPack } from './sunPack.ts'
@@ -967,17 +967,20 @@ export async function openSunGate(
       const mat = elements[element]
       const damage = companion?.damage ?? kit.damage(bullet, heavy, distance, kit.precision) * scale
       const weapon = companion ? 'pistol' : bullet ? firearm : 'katana'
+      const hit = sunDamage(e, damage, boss, execute)
+      if (!hit) return
+      const step = bullet || companion ? 0 : combo
+      const { zone, part } = sunTarget(weapon, step, execute)
       sound.sunHit(weapon, damage)
-      e.hp = execute ? 0 : Math.max(0, e.hp - damage)
-      if (boss && e.hp <= e.max * finishFraction) {
+      e.hp = hit.hp
+      if (hit.opensFinish || execute) {
         endRite()
         head.textContent = orders[chapter]
       }
-      if (boss && !execute && e.hp <= e.max * finishFraction) {
+      if (hit.opensFinish) {
         // Break the rain spell so suspended rocks cannot hit on camera return.
         for (const f of falls) scene.remove(f.rock)
         falls.length = 0
-        e.hp = Math.max(1, e.hp)
         const axis = player.clone().sub(pos).setY(0).normalize()
         if (!axis.lengthSq()) axis.z = 1
         duel = {
@@ -1008,7 +1011,7 @@ export async function openSunGate(
         ? sunDeath(
             weapon,
             element,
-            bullet || companion ? 0 : combo,
+            step,
             dir,
             a.root.rotation.y,
             boss,
@@ -1018,19 +1021,6 @@ export async function openSunGate(
           )
         : undefined
       e.demise = plan
-      const part: Part = execute
-        ? 'head'
-        : plan?.cuts.length
-          ? parts[plan.cuts[0].limb]
-          : bullet || companion
-            ? 'body'
-            : lethal
-              ? heavy
-                ? 'head'
-                : combo === 1
-                  ? 'right'
-                  : 'legL'
-              : 'body'
       a.flash(part)
       if (blood > 0 && !origin && !plan?.frost) {
         if (execute || (lethal && !plan?.cuts.length && part !== 'body'))
@@ -1042,9 +1032,7 @@ export async function openSunGate(
         weapon, element, source: companion ? 'pet' : conductor ? 'round-arc' : weapon,
         round: bullet && !conductor ? kit.round : undefined, priorPasses,
         pelletTravel: bullet && kit.spread ? distance : undefined,
-        zone: part === 'head' || heavy ? 'head' : part === 'legL' || part === 'legR' ||
-          (!companion && !bullet && combo === 2) ? 'leg' : part === 'body' ? 'core' : 'arm',
-        trauma: damage / e.max, targetId: foes.indexOf(e),
+        zone, trauma: hit.trauma, targetId: foes.indexOf(e),
       }
       responses.stamp(contact, lethal)
       a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal, contact)

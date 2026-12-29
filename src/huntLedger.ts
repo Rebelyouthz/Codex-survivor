@@ -10,6 +10,8 @@ export function emptyHunt() {
     hounds: 0, giants: 0, vampires: 0, cult: 0, frost: 0, scales: 0, drakes: 0, demons: 0,
     grave: 0, visitors: 0, bats: 0, worms: 0, head: 0, ice: 0, poison: 0, electric: 0,
     bladed: 0, heavy: 0, sidearm: 0, shot: 0,
+    // These start at zero on older profiles. 'head' remains the manual medal ledger.
+    headHits: 0, headKills: 0,
   }
 }
 export type Hunt = ReturnType<typeof emptyHunt>
@@ -21,9 +23,19 @@ const hunts: Partial<Record<Breed, keyof Hunt>> = {
   draconian: 'drakes', devil: 'demons', ashmaw: 'demons', draugr: 'grave', ashguard: 'grave',
   grey: 'visitors', visitor: 'visitors', mothman: 'bats',
 }
+// Called once after resolving the actual contact and protected health floor.
+// A critical roll, cosmetic head reaction or subsequent damage tick is not a contact.
+export function countHeadHit(h: Hunt, zone: string, paid: number) {
+  if (zone !== 'head' || !(paid > 0) || !Number.isFinite(paid)) return false
+  h.headHits++
+  return true
+}
+
 export function countHunt(h: Hunt, foe: Pick<Enemy, 'kind'|'breed'|'guise'|'bug'|'hunter'|'practiceDummy'|'gilded'|'denizen'|'shrike'>,
-  zone: string, element: string, weapon: string, power?: string, source = weapon) {
+  zone: string, element: string, weapon: string, power?: string, source = weapon, directHead = false) {
+  if (foe.practiceDummy) return
   h.kills++
+  if (directHead && zone === 'head') h.headKills++
   // Story hordes use a guise for the visible species, special spawns use
   // a breed. Insect, burrow and treasure bodies supersede both.
   const body = !foe.denizen && !foe.bug && !foe.gilded && !foe.shrike && !foe.hunter

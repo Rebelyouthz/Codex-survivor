@@ -297,14 +297,14 @@ export class RingDuel {
   }
   execute(press: boolean, tap = false) {
     if (!this.finishing) return false
-    // The prompt owns the tap, even if a different control is still held.
-    // Do not bank a tap from the camera move before this prompt appeared.
-    const edge = (tap && this.waiting) || (press && !this.heldFinish)
+    // Sample visibility before advancing the camera. Latch early presses
+    // without spending them when this same tick reveals the prompt.
+    const accept = this.waiting && (tap || (press && !this.heldFinish))
     this.heldFinish = press
     this.age++
     this.clock++
     if (!this.moving) {
-      if (this.waiting && edge) {
+      if (accept) {
         this.retrying = false
         this.moving = true
         this.age = 0

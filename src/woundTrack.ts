@@ -42,7 +42,8 @@ export class WoundTrack {
     }
     const i = this.next++ % 4
     this.channel = this.next
-    this.anchor = this.heights[i] = this.scatter
+    this.heights[i] = this.scatter
+    this.anchor = this.heights[i]
     this.zone[i] = key
     this.x[i] = x
     this.y[i] = y

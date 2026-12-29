@@ -119,6 +119,23 @@ export function bindJournalGoals(body: Element, profile: Progression, sim?: Comb
   })
 }
 
+const headMedals = ['eye', 'green-glass'].map(id => CHALLENGES.find(g => g.id === id)!)
+
+function headRecord(profile: Progression, sim?: CombatSim) {
+  const saved = profile.state.ledger.hunt
+  // Only chapter receipts can bank a hunt. Keep a live run separate from settled progress.
+  const live = sim?.route && sim.status !== 'dead' && sim.status !== 'victory' ? sim.hunt : undefined
+  const stat = (label: string, key: 'headHits' | 'headKills' | 'head') =>
+    `<tr><th scope="row">${label}</th>${live ? `<td>${live[key]}</td>` : ''}<td>${saved[key]}</td></tr>`
+  return `<section class="head-record">
+    <table aria-label="Head strikes on story maps">
+      <thead><tr><th scope="col">Head strikes</th>${live ? '<th scope="col">This run</th>' : ''}<th scope="col">Saved</th></tr></thead>
+      <tbody>${stat('Damaging hits', 'headHits')}${stat('Direct kills', 'headKills')}${stat('Manual kills', 'head')}</tbody>
+    </table>
+    <p>Only manual head kills on story maps count toward ${headMedals.map(g => `<b>${g.title} (${g.target})</b>`).join(' and ')}.${saved.head > saved.headKills ? ' Manual kills include earlier records.' : ''}</p>
+  </section>`
+}
+
 function insignia(profile: Progression) {
   const s = profile.state
   const badges = achievements(s)
@@ -198,6 +215,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     case 'Achievements': {
       const deeds = shelfOrder(s)
       return (
+        headRecord(profile, sim) +
         insignia(profile) +
         '<h3>Card unlocks · ' +
         deeds.filter((d) => d.won).length +

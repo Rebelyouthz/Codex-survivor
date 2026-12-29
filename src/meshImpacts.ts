@@ -39,6 +39,9 @@ const exit = row(['back','neck','gun','hurt','stagger'], ['spine','fallFront','t
 const hollow = row(['gun','hurt','gut','neck','stagger'], ['bleed','collapse','thump','fallFront','spine'])
 const burst = row(['thrown','gut','stagger','back','hurt'], ['thump','blast','spine','fallBack','collapse'])
 const head = row(['head','face','neck','stagger','hurt'], ['headfall','fallBack','spine','collapse','thump'])
+const horn = row(['stagger','head','back','hurt','thrown'], ['spine','thump','trip','fallBack','headfall'])
+const neck = row(['neck','hurt','face','head','stagger'], ['throat','collapse','bleed','fallFront','spine'])
+const headStrike = (e: Partial<CombatEvent>) => e.section === 'horn' ? horn : e.section === 'neck' ? neck : head
 const leg = row(['gut','stagger','hurt','back','gun'], ['trip','collapse','fallFront','thump','spine'])
 const arm = row(['hurt','gun','bow','stagger','back'], ['fallFront','fallBack','thump','spine','collapse'])
 const scatter = row(['thrown','gut','stagger','back','hurt'], ['blast','thump','fallBack','spine','collapse'])
@@ -63,7 +66,7 @@ const plain = row(['hurt','stagger','gut','neck','head'], ['collapse','headfall'
 function impacts(e: Partial<CombatEvent>, family: string | undefined, collection: Collection) {
   const power = e.powerId
   // The secondary elemental reflex is layered on the contacted joint by ContactMotion.
-  if (e.edge) return e.zone === 'leg' ? leg : e.zone === 'head' ? head : e.zone === 'arm' ? arm : cut
+  if (e.edge) return e.zone === 'leg' ? leg : e.zone === 'head' ? headStrike(e) : e.zone === 'arm' ? arm : cut
   if (e.source === 'round-arc' || power === 'lightning' || power === 'shock') return arc
   if (e.affinity === 'water') return wave
   if (e.affinity === 'bleed') return bleed
@@ -76,7 +79,7 @@ function impacts(e: Partial<CombatEvent>, family: string | undefined, collection
   if (e.element === 'fire' || family === 'flame') return heat
   if (e.element === 'poison') return venom
   if (family === 'explosion') return blast
-  if (e.zone === 'head') return head
+  if (e.zone === 'head') return headStrike(e)
   if (e.zone === 'leg' || e.bladeCut === 'plunge') return leg
   if (family === 'blade' || power === 'scythe' || power === 'blades') {
     if (e.bladeCut === 'stab') return stab
