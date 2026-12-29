@@ -219,7 +219,7 @@ import {
   type WarChest,
 } from './champions.ts'
 import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
-import { altitude, dive, diveSpeed } from './shrike.ts'
+import { altitude, batHeight, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
 import { convergenceRadius, maceRadius, Warden, wardenBoltRadius, wardenHints, wardenNames, type Volley } from './wardens.ts'
@@ -7822,6 +7822,8 @@ export class CombatSim {
           }
         }
       } else {
+        // Ice leaves the bat's jaws and descends into the player's lane.
+        if (projectile.emitter === 'mothman') projectile.z = Math.max(.72, projectile.z - 2.5 * STEP)
         const time = collisionTime(
           projectile.x,
           projectile.y,
@@ -8473,7 +8475,7 @@ export class CombatSim {
     )
     if (enemy.swarm) enemy.maxHealth = Math.ceil(enemy.maxHealth * SWARM_HEALTH)
     enemy.shrike =
-      !breed && kind === 'wing' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
+      guise === 'mothman' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
     enemy.grazed = false
     if (enemy.shrike) {
       this.nextDive = this.tick + 60 * (20 - 2 * this.stage)
@@ -9416,7 +9418,7 @@ export class CombatSim {
       this.spawnProjectile(
         enemy.x + px * enemy.radius,
         enemy.y + py * enemy.radius,
-        0.72,
+        enemy.guise === 'mothman' ? batHeight(enemy) - .08 : 0.72,
         px,
         py,
         enemy.kind === 'seer' ? 4.2 + Math.abs(i - 3) * 0.65 : radial ? 6.1 : 8.2,
@@ -9965,7 +9967,9 @@ export class CombatSim {
       sectionOf(zone, point ?? .52, body) !== 'horn' &&
       countHeadHit(this.hunt, zone, Math.min(paid, beforeHit - enemy.health))
     const baseZ = contact?.contactBaseZ ?? enemy.z
-    const height = baseZ + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
+    const height = body === 'mothman'
+      ? batHeight(enemy, baseZ) + (zone === 'head' ? .06 : zone === 'leg' ? -.08 : 0)
+      : baseZ + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
     const eccentricity = contact?.side ?? site?.side ?? (
       contact?.x !== undefined && contact.y !== undefined
         ? limit(((contact.x - enemy.x) * dy - (contact.y - enemy.y) * dx) / Math.max(0.01, enemy.radius), -1, 1)
@@ -9974,7 +9978,7 @@ export class CombatSim {
       'hit',
       contact?.x ?? site?.x ?? enemy.x - dx * enemy.radius,
       contact?.y ?? site?.y ?? enemy.y - dy * enemy.radius,
-      site?.height ?? height,
+      body === 'mothman' ? height : site?.height ?? height,
       impact,
       dx,
       dy,
@@ -10221,12 +10225,13 @@ export class CombatSim {
     const ox = (contact?.x ?? enemy.x - dx * enemy.radius) - enemy.x
     const oy = (contact?.y ?? enemy.y - dy * enemy.radius) - enemy.y
     // Local +X faces (fy, -fx) on the ground when the model looks along (fx, fy).
+    const height = batHeight(enemy)
     enemy.crippled = (ox * fy - oy * fx) / length >= 0 ? 1 : -1
     enemy.liftSpeed = 1.6
     enemy.chargeTime = 0
     enemy.telegraph = 0
     enemy.attackTimer = Math.max(enemy.attackTimer, 1.1)
-    const event = this.emit('sever', enemy.x, enemy.y, enemy.z + 1, enemy.crippled, dx, dy, this.currentWeapon)
+    const event = this.emit('sever', enemy.x, enemy.y, height, enemy.crippled, dx, dy, this.currentWeapon)
     if (event) {
       event.message = 'wing'
       event.enemyKind = enemy.kind
@@ -10395,7 +10400,7 @@ export class CombatSim {
       'kill',
       enemy.x,
       enemy.y,
-      enemy.z + 0.7,
+      (enemy.breed ?? enemy.guise) === 'mothman' ? batHeight(enemy) : enemy.z + 0.7,
       spec.health,
       dx,
       dy,
@@ -12886,11 +12891,8 @@ export class CombatSim {
   }
 
   private hatch(bug: Bug, x: number, y: number) {
-    // A fly of the sweep must not use up the shrike that is due.
-    const { nextDive } = this
     if (this.activeEnemies.length >= 178 || !(this.origin.flightReady?.('sweep') ?? true) ||
       !this.spawnEnemy('wing', 9, 0, undefined, 'sweep')) return undefined
-    this.nextDive = nextDive
     const foe = this.activeEnemies[this.activeEnemies.length - 1]!
     const spec = BUGS[bug]
     foe.maxHealth = foe.health = Math.ceil((foe.maxHealth * spec.health) / ENEMIES.wing.health)

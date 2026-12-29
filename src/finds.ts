@@ -55,7 +55,7 @@ export class Finds {
       part ? kind! : 'couplings',
       part ? FIND_GRADES[event.dx]! : 'Epic',
       part ? FIND_GRADES[event.dx] + ' · ' + (isWear(kind) ? cutOf(kind).set : 'part') : 'Fits and raises parts',
-      part ? part.label : 'Warden coupling',
+      part ? part.label : 'Fitting kit',
       now,
     )
     return true

@@ -121,7 +121,6 @@ import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './r
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
 import { chestShot, MOST, Showpiece } from './showpiece.ts'
-import { FittingRoom } from './fitting.ts'
 import { SpoilsView } from './spoilsView.ts'
 import { showLive } from './liveShow.ts'
 import { MACHINE } from './machineView.ts'
@@ -1847,26 +1846,9 @@ function enterIntro(): void {
 
 const inspection = new Inspection()
 const wardrobe = new Inspection()
-scene.add(inspection.stage)
-const fitting = new FittingRoom({
-  showpiece,
-  piece: inspection,
-  body: wardrobe,
-  actors,
-  panel: camp,
-  undress: () => actors.dress(outfit(progression.state.inventory), progression.state.clinic.ranks),
-  still: () => calmMotion.matches,
-  aside: (away) => world.capsuleAside(away),
-  jolt: (force) => {
-    if (settings.shake) shake = Math.max(shake, force)
-  },
-  sound: (key, [, force, sound]) => audio.fitKnock(key, sound, force),
-})
-const fitsLive = () => screen === 'camp' && showpiece.ready
-// In the camp the part is heard as it goes on. Without the world there is one sound for all of it.
-hideout.fittingSound = (key) => {
-  audio.fitPart(key, fitsLive())
-}
+// The bench and mannequin share the game's renderer, without moving the camp camera.
+inspection.knock = (key, [, force, sound]) => audio.fitKnock(key, sound, force)
+hideout.fittingSound = (key, animated) => audio.fitPart(key, animated)
 hideout.struck = (how) => audio.strike(how)
 hideout.go = (site, tab, id) => {
   if (!progression.buildInfo(site).completed) return
@@ -1881,14 +1863,12 @@ hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks, item) =
   const id = item && weapons[item.kind]
   const rune = item?.runeId && progression.state.inventory.items.find((i) => i.id === item.runeId)?.kind
   const held = item && id ? heldWeapon(id, actors.modelFor(id), item, rune, progression.state.inventory.items) : undefined
-  if (fitsLive()) return fitting.body(canvas, worn, ranks, held)
-  wardrobe.live = false
-  wardrobe.setBody(canvas, worn, ranks, held)
+  inspection.clear()
+  wardrobe.setBody(canvas, worn, ranks, held, progression.state.campaign.hero)
 }
-hideout.inspect = (canvas, item, rune, trial) => {
-  inspection.live = fitsLive()
-  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune, trial, progression.state.inventory.items)
-  if (inspection.live) fitting.piece(canvas, rarityColors[item.rarity]!)
+hideout.inspect = (canvas, item, rune, trial, focus, install) => {
+  wardrobe.clear()
+  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune, trial, progression.state.inventory.items, focus, install)
 }
 const weaponNames: Record<WeaponId, string> = {
   flame: 'Dragon’s Breath',
@@ -2108,7 +2088,7 @@ function surveyDesk() {
             ? '<button data-path="deliver" data-note="' +
               id +
               '">Deliver · +1 ' +
-              ['coupling', 'fragment', 'essence'][i] +
+              ['fitting kit', 'fragment', 'essence'][i] +
               '</button>'
             : '') +
         '</section>'
@@ -2406,7 +2386,7 @@ const FIELD_NOTES: Record<string, string> = {
   stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
   rockfall: 'Chalk fall · Lure foes into the gold ring. Shoot or strike the support to drop the rocks.',
   teeth: 'Warden Teeth · Knock enemies onto the spikes.',
-  cache: 'Sealed cache · Open it by hand or strike it. It holds couplings for your forge.',
+  cache: 'Sealed cache · Open it by hand or strike it. It holds fitting kits for weapon mods.',
   chest: 'War chest · Go up to it and open it by hand. It strengthens the cards you carry.',
   altar: 'Trial stone · Stand on it to take the trial. Win it and a chest falls.',
 }
@@ -6381,7 +6361,6 @@ function frame(now: number): void {
   }
   world.fitView(camera)
   sight.eye.copy(camera.position)
-  fitting.step(now, delta)
   if (showpiece.active) {
     const { clientWidth, clientHeight } = renderer.domElement
     actors.stand.time += delta

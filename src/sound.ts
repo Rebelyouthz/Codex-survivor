@@ -898,7 +898,9 @@ export class GameSound {
   }
 
   fitPart(key: string, live = false) {
-    if ((this.enabled && this.assets?.effect(fittingClip(key), 0.55, 0.06, false)) || live) return
+    // Animated installs get all their sound from the actual contacts below.
+    if (live || !this.enabled || !this.levels.effects || this.context?.state !== 'running') return
+    if (this.assets?.effect(fittingClip(key), 0.55, 0.06, false)) return
     const soft = key === 'wrap' || key === 'sheath'
     const metal = key === 'magazine' || key === 'barrel'
     const pitch = soft ? 330 : metal ? 790 : key === 'sight' ? 1810 : key === 'rune' ? 2280 : 1120
@@ -914,22 +916,69 @@ export class GameSound {
       metal ? 0.195 : 0.15,
     )
   }
+  /** Cut a single action out of the bench recordings. Fades keep cuts inside a scrape quiet. */
+  private fitSlice(clip: string, offset: number, length: number, volume: number, speed: number) {
+    const { context, assets } = this
+    if (!context || !assets) return false
+    const buffer = assets.recording(clip)
+    if (!buffer) return false
+    const now = context.currentTime
+    const rate = speed * (0.97 + Math.random() * 0.06)
+    const end = now + length / rate
+    const source = context.createBufferSource()
+    const level = context.createGain()
+    source.buffer = buffer
+    source.playbackRate.value = rate
+    level.gain.setValueAtTime(0, now)
+    level.gain.linearRampToValueAtTime(volume, now + 0.003)
+    level.gain.setValueAtTime(volume, end - 0.016)
+    level.gain.linearRampToValueAtTime(0, end)
+    source.connect(level).connect(assets.buses.effects)
+    source.onended = () => {
+      source.disconnect()
+      level.disconnect()
+    }
+    source.start(now, offset)
+    source.stop(end)
+    return true
+  }
   /** One knock of a part on its way onto a weapon. */
   fitKnock(key: string, sound: 'tick' | 'slide' | 'slap' | 'wind' | 'ring' | 'set', force: number) {
+    if (!this.enabled || !this.levels.effects || this.context?.state !== 'running') return
+    // A slow frame can cross several rail teeth. Keep the final latch independent.
+    const id = 'bench-' + key + '-' + sound
+    const now = this.context.currentTime
+    if (now - (this.last.get(id) ?? -1) < 0.055) return
+    this.last.set(id, now)
     const loud = 0.08 + 0.14 * Math.min(1, force)
     switch (sound) {
       case 'tick':
+        if (key === 'muzzle') {
+          // Alternate the two thread strokes, saving the hard stop for the final turn.
+          const second = this.lastTake.get(id) === 0
+          this.lastTake.set(id, second ? 1 : 0)
+          if (second ? this.fitSlice('thread-fit', 0.455, 0.17, 0.66, 1.06)
+            : this.fitSlice('thread-fit', 0.044, 0.21, 0.87, 1.24)) return
+        } else if (key === 'sight' && (force > 0.2
+          ? this.fitSlice('seat-fit', 0, 0.13, 0.29, 1.11)
+          : this.fitSlice('seat-fit', 0.25, 0.086, 0.36, 1.28))) return
         this.noise('fit-tick', 5200, 0.025, loud * 1.3)
         this.tone('fit-tick-body', 1900, 1300, 0.03, loud * 0.4, 'triangle')
         return
       case 'slide':
+        if (key === 'magazine' && this.fitSlice('thread-fit', 0.45, 0.19, 0.68, 0.87)) return
+        if (key === 'barrel' && this.fitSlice('thread-fit', 0.04, 0.22, 0.84, 0.83)) return
+        if (key === 'sheath' && this.fitSlice('weave-fit', 0.028, 0.36, 0.23, 0.77)) return
         this.noise('fit-slide', key === 'edge' ? 6400 : 2600, key === 'edge' ? 0.34 : 0.17, loud)
         if (key === 'edge') this.tone('fit-hone', 2350, 3150, 0.3, 0.03, 'sine')
         return
       case 'wind':
+        if (key === 'wrap' && this.fitSlice('weave-fit', 0.155, 0.19, 0.32, 1.17)) return
         this.noise('fit-wind', key === 'wrap' ? 1500 : 3000, 0.13, loud)
         return
       case 'slap':
+        if (key === 'magazine' && this.fitSlice('seat-fit', 0, 0.16, 0.57, 0.96)) return
+        if (key === 'sheath' && this.fitSlice('weave-fit', 0.077, 0.32, 0.4, 0.91)) return
         this.noise('fit-slap', 1700, 0.07, loud * 2)
         this.tone('fit-slap-body', 260, 92, 0.1, loud * 1.6, 'triangle')
         this.tone('fit-slap-latch', 1450, 900, 0.05, loud * 0.6, 'square', 0.03)
@@ -942,6 +991,10 @@ export class GameSound {
         return
       }
       case 'set':
+        if (key === 'magazine' && this.fitSlice('seat-fit', 0.25, 0.095, 0.68, 0.98)) return
+        if (key === 'muzzle' && this.fitSlice('thread-fit', 0.905, 0.21, 0.61, 0.94)) return
+        if (key === 'wrap' && this.fitSlice('weave-fit', 0.075, 0.34, 0.37, 1.06)) return
+        if (this.fitSlice('lock-fit', 0.012, 0.28, 0.48 * force, key === 'sight' ? 1.18 : 0.86)) return
         this.noise('fit-set', 3100, 0.05, loud * 1.8)
         this.tone('fit-set-body', 340, 128, 0.09, loud * 1.4, 'triangle')
         this.tone('fit-set-latch', 1680, 1120, 0.06, loud * 0.7, 'triangle', 0.035)

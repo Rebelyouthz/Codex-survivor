@@ -9,12 +9,16 @@ import { BatSurface } from './devilBatMesh.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 import { meleeWarning } from './lessonAttack.ts'
 import { reaction } from './reaction.ts'
-import { dive } from './shrike.ts'
+import { batHeight, dive } from './shrike.ts'
 
 const { smoothstep, damp, lerp } = THREE.MathUtils
 const element: Record<ElementId, number> = { physical: 0, fire: 1, ice: 2, poison: 3, electric: 4 }
 const LIVE = 256,
   FALLS = 36
+// The authored Sable Devil spans 6.55 m and is 2.56 m nose to tail.
+// At this scale an ordinary bat reaches ~1 m either side of its centre,
+// matching the swept wing contacts and .41 m body radius in combat.
+const BAT_SCALE = 1 / 3
 const scratch = new THREE.Matrix4()
 class Flight {
   gen = -1
@@ -27,6 +31,9 @@ class Flight {
   hitForce = 0
   hitTime = 0
   recovery = 1
+  readonly shove = new THREE.Vector3()
+  readonly offset = new THREE.Vector3()
+  readonly carry = new THREE.Vector3()
   torque = 0
   recoil = 0
   roll = 0
@@ -51,6 +58,7 @@ class Fall extends Flight {
   tumble = 0
   spinY = 0
   drag = 0
+  jolt = 0
   velocity = new THREE.Vector3()
 }
 
@@ -87,7 +95,7 @@ export class DevilBats {
     scratch
       .makeRotationFromEuler(turn.set(b.pitch, b.yaw, b.roll, 'YXZ'))
       .scale(scale.setScalar(b.size))
-      .setPosition(b.at)
+      .setPosition(b.at.x + b.offset.x, b.at.y + b.offset.y, b.at.z + b.offset.z)
     this.mesh.setMatrixAt(i, scratch)
     this.hinges.setXYZW(i, b.arm, b.wrist, b.fold, b.jaw)
     this.temper.setXYZW(i, warn, flash, b.status, b.lost)
@@ -102,7 +110,7 @@ export class DevilBats {
       b.gen = e.generation
       b.yaw = heading
       b.beat = (e.id * 1.73 + e.generation * 2.7) % 6.28
-      b.size = (e.bulk ?? 1) * (e.breed ? 1.16 : e.shrike ? 1.04 : 0.91 + 0.045 * Math.sin(b.beat))
+      b.size = BAT_SCALE * (e.bulk ?? 1) * (e.breed ? 1.16 : e.shrike ? 1.04 : 0.91 + 0.045 * Math.sin(b.beat))
       b.hitTime = b.bank = b.lost = b.pitch = b.roll = b.airspeed = 0
       b.driftX = b.driftZ = b.skew = 0
     }
@@ -135,6 +143,16 @@ export class DevilBats {
     const hit = b.hitTime / b.recovery
     const contact = b.contact
     const kick = hit ? hit * Math.sin((1 - hit) * Math.PI * 1.6) * contact.transfer : 0
+    // Keep visual recoil out of the airspeed measurement. A second shot
+    // starts from the displaced pose, even if it arrives from another angle.
+    if (hit) {
+      const progress = 1 - hit
+      const drive = Math.sin(Math.PI * progress) * hit * hit * 2.64
+      const sink = Math.sin(Math.PI * smoothstep(progress, contact.lag, 1))
+      b.offset.copy(b.carry).multiplyScalar(hit ** 4).addScaledVector(b.shove, drive)
+      if (!down) b.offset.y -= sink * Math.min(.21, b.hitForce * contact.transfer *
+        (contact.zone === 'arm' ? .113 : contact.load === 'scatter' ? .086 : .041))
+    } else b.offset.setScalar(0)
     b.status = e.held > 0 ? element.ice : e.statusTime > 0 ? element[e.statusElement] : 0
     const arc = b.status === element.electric && !roundStatus(e)
     const shock = arc ? .19 * Math.cos(b.beat * 2.3) *
@@ -157,7 +175,7 @@ export class DevilBats {
       b.driftZ = z * rate
     }
     const cruise = smoothstep(b.airspeed, 0.65, 5.8)
-    const rate = down ? 16 : rush ? 7 : (20 - 4.7 * cruise) / b.size
+    const rate = down ? 16 : rush ? 7 : (20 - 4.7 * cruise) * BAT_SCALE / b.size
     b.beat += dt * rate * (b.status === element.ice ? 0.42 : 1)
     const t = b.beat
     const sweep = t - 0.18 * Math.cos(t)
@@ -192,7 +210,7 @@ export class DevilBats {
     )
     b.at.set(
       e.x,
-      e.z + (down ? .49 : e.breed ? 1.18 : .86) + (down ? .052 * Math.abs(stroke) : -.082 * stroke * pulse)
+      batHeight(e) + (down ? .018 * Math.abs(stroke) : -.049 * stroke * pulse)
         - .12 * snap + .08 * brake,
       e.y,
     )
@@ -212,6 +230,11 @@ export class DevilBats {
     const contact = b.contact
     contact.read(event, event.dx * s + event.dy * c, event.dx * c - event.dy * s, b.beat)
     const { trace } = contact
+    const speed = a.velocity * contact.transfer * trace.drive
+    const push = .23 * Math.tanh(speed / 8) * (event.zone === 'arm' ? .69 : 1)
+    b.carry.copy(b.offset)
+    b.shove.set(event.dx, 0, event.dy).normalize().multiplyScalar(push)
+    b.shove.y = Math.min(.16, .046 * a.lift * contact.transfer * trace.lift)
     b.torque = contact.side * (Math.min(.99, a.turn) * (event.zone === 'arm' ? 1.5 : .85) + .38 * trace.turn) - .22 * contact.across
     b.recoil = a.force * (event.zone === 'head' ? .61 : .37) * (.44 - .75 * contact.along) * (.54 + .46 * trace.pitch)
     b.hitTime = b.recovery = a.recovery * trace.duration
@@ -220,7 +243,7 @@ export class DevilBats {
 
   private drop(b: Flight) {
     const f = this.falls[this.next++ % FALLS]
-    f.at.copy(b.at)
+    f.at.copy(b.at).add(b.offset)
     f.size = b.size
     f.arm = b.arm
     f.wrist = b.wrist
@@ -232,6 +255,8 @@ export class DevilBats {
     f.lost = b.lost
     f.status = b.status
     f.beat = b.beat
+    f.skew = b.skew
+    f.jolt = 0
     f.age = 0
     f.life = 5
     f.landed = false
@@ -249,6 +274,7 @@ export class DevilBats {
     const pivot = scale.set(1.12 * side, .08, 0).applyEuler(turn.set(b.pitch, b.yaw, b.roll, 'YXZ'))
     f.at.addScaledVector(pivot, b.size)
     f.arm += side * b.skew
+    f.skew = 0
     const impulse = contact ? (contact.load === 'scatter' ? 3.8 : contact.load === 'edge' ? 2.7 : 1.4) * contact.transfer : 0
     const along = (contact?.along ?? 0) * impulse, across = (contact?.across ?? 0) * impulse
     f.velocity.set(
@@ -267,11 +293,12 @@ export class DevilBats {
   fell(e: CombatEvent, distance: number, gore: number) {
     const b = this.bats[(e.targetId ?? 0) % LIVE]
     if (b.gen !== e.targetGeneration) {
-      b.at.set(e.x, Math.max(e.z, 0.94), e.y)
+      b.at.set(e.x, Math.max(e.z, .17), e.y)
+      b.offset.setScalar(0)
       b.yaw = Math.atan2(-e.dx, -e.dy)
       b.lost = b.pitch = b.roll = b.arm = b.wrist = b.fold = 0
       b.skew = b.driftX = b.driftZ = b.beat = b.jaw = b.status = 0
-      b.size = 1
+      b.size = BAT_SCALE * (e.breed ? 1.16 : .91)
     }
     const plan = planDemise(e, SPECIES.mothman, (e.targetId ?? 0) * 43 + (e.targetGeneration ?? 0) * 17, distance)
     const impulse = reaction(e)
@@ -309,6 +336,12 @@ export class DevilBats {
     fall.tumble *= .67 + .33 * trace.pitch
     fall.spinY += side * trace.turn * (rigid ? .39 : 2.16)
     fall.spin *= .58 + .42 * trace.drive
+    // A round through the wing pulls its shoulder along the shot line.
+    // A side impact at the snout yaws the bat in the opposite frame.
+    if (!rigid && contact.transfer && (contact.load === 'bullet' || contact.load === 'shaft' || contact.load === 'scatter')) {
+      const lever = contact.zone === 'arm' ? -side * contact.along : contact.zone === 'head' ? contact.across : 0
+      fall.spinY += lever * Math.min(4.6, .69 * impulse.velocity * contact.transfer)
+    }
     fall.drag = impulse.friction * (.58 + plan.slide) / trace.duration
     if (fall.status === element.ice || plan.brittle) fall.life = 1.2
     b.gen = -1
@@ -324,15 +357,23 @@ export class DevilBats {
         continue
       }
       const wing = Math.abs(f.lost) > 1
-      const floor = wing ? 0.1 : 0.33 * f.size
+      const floor = (wing ? 0.1 : 0.33) * f.size
       f.velocity.y -= (wing ? 8.7 : 15.6) * dt
       f.at.addScaledVector(f.velocity, dt)
       if (f.at.y <= floor) {
         f.at.y = floor
         if (!f.landed) {
           f.landed = true
-          fx?.thud(f.at.x, f.at.z, wing ? 0.19 : 0.61)
-          if (gore > 0 && f.status !== element.ice) fx?.stain(f.at.x, f.at.z, wing ? 0.18 : 0.49, 'blood')
+          if (!wing && f.status !== element.ice) {
+            // Friction catches the underside first. Resolve the incoming
+            // velocity in the body's frame before the slide loses speed.
+            const s = Math.sin(f.yaw), c = Math.cos(f.yaw)
+            f.jolt = Math.min(1, Math.max(0, -f.velocity.y / 7))
+            f.tumble = .24 * f.tumble + .62 * (s * f.velocity.x + c * f.velocity.z)
+            f.spin = .24 * f.spin - .62 * (c * f.velocity.x - s * f.velocity.z)
+          }
+          fx?.thud(f.at.x, f.at.z, (wing ? 0.19 : 0.61) * f.size)
+          if (gore > 0 && f.status !== element.ice) fx?.stain(f.at.x, f.at.z, (wing ? 0.18 : 0.49) * f.size, 'blood')
           if (f.status === element.ice) {
             for (let i = 0; i < 9; i++)
               fx?.spark(f.at.x, f.at.y, f.at.z, Math.cos(i * 7) * 2, 2 + (i % 3), Math.sin(i * 7) * 2, 'ice')
@@ -345,6 +386,12 @@ export class DevilBats {
       f.velocity.x *= damping
       f.velocity.z *= damping
       if (f.landed) {
+        if (f.jolt > .001) {
+          f.pitch += f.tumble * f.jolt * dt
+          f.roll += f.spin * f.jolt * dt
+          f.jolt *= Math.exp(-13 * dt)
+          if (f.jolt < .001) f.jolt = 0
+        }
         f.pitch = damp(f.pitch, 0, 9, dt)
         f.roll = damp(f.roll, Math.round(f.roll / Math.PI) * Math.PI, 10, dt)
         f.spinY *= damping
@@ -355,7 +402,7 @@ export class DevilBats {
       f.yaw += f.spinY * dt
       if (f.status === element.electric && f.age > (f.discharged ? .17 : .47))
         f.status = f.discharged ? 0 : element.fire
-      let twist = 0
+      let twist = f.skew * (1 - smoothstep(f.age, 0, .12))
       if (f.status !== element.ice) {
         // The last failed power stroke decays before landing. A separated
         // wing has no muscle drive, even if its pool slot held a whole bat.
@@ -369,9 +416,10 @@ export class DevilBats {
             : contact.load === 'shaft' ? .46 : .16
           // The intact wing attempts one last braking stroke. A stiff
           // electrical lock suppresses it just as it does the normal beat.
-          twist = f.lost && !lock
+          const stretch = f.lost && !lock
             ? -f.lost * Math.sin(Math.min(1, f.age * 3.9) * Math.PI) * .68 * effort
             : -contact.side * catchAt * effort
+          twist += stretch * smoothstep(f.age, 0, .12)
         }
         if (wing) {
           f.arm = damp(f.arm, 0, 6, dt)
@@ -379,7 +427,7 @@ export class DevilBats {
           f.fold = damp(f.fold, 0, 7, dt)
         } else {
           f.arm = damp(f.arm, f.landed ? -.11 : .48 - .61 * lock + .35 * flare - .39 * spread, 12, dt)
-          f.wrist = damp(f.wrist, f.landed ? 0 : -.8 + .46 * spread - .2 * flare, 11, dt)
+          f.wrist = damp(f.wrist, f.landed ? .8 * f.jolt : -.8 + .46 * spread - .2 * flare, 11, dt)
           f.fold = damp(f.fold, .58 + .32 * lock - .5 * spread, 9, dt)
         }
       }

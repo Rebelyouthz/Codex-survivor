@@ -12,18 +12,17 @@ function bench() {
   const { length, width } = gunProfiles.pistol
   const { model, magazine } = buildGun('pistol', length, width)
   addSockets(model, 'pistol', length, magazine)
-  const canvas = { parentElement: { querySelectorAll: () => [] } } as unknown as HTMLCanvasElement
+  const canvas = { getContext: () => null, parentElement: { querySelectorAll: () => [] } } as unknown as HTMLCanvasElement
   const knocks: string[] = []
   view.knock = (_, knock) => knocks.push(knock[2])
-  view.live = true
-  const show = (mods: Item['mods'], trial?: string, patterns?: Item['patterns']) =>
-    view.set(canvas, model, { id: 'gun', kind: 'pistol', rarity: 'Common', level: 1, tier: 1, mods, patterns }, undefined, trial)
+  const show = (mods: Item['mods'], trial?: string, patterns?: Item['patterns'], focus?: string, install?: string) =>
+    view.set(canvas, model, { id: 'gun', kind: 'pistol', rarity: 'Common', level: 1, tier: 1, mods, patterns }, undefined, trial, undefined, focus, install)
   const step = (t: number, reduced = false) => view.animate(view['start'] + t * 1000, 1 / 60, reduced)
-  const socket = (name: string) => view.stage.getObjectByName('fitting-' + name)!
+  const socket = (name: string) => view['pivot'].getObjectByName('fitting-' + name)!
   return { view, knocks, show, step, socket }
 }
 
-test('live bench mounts from the actual floating part and ends on the real socket', () => {
+test('studio bench mounts from the actual floating part and ends on the real socket', () => {
   for (const key of ['muzzle', 'barrel', 'magazine', 'sight']) {
     const { view, knocks, show, step, socket } = bench()
     show({})
@@ -94,4 +93,63 @@ test('retuning a fitted sight adjusts the part in place once, even when the pane
   show(mods, undefined, { sight: true })
   step(1.5)
   assert.deepEqual(knocks, mountKnocks('sight').map(k => k[2]))
+})
+
+test('a box magazine replaces the factory meshes while preserving the reload parent', () => {
+  const { show, socket, step } = bench()
+  show({})
+  show({ magazine: 'new' }, 'magazine')
+  step(.5)
+  const part = socket('magazine')
+  assert.equal(part.parent?.name, 'magazine')
+  assert.ok(part.parent?.visible && part.visible)
+  const stock = () => socket('magazine').parent!.children.filter(node => node.userData.factoryMagazine)
+  assert.ok(stock().length > 0)
+  assert.ok(stock().every(mesh => !mesh.visible))
+  show({})
+  assert.ok(stock().every(mesh => mesh.visible))
+})
+
+test('empty socket focuses silently and an initially previewed replacement can be cancelled', () => {
+  const { show, step, view, socket, knocks } = bench()
+  show({}, undefined, undefined, 'muzzle')
+  for (let i = 0; i <= 30; i++) step(i / 60)
+  assert.ok(view.near > 1.4)
+  assert.equal(socket('muzzle').visible, false)
+  view.clear()
+  show({ sight: 'spare' }, 'sight')
+  step(.5)
+  show({ sight: 'original' }, undefined, undefined, 'sight')
+  step(2)
+  assert.deepEqual(knocks, [])
+})
+
+test('direct installation focuses once and holds the last turn without following the thread wobble', () => {
+  const { show, step, view, knocks } = bench()
+  show({ muzzle: 'silencer' }, undefined, undefined, undefined, 'muzzle')
+  for (let i = 0; i <= 102; i++) {
+    step(i / 60)
+    if (i > 38 && i < 80) assert.ok(Math.abs(view['frameSize'].y) < 1e-6)
+  }
+  assert.ok(view.near > 1.9)
+  assert.deepEqual(knocks, mountKnocks('muzzle').map(k => k[2]))
+  show({ muzzle: 'silencer' })
+  for (let i = 120; i < 220; i++) step(i / 60)
+  assert.ok(view.near < 1.01)
+  assert.equal(knocks.length, 5)
+})
+
+test('fitted silencer stays on its barrel while the assembly slides and locks', () => {
+  const { show, step, socket } = bench()
+  show({ muzzle: 'tip' })
+  step(1)
+  const mods = { muzzle: 'tip', barrel: 'sleeve' }
+  show(mods, 'barrel')
+  step(.5)
+  show(mods)
+  for (let i = 0; i <= 70; i++) {
+    step(i / 60)
+    assert.ok(socket('barrel').position.equals(socket('muzzle').position))
+    assert.ok(socket('barrel').quaternion.equals(socket('muzzle').quaternion))
+  }
 })

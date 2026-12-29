@@ -10,7 +10,7 @@ import { GEAR } from './equipment.ts'
 import { lootIcon } from './rewards.ts'
 
 const units = { coins:'coins', tokens:'tokens', parts:'precision parts', weave:'weave',
-  alloy:'alloy', couplings:'couplings', essence:'essence' }
+  alloy:'alloy', couplings:'fitting kits', essence:'essence' }
 function gift(prize: Prize) {
   if (prize.kind === 'arm') {
     const card = trialArm(prize.id)!
@@ -99,7 +99,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       <small>Trading Post · Rank ${level} / 3</small>
       <h3>${rank ? rank.title : 'The vault'}</h3>
       <p>${level === 0 ? 'Open the night counter for rare weapon parts and supplies.' :
-        level === 1 ? 'The next rank adds epic parts and couplings.' :
+        level === 1 ? 'The next rank adds epic parts and fitting kits.' :
         level === 2 ? 'The final rank adds legendary Nightglass gear.' : 'All four stalls are open.'}</p>
       ${rank ? `<div class="quest-requirements">
         <span class="${built?'met':''}">${built?'Trading Post built':'Build the Trading Post'}</span>

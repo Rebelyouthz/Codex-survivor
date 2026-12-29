@@ -175,3 +175,84 @@ test('missing wing assets never produce invisible attackers or stop the expediti
     assert.equal(sim.status, 'active')
   }
 })
+
+test('Sable Devils fit the swept wing contacts at one third scale, including remains', t => {
+  const view = new DevilBats()
+  t.after(() => view.dispose())
+  const scale = () => Math.hypot(...view.mesh.instanceMatrix.array.slice(0, 3))
+  for (const e of [bat(), { ...bat(), shrike: true }, bat(true)]) {
+    view.clear()
+    view.live(e, 0, step, true, 0)
+    const phase = (e.id * 1.73 + e.generation * 2.7) % 6.28
+    const original = e.breed ? 1.16 : e.shrike ? 1.04 : .91 + .045 * Math.sin(phase)
+    assert.ok(Math.abs(scale() - original / 3) < 1e-6)
+    // The GLB runs from -3.32 to +3.23 m across the wings. The swept
+    // collision circles extend to 2.29 times the combat body radius.
+    assert.ok(Math.abs(3.275 * scale() - e.radius * 2.29) < .24)
+    const size = scale()
+    view.fell({ ...blow(e, 'pistol'), type: 'kill' }, 1, 0)
+    view.begin()
+    view.finish(step, undefined, 0)
+    assert.ok(Math.abs(scale() - size) < 1e-6)
+    view.clear()
+    view.fell({ ...blow(e, 'pistol'), type: 'kill' }, 1, 0)
+    view.finish(step, undefined, 0)
+    assert.ok(scale() < .4)
+  }
+})
+
+test('bats fire from flight height and receive impacts at the visible body, even when grounded', t => {
+  const sim = new CombatSim({ seed: 414 })
+  sim['spawnEnemy']('wing', 6, 0)
+  const e = sim.enemies.find(e => e.active)!
+  const view = new DevilBats()
+  t.after(() => view.dispose())
+  const centre = () => {
+    view.begin()
+    view.live(e, 0, step, true, 0)
+    return view.mesh.instanceMatrix.array[13]
+  }
+  const flying = centre()
+  sim['enemyFire'](e, -1, 0)
+  const bolts = sim.projectiles.filter(p => p.active)
+  assert.equal(bolts.length, 3)
+  assert.ok(bolts.every(p => Math.abs(p.z + .08 - flying) < .06))
+  for (let i = 0; i < 32; i++) sim['updateProjectiles']()
+  assert.ok(bolts.every(p => p.z === .72))
+  const arrow = Object.assign(sim.projectiles.find(p => !p.active)!, {
+    weapon: 'longbow' as const, hitsRemaining: 1, vx: -1, vy: 0,
+  })
+  sim.shafts.land(arrow, 'standard', sim.tick, e.x + e.radius, e.y, e)
+  for (const grounded of [false, true]) {
+    if (grounded) { e.crippled = 1; e.z = 0 }
+    const y = centre()
+    if (grounded) assert.ok(y < .2)
+    sim.shafts.step(sim.tick + 1)
+    assert.ok(Math.abs(sim.shafts.pins[0].z + e.z - y) < .06)
+    sim['hit'](e, 1, 'pistol', 'physical', -1, 0, 'head', 'pistol')
+    const hit = sim.events.filter(event => event.type === 'hit').at(-1)!
+    assert.ok(Math.abs(hit.z - y) < .12)
+  }
+})
+
+test('only an actual Shrike gets the extra health and starts the dive cooldown', () => {
+  function run(due: boolean) {
+    const sim = new CombatSim({ seed: 414, profileLevel: 4, expedition: true, route: true })
+    sim.tick = 2400
+    const next = sim['nextDive'] = due ? sim.tick : sim.tick + 60
+    const fly = sim['hatch']('gorefly', 2, 0)!
+    sim['nextScarab'] = sim.tick
+    sim['callScarab']()
+    const scarab = sim.enemies.find(e => e.active && e.gilded)!
+    assert.equal(sim['nextDive'], next)
+    sim['spawnEnemy']('wing', 7, 0)
+    const bat = sim.enemies.find(e => e.active && e.guise === 'mothman')!
+    assert.equal(bat.shrike, due)
+    assert.equal(sim['nextDive'] > next, due)
+    return { fly: fly.maxHealth, scarab: scarab.maxHealth, bat: bat.maxHealth }
+  }
+  const early = run(false), due = run(true)
+  assert.equal(due.fly, early.fly)
+  assert.equal(due.scarab, early.scarab)
+  assert.equal(due.bat, Math.round(early.bat * 1.55))
+})

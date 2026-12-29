@@ -112,7 +112,7 @@ export function cacheChoice(game: Progression, run?: string) {
   return `<span class="kicker">${vaultNames[c.stage - 1]} · Vault cache</span><h2 id="modal-heading">Keep one find</h2>
   <div class="cut-choices cache-prizes"><button data-path="cache-stone">${stone(c.stone)}${uses(c.stone)}</button>
   <button data-path="cache-part"><svg class="cache-part" viewBox="0 0 64 64" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="4" d="M5 33L20 9H44L59 33L44 55H20ZM16 33L24 19H40L48 33L40 46H24Z"/><circle fill="currentColor" cx="32" cy="33" r="7"/></svg>
-  <strong>${ITEMS[c.part].label}</strong><small>${grade}</small><span>Fits ${ITEMS[c.weapon].label}</span><span>Includes ${count} coupling${count === 1 ? '' : 's'}</span></button></div>
+  <strong>${ITEMS[c.part].label}</strong><small>${grade}</small><span>Fits ${ITEMS[c.weapon].label}</span><span>Includes ${count} fitting kit${count === 1 ? '' : 's'}</span></button></div>
   <p>Unclaimed finds stay under Missions → Side trails.</p><button data-path="cache-later">Decide later</button>`
 }
 function uses(n: number) {

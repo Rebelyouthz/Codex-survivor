@@ -49,7 +49,7 @@ const standardParts = {
   edge: 'Rune Edge',
   barrel: 'Precision Barrel',
   guard: 'Guard Plate',
-  muzzle: 'Echo Muzzle',
+  muzzle: 'Echo Silencer',
   sheath: 'Wind Sheath',
 } as const satisfies Partial<Record<ItemKind, string>>
 export const PART_NAMES = {

@@ -357,7 +357,7 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   optic: { label: 'Reflex Sight', slot: 'sight', cost: { scrap: 3, essence: 1 } },
   magazine: { label: 'Extended Magazine', slot: 'magazine', cost: { ore: 2, scrap: 2 } },
   barrel: { label: 'Precision Barrel', slot: 'barrel', cost: { ore: 3, scrap: 1 } },
-  muzzle: { label: 'Echo Muzzle', slot: 'muzzle', cost: { ore: 2, essence: 1 } },
+  muzzle: { label: 'Echo Silencer', slot: 'muzzle', cost: { ore: 2, essence: 1 } },
   edge: { label: 'Rune Edge', slot: 'edge', cost: { ore: 2, scrap: 1 } },
   guard: { label: 'Guard Plate', slot: 'guard', cost: { ore: 1, scrap: 1 } },
   sheath: { label: 'Wind Sheath', slot: 'sheath', cost: { wood: 2, essence: 1 } },

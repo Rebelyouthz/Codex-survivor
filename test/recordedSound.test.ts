@@ -4,6 +4,7 @@ import { audioClips } from '../src/audioIndex.ts'
 import { AudioAssets, effectClip } from '../src/audioAssets.ts'
 import { BREEDS } from '../src/bestiary.ts'
 import { GameSound } from '../src/sound.ts'
+import { mountKnocks } from '../src/mount.ts'
 import { CRIES, fallbackBreed } from '../src/voices.ts'
 import type { CombatEvent } from '../src/combat.ts'
 
@@ -32,6 +33,44 @@ function studio() {
   const put = (key: string) => assets['cache'].set(key, { key, duration: 1.4 } as unknown as AudioBuffer)
   return { starts, context, game, assets, put }
 }
+
+test('animated fittings use one recorded contact per knock and no full clip on confirmation', () => {
+  for (const key of ['muzzle', 'barrel', 'magazine', 'sight', 'wrap', 'sheath']) {
+    const { game, put, starts, assets, context } = studio()
+    for (const clip of ['thread-fit', 'seat-fit', 'lock-fit', 'weave-fit']) put(clip)
+    const full: string[] = []
+    assets.effect = clip => { full.push(clip); return true }
+    game.fitPart(key, true)
+    assert.equal(full.length + starts.length, 0)
+    const knocks = mountKnocks(key)
+    for (const [at, force, sound] of knocks) {
+      context.currentTime = at
+      game.fitKnock(key, sound, force)
+      game.fitKnock(key, sound, force)
+    }
+    assert.equal(starts.length, knocks.length, key)
+    assert.ok(new Set(starts.map(s => s.key + s.offset)).size >= 2, key)
+    assert.equal(full.length, 0)
+    game.fitPart(key)
+    assert.equal(full.length, 1)
+  }
+})
+
+test('a reduced-motion install can play its latch alone and respects muted effects', () => {
+  const { game, context, starts, put } = studio()
+  put('seat-fit')
+  game['levels'].effects = 0
+  game.fitKnock('magazine', 'set', 0.55)
+  game['levels'].effects = 1
+  context.state = 'suspended'
+  game.fitKnock('magazine', 'set', 0.55)
+  assert.equal(starts.length, 0)
+  context.state = 'running'
+  game.fitKnock('magazine', 'set', 0.55)
+  assert.equal(starts.length, 1)
+  assert.equal(starts[0].key, 'seat-fit')
+  assert.ok(starts[0].offset > 0.2)
+})
 
 test('every creature has one resident-eligible recording and every voice uses its own performance', t => {
   t.mock.method(Math, 'random', () => 0.5)

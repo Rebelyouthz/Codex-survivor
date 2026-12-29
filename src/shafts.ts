@@ -1,5 +1,6 @@
 import type { AmmoId, CombatOptions, Enemy, HitZone, Projectile } from './combat.ts'
 
+import { batHeight } from './shrike.ts'
 import { isArchery } from './fieldWeapons.ts'
 const CAP = 24
 const height: Record<HitZone, number> = { leg: .4, arm: 1.14, core: 1.04, head: 1.51 }
@@ -44,6 +45,12 @@ export class Shafts {
     a.y = y + Math.cos(a.angle) * depth
     a.localX = a.x - (target?.x ?? 0)
     a.localY = a.y - (target?.y ?? 0)
+    // Pins store an offset above the combat root, which moves independently
+    // of the Sable Devil's hover height when a damaged wing brings it down.
+    if (target && (target.breed ?? target.guise) === 'mothman') {
+      a.z = batHeight(target) - target.z
+      return
+    }
     a.z = target ? height[zone] * (target.bug || target.denizen === 'scarab' ? .26 :
       target.kind === 'wing' ? .48 : target.kind === 'boss' ? 1.58 : Math.min(1.3, target.radius / .4))
       : Math.max(.22, Math.min(.96,p.z))
@@ -59,6 +66,7 @@ export class Shafts {
         }
         a.x = e.x + a.localX
         a.y = e.y + a.localY
+        if ((e.breed ?? e.guise) === 'mothman') a.z = batHeight(e) - e.z
       } else if (trace && tick >= a.nextCheck) {
         // Zero power is the same read-only contact query used for line of sight.
         a.nextCheck = tick + 15

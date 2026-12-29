@@ -117,7 +117,7 @@ export function price(state: ProgressionState, item: Item): Price[] {
   const have = paid === 'couplings' ? upgradeCouplings(state.workshop) : state.workshop.parts
   return [
     stock('scrap', item.level + 1),
-    { icon: paid, label: paid, need: upgradeCost(item.level), have },
+    { icon: paid, label: paid === 'couplings' ? 'fitting kits' : paid, need: upgradeCost(item.level), have },
   ]
 }
 const finished = (item: Item) => capped(item) && item.tier >= 5
@@ -234,7 +234,7 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
     raise.append(chips, go)
     if (up) raise.append(make('p', '', 'A new tier opens four more levels.'))
     else if (isPart(item) && upgradeCouplings(state.workshop) < state.workshop.couplings)
-      raise.append(make('p', '', '1 coupling reserved for your first fitting.'))
+      raise.append(make('p', '', '1 fitting kit reserved for your first mod.'))
   }
   card.append(raise)
 

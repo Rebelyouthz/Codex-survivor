@@ -9,6 +9,10 @@ import { lootIcon } from './rewards.ts'
 
 const kinds = Object.keys(ITEMS) as ItemKind[]
 export const fitCost = (part: Item) => (ITEMS[part.kind].slot === 'rune' ? 0 : COUPLING_COST[part.rarity])
+export const fitAction = (kind: ItemKind) =>
+  'Fit ' + (kind === 'muzzle' ? 'Silencer' : kind === 'magazine' ? 'Magazine' : ITEMS[kind].label)
+export const fitPrice = (need: number, held: number) =>
+  need ? `${need} fitting kit${need === 1 ? '' : 's'} · ${held} held` : 'Free'
 
 // Two runes share one seat. Count empty sockets rather than recipes.
 export function sockets(base: Item) {
@@ -200,9 +204,7 @@ export function openBoard(config: Board, target: { base: Item; socket?: string; 
             '',
             host
               ? 'Fitted · ' + ITEMS[host.kind].label
-              : need
-                ? 'Couplings · ' + w.couplings + ' / ' + need
-                : 'No coupling needed',
+              : fitPrice(need, w.couplings),
           ),
         )
       }
@@ -257,7 +259,7 @@ export function openBoard(config: Board, target: { base: Item; socket?: string; 
           el(
             'p',
             '',
-            'Fit a forged part · ' + COUPLING_COST.Common + ' coupling. Find couplings in caches and on Wardens.',
+            'Install a forged part with ' + COUPLING_COST.Common + ' fitting kit. Find kits in caches or defeat Wardens.',
           ),
         )
       const actions = el('div', 'parts-actions')

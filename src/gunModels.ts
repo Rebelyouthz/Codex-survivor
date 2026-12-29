@@ -10,6 +10,7 @@ import { isFieldWeapon, type FieldWeapon } from './fieldWeapons.ts'
 // along y = 0.088 and the muzzle ends at z = length. The moving slide or bolt
 // lives in a child named "action" and the magazine in one named "magazine".
 import * as THREE from 'three'
+import { THREAD_LENGTH } from './mount.ts'
 import { MODEL, type ModelId } from './makers.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -1067,17 +1068,28 @@ export function modPart(
 ) {
   const kit = new Kit()
   const L = length
+  if (kind === 'muzzle' || kind === 'crown' || kind === 'needle') {
+    // The exposed spigot disappears into the barrel as the collar tightens.
+    kit.tube('dark', .014, THREAD_LENGTH + .002, 0, BORE, L - THREAD_LENGTH / 2 + .001, 16)
+    for (let i = 0; i < 5; i++)
+      kit.tube('brass', .016, .003, 0, BORE, L - THREAD_LENGTH + .004 + .0065 * i, 16)
+  }
   switch (kind) {
     case 'sight': {
       // A holographic sight: mount, open frame, glowing reticle and a brass windage knob.
       const z = L * 0.25
       const s = small ? 0.8 : 1
       kit.box('dark', 0.07 * s, 0.03, 0.1 * s, 0, 0.17, z, 0.006)
-      for (const side of [-1, 1]) kit.box('metal', 0.012, 0.075 * s, 0.11 * s, side * 0.045 * s, 0.225, z, 0.004)
+      for (const side of [-1, 1]) {
+        kit.box('metal', .012, small ? .075 : .092, .11 * s, side * .045 * s, small ? .219 : .225, z, .004)
+        kit.box('dark', .012, .013, .086 * s, side * .039 * s, .186, z, .003)
+        kit.box('glow', .003, .004, .028 * s, side * (.045 * s + .006), .239, z + .018 * s, .001)
+        kit.add(cylinder(.012, .012, .009, 12).rotateY(Math.PI / 2), 'brass', side * (.045 * s + .009), .215, z - .012)
+        kit.box('dark', .002, .004, .015, side * (.045 * s + .014), .215, z - .012, .0005, .52)
+      }
       kit.box('metal', 0.1 * s, 0.014, 0.11 * s, 0, 0.268 * (small ? 0.96 : 1), z, 0.005)
       kit.box('glow', 0.07 * s, 0.05 * s, 0.003, 0, 0.225, z + 0.03, 0.001)
       kit.box('ember', 0.008, 0.008, 0.004, 0, 0.225, z + 0.028, 0.001)
-      kit.add(cylinder(0.012, 0.012, 0.016, 10).rotateY(Math.PI / 2), 'brass', 0.06 * s, 0.215, z - 0.02)
       break
     }
     case 'barrel': {
@@ -1136,13 +1148,22 @@ export function modPart(
       break
     }
     case 'muzzle': {
-      // A ported compensator with a glowing crown.
-      kit.box('dark', 0.07, 0.07, 0.2, 0, BORE, L + 0.1, 0.014)
-      for (let i = 0; i < 3; i++) kit.box('ember', 0.04, 0.012, 0.022, 0, BORE + 0.033, L + 0.05 + i * 0.045, 0.004)
-      for (const side of [-1, 1])
-        for (let i = 0; i < 2; i++) kit.box('dark', 0.012, 0.03, 0.02, side * 0.036, BORE, L + 0.07 + i * 0.06, 0.004)
-      kit.tube('brass', 0.04, 0.02, 0, BORE, L + 0.01, 16)
-      kit.tube('glow', 0.03, 0.006, 0, BORE, L + 0.2, 16)
+      // Echo suppressor. One offset inlay marks rotation even in silhouette.
+      const r = small ? .039 : .048
+      kit.tube('dark', r, .173, 0, BORE, L + .1095, 24)
+      kit.tube('metal', r * .78, .032, 0, BORE, L + .016, 20, r * 1.05)
+      kit.tube('brass', r * 1.06, .009, 0, BORE, L + .032, 24)
+      for (const z of [.054, .069, .084]) kit.tube('metal', r * 1.045, .008, 0, BORE, L + z, 24)
+      for (let n = 0; n < 12; n++) {
+        const a = n * Math.PI / 6
+        kit.box(n === 0 ? 'brass' : 'metal', .006, .009, .079,
+          r * Math.cos(a), BORE + r * Math.sin(a), L + .137, .002, 0, 0, a)
+      }
+      kit.box('glow', .007, .01, .037, -r, BORE, L + .152, .002)
+      kit.tube('brass', r * 1.01, .006, 0, BORE, L + .187, 24)
+      kit.tube('metal', r, .02, 0, BORE, L + .202, 24, r * .84)
+      kit.tube('glow', r * .58, .004, 0, BORE, L + .212, 20)
+      kit.tube('dark', r * .46, .005, 0, BORE, L + .213, 20)
       break
     }
     case 'magazine': {
@@ -1157,8 +1178,16 @@ export function modPart(
       const [by, bz] = at(length)
       kit.box('brass', small ? 0.074 : 0.084, 0.024, small ? 0.098 : 0.12, 0, by, bz, 0.006, rake)
       const [wy, wz] = at(length * 0.6)
-      for (const side of [-1, 1])
-        kit.box('glow', 0.004, length * 0.42, 0.02, side * (small ? 0.032 : 0.036), wy, wz, 0.002, rake)
+      for (const side of [-1, 1]) {
+        const face = side * (small ? .032 : .036)
+        kit.box('glow', .004, length * .42, .014, face, wy, wz, .002, rake)
+        for (let n = 0; n < 5; n++) {
+          const [y, z] = at(length * (.42 + .083 * n))
+          kit.box('dark', .008, .005, .029, face, y, z, .001, rake)
+        }
+        const [y, z] = at(length * .91)
+        kit.box('dark', .009, .014, small ? .068 : .084, face, y, z, .002, rake)
+      }
       break
     }
   }

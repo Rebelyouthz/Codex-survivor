@@ -16,7 +16,7 @@ import { fusionNames, pairOutcome } from './pathAtlas.ts'
 import { renderHatchery } from './hatchery.ts'
 import { GOODS, priceTag, storeStrip, type Good, type Price } from './purse.ts'
 import { upgradeCost } from './threat.ts'
-import { fitCost, openBoard } from './partsBoard.ts'
+import { fitAction, fitCost, fitPrice, openBoard } from './partsBoard.ts'
 import {
   MAPS,
   returnHint,
@@ -257,7 +257,7 @@ const ITEM_GUIDE: Record<ItemKind, string> = {
   optic: '−40% spread',
   magazine: '+' + GEAR.magazine + ' rounds per magazine · +6% fire rate',
   barrel: '+' + Math.round(GEAR.edge * 100) + '% damage',
-  muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% speed',
+  muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% fire rate',
   edge: '+' + Math.round(GEAR.edge * 100) + '% damage',
   guard: 'Adds health in an empty guard socket. Replacing a plate keeps the same HP.',
   sheath: '+16% longer dash',
@@ -465,7 +465,7 @@ export class HideoutPanel {
   reliquary?: () => void
   fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks, held?: InventoryItem) => void
   /** `trial` is the socket of a part that is only being tried. */
-  inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string, trial?: string) => void
+  inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string, trial?: string, focus?: string, install?: string) => void
   letter?: (index: number) => void
   describe?: (text?: string) => void
   /** Where the camp sends Liv once a house has shown what it does. */
@@ -600,6 +600,12 @@ export class HideoutPanel {
   select(tab: Tab, message = '') {
     if (!this.tabs().includes(tab) || !this.progression.buildInfo(this.station).completed) return
     if (this.activeTab !== tab) {
+      if (tab === 'mods' && (this.activeTab === 'guns' || this.activeTab === 'arsenal')) {
+        const { items, equipped } = this.progression.state.inventory
+        const picked = items.find(item => item.id === this.selectedItem)
+        if (picked && equipmentSlot(ITEMS[picked.kind].slot)) this.modTarget = picked.id
+        else if (this.activeTab === 'guns') this.modTarget = equipped.ranged ?? equipped.melee ?? ''
+      }
       this.focusSlot = this.socket = this.selectedItem = ''
       this.inventoryPage = 0
       this.original = false
@@ -1916,7 +1922,7 @@ export class HideoutPanel {
     if (repair) {
       const step = row(
         'First fitting · Free repair',
-        `Fit your Common Grip Wrap · Lv ${repair.wrap.level} to the equipped katana. This one-time repair needs no coupling.`,
+        `Fit your Common Grip Wrap · Lv ${repair.wrap.level} to the equipped katana. This one-time repair is free.`,
         'wrap',
         'ready',
       )
@@ -1929,8 +1935,8 @@ export class HideoutPanel {
       const step = row(
         wrap ? '02 · Return to Gear & Inventory' : '01 · Craft a Grip Wrap',
         wrap
-          ? 'Open Mods. Your Grip Wrap is ready to preview on the katana. Compare with Original and tap Fit.'
-          : 'Craft under Parts · 1 precision part, 1 wood and 2 scrap. Fitting costs 1 coupling.',
+          ? 'Open Mods. Your Grip Wrap is ready to preview on the katana. Compare with Original and tap Fit Grip Wrap.'
+          : 'Craft under Parts · 1 precision part, 1 wood and 2 scrap. Install with 1 fitting kit.',
         'wrap',
         'ready',
       )
@@ -1976,7 +1982,7 @@ export class HideoutPanel {
       weapons: 'A forged weapon also joins the draw as a card.',
       armor: 'Wear 2, 4 or 6 pieces of one family for its powers. Find a piece in the field to learn its pattern.',
       parts:
-        'Fit parts under Gear & Inventory → Mods. It takes Warden couplings from the field. Parts can be taken off again.',
+        'Use fitting kits to install weapon parts in Gear & Inventory → Mods. You can remove parts for free.',
       rune: 'Set runes under Gear & Inventory → Mods. Each item takes one.',
     }
     bench.append(element('p', 'hideout-muted', hint[this.category]))
@@ -2119,7 +2125,7 @@ export class HideoutPanel {
   private modTarget = ''
   private socket = ''
   private original = false
-  fittingSound?: (key: string) => void
+  fittingSound?: (key: string, animated: boolean) => void
   /** The bench was used: a level, a tier or a meld. */
   struck?: (how: Made['how']) => void
   /** Walks to another house and opens one of its pages. */
@@ -2447,9 +2453,8 @@ export class HideoutPanel {
     const model = (weapon: InventoryItem, baseline: InventoryItem, status: string, trial?: string) => {
       const canvas = element('canvas')
       const done = this.fitted?.after === fitting(weapon) ? this.fitted : undefined
-      const slot = trial ?? done?.key
-      const label = slot ? status + ' · ' + slot : status
-      canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · ' + label + ' · drag to rotate')
+      const label = modding ? status + ' · ' + ITEMS[weapon.kind].label : status
+      canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · ' + status + ' · drag to rotate')
       const box = element('div', 'gear-model')
       box.dataset.item = weapon.id
       box.dataset.mode = status
@@ -2464,9 +2469,10 @@ export class HideoutPanel {
         box.append(button)
       }
       stage.append(box)
-      this.inspect?.(canvas, weapon, find(weapon.runeId)?.kind, trial)
+      this.inspect?.(canvas, weapon, find(weapon.runeId)?.kind, trial,
+        modding && !done && !trial ? this.socket : undefined, done?.key)
       // Just fitted: what it gave comes up beside the weapon the moment the part sits.
-      if (!done) this.fitted = undefined
+      this.fitted = undefined
       const stats = weaponStats(items, weapon, done?.before ?? baseline)
       for (const stat of stats) {
         if (trial === 'guard' && stat.label === 'Armor') continue
@@ -2638,11 +2644,11 @@ export class HideoutPanel {
         else if (chosen.id === game.gripRepair?.wrap.id)
           hint('Return to the Forge for a one-time free fitting on your equipped katana.')
         else if (chosen !== old && held < need)
-          hint('Needs ' + need + ' Warden coupling' + (need > 1 ? 's' : '') + ' · ' + held + ' held. Open caches and bring down Wardens.')
+          hint('Find fitting kits in caches or defeat Wardens.')
         else if (chosen === old && current === 'muzzle' && base.kind === 'shotgun')
           hint(cuts[base.choke ?? 'echo'].note)
         else if (preview && (current === 'sight' || current === 'magazine' || current === 'barrel')) {
-          if (!old) hint('Preview only · Fit to apply these changes.')
+          if (!old) hint('Tap ' + fitAction(chosen.kind) + ' to install.')
         } else if (current !== 'guard' || !preview) hint(ITEM_GUIDE[chosen.kind])
         const slot = current!
         const apply = (part?: string) => {
@@ -2650,7 +2656,7 @@ export class HideoutPanel {
           if (ok) {
             const now = game.state.inventory.items.find((item) => item.id === base.id)
             this.fitted = part && now ? { before: base, after: fitting(now), key: slot } : undefined
-            this.fittingSound?.(slot)
+            this.fittingSound?.(slot, !!part && !wearable)
             this.selectedItem = part ?? ''
             this.original = false
           }
@@ -2697,7 +2703,7 @@ export class HideoutPanel {
               if (game.setChoke(base.id, die.value as Die)) {
                 const now = game.state.inventory.items.find((i) => i.id === base.id)!
                 this.fitted = { before: base, after: fitting(now), key: 'muzzle' }
-                this.fittingSound?.('muzzle')
+                this.fittingSound?.('muzzle', true)
               }
               this.render()
             }
@@ -2733,7 +2739,7 @@ export class HideoutPanel {
                   if (!game.tunePart(base.id, info.slot)) return false
                   const now = game.state.inventory.items.find((i) => i.id === base.id)!
                   this.fitted = { before: base, after: fitting(now), key: info.slot }
-                  this.fittingSound?.(info.slot)
+                  this.fittingSound?.(info.slot, true)
                   return true
                 },
                 locked,
@@ -2741,19 +2747,22 @@ export class HideoutPanel {
             )
           }
           actions.append(this.action('detach', 'Remove', () => apply()))
-        } else
+        } else {
+          const fit = this.action(
+            'bind',
+            fitAction(chosen.kind),
+            () => apply(chosen.id),
+            this.original || !game.buildInfo('forge').completed || held < need,
+          )
+          fit.append(element('small', 'fit-price', fitPrice(need, held)))
           actions.append(
             choice('original', this.original ? 'Preview' : 'Original', undefined, () => {
               this.original = !this.original
               this.render()
             }),
-            this.action(
-              'bind',
-              (old ? 'Replace' : 'Fit') + (need ? ' · ' + need + (need > 1 ? ' couplings' : ' coupling') : ' · Free'),
-              () => apply(chosen.id),
-              this.original || !game.buildInfo('forge').completed || held < need,
-            ),
+            fit,
           )
+        }
       } else {
         line.append(element('strong', '', ITEMS[base.kind].label))
         hint(
@@ -3150,10 +3159,15 @@ export class HideoutPanel {
                   ? this.progression.socketRune(base, item.id)
                   : !equipmentSlot(slot) && this.progression.attachMod(base, slot, item.id))
           if (ok) {
-            if (!equipmentSlot(slot)) this.fittingSound?.(slot)
             this.selectedItem = item.id
             if (!equipmentSlot(slot) && base) {
+              const old = before.inventory.items.find(i => i.id === base)
+              const now = this.progression.state.inventory.items.find(i => i.id === base)
+              const animate = !!old && !!now && !isWearSlot(ITEMS[old.kind].slot)
+              if (animate) this.fitted = { before: old, after: fitting(now), key: slot }
+              this.fittingSound?.(slot, animate)
               this.activeTab = 'mods'
+              this.original = false
               this.modTarget = base
               this.socket = slot
             }

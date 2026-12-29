@@ -51,7 +51,7 @@ export function chestHolds(grade: number, artifact: boolean): [icon: string, cou
     ['core', cores, 'Core'],
     ['essence', stock.essence, 'Essence'],
     ['ore', stock.ore, 'Ore'],
-    ['couplings', couplings, 'Couplings'],
+    ['couplings', couplings, couplings === 1 ? 'Fitting kit' : 'Fitting kits'],
     ['goldOre', stock.goldOre, 'Gold ore'],
   ]
   return all.filter(([, count]) => count)

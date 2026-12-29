@@ -1,3 +1,13 @@
+import type { Enemy } from './combat.ts'
+
+/** The combat root follows the dive path. Ease a wounded bat onto its
+ * feet instead of dropping the entire hover offset on the final tick. */
+export function batHeight(e: Enemy, z = e.z) {
+  const offset = e.breed ? 1.18 : .86
+  if (!e.crippled && !e.lostArm) return z + offset
+  return z + .17 + (offset - .17) * Math.min(1, z / .6)
+}
+
 /** The warning, simulation and folding animation share one committed flight path. */
 export const dive = { warning: 0.8, duration: 0.6, reach: 9.6, approach: 7.6, recovery: 0.8, cooldown: 2.45 } as const
 export const diveSpeed = dive.reach / dive.duration

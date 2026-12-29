@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Progression, inspectStand } from '../src/progression.ts'
-import { fitCost, sources, sockets } from '../src/partsBoard.ts'
+import { fitAction, fitCost, fitPrice, sources, sockets } from '../src/partsBoard.ts'
 import { caravanParts, consignment, nextPart } from '../src/workshop.ts'
 import { COUPLING_COST } from '../src/spoils.ts'
 import { recipeBill } from '../src/recipeRoute.ts'
@@ -25,6 +25,15 @@ function profile() {
     workshop: { sorties: 8, couplings: 0, parts: 2 },
   })
 }
+
+test('Fit names the selected mod and shows its price separately from the available kits', () => {
+  assert.equal(fitAction('magazine'), 'Fit Magazine')
+  assert.equal(fitAction('muzzle'), 'Fit Silencer')
+  assert.equal(fitAction('svale-twin'), 'Fit Svale Twin Feed')
+  assert.equal(fitPrice(COUPLING_COST.Common, 2), '1 fitting kit · 2 held')
+  assert.equal(fitPrice(COUPLING_COST.Epic, 0), '3 fitting kits · 0 held')
+  assert.equal(fitPrice(0, 0), 'Free')
+})
 
 test('parts board distinguishes a mounted copy from a spare and charges only for fittings', () => {
   const state = structuredClone(profile().state)

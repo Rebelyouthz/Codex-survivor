@@ -68,7 +68,7 @@ In the first sector of the second expedition, track the cyan capsule on the map.
 
 The title opens with *Red Thread*. At the Hideout, *Camp Cinders* and birdsong give way to *Still Water* at night. Salisbury, Göbekli Tepe, Antarctica and Blåkulla each have a battle theme. Listen for the heavier mix when enemies and shots crowd the screen or your chain grows. *Deep Shaft* takes over on the spiral stairs. The map theme picks up where it left off after the descent. *Ringbreaker* accompanies the guardian at the stairs. The final Wardens bring in *Kiln*.
 
-In **Gear & Inventory → Mods**, choose the weapon, then a socket. Tap a part to preview the fit on the measuring mat. **Original** lets you check the current build. Green values show gains and red values show losses. **Fit** spends the listed couplings for a weapon part. Runes are free to fit. Listen for the threads turning, the magazine locking in or the grip tightening.
+In **Gear & Inventory → Mods**, choose the weapon, then a socket. Tap a part to preview the fit on the measuring mat. **Original** lets you check the current build. Green values show gains and red values show losses. The button names the part, such as **Fit Magazine** or **Fit Silencer**. It shows how many fitting kits you need and how many you have. Runes are free to fit. Listen for the threads turning, the magazine locking in or the grip tightening.
 
 Warm copper tracers, cold arcs and green venom have different silhouettes. Watch the leading end to dodge. The Skinwalker reacts to the weapon and the part you hit. Blood darkens where fresh drops collect and loses its shine as it dries. Grass springs partway back after you pass. Repeated footsteps wear a trail.
 
@@ -119,7 +119,7 @@ The ledger reads **camp + carried / required**. The orange line lists losses on 
 
 The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in sector two of each of the first three maps to unlock the third ending. Memories persist across runs.
 
-At 5% health or less, a campaign Warden gives you one opening. Press F, click the right stick (R3) or tap the shrinking ring. Release and press again when the second ring appears. Land both beats for an extra Warden Coupling. One-hand mode gives you longer on both. If you miss, a lethal hit still counts. Otherwise, finish the fight with your usual attacks.
+At 5% health or less, a campaign Warden gives you one opening. Press F, click the right stick (R3) or tap the shrinking ring. Release and press again when the second ring appears. Land both beats for an extra fitting kit. One-hand mode gives you longer on both. If you miss, a lethal hit still counts. Otherwise, finish the fight with your usual attacks.
 
 The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
 
@@ -180,7 +180,7 @@ The first time you use a house a short guide points at the first thing to press.
 
 ## Threat levels
 
-Beat a map and its next Threat level opens, up to Threat XII. Pick the level under the map before you deploy. Each step gives foes 20% more health, compounding, and 10% more damage. In return coins, essence and profile XP pay 12% more a step. Every third step adds a coupling from the Warden and every fourth raises the grade of the best part a won run brings home. Losing never lowers what you have opened.
+Beat a map and its next Threat level opens, up to Threat XII. Pick the level under the map before you deploy. Each step gives foes 20% more health, compounding, and 10% more damage. In return coins, essence and profile XP pay 12% more a step. Every third step adds a fitting kit from the Warden and every fourth raises the grade of the best part a won run brings home. Losing never lowers what you have opened.
 
 The first nights are meant to be hard. Expect to fall within the first minutes until the camp, your gear and your attributes catch up.
 
@@ -476,13 +476,13 @@ Return with a power on one qualifying expedition for its first circuit and three
 
 Liv names each of these the first time she walks up to one.
 
-- **Sealed caches** open when you stand by them for a moment or strike them. They hold couplings for the forge, and sometimes a weapon part.
+- **Sealed caches** open when you stand by them for a moment or strike them. They hold fitting kits for the forge, and sometimes a weapon part.
 - **Ember Blooms**, and Rime Blooms in Antarctica, burst when struck and take everything near them. One can set off the next. Strike it and step back.
 - **Storm Stones** throw lightning that leaps between the enemies around them.
 - **Warden Teeth** are beds of spikes. Knock enemies onto them.
 - **The Golden Scarab** flies past at most three times in an expedition and stays about 17 seconds. Hit it before it leaves. It sheds XP and coins, and drops gear when it falls.
 
-Seating a weapon part costs one coupling for a Common part and up to five for a Mythical one. Raising it costs one coupling, plus one more for every three levels it already has. Couplings come from sealed caches, hunters and Wardens.
+Installing a weapon part costs one fitting kit for a Common part and up to five for a Mythical one. Raising it costs one fitting kit, plus one more for every three levels it already has. Fitting kits come from sealed caches, hunters and Wardens.
 
 ## Field choices
 
@@ -583,7 +583,7 @@ A charge survives a failed trail. It binds to the next third room you clear, eve
 
 ## Shotgun patterns
 
-Finish one three-room side trail to learn **Spread Crown**. Finish a second to learn **Needle**. Fit an Echo Muzzle to a shotgun, then open **Gear & Inventory → Mods → Muzzle → Tune**. You can switch patterns for free. Each shotgun remembers its own pattern until the muzzle is removed.
+Finish one three-room side trail to learn **Spread Crown**. Finish a second to learn **Needle**. Fit an Echo Silencer to a shotgun, then open **Gear & Inventory → Mods → Muzzle → Tune**. You can switch patterns for free. Each shotgun remembers its own pattern until the muzzle is removed.
 
 - **Echo** fires seven pellets with an 18% fire rate bonus.
 - **Spread Crown** fires nine pellets in a 12% wider fan. The pellet fan keeps the same total base damage.
@@ -593,7 +593,7 @@ These counts are before card upgrades. Only Echo has the fire rate bonus. The We
 
 ## Vault caches
 
-Revisit a cleared chapter vault on a new expedition. Cross the exit to bank one choice between a stone and a part for a weapon you brought. The part comes with enough couplings to fit it. A cache favours unfilled sockets and stones in short supply. Open unclaimed caches under Missions → Side trails. Leaving a choice for later preserves both offers.
+Revisit a cleared chapter vault on a new expedition. Cross the exit to bank one choice between a stone and a part for a weapon you brought. The part comes with enough fitting kits to fit it. A cache favours unfilled sockets and stones in short supply. Open unclaimed caches under Missions → Side trails. Leaving a choice for later preserves both offers.
 
 ## Stone cutting · Forge
 

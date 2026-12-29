@@ -1,3 +1,5 @@
+import { benchBackdrop } from './benchBackdrop.ts'
+import type { CampaignHero } from './campaign.ts'
 import { curve, KNOT_TIP } from './redKnot.ts'
 import type { CircuitRanks } from './clinic.ts'
 import { LivRig } from './livRig.ts'
@@ -8,7 +10,7 @@ import type { WeaponId } from './combat.ts'
 import { gunProfiles } from './gunProfiles.ts'
 import { partModel, type ModelId } from './makers.ts'
 import { lightGuns, modPart, railModel } from './gunModels.ts'
-import { hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type HeldPart, type Knock } from './mount.ts'
+import { BORE_HIGH, hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type HeldPart, type Knock } from './mount.ts'
 
 // Both the held model and its inspection copy use these same decorative sockets.
 const box = new THREE.BoxGeometry()
@@ -28,18 +30,21 @@ const emerald = gem(0x61fee1, 0x0f7a66)
 function seatedPart(id: WeaponId, key: 'magazine' | 'sight' | 'barrel', length: number, model?: ModelId) {
   const part = railModel(key, length, id === 'pistol', model)
   if (key === 'sight') {
+    if (id === 'pistol') part.position.z = .045
+    if (id === 'shotgun') part.position.y = -.02
     if (id === 'machineGun') part.position.set(0, .091, .15 - length * .25)
     if (id === 'rocket') part.position.set(0, .065, .1 - length * .25)
     if (id === 'prism') part.position.set(0, .037, .05 - length * .25)
     if (id === 'storm') part.position.y = -.105
     if (id === 'longbow') part.position.z = -length * .25
     if (id === 'crossbow') part.position.z = -.27
-    if (id === 'blunderbuss') part.position.y = -.025
+    if (id === 'blunderbuss') part.position.z = -.095
     if (id === 'chakram') part.position.z = -.1
-    if (id === 'revolver') part.position.y = .008
+    if (id === 'revolver') part.position.y = .022
+    if (id === 'repeater' || id === 'railgun') part.position.y = .006
   } else if (key === 'barrel' && id === 'rocket') {
     part.scale.set(2.55, 2.55, 1)
-    part.position.y = .108 - .088 * part.scale.y
+    part.position.y = .108 - BORE_HIGH * part.scale.y
   }
   return part
 }
@@ -160,15 +165,25 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
   if (!blade && !disc) {
     // Fitted parts are machined models, shown only when the matching mod is mounted.
     const small = id === 'pistol'
+    const mount = { bore: rod ? 0 : id === 'rocket' ? .108 : BORE_HIGH, pistol: small, length }
+    // A replacement box magazine shares reload motion with the stock one.
+    // Keep the magazine parent visible and only hide its original meshes.
+    if (magazine && ['pistol', 'rifle', 'smg', 'machineGun', 'repeater', 'railgun'].includes(id)) {
+      for (const child of magazine.children) if (child instanceof THREE.Mesh) child.userData.factoryMagazine = true
+    }
     for (const key of ['magazine', 'sight', 'barrel'] as const) {
       const node = socket(key, key === 'magazine' && id !== 'crossbow' ? magazine ?? root : root)
       node.userData.rail = { length, id }
+      node.userData.mount = mount
       node.add(seatedPart(id, key, length))
     }
     const muzzle = modPart('muzzle', length, small)
-    // The Stormspire's rod has its tip on the axis, not on a raised bore.
-    if (rod) muzzle.position.y = -0.088
+    if (id === 'rocket') muzzle.scale.set(2.4, 2.4, 1)
+    muzzle.position.y = mount.bore - BORE_HIGH * muzzle.scale.y
+    if (id === 'prism' || id === 'frost') muzzle.position.z = .02
+    if (rod) muzzle.position.z = .155
     const tip = socket('muzzle')
+    tip.userData.mount = mount
     tip.add(muzzle)
     if (id === 'shotgun') tip.add(modPart('crown', length, small), modPart('needle', length, small))
   }
@@ -190,6 +205,7 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
 }
 export function fit(root: THREE.Object3D, item?: Item, rune?: string, items?: readonly Item[]) {
   root.traverse((m) => {
+    if (m.userData.factoryMagazine) m.visible = !item?.mods.magazine
     if (m.name === 'factory-scope') m.visible = !item?.mods.sight
     if (!m.name.startsWith('fitting-')) return
     const key = m.name.substring(8)
@@ -251,9 +267,8 @@ export function displayModel(model: THREE.Object3D, item: Item, rune?: string, i
   return clone
 }
 
-// In the camp the piece itself stands in the world and the panel leaves a window to it, so it costs one object and
-// no copy of the picture. Without the showpiece it is drawn into the existing WebGL buffer before the game clears
-// it for the next frame: the inspection panel never opens a second WebGL context on mobile.
+// Use a dedicated lit scene in the existing WebGL buffer. The world and
+// its camera stay untouched, even when the preview fills a phone screen.
 const calm = matchMediaSafe('(prefers-reduced-motion: reduce)')
 function matchMediaSafe(query: string) {
   return typeof matchMedia === 'undefined' ? { matches: true } : matchMedia(query)
@@ -278,12 +293,8 @@ export class Inspection {
   angle = 0
   pitch = 0.1
   zoom = 1
-  /** The piece in the world. The game puts it where the camera looks, facing the lens. */
-  readonly stage = new THREE.Group()
-  /** Shown in the world, through a window of the page. */
-  live = false
-  /** A part knocks on its way to its place, there, and how hard. */
-  knock?: (key: string, knock: Knock, at: THREE.Vector3) => void
+  private bench?: ReturnType<typeof benchBackdrop>
+  knock?: (key: string, knock: Knock) => void
   /** How much nearer the lens has gone, to the part that is being fitted. */
   near = 1
   private kicked = 9
@@ -299,7 +310,12 @@ export class Inspection {
   private readonly moves = new Map<string, Move>()
   private readonly sockets: Socket[] = []
   private action?: THREE.Object3D
+  private assembly?: { sleeve: THREE.Object3D; tip: THREE.Object3D }
   private focus = 0
+  private selected?: string
+  private holdUntil = 0
+  private readonly rest = new THREE.Vector3()
+  private readonly frameSize = new THREE.Vector3()
   private readonly spot = new THREE.Vector3()
   private readonly there = new THREE.Vector3()
   private readonly pose3 = mounting()
@@ -307,20 +323,23 @@ export class Inspection {
   constructor() {
     const rim = new THREE.DirectionalLight(0x67eefc, 3.8)
     rim.position.set(1, 2, -3)
+    this.lamp.position.set(-1, 2, 2)
     this.scene.background = new THREE.Color(0x07121a)
     this.scene.add(this.pivot, new THREE.HemisphereLight(0xfaffff, 0x656e83, 1.6), this.lamp, rim)
     this.camera.position.z = 5
-    this.stage.name = 'On display'
-    this.stage.visible = false
   }
   /** It leaves the world again. */
   clear() {
-    this.live = this.stage.visible = false
+    if (!this.canvas) return
+    this.ctx = null
     this.canvas = undefined
     this.held?.model.removeFromParent()
     this.held = undefined
     this.sockets.length = 0
     this.lastId = ''
+    this.assembly = undefined
+    this.selected = undefined
+    this.holdUntil = 0
     this.moves.clear()
     this.pivot.position.set(0, 0, 0)
     this.kicked = 9
@@ -333,11 +352,15 @@ export class Inspection {
     this.force = force
   }
   /** `trial` is the socket of a part she is only trying. It hangs before its place until she says yes. */
-  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string, trial?: string, items?: readonly Item[]) {
+  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string, trial?: string, items?: readonly Item[], focus?: string, install?: string) {
     this.canvas = canvas
-    // As a window it stays empty, and so transparent.
-    this.ctx = this.live ? null : canvas.getContext('2d', { alpha: false })
+    if (!this.bench) {
+      this.bench = benchBackdrop()
+      this.scene.add(this.bench.mat)
+    }
+    this.ctx = canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
+    this.lastTime = this.start - 34
     const previous = this.sockets.find(s => this.moves.get(s.key)?.how === 'hover')
     this.pivot.clear()
     if (item.id !== this.lastId) {
@@ -347,12 +370,20 @@ export class Inspection {
     }
     const opened = this.lastId !== item.id
     if (opened) {
+      this.focus = this.holdUntil = 0
+      this.kicked = 9
+      this.near = 1
+      this.pivot.position.set(0, 0, 0)
       this.mounted.clear()
       this.moves.clear()
     }
     this.lastId = item.id
     const now = this.start
-    const tried = trial === 'rune' ? (rune === 'frost-rune' ? 'ice' : 'fire') : trial
+    const keyOf = (slot?: string) => slot === 'rune' ? (rune === 'frost-rune' ? 'ice' : 'fire') : slot
+    const tried = keyOf(trial)
+    const fitting = keyOf(install)
+    this.selected = keyOf(focus)
+    if (tried || this.selected) this.holdUntil = 0
     const clone = displayModel(model, item, rune, items)
     const turn = new THREE.Group()
     turn.rotation.y = Math.PI / 2
@@ -361,6 +392,7 @@ export class Inspection {
     const bounds = new THREE.Box3()
     this.sockets.length = 0
     this.action = clone.getObjectByName('action')
+    this.assembly = undefined
     // Keep the installed identities separate from the trial. "Original"
     // should restore it silently and should never strike a fitting hammer.
     const mounted = tried ? new Map(this.mounted) : new Map<string, string>()
@@ -370,17 +402,26 @@ export class Inspection {
       const key = node.name.slice(8)
       const before = this.moves.get(key)
       const start = (how: Move['how']) => {
-        if (before?.how !== how) this.moves.set(key, { how, since: now, knocks: 0 })
+        if (before?.how !== how || fitting === key) this.moves.set(key, { how, since: now, knocks: 0 })
       }
       if (node.visible) {
         const id = (key === 'ice' || key === 'fire' ? item.runeId : item.mods[key as keyof Item['mods']]) ?? key
         const tuning = item.patterns?.[key as keyof NonNullable<Item['patterns']>]
         const identity = key === 'muzzle' ? id + '-' + (item.choke ?? 'echo') : tuning ? id + ':tuned' : id
-        if (key === tried) start('hover')
-        else {
+        if (key === tried) {
+          start('hover')
+          // A fast tap on Fit can arrive before the first rendered preview.
+          // Start it at the same approach pose as the first visible frame.
+          if (before?.how !== 'hover') {
+            const out = hoverPose(key, 0, this.pose3, node.userData.mount)
+            node.position.set(out.x, out.y, out.z)
+            node.scale.setScalar(out.size)
+          }
+        } else {
           mounted.set(key, identity)
-          if (this.mounted.get(key) !== identity) {
-            start(opened || !this.live ? 'fly' : 'mount')
+          const restored = previous?.key === key && this.selected === key
+          if ((!restored && this.mounted.get(key) !== identity) || fitting === key) {
+            start(opened && fitting !== key ? 'fly' : 'mount')
             if (!opened && previous?.key === key) {
               const { position: { x, y, z }, scale } = previous.node
               this.moves.get(key)!.from = { x, y, z, size: scale.x }
@@ -389,15 +430,22 @@ export class Inspection {
             }
           }
         }
-      } else if (!tried && this.live && this.mounted.has(key) && !opened) {
+      } else if (!tried && this.mounted.has(key) && !opened) {
         node.visible = true
         start('leave')
-      } else return
-      node.position.set(0, 0, 0)
+      } else if (key !== this.selected) return
+      if (key !== tried) {
+        node.position.set(0, 0, 0)
+        node.scale.setScalar(1)
+      }
       node.rotation.set(0, 0, 0)
-      node.scale.setScalar(1)
       this.sockets.push({ key, node, middle: new THREE.Vector3(), bands: LAID.has(key) ? [...node.children] : [] })
     })
+    // A silencer already screwed onto the barrel travels with that assembly.
+    const tip = clone.getObjectByName('fitting-muzzle')
+    const sleeve = clone.getObjectByName('fitting-barrel')
+    if (tip?.visible && sleeve?.visible && !this.moves.has('muzzle') && this.moves.has('barrel'))
+      this.assembly = { sleeve, tip }
     for (const { bands } of this.sockets) for (const band of bands) band.userData.size = band.scale.toArray()
     turn.traverseVisible((node) => {
       if (node instanceof THREE.Mesh) {
@@ -411,21 +459,22 @@ export class Inspection {
     for (const { node, middle } of this.sockets) {
       // Hidden choke variants can be longer than the fitted one.
       own.makeEmpty()
-      node.traverseVisible(child => {
-        if (child instanceof THREE.Mesh && child.geometry.boundingBox)
-          own.union(mesh.copy(child.geometry.boundingBox).applyMatrix4(child.matrixWorld))
+      // A selected empty rail still has a destination. Measure the seated
+      // geometry once here, never the temporary pose of a moving part.
+      for (const part of node.children) part.traverseVisible(child => {
+        if (!(child instanceof THREE.Mesh)) return
+        if (!child.geometry.boundingBox) child.geometry.computeBoundingBox()
+        own.union(mesh.copy(child.geometry.boundingBox!).applyMatrix4(child.matrixWorld))
       })
       own.getCenter(middle).add(turn.position)
     }
     const size = bounds.getSize(new THREE.Vector3())
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
-    this.width = size.x / 2
+    this.width = Math.max(.12, size.x / 2)
     this.pivot.add(turn)
-    ;(this.live ? this.stage : this.scene).add(this.pivot)
-    this.stage.visible = this.live
     this.controls(canvas)
   }
-  setBody(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks, held?: HeldWeapon) {
+  setBody(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks, held?: HeldWeapon, hero: CampaignHero = 'liv') {
     if (!this.rig) {
       this.rig = new LivRig()
       this.rig.root.position.y = -1.05
@@ -437,12 +486,13 @@ export class Inspection {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
+    this.lastTime = this.start - 34
+    this.rig.fieldLook(hero)
     this.rig.dress(worn, ranks)
     this.watch(canvas, held)
     if (held) this.rig.right.add(held.model)
   }
-  /** Only the hand on the window: what is behind it is somebody else's. */
-  watch(canvas: HTMLCanvasElement, held?: HeldWeapon) {
+  private watch(canvas: HTMLCanvasElement, held?: HeldWeapon) {
     if (this.held !== held) this.held?.model.removeFromParent()
     if (held?.id !== this.held?.id) {
       this.angle = 0
@@ -479,9 +529,8 @@ export class Inspection {
         this.zoom = THREE.MathUtils.clamp(this.zoom * Number(b.dataset.magnify), 0.6, 2.4)
       }
   }
-  /** In the world: turn it, and bring the parts in. */
+  /** Advance the close-up and the sounds from the same clock. */
   animate(now: number, dt: number, reduced = calm.matches) {
-    if (!this.live) return
     this.kicked += dt
     this.pose(now, reduced)
     if (reduced) {
@@ -498,28 +547,47 @@ export class Inspection {
     let wants = 0
     for (const { key, middle, node } of this.sockets) {
       const move = this.moves.get(key)
-      if (!move || move.how === 'fly' || move.how === 'leave') continue
-      // Frame both sides of the gap during inspection, then follow the joint.
-      const weight = move.how === 'mount' ? 1 : 0.72
+      const mounting = move?.how === 'mount'
+      const preview = move?.how === 'hover'
+      const weight = mounting ? 1 : preview ? .72 : key === this.selected ? .49 : 0
       if (weight <= wants) continue
       wants = weight
       this.there.copy(middle)
-      if (move.how === 'hover') this.there.addScaledVector(this.offset(node.position), 0.5)
-      this.spot.lerp(this.there, this.focus < 0.02 ? 1 : 1 - Math.exp(-dt * 9))
+      if (preview || mounting) {
+        // Keep the jaws of the magazine well, the rail or the muzzle and
+        // the approaching part in view together. Follow the last turn.
+        const delta = this.offset(node.position)
+        // The socket origin describes a circle when threaded. Track the
+        // centre of the bore instead, or the camera bobs on every turn.
+        if (key === 'muzzle' || key === 'barrel') {
+          const bore = node.userData.mount.bore
+          delta.y -= bore * (1 - Math.cos(node.rotation.z))
+          delta.z += bore * Math.sin(node.rotation.z)
+        }
+        this.there.addScaledVector(delta, key === 'magazine' ? .62 : .5)
+        if (key === 'sight') this.there.y -= .044
+        if (key === 'magazine') this.there.y -= .019
+        this.frameSize.set(Math.abs(delta.x), Math.abs(delta.y), Math.abs(delta.z))
+      } else this.frameSize.set(0, 0, 0)
+      this.rest.copy(this.there)
+      if (mounting) this.holdUntil = move.since + mountTime(key) * 1000 + 420
     }
-    this.focus += (wants - this.focus) * (1 - Math.exp(-dt * (wants > this.focus ? 6 : 3.4)))
-    this.near = 1 + 0.52 * this.focus
+    if (!wants && now < this.holdUntil) wants = 1
+    this.spot.lerp(this.rest, this.focus < .02 ? 1 : 1 - Math.exp(-dt * 17))
+    this.focus += (wants - this.focus) * (1 - Math.exp(-dt * (wants > this.focus ? 9 : 4.8)))
+    // Limit zoom for tall parts while there is still space between them and the gun.
+    const gap = Math.max(this.frameSize.y / this.extent, this.frameSize.x / this.width)
+    this.near = 1 + this.focus * Math.max(.38, 1.03 - gap * .61)
     this.there.copy(this.spot).applyEuler(this.pivot.rotation)
-    this.pivot.position.copy(this.there).multiplyScalar(-0.72 * this.focus)
+    this.pivot.position.copy(this.there).multiplyScalar(-Math.min(.94, this.focus * 1.22))
     this.pivot.position.y += k < 0.5 ? -0.05 * force * Math.sin(k * 34) * Math.exp(-k * 9) : 0
   }
   /** Turned by the hand, with a slow sway of its own. Parts that are new come in, each in its own way. */
   private pose(now: number, reduced = calm.matches) {
     const at = Math.max(this.start, now)
-    const glide = reduced ? 0 : (1 - Math.min(1, (at - this.start) / 560)) ** 3
     this.pivot.rotation.set(
       this.pitch,
-      this.angle + (this.live ? 0 : 0.3 * glide) + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
+      this.angle + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
       this.rig ? 0 : 0.08,
       'YXZ',
     )
@@ -530,28 +598,27 @@ export class Inspection {
       if (!move) continue
       const t = reduced ? 9 : (at - move.since) / 1000
       const out = this.pose3
-      if (move.how === 'hover') hoverPose(key, t, out)
+      if (move.how === 'hover') hoverPose(key, t, out, node.userData.mount)
       else if (move.how === 'leave') {
-        leavePose(key, t / LEAVE, out)
+        leavePose(key, t / LEAVE, out, node.userData.mount)
         if (t >= LEAVE) {
           node.visible = false
           this.moves.delete(key)
         }
       } else if (move.how === 'fly') {
         mountPose(key, 9, out)
-        const far = (1 - Math.min(1, t / FLY)) ** 3 * (this.live ? 1.5 : 1)
+        const far = (1 - Math.min(1, t / FLY)) ** 3
         out.y = far * (key === 'magazine' ? -0.47 : key === 'sight' ? 0.51 : 0.23)
         out.z = far * (key === 'muzzle' ? 0.55 : 0.085)
         if (t >= FLY) this.moves.delete(key)
       } else {
-        mountPose(key, t, out, move.from)
+        mountPose(key, t, out, move.from, node.userData.mount)
         const knocks = mountKnocks(key)
         if (reduced) move.knocks = knocks.length - 1
         while (move.knocks < knocks.length && t >= knocks[move.knocks]![0]) {
           const knock = knocks[move.knocks++]!
           if (!reduced && knock[1] > 0.3) this.kick(knock[1])
-          this.there.copy(socket.middle).add(this.offset(out))
-          this.knock?.(key, knock, this.pivot.localToWorld(this.there))
+          this.knock?.(key, knock)
         }
         // The slide runs back and forward once the rounds are in.
         if (key === 'magazine' && this.action)
@@ -570,16 +637,31 @@ export class Inspection {
         if (key === 'wrap') band.rotation.z = (1 - here) * 7
       }
     }
-    return glide
+    if (this.assembly) {
+      const { sleeve, tip } = this.assembly
+      if (sleeve.visible) {
+        tip.position.copy(sleeve.position)
+        tip.quaternion.copy(sleeve.quaternion)
+      } else {
+        tip.position.set(0, 0, 0)
+        tip.quaternion.identity()
+      }
+    }
   }
   /** The model looks along x in the window, so its own z is across. */
   private offset({ x, y, z }: { x: number; y: number; z: number }) {
     return this.away.set(z, y, -x)
   }
   private readonly away = new THREE.Vector3()
+  pixelsPerMetre(w: number, h: number) {
+    return Math.min(w * .43 / this.width, h * .37 / this.extent) * this.zoom * this.near
+  }
   render(renderer: THREE.WebGLRenderer, now: number) {
     const c = this.canvas
-    if (this.live || !c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return
+    if (!c || !this.ctx) return
+    if (!c.isConnected) return this.clear()
+    const active = this.moves.size || Math.abs(this.focus - (this.selected ? .49 : 0)) > .01
+    if (!c.clientWidth || now - this.lastTime < (active ? 15 : 33)) return
     const rect = c.getBoundingClientRect()
     if (rect.top > innerHeight || rect.bottom < 0) return
     lightGuns(renderer)
@@ -594,9 +676,11 @@ export class Inspection {
       c.height = h
     }
     const aspect = w / h
+    if (!this.rig) this.animate(now, dt, calm.matches)
     const top = this.held
       ? Math.max(.81, this.held.span / (2 * aspect)) / this.zoom
-      : (Math.max(this.extent, this.width / aspect) * 1.32) / this.zoom
+      : this.rig ? Math.max(this.extent, this.width / aspect) * 1.32 / this.zoom
+        : h / (2 * this.pixelsPerMetre(w, h))
     Object.assign(this.camera, { left: -top * aspect, right: top * aspect, top, bottom: -top })
     this.camera.updateProjectionMatrix()
     const reduced = calm.matches
@@ -606,8 +690,8 @@ export class Inspection {
       this.rig.root.position.set(-(this.held?.side ?? 0), this.held ? -1.29 : -1.05, 0)
       this.rig.pose({ time, move: this.stride, gait: time * 8.6, forward: 1, weapon: this.held?.id, display: !!this.held })
     }
-    const glide = this.pose(now)
-    this.lamp.position.set(-1 + glide * 6, 2, 2)
+    if (this.rig) this.pose(now)
+    else this.bench?.frame(0, 0, c.clientWidth, c.clientHeight, c.clientWidth, c.clientHeight)
     renderer.getViewport(this.viewport)
     renderer.setViewport(0, 0, w / scale, h / scale)
     try {

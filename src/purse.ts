@@ -14,7 +14,7 @@ const NAMES = {
   scrap: 'Scrap',
   essence: 'Essence',
   parts: 'Parts',
-  couplings: 'Couplings',
+  couplings: 'Fitting kits',
   weave: 'Silk',
   alloy: 'Alloy',
   wire: 'Wire',
@@ -51,9 +51,9 @@ export function priceTag(state: ProgressionState, price: Price, gain = false) {
     const part = make('span', short ? 'short' : '')
     part.innerHTML = lootIcon(id)
     part.append(make('b', '', gain ? '+' + need : short ? have + '/' + need : String(need)))
-    part.title = NAMES[id]
+    part.title = id === 'couplings' && need === 1 ? 'Fitting kit' : NAMES[id]
     part.setAttribute('aria-hidden', 'true')
-    said.push(need + ' ' + NAMES[id].toLowerCase() + (short ? ', you have ' + have : ''))
+    said.push(need + ' ' + part.title.toLowerCase() + (short ? ', you have ' + have : ''))
     tag.append(part)
   }
   tag.append(make('span', 'sr-only', said.join(', ')))

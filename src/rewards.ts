@@ -1156,16 +1156,19 @@ const modArt = {
       paint('ffec9b', 'M17 7H33V17H17ZM17 41H33V51H17Z') +
       '<ellipse cx="32" cy="5" rx="13" ry="7" stroke="#bce3f0" stroke-width="3" fill="#162844"/>',
   ),
-  muzzle:
-    paint('44548c', 'M3 32 33 5 60 32 32 60 15 56 4 46Z') +
-    paint('8da5ce', 'M3 32 33 5 46 15 8 50Z') +
-    paint('ffd265', 'M12 23 39 49 34 56 6 29Z') +
-    disc('392b67', 21, 41, 23) +
-    disc('b874f9', 18, 41, 23) +
-    disc('ffafff', 14, 41, 23) +
-    disc('342658', 11, 41, 23) +
-    gem(41, 23, 6, 'b849eb', 'f266ff', 'ffe4ff') +
-    shine,
+  muzzle: group(
+    'rotate(40 32 32)',
+    paint('354650', 'M25 44H39V61H25Z') +
+      paint('ffbc55', 'M24 50H40V53H24ZM24 55H40V58H24Z') +
+      paint('151f29', 'M18 11H46V45L40 50H24L18 45Z') +
+      paint('536978', 'M20 11H35V47H23L20 44Z') +
+      paint('97b1b8', 'M22 10H26V43H22Z') +
+      paint('273440', 'M18 25H46V28H18ZM18 30H46V33H18ZM18 35H46V38H18Z') +
+      paint('ffca6c', 'M18 12H46V16H18ZM18 41H46V45H18Z') +
+      paint('60fff0', 'M31 17H35V23H31Z') +
+      '<ellipse cx="32" cy="10" rx="13" ry="6" stroke="#bfd3d5" stroke-width="3" fill="#192831"/>' +
+      '<ellipse cx="32" cy="10" rx="6" ry="3" fill="#030911"/>',
+  ),
   guard:
     radial(
       4,
