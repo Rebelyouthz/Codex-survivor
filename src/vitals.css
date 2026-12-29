@@ -365,3 +365,36 @@
   width: 100%;
   margin: 8px 0 4px;
 }
+
+/* Only the lit facets appear, on the top edge of the existing health rail. */
+#life-rail[data-ward]::after {
+  content: '';
+  position: absolute;
+  right: max(16%, 26px);
+  top: -1px;
+  width: 6px;
+  height: 6px;
+  background: linear-gradient(120deg, #f8fff8, #71f6d5 54%, #259992 55%);
+  box-shadow: 0 0 0 1px #132726;
+  transform: rotate(45deg);
+}
+#life-rail[data-ward="2"]::after {
+  box-shadow: 0 0 0 1px #132726, 6px -6px #71f6d5, 6px -6px 0 1px #132726;
+}
+#life-rail[data-ward="3"]::after {
+  box-shadow: 0 0 0 1px #132726, 6px -6px #71f6d5, 6px -6px 0 1px #132726,
+    12px -12px #71f6d5, 12px -12px 0 1px #132726;
+}
+#health-number[data-mend]::after {
+  position: absolute;
+  content: attr(data-mend);
+  bottom: calc(100% + 4px);
+  font: 600 14px/1 var(--display);
+  white-space: nowrap;
+  color: #a4ffdf;
+  text-shadow: 0 1px 3px #000, 0 0 2px #05251b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #health-number[data-mend]::after { animation: mend-arrive .25s ease-out }
+  @keyframes mend-arrive { from { opacity: 0; transform: translateY(5px) } }
+}

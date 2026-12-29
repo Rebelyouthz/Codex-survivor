@@ -2,6 +2,7 @@ import { countHunt, emptyHunt } from './huntLedger.ts'
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
 import { chamberPercent, hardDamage, hardPace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
+import { HearthWard } from './hearthWard.ts'
 import { Shafts } from './shafts.ts'
 import { Burrow, denizens, type Denizen } from './burrow.ts'
 import {
@@ -1894,6 +1895,7 @@ export class CombatSim {
   readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
   readonly events: CombatEvent[] = []
   readonly guardian?: RingDuel
+  readonly hearthWard?: HearthWard
   finale?: WardenFinale
   private finaleAvailable: boolean
   // The level pulse can cross 5%. Pick the earned card first, then start
@@ -3957,6 +3959,11 @@ export class CombatSim {
     this.grit = Math.min(20, Math.max(0, finite(options.grit ?? 0, 0)))
     this.luck = Math.min(32, Math.min(20, Math.max(0, finite(options.luck ?? 0, 0))) + (gear?.luck ?? 0))
     this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
+    // Only the prepared, first story crossing. Standalone duels and legacy
+    // sessions with no preparation record never opt into first-clear aid.
+    if (this.guardian && this.profileRun && this.expedition && !this.trainingOpening &&
+        !this.hard && !this.threat && !options.campaign?.cleared.liv && options.preparationBlocked === false)
+      this.hearthWard = new HearthWard()
     if (this.trainingOpening) this.xpRequired = 12
     else if (this.expedition) this.xpRequired = this.levelCost(0)
     if (profile && this.expedition && this.skills.includes('keen')) this.cardLevels.katana = 1
@@ -4242,6 +4249,7 @@ export class CombatSim {
     this.goldFlight.active = false
     this.rift = null
     this.nextRift = Math.max(this.nextRift, this.tick + 330)
+    this.hearthWard?.landmark(this.player, this.tick)
     return boss
   }
 
@@ -4665,6 +4673,7 @@ export class CombatSim {
       this.allocations[id] = { ...build }
     }
     this.take(choice, branch)
+    this.hearthWard?.hand(this.player, this.level, this.tick)
     // Chests also use take(), but only a confirmed hand grants the short-lived grade bonuses.
     if (choice.worth !== undefined) {
       const perks = GRADE_BENEFITS[choice.rarity]
@@ -4889,6 +4898,7 @@ export class CombatSim {
       this.sectorStarted = this.elapsed
       this.player.invulnerable = 2.4
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 16)
+      this.hearthWard?.landmark(this.player, this.tick)
       this.securedLoot.essence += 1
       this.refillAmmo(0.2)
       this.emit(
@@ -10334,8 +10344,10 @@ export class CombatSim {
       }
     }
     const health = player.health
+    const floor = this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0
+    if (this.hearthWard && health > floor) damage = this.hearthWard.wound(damage, this.tick, this.inDuel)
     if (damage > 0) this.contactTick = this.tick
-    player.health = Math.max(this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0, player.health - damage)
+    player.health = Math.max(floor, health - damage)
     if (player.health < health) {
       this.omens.streak = 0
       if (this.cardLevels.galeheart && player.health > 0) {

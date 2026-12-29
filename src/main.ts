@@ -2,6 +2,7 @@ import { readyGoals, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
+import { HAND_HEAL, LANDMARK_HEAL, WARD_HITS, WARD_SECONDS } from './hearthWard.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { CampResidents } from './campResidents.ts'
@@ -1569,8 +1570,17 @@ function readinessLines() {
   ]
 }
 
-function readinessPanel() {
-  if (prepared(progression.state)) return ''
+const wardSummary = 'Restore ' + HAND_HEAL + ' HP on a level pick and ' + LANDMARK_HEAL + ' extra at stairs and boss entrances.'
+const wardHint = 'After a wound, up to ' + WARD_HITS + ' follow-up hits within ' + WARD_SECONDS +
+  's of the last hit deal 75% less damage (50% in duels).'
+
+function readinessPanel(deploy = false) {
+  const state = progression.state
+  if (prepared(state)) {
+    if (!deploy || state.campaign.cleared.liv || threatOf(1) > 0) return ''
+    return '<section class="next-step"><div><small>HEARTH WARD · UNTIL YOU CLEAR STONEHENGE</small>' +
+      '<span>' + wardSummary + ' ' + wardHint + '</span></div></section>'
+  }
   return '<section class="next-step"><div><small>SALISBURY · BEFORE THE STAIRS</small>' +
     readinessLines().map((line) => '<span>' + line + '</span>').join('<br>') + '</div></section>'
 }
@@ -2669,6 +2679,7 @@ function updateHud(): void {
   changeText('health-number', Math.ceil(player.health) + ' / ' + player.maxHealth)
   setProgress('health', player.health, player.maxHealth)
   paintLife(player.health / Math.max(1, player.maxHealth))
+  paintWard(sim)
   hud.classList.toggle('wounded', player.health <= player.maxHealth * 0.28)
   const vault = sim.passage?.archive
   changeText('xp-numbers', vault ? '+' + Math.floor(sim.xp) + ' XP ON CLEAR' : Math.floor(sim.xp) + ' / ' + sim.xpRequired + ' XP')
@@ -3050,6 +3061,19 @@ const compassNames = ['North', 'Northeast', 'East', 'Southeast', 'South', 'South
 const lifeFill = element('life-fill')
 const lifeGhost = element('life-ghost')
 const lifeHeart = element('life-heart')
+const lifeRail = element('life-rail')
+const healthNumber = element('health-number')
+function paintWard(run: CombatSim) {
+  const charges = run.hearthWard?.charges(run.tick) ?? 0
+  if (charges) {
+    if (lifeRail.dataset.ward !== String(charges)) lifeRail.dataset.ward = String(charges)
+  } else if (lifeRail.dataset.ward) delete lifeRail.dataset.ward
+  const gain = run.hearthWard?.recovery(run.tick) ?? 0
+  if (gain) {
+    const stamp = '+' + gain + ' HP'
+    if (healthNumber.dataset.mend !== stamp) healthNumber.dataset.mend = stamp
+  } else if (healthNumber.dataset.mend) delete healthNumber.dataset.mend
+}
 let lifeShown = 1
 /** The bar and the heart in its medal empty together; what was just lost stays lit a moment longer. */
 function paintLife(share: number): void {
@@ -3703,6 +3727,10 @@ function showPause(background = false, reportOnly = false): void {
       }
       report.append(row)
     }
+    if (sim.hearthWard) section('Hearth Ward · First Stonehenge clear', [
+      { text: wardSummary }, { text: wardHint },
+      { text: 'Diamonds remaining · ' + sim.hearthWard.charges(sim.tick), active: !!sim.hearthWard.charges(sim.tick) },
+    ])
     const carried = screen === 'run' ? trayEntries(sim, compactGraphics) : []
     for (const [kind, title] of [
       ['manual', 'Manual · you strike'],
@@ -4188,7 +4216,7 @@ function titleRunSelector(): void {
     '</div>'
   showModal(
     'deploy',
-    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div data-campaign></div>' + readinessPanel() + '<div class="cards">' +
+    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div data-campaign></div>' + readinessPanel(true) + '<div class="cards">' +
       list +
       '</div>' +
       pathLinks(progression) +
