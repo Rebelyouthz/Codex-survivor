@@ -28,6 +28,7 @@ export type ChestDesk = {
   icon(key: string, style: string): HTMLElement
   action(key: string, label: string, run: () => unknown, disabled?: boolean, done?: string): HTMLButtonElement
   priced(button: HTMLButtonElement, price: Price): HTMLButtonElement
+  first?: 'daily' | 'wheel' | 'shelf' | 'machine'
   picked: { lowest?: boolean; artifact?: number }
   /** Draw the page again after another choice. */
   look(): void
@@ -525,8 +526,11 @@ export function renderChests(desk: ChestDesk) {
   const waits = utcDay() > coffer.day
   const parts = [shelf(desk), daily(desk), luckyWheel(desk)]
   if (hero.level >= artifactGate) parts.push(machine(desk))
-  // Whatever can be taken right now comes first.
-  if (waits && !(coffer.keys && coffer.chests.some(Boolean))) parts.unshift(...parts.splice(1, 1))
+  // A directory visit opens the shelf it advertised, including the free spin.
+  // Normal visits keep the first available chest or daily delivery in front.
+  const first = desk.first ? { shelf: 0, daily: 1, wheel: 2, machine: 3 }[desk.first]
+    : waits && !(coffer.keys && coffer.chests.some(Boolean)) ? 1 : 0
+  if (first && parts[first]) parts.unshift(...parts.splice(first, 1))
   page.append(...parts)
   if (hero.level >= artifactGate) page.append(collection(desk))
   return page

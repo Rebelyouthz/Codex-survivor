@@ -1,13 +1,13 @@
-import { canFurnish } from './homestead.ts'
+import { eveningsLeft, homeQuote, rooms, type Room } from './homestead.ts'
 import { unspentTraining } from './discipline.ts'
 import { canRaise, inUse } from './bench.ts'
 import { comparisonTarget } from './gearComparison.ts'
 import { surgery } from './clinic.ts'
-import { purpose } from './coach.ts'
+import { looseWrap, purpose } from './coach.ts'
 import { artifactGate, utcDay } from './coffer.ts'
 import { buildAdvice, phaseCost } from './field.ts'
-import { contracts, gearTrio, ITEMS, petTrio, VAULT_COST } from './progression.ts'
-import type { Building, Contract, Progression, ProgressionState } from './progression.ts'
+import { BUILDINGS, contracts, gearTrio, ITEMS, petTrio, VAULT_COST } from './progression.ts'
+import type { Building, Contract, Implant, Progression, ProgressionState } from './progression.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { itinerary } from './workshop.ts'
 
@@ -25,90 +25,130 @@ export type Entry = {
   waiting?: string
 }
 
+// A camp badge is a destination, never permission to buy, claim, fit or merge.
+// Resolve it again on tap so a saved item or task can never go stale.
+export type HouseTarget =
+  | { tab: 'coffer'; first: 'daily' | 'wheel' | 'shelf' | 'machine' }
+  | { tab: 'homestead'; room: Room }
+  | { tab: 'mastery' | 'skills' }
+  | { tab: 'improve' | 'arsenal' | 'pets'; item: string }
+  | { tab: 'mods'; base: string; item: string }
+  | { tab: 'character'; implant: Implant }
+type Notice = { label: string; target?: HouseTarget }
+
 const many = (count: number, one: string, more = one + 's') => count + ' ' + (count === 1 ? one : more)
 
 /** A loose part, a free socket for it and the couplings to seat it. */
-function fits({ inventory, workshop }: ProgressionState) {
+function fitting({ inventory, workshop }: ProgressionState): HouseTarget | undefined {
   const seated = new Set(inventory.items.flatMap((item) => Object.values(item.mods)))
-  return [inventory.equipped.melee, inventory.equipped.ranged, ...Object.values(inventory.holsters ?? {})].some((id) => {
+  for (const id of [inventory.equipped.melee, inventory.equipped.ranged, ...Object.values(inventory.holsters ?? {})]) {
     const weapon = inventory.items.find((item) => item.id === id)
-    return (ITEMS[weapon?.kind ?? 'wrap'].mods ?? []).some(
-      (slot) =>
-        !weapon!.mods[slot] &&
-        inventory.items.some(
-          (part) =>
-            ITEMS[part.kind].slot === slot && !seated.has(part.id) && COUPLING_COST[part.rarity] <= workshop.couplings,
-        ),
-    )
-  })
+    if (!weapon) continue
+    for (const slot of ITEMS[weapon.kind].mods ?? []) {
+      if (weapon.mods[slot]) continue
+      const part = inventory.items.find((item) =>
+        ITEMS[item.kind].slot === slot && !seated.has(item.id) && COUPLING_COST[item.rarity] <= workshop.couplings)
+      if (part) return { tab: 'mods', base: weapon.id, item: part.id }
+    }
+  }
 }
 
-function waiting(game: Progression, site: Building): string | undefined {
+export function campNotice(game: Progression, site: Building): Notice | undefined {
   const state = game.state
+  if (state.buildings[site] !== BUILDINGS[site].phases.length) return
   const { hero, coffer, workshop, resources, clinic, coins } = state
   if (site === 'hearth') {
     const quests = (Object.keys(contracts) as Contract[]).filter(
       (id) => !state.claimed.includes(id) && game.questReady(id),
     ).length
-    if (quests) return many(quests, 'reward') + ' to claim'
+    if (quests) return { label: many(quests, 'reward') + ' to claim' }
     const day = utcDay()
     const wheel = day > (coffer.wheel?.day ?? 0)
-    if (day > coffer.day) return 'Daily chest · Day ' + (1 + (coffer.visits % 7)) + (wheel ? ' + spin' : '')
-    if (wheel) return 'Lucky wheel · Free spin'
+    if (day > coffer.day) return {
+      label: 'Daily chest · Day ' + (1 + (coffer.visits % 7)) + (wheel ? ' + spin' : ''),
+      target: { tab: 'coffer', first: 'daily' },
+    }
+    if (wheel) return { label: 'Lucky wheel · Free spin', target: { tab: 'coffer', first: 'wheel' } }
     const chests = Math.min(
       coffer.keys,
       Object.values(coffer.chests).reduce((sum, n) => sum + (n || 0), 0),
     )
-    if (chests) return many(chests, 'chest') + ' to open'
-    return coffer.tokens && hero.level >= artifactGate ? many(coffer.tokens, 'artifact token') : undefined
+    if (chests) return { label: many(chests, 'chest', 'chests') + ' to open', target: { tab: 'coffer', first: 'shelf' } }
+    if (hero.level >= artifactGate && (coffer.spin || coffer.tokens))
+      return { label: coffer.spin ? 'Choose your artifact' : many(coffer.tokens, 'artifact token'), target: { tab: 'coffer', first: 'machine' } }
   }
   if (site === 'home') {
     const points = hero.skillPoints + hero.attributePoints
-    return points ? many(points, 'point') + ' to spend' : canFurnish(game) ? 'Home project ready' : undefined
+    if (points) return {
+      label: hero.attributePoints && hero.skillPoints
+        ? hero.skillPoints + ' SP · ' + many(hero.attributePoints, 'attribute')
+        : many(points, 'point') + ' to spend',
+      target: hero.attributePoints ? undefined : { tab: 'skills' },
+    }
+    if (eveningsLeft(state.homestead)) {
+      const room = rooms.find(id => homeQuote(state, id, (_, house) => game.buildInfo(house).completed)?.ready)
+      if (room) return { label: 'Home project ready', target: { tab: 'homestead', room } }
+    }
   }
   if (site === 'stash') {
-    if (comparisonTarget(state)) return 'Compare gear'
-    return game.buildInfo('forge').completed && fits(state) ? 'A part to fit' : undefined
+    // The first fitting is the lesson that opens the next pair of buildings.
+    if (looseWrap(state)) return { label: 'Fit Grip Wrap' }
+    const compare = comparisonTarget(state)
+    if (compare) return { label: 'Compare gear', target: { tab: 'arsenal', item: compare.id } }
+    const target = game.buildInfo('forge').completed && fitting(state)
+    if (target) return { label: 'A part to fit', target }
   }
   if (site === 'forge') {
     const marks = unspentTraining(state.disciplines)
-    if (marks) return many(marks, 'mastery point') + ' to spend'
-    if (state.inventory.items.some((item) => gearTrio(state, item.id))) return 'Three alike to meld'
+    if (marks) return { label: many(marks, 'mastery point') + ' to spend', target: { tab: 'mastery' } }
+    const trio = state.inventory.items.find(item => gearTrio(state, item.id))
+    if (trio) return { label: 'Three alike to meld', target: { tab: 'improve', item: trio.id } }
     const used = inUse(state)
-    return state.inventory.items.some((item) => used.has(item.id) && canRaise(state, item))
-      ? 'Upgrade ready'
-      : undefined
+    const upgrade = state.inventory.items.find(item => used.has(item.id) && canRaise(state, item))
+    if (upgrade) return { label: 'Upgrade ready', target: { tab: 'improve', item: upgrade.id } }
   }
-  if (site === 'questboard') return coins >= VAULT_COST ? 'Card draw ready' : undefined
+  if (site === 'questboard' && coins >= VAULT_COST) return { label: 'Card draw ready' }
   if (site === 'hatchery') {
-    if (state.pets.some((pet) => petTrio(state.pets, pet.id))) return 'Three alike to merge'
-    if (!resources.essence) return undefined
-    if (state.pets.some((pet) => pet.stage === 'egg')) return 'An egg to hatch'
-    return state.pets.some((pet) => pet.assignment === 'home' && pet.stage === 'juvenile')
-      ? 'A companion to raise'
-      : undefined
+    const trio = state.pets.find(pet => petTrio(state.pets, pet.id))
+    if (trio) return { label: 'Three alike to merge', target: { tab: 'pets', item: trio.id } }
+    if (!resources.essence) return
+    const egg = state.pets.find(pet => pet.stage === 'egg')
+    if (egg) return { label: 'An egg to hatch', target: { tab: 'pets', item: egg.id } }
+    const young = state.pets.find(pet => pet.assignment === 'home' && pet.stage === 'juvenile')
+    if (young) return { label: 'A companion to raise', target: { tab: 'pets', item: young.id } }
   }
-  if (site === 'ripperdoc')
-    return hero.implants.some((id) => {
+  if (site === 'ripperdoc') {
+    const implant = hero.implants.find(id => {
       const rank = clinic.ranks[id]
       const cost = rank && surgery(rank)
       return cost && clinic.wire >= cost.wire && clinic.cores >= cost.cores
     })
-      ? 'Implant upgrade ready'
-      : undefined
-  return undefined
+    if (implant) return { label: 'Implant upgrade ready', target: { tab: 'character', implant } }
+  }
 }
 
 export function directory(game: Progression): Entry[] {
   return itinerary.map((site) => {
     const { info, state, lock } = buildAdvice(game, site)
     const { label } = info
-    if (state === 'open') return { site, label, state, line: purpose[site], waiting: waiting(game, site) }
+    if (state === 'open') return { site, label, state, line: purpose[site], waiting: campNotice(game, site)?.label }
     if (state === 'locked') return { site, label, state, line: lock }
     const action = state === 'next' ? 'Build now' : 'Find materials'
     const line = [action, info.next, phaseCost(game, info.cost)].filter(Boolean).join(' · ')
     return { site, label, state, line }
   })
+}
+
+// Keep the full build order available. Older saves can have an operational
+// house after an earlier gap, so never slice the list by workshop chapter.
+export function campSections(game: Progression, tracked?: Building) {
+  const houses = directory(game)
+  const now: Entry[] = [], future: Entry[] = []
+  for (const house of houses) {
+    if (house.state === 'locked' && house.site !== tracked) future.push(house)
+    else now.push(house)
+  }
+  return future.length > 1 ? { now, future } : { now: houses, future: [] }
 }
 
 /** How many houses have something waiting, for the badge on the camp button. */

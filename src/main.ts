@@ -57,8 +57,7 @@ import { mediaFile } from './media.ts'
 import { SurveyBook, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
 import { bindJournalGoals, journalText, pages, type JournalPage } from './fieldJournal.ts'
 import { mapThemes, pressure } from './scoreDirector.ts'
-import { directory, errands } from './directory.ts'
-import { comparisonTarget } from './gearComparison.ts'
+import { campSections, errands, campNotice, type HouseTarget } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
 import { Pack } from './pack.ts'
@@ -1622,8 +1621,13 @@ function readinessPanel(deploy = false) {
     return '<section class="next-step"><div><small>HEARTH WARD · UNTIL YOU CLEAR STONEHENGE</small>' +
       '<span>' + wardSummary + ' ' + wardHint + ' ' + hitBackHint + '</span></div></section>'
   }
+  // The first two lessons otherwise both say "Build Hearth first".
+  const lines = !deploy && !state.buildings.home && !state.buildings.forge &&
+    !state.preparation.hero && !state.preparation.weapon && !progression.buildInfo('hearth').completed
+    ? ['Learn a skill at the Cabin and improve a weapon at the Forge.']
+    : readinessLines(progression)
   return '<section class="next-step"><div><small>SALISBURY · BEFORE THE STAIRS</small>' +
-    readinessLines(progression).map((line) => '<span>' + line + '</span>').join('<br>') +
+    lines.map((line) => '<span>' + line + '</span>').join('<br>') +
     (opening ? '<br><span>' + hitBackHint + '</span>' : '') + '</div></section>'
 }
 
@@ -1722,6 +1726,15 @@ async function showChallenges(market = false, initialGoal?: string, afterBoard?:
 function campDirectory() {
   if (!sim?.inCamp) return
   const goal = campGoal(progression, field, sim.player, trackedBuilding, campErrand?.node)
+  const { now, future } = campSections(progression, trackedBuilding)
+  const rows = (items: typeof now) => '<ol class="houses">' + items.map(house =>
+    `<li><button class="house" data-house="${house.site}" data-state="${house.state}">
+      <span class="house-seal">${stationLogo(house.site)}</span>
+      <span class="house-copy"><strong>${house.label}</strong><small>${house.line}</small></span>
+      ${house.state === 'locked' ? '<em>Guide</em>' : house.waiting ? '<em>' + house.waiting + '</em>' : ''}
+    </button></li>`).join('') + '</ol>'
+  const plans = !future.length ? '' :
+    `<details class="house-plans"><summary>Future buildings · ${future.length}</summary>${rows(future)}</details>`
   const abroad = goal.chapter === 'NEXT EXPEDITION'
   showModal(
     'directory',
@@ -1732,26 +1745,8 @@ function campDirectory() {
       (abroad ? 'deploy' : 'lead') +
       '">' +
       (abroad ? 'Deploy' : 'Show me') +
-      '</button></section>' + campContacts() + '<div class="camp-list">' + readinessPanel() + '<ol class="houses">'  +
-      directory(progression)
-        .map(
-          (house) =>
-            '<li><button class="house" data-house="' +
-            house.site +
-            '" data-state="' +
-            house.state +
-            '"><span class="house-seal">' +
-            stationLogo(house.site) +
-            '</span><span class="house-copy"><strong>' +
-            house.label +
-            '</strong><small>' +
-            house.line +
-            '</small></span>' +
-            (house.state === 'locked' ? '<em>Guide</em>' : house.waiting ? '<em>' + house.waiting + '</em>' : '') +
-            '</button></li>',
-        )
-        .join('') +
-      '</ol></div><div class="modal-actions"><button class="secondary" data-action="weave-route" aria-label="' +
+      '</button></section>' + campContacts() + '<div class="camp-list">' + readinessPanel() + rows(now) + plans +
+      '</div><div class="modal-actions"><button class="secondary" data-action="weave-route" aria-label="' +
       (progression.buildInfo('home').completed ? 'Skill Tree · Find the study' : 'Skill Tree · Build Cabin') +
       '">Skill Tree</button><button class="secondary" data-action="memories" aria-label="Memory Archive">Archive</button>' +
       '<button class="secondary" data-action="close">Back</button></div>',
@@ -1763,14 +1758,14 @@ function campDirectory() {
   }, () => { /* Keep their keepsake as the offline badge. */ })
 }
 
-function visit(station: Building, comparisonId?: string, passenger?: number) {
+function visit(station: Building, target?: HouseTarget, passenger?: number) {
   if (!progression.buildInfo(station).completed) return
   controller.setEnabled(false)
   panelOpen = true
   camp.hidden = false
   returnStation = undefined
   stationHeader(station)
-  hideout.visit(station, comparisonId, passenger)
+  hideout.visit(station, target, passenger)
 }
 
 let returnStation: ReturnType<typeof hideout.checkpoint> | undefined
@@ -4456,7 +4451,7 @@ document.addEventListener('click', async (event) => {
   if (target.dataset.house) {
     const house = target.dataset.house as Building
     closeModal()
-    if (progression.buildInfo(house).completed) visit(house, house === 'stash' ? comparisonTarget(progression.state)?.id : undefined)
+    if (progression.buildInfo(house).completed) visit(house, campNotice(progression, house)?.target)
     else showTheWay(house)
     return
   }

@@ -1,3 +1,4 @@
+import type { HouseTarget } from './directory.ts'
 import { canFurnish } from './homestead.ts'
 import { unspentTraining } from './discipline.ts'
 import { masteryView, type WorkBook } from './disciplineView.ts'
@@ -527,14 +528,17 @@ export class HideoutPanel {
     root.addEventListener('click', () => this.coach())
   }
 
-  visit(station: Building, comparisonId?: string, passenger?: number) {
+  visit(station: Building, target?: HouseTarget, passenger?: number) {
     if (!this.progression.buildInfo(station).completed) return
-    const comparison = station === 'stash' && comparisonId
-      ? this.progression.state.inventory.items.find(item => item.id === comparisonId)
+    const comparison = station === 'stash' && target?.tab === 'arsenal'
+      ? this.progression.state.inventory.items.find(item => item.id === target.item)
       : undefined
-    this.coached = !comparison && needsGuide(this.progression.state, station)
+    // A badge promises one action. Defer the ordinary doorway tutorial so
+    // it cannot point away from that action, but keep the lesson for later.
+    const guide = needsGuide(this.progression.state, station)
+    this.coached = !target && guide
     const first = this.progression.visitStation(station)
-    if (this.coached) this.progression.remember('guide-' + station)
+    if (guide) this.progression.remember('guide-' + station)
     this.seen.clear()
     this.shown = ''
     if (station === 'forge') {
@@ -556,6 +560,19 @@ export class HideoutPanel {
       this.select('arsenal')
       return
     }
+    if (station === 'forge' && target?.tab === 'improve') return this.openBench(target.item)
+    if (station === 'forge' && target?.tab === 'mastery') return this.select('mastery')
+    if (station === 'home' && target?.tab === 'homestead') {
+      this.cabin.selected = target.room
+      this.cabin.archive = false
+      return this.select('homestead')
+    }
+    if (station === 'hearth') {
+      this.chestFirst = target?.tab === 'coffer' ? target.first : undefined
+      if (this.chestFirst) return this.select('coffer')
+    }
+    if (station === 'hatchery' && target?.tab === 'pets') this.companion = target.item
+    if (station === 'ripperdoc' && target?.tab === 'character') this.implant = target.implant
     const lesson = station === 'stash' && looseWrap(this.progression.state)
     if (lesson) {
       this.activeTab = 'mods'
@@ -564,10 +581,22 @@ export class HideoutPanel {
       this.revealSelected = true
       this.modTarget = this.progression.state.inventory.items.find((i) => i.kind === 'katana')?.id ?? ''
     }
+    if (!lesson && station === 'stash' && target?.tab === 'mods') {
+      const part = this.progression.state.inventory.items.find(i => i.id === target.item)
+      if (part) {
+        this.activeTab = 'mods'
+        this.socket = ITEMS[part.kind].slot
+        this.modTarget = target.base
+        this.selectedItem = part.id
+        this.revealSelected = true
+        return this.select('mods')
+      }
+    }
     this.select(
       station === 'home' ? (passenger === undefined ? 'character' : 'homestead') : lesson ? 'mods' : this.tabs()[0],
-      first && !this.coached ? BUILDING_DESCRIPTION[station] : '', passenger,
+      first && !target && !this.coached ? BUILDING_DESCRIPTION[station] : '', passenger,
     )
+    if (station === 'home' && target?.tab === 'skills') this.openSkills()
   }
 
   private tabs() {
@@ -1502,10 +1531,12 @@ export class HideoutPanel {
     }
     return view
   }
+  private chestFirst?: ChestDesk['first']
   private readonly picked: ChestDesk['picked'] = {}
   private readonly deck: DeckDesk['picked'] = {}
   private renderCoffer() {
     return renderChests({
+      first: this.chestFirst,
       game: this.progression,
       icon: art,
       action: (...given) => this.action(...given),
@@ -1602,7 +1633,8 @@ export class HideoutPanel {
       const group = element('details', 'quest-group')
       group.open = index <= 1
       group.append(element('summary', 'branch-title', name + ' · ' + tasks.length))
-      view.append(group)
+      if (index === 0) view.prepend(group)
+      else view.append(group)
       for (const key of tasks) {
         const mission = contracts[key]
         const done = this.progression.state.claimed.includes(key)

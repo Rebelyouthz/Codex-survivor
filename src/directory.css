@@ -335,6 +335,26 @@
   .camp-contacts { margin-bottom: 6px }
 }
 
+.house-plans {
+  margin-top: 8px;
+  border-top: 1px solid #c7965540;
+}
+.house-plans summary {
+  padding: 12px 8px;
+  min-height: 44px;
+  font: 600 17px/1.15 var(--display);
+  color: #dec896;
+  cursor: pointer;
+}
+.house-plans summary:focus-visible {
+  outline: 2px solid #ffd98e;
+  outline-offset: -2px;
+}
+#modal-content.desk .house[data-state='locked'] small {
+  display: block;
+  line-height: 1.24;
+  text-wrap: pretty;
+}
 /* The door stays locked. Its guide leads to the first step Liv can take. */
 #modal-content.desk .house[data-state='locked'] em {
   color: #e4d6b7;

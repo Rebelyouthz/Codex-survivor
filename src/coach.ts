@@ -9,9 +9,9 @@ export type Step = { text: string; buttons: string[]; done: boolean }
 /** What a house is for, in one line. It also stands in the building's circle when nothing else is asked for. */
 export const purpose: Record<Building, string> = {
   hearth: 'Claim quests and open chests',
-  home: 'Learn skills and raise attributes',
+  home: 'Skills, attributes and home projects',
   stash: 'Equip gear and fit mods',
-  forge: 'Craft and upgrade gear',
+  forge: 'Master weapons and craft gear',
   questboard: 'Draw new cards for your deck',
   shop: 'Trade scrap for materials',
   hatchery: 'Hatch and raise companions',
@@ -42,7 +42,7 @@ export function steps(state: ProgressionState, site: Building, seen: ReadonlySet
           buttons: ['quest-hearth', 'tab-journal'],
           done: claimed.includes('hearth'),
         },
-        { text: 'Open Unlocks to see what you build next.', buttons: ['tab-build'], done: pressed('tab-build') },
+        { text: 'Open Camp plan to see what to build next.', buttons: ['tab-build'], done: pressed('tab-build') },
       ]
     case 'home':
       return [
