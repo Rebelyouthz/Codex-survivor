@@ -48,9 +48,10 @@ for (const heavy of [false, true]) {
     }
   })
 
-  test(name + ' can lose a raised hook to a shot and a walking leg to steel, even on a killing blow', (t) => {
+  test(name + ' can lose a raised hook to a shot and a walking leg to steel, even on a killing blow', async (t) => {
     const { sim, e } = brood(heavy)
     const actors = new Actors(new Scene())
+    await actors.prepareWeavers()
     t.after(() => actors.dispose())
     e.telegraph = 0.15
     actors.sync(sim, 1 / 60)

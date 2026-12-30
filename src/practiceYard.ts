@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Actors } from './actors.ts'
 import type { CombatSim } from './combat.ts'
 import { GuardPractice } from './guardPractice.ts'
+import { isWeaver } from './weaverDamage.ts'
 import { describeAttack, type LessonAttack } from './lessonAttack.ts'
 
 /** Painted once on entering. The registration marks and light falloff stay on the stone. */
@@ -112,12 +113,22 @@ export class PracticeYard {
   private readonly previous: HTMLElement | null
   private warm = false
   private loading = 0
+  private spider?: 'loading' | 'failed'
   private readonly span: number
   constructor(host: HTMLElement, actors: Actors, move: LessonAttack, play: (s: CombatSim) => void, exit: () => void, mirror = false) {
     this.play = play
     this.exit = exit
     this.actors = actors
     this.drill = new GuardPractice(move, mirror)
+    // A saved charge or claw lesson can be the first encounter after a reload.
+    const foe = this.drill.sim.enemies.find(e => e.active)
+    if (foe && isWeaver(foe)) {
+      this.spider = 'loading'
+      void actors.prepareWeavers().then(
+        () => { this.spider = undefined },
+        () => { this.spider = 'failed' },
+      )
+    }
     this.span = Math.max(2.5, -this.drill.sim.player.x + 1.25)
     this.scene.background = new T.Color(0x07141d)
     this.scene.fog = new T.FogExp2(0x09212c, 0.055)
@@ -248,9 +259,10 @@ export class PracticeYard {
       const breed = enemy?.breed ?? enemy?.guise
       if (enemy?.hunter) this.actors.hunter.prepare()
       else if (breed) this.actors.creatures.prepare(breed)
-      if (enemy?.hunter ? !this.actors.hunter.ready : breed && !this.actors.creatures.ready(breed)) {
+      if (this.spider || (enemy?.hunter ? !this.actors.hunter.ready : breed && !this.actors.creatures.ready(breed))) {
         this.loading += dt
-        const text = this.loading > 8 ? 'Waiting for the fighter · Check connection or go back' : 'Loading fighter…'
+        const text = this.spider === 'failed' ? 'Fighter unavailable · Go back and retry'
+          : this.loading > 8 ? 'Waiting for the fighter · Check connection or go back' : 'Loading fighter…'
         if (this.status.textContent !== text) this.status.textContent = text
         this.panel.classList.add('loading')
         return

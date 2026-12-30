@@ -5,16 +5,15 @@ import * as T from 'three'
 import { meleeWarning } from './lessonAttack.ts'
 import { WeaverGait } from './weaverGait.ts'
 import { WeaverBatch } from './weaverBatch.ts'
-import * as silk from './weaverMesh.ts'
-import * as boneMask from './binderMesh.ts'
 import { mediaFile } from './media.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { foeSize, groundContact, launchSpeed, type FallenActor } from './foes.ts'
 
 /** Geometry and coarse albedo travel with the game. A slow texture download
  * must never replace a visible opponent with a different species. */
-function makeBatch(capacity: number, heavy = false) {
-  const { indices, vertices, packed } = heavy ? boneMask : silk
+type Forms = typeof import('./weaverModels.ts')
+function makeBatch(capacity: number, forms: Forms, heavy: boolean, maps: Promise<void>[]) {
+  const { indices, vertices, packed } = heavy ? forms.boneMask : forms.silk
   const raw = atob(packed)
   const data = new ArrayBuffer(raw.length)
   const bytes = new Uint8Array(data)
@@ -49,18 +48,29 @@ function makeBatch(capacity: number, heavy = false) {
   mat.map = null
   mat.vertexColors = true
   if (typeof document !== 'undefined' && typeof Image !== 'undefined') {
-    let disposed = false
-    mat.addEventListener('dispose', () => {
-      disposed = true
-    })
-    new T.TextureLoader().load(mediaFile(heavy ? 'gravebinder.webp' : 'barrow-weaver.webp'), (map) => {
-      if (disposed) return map.dispose()
-      map.colorSpace = T.SRGBColorSpace
-      map.flipY = false
-      mat.map = map
-      mat.vertexColors = false
-      mat.needsUpdate = true
-    })
+    maps.push(new Promise<void>((ready) => {
+      // Give the full skin the same warm-up as the rest of the cast. A missing
+      // or stalled image still has this rig's own baked colour and animation.
+      const timeout = setTimeout(ready, 2500)
+      const finish = () => {
+        clearTimeout(timeout)
+        ready()
+      }
+      let disposed = false
+      mat.addEventListener('dispose', () => {
+        disposed = true
+        finish()
+      })
+      new T.TextureLoader().load(mediaFile(heavy ? 'gravebinder.webp' : 'barrow-weaver.webp'), (map) => {
+        if (disposed) return map.dispose()
+        map.colorSpace = T.SRGBColorSpace
+        map.flipY = false
+        mat.map = map
+        mat.vertexColors = false
+        mat.needsUpdate = true
+        finish()
+      }, undefined, finish)
+    }))
   }
   return batch
 }
@@ -457,14 +467,17 @@ export class WeaverPose {
 /** A fallen spider owns the gait it died in. Swap the slot instead of
  * copying eight anchors, or letting a respawn drag the corpse around. */
 export class Weavers {
+  readonly ready: Promise<void>
   readonly pieces = new WeaverPieces()
   readonly batch: WeaverBatch
   readonly heavies: WeaverBatch
   private readonly liveSlots: (WeaverPose | undefined)[] = []
   private readonly bodies: (WeaverPose | undefined)[] = []
-  constructor(capacity: number) {
-    this.batch = makeBatch(capacity)
-    this.heavies = makeBatch(capacity, true)
+  constructor(capacity: number, forms: Forms) {
+    const maps: Promise<void>[] = []
+    this.batch = makeBatch(capacity, forms, false, maps)
+    this.heavies = makeBatch(capacity, forms, true, maps)
+    this.ready = Promise.all(maps).then(() => undefined)
     this.heavies.mesh.name = 'Gravebinders'
   }
 

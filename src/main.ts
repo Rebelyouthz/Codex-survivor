@@ -381,7 +381,7 @@ async function prepareChapter(run: CombatSim, move: number) {
     const { RingView } = await import('./ringView.ts')
     if (move !== moves || run !== sim) return
     ringView ??= new RingView(scene, false, finishCue)
-    ringView.prepare()
+    ringView.prepare(run)
   }
   if (run.keeper) {
     if (run.phase > 1) actors.creatures.prepare(run.keeper.body)
@@ -401,8 +401,15 @@ function warmScene() {
   // The next task, so building the place and building its shaders never share a frame.
   setTimeout(async () => {
     if (move !== moves) return
+    let cast: Promise<void> | undefined
     try {
-      if (screen === 'run' && sim) await prepareChapter(sim, move)
+      if (screen === 'run' && sim) {
+        // Stream the first foes alongside the chapter rigs. Both spider
+        // materials must be in the scene when the shader walk starts.
+        const chapter = prepareChapter(sim, move)
+        cast = actors.creatures.muster(sim.realm ?? selectedStage)
+        await Promise.all([chapter, actors.prepareWeavers()])
+      }
     } catch (error) {
       if (move !== moves) return
       console.error(error)
@@ -420,7 +427,7 @@ function warmScene() {
     // A fight never opens before the faces of this map are there.
     void Promise.all([
       buildShaders(renderer, scene, camera, scene).catch(() => undefined),
-      screen === 'run' && actors.creatures.muster(sim?.realm ?? selectedStage),
+      cast,
     ]).then(() => {
       spare?.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose()
@@ -436,8 +443,13 @@ function sendPlace(budget: number) {
   const from = performance.now()
   sending ??= unpackScene(renderer, scene, camera)
   let done = false
-  do done = !!sending.next().done
-  while (!done && performance.now() - from < budget)
+  actors.stageWeaversForUpload(true)
+  try {
+    do done = !!sending.next().done
+    while (!done && performance.now() - from < budget)
+  } finally {
+    actors.stageWeaversForUpload(false)
+  }
   if (done) sending = undefined
   gauge.trips.send(performance.now() - from)
   return done
@@ -6580,6 +6592,9 @@ function render(now: number, delta: number, fighting: boolean, reuse?: boolean) 
     return
   }
   if (settling === 'raising') return
+  // The shader grace period may elapse, but never start a fight without
+  // its bodies (the chapter load has its own retry screen).
+  if (screen === 'run' && settling === 'building' && !actors.weaversReady) return
   // Drawing now would force every new shader to finish on the spot. The last picture, or the cover, stays instead.
   if (settling === 'building' && (blind += delta) < (cover ? RESERVE : 0.8)) return
   // Behind a cover there is time to send the place piece by piece.

@@ -134,8 +134,8 @@ export class RingView {
   get ready() {
     return this.body.ready
   }
-  prepare() {
-    this.body.load()
+  prepare(run?: CombatSim) {
+    this.body.load(run)
     if (!this.requested) {
       this.requested = true
       this.fx = new RingEffects()
@@ -200,7 +200,7 @@ export class RingView {
       this.impact = -1000
       this.previous = d
     }
-    this.prepare()
+    this.prepare(sim)
     sim.ringBodyReady = this.ready
     const door = sim.objectives[3]
     this.step.visible = sim.activeObjective === door

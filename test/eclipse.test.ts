@@ -182,10 +182,11 @@ for (const id of ['sunbee', 'lodestar'] as const)
     assert.equal(autos[0].icon, 'eclipse')
     assert.notEqual(lootIcon(autos[0].icon), lootIcon('unknown'))
   })
-test('flight and fall reuse the same render batches and clear on traversal', () => {
+test('flight and fall reuse the same render batches and clear on traversal', async () => {
   const s = new CombatSim({ autoPowers: { lodestar: 4, sandclock: 4, sunbee: 4 }, expedition: true, seed: 9 })
   const scene = new Scene(),
     actors = new Actors(scene)
+  await actors.prepareWeavers()
   for (const id of ['lodestar', 'sandclock', 'sunbee']) s['allocations'][id] = { force: 0, tempo: 0, form: true }
   foe(s, 3, 0, 'brute')
   try {

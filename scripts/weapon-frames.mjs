@@ -27,6 +27,7 @@ async function measure(primary, rank = 0) {
   const idle = includeScene ? new Idle() : undefined
   const view = { left: -12, right: 12, near: -8, far: 8 }
   try {
+    await actors.prepareWeavers()
     for (let i = 0; i < 64; i++) sim.spawnEnemy(kinds[i % kinds.length], 4 + (i % 8), 2.4 * i)
     assert.equal(sim.enemyCount, 64)
     // Keep every trial running long enough for the same sample size.

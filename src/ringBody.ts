@@ -137,8 +137,10 @@ export class RingBody {
     return !!this.metal
   }
 
-  load() {
-    if (this.loaded || performance.now() < this.retryAt) return
+  load(run?: Pick<CombatSim, 'preparationBlocked'>) {
+    // At the return relay the arena still exists, but this expedition
+    // cannot wake the guardian. Leave the rig available for the next run.
+    if (run?.preparationBlocked || this.loaded || performance.now() < this.retryAt) return
     this.loaded = true
     // Keep a successful half through a transient failure. Never download the
     // large surface again just because the much smaller motion file failed.

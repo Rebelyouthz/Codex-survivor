@@ -49,8 +49,9 @@ test('both claws rise above the mask, land at contact and pause mid-strike at di
   }
 })
 
-test('a Weaver can reuse the fallen Gravebinder slot without changing the corpse or its mesh', (t) => {
+test('a Weaver can reuse the fallen Gravebinder slot without changing the corpse or its mesh', async (t) => {
   const actors = new Actors(new Scene())
+  await actors.prepareWeavers()
   t.after(() => actors.dispose())
   const sim = new CombatSim()
   const e = sim.enemies[0]

@@ -866,7 +866,54 @@ export class Actors {
   private readonly blaze = new Blaze()
   private spill = 0
   readonly bestiary = new DenizenRig()
-  private readonly weavers = new Weavers(ENEMY_CAPACITY + FALLEN_CAPACITY)
+  private brood?: Weavers
+  private disposed = false
+
+  /** The capsule, sentry pursuit and camp use neither spider rig. Real fights
+   * prepare both behind the travel cover, before shaders or enemy spawns. */
+  get weaversReady() { return !!this.brood }
+
+  async prepareWeavers() {
+    if (!this.brood && !this.disposed) {
+      // A stalled chunk must reach the chapter retry screen. A missing
+      // optional surface already has a fallback in the rig itself.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const stopped = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Weaver rigs unavailable')), 30000)
+      })
+      const forms = await Promise.race([import('./weaverModels.ts'), stopped]).finally(() => clearTimeout(timer))
+      if (!this.brood && !this.disposed) {
+        const brood = this.brood = new Weavers(ENEMY_CAPACITY + FALLEN_CAPACITY, forms)
+        this.root.add(brood.pieces.root, brood.batch.mesh, brood.heavies.mesh)
+      }
+    }
+    await this.brood?.ready
+  }
+
+  /** unpackScene visits visible meshes only. Offer each empty rig to its
+   * one-pixel upload pass so no buffers or maps wait for the first charge. */
+  private previewing = false
+  stageWeaversForUpload(on: boolean) {
+    if (!this.brood) return
+    const { batch, heavies } = this.brood
+    if (on) {
+      if (batch.mesh.count || heavies.mesh.count) return
+      this.previewing = true
+      batch.mesh.count = heavies.mesh.count = 1
+      batch.finish()
+      heavies.finish()
+    } else if (this.previewing) {
+      batch.begin()
+      heavies.begin()
+      this.previewing = false
+    }
+  }
+
+  private get weavers() {
+    if (!this.brood) throw new Error('Prepare the Weaver rigs before a combat encounter')
+    return this.brood
+  }
+
   // Only the recorded lesson dummies use the old articulated shapes. Keep
   // their geometry, instance buffers and draw-list entries out of live runs.
   private dummies?: Foes
@@ -1176,7 +1223,7 @@ export class Actors {
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.bestiary.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
-    this.root.add(this.weavers.pieces.root, this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.root.add(this.terrainView.root)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
@@ -1320,7 +1367,7 @@ export class Actors {
     this.nextDenizenCheck = 0
     this.omens.clear()
     this.host?.clear()
-    this.weavers.clear()
+    this.brood?.clear()
     this.dummies?.clear()
     this.trail.clear()
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
@@ -1352,6 +1399,7 @@ export class Actors {
   }
 
   dispose() {
+    this.disposed = true
     this.clear()
     this.root.removeFromParent()
     for (const mesh of this.batches) mesh.dispose()
@@ -1380,9 +1428,9 @@ export class Actors {
     this.blaze.dispose()
     this.omens.dispose()
     this.host?.dispose()
-    this.weavers.pieces.dispose()
-    this.weavers.batch.dispose()
-    this.weavers.heavies.dispose()
+    this.brood?.pieces.dispose()
+    this.brood?.batch.dispose()
+    this.brood?.heavies.dispose()
     this.dummies?.dispose()
     this.image?.skeleton.dispose()
     this.image?.material.dispose()
@@ -4911,8 +4959,8 @@ export class Actors {
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
-    this.weavers.batch.begin()
-    this.weavers.heavies.begin()
+    this.brood?.batch.begin()
+    this.brood?.heavies.begin()
     this.omens.begin(dt, sim.player.x, sim.player.y)
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
@@ -5000,9 +5048,9 @@ export class Actors {
     }
 
     this.stepFallen(dt, sim.enemyCount)
-    this.weavers.pieces.step(dt)
-    this.weavers.batch.finish()
-    this.weavers.heavies.finish()
+    this.brood?.pieces.step(dt)
+    this.brood?.batch.finish()
+    this.brood?.heavies.finish()
     this.stepPieces(dt)
     this.stepMarks(sim, dt)
     this.stepFx(dt)

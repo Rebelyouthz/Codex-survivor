@@ -114,9 +114,10 @@ test('a late mesh never builds a dummy and its electric arc follows the actual a
   assert.equal(actors['dummies'], undefined)
 })
 
-test('a Barrow Weaver crouches along its locked lane and the seer dummy levitates without planted feet', () => {
+test('a Barrow Weaver crouches along its locked lane and the seer dummy levitates without planted feet', async () => {
   const scene = new THREE.Scene()
   const actors = new Actors(scene)
+  await actors.prepareWeavers()
   const sim = new CombatSim()
   const [ram, seer] = sim.enemies
   Object.assign(ram, { active: true, x: 0, y: 5, radius: 0.62, kind: 'ram' })
@@ -151,9 +152,10 @@ test('a Barrow Weaver crouches along its locked lane and the seer dummy levitate
   actors.dispose()
 })
 
-test('a full crowd preserves each articulated part and all transforms stay finite', () => {
+test('a full crowd preserves each articulated part and all transforms stay finite', async () => {
   const scene = new THREE.Scene()
   const actors = new Actors(scene)
+  await actors.prepareWeavers()
   actors.effects.density = 0.63
   const sim = new CombatSim()
   for (const enemy of sim.enemies) {
@@ -229,9 +231,10 @@ test('campaign only shows progress at the current beacon, including a passage', 
   actors.dispose()
 })
 
-test('the Weaver keeps her own body when a kill and a respawn share a slot', (t) => {
+test('the Weaver keeps her own body when a kill and a respawn share a slot', async (t) => {
   const scene = new THREE.Scene()
   const actors = new Actors(scene)
+  await actors.prepareWeavers()
   t.after(() => actors.dispose())
   const sim = new CombatSim()
   const e = sim.enemies[0]
