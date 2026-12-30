@@ -549,3 +549,90 @@
   .lh-rack-controls .hideout-action { max-width: 110px; white-space: normal; padding-inline: 8px }
   .lh-tray { grid-area: 1 / 2 / 5; grid-template-columns: repeat(auto-fill, minmax(46px,1fr)); gap: 5px; padding: 0; border-top: 0; align-content: start }
 }
+
+/* Swatch book. Check = on the house, gold frame = under consideration. */
+.lh-patterns .lh-cloth, .lh-pattern-gift .lh-cloth { width: 40px; flex: none }
+.lh-pattern-gift {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  min-height: 48px; margin-top: 10px; padding: 6px 9px;
+  border: 1px solid #825d36; border-radius: 4px; background: #281d19;
+  color: #ffe5b6; text-align: left; font: 600 15px/1.26 var(--sans)
+}
+.lh-pattern-gift small { display: block; color: #e6ceb0; font: 500 13px/1.25 var(--sans) }
+.lh-pattern-gift i { margin-left: auto; font-size: 24px }
+.homestead.lh-atelier {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-bottom: 5px;
+}
+.lh-atelier .lh-case-title { margin: 0 }
+.lh-atelier .lh-painting {
+  border: 1px solid #b9844f; border-radius: 5px; background: #142628;
+  align-self: stretch; display: grid; align-items: center;
+}
+.lh-atelier .lh-painting > svg { margin: 0; pointer-events: none }
+.lh-atelier .lh-door { min-height: 44px }
+.lh-swatches {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(53px, 1fr));
+  justify-items: center; gap: 6px; padding: 8px;
+  background: linear-gradient(132deg, #36211d, #161517 85%);
+  border: 1px solid #825e3f; border-radius: 5px;
+}
+.lh-swatch {
+  position: relative; display: grid; place-items: center;
+  width: 100%; max-width: 70px; padding: 3px; border-radius: 4px;
+  border: 1px solid #836348; background: #100e12; min-height: 44px;
+}
+.lh-swatch .lh-cloth { width: 100%; height: auto; max-width: 50px }
+.lh-swatch[aria-pressed=true] {
+  border-color: #ffdd90; box-shadow: inset 0 0 0 1px #ffdd90; background: #5e3a23;
+}
+.lh-swatch i {
+  position: absolute; right: -3px; bottom: -3px; width: 18px; border-radius: 50%;
+  font: 800 12px/16px var(--sans); color: #113631; background: #8dffdb; border: 1px solid #05191a;
+}
+.lh-pattern-info {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 8px; gap: 5px; min-width: 0;
+  background: linear-gradient(118deg, #1a3938, #122529);
+  border-left: 3px solid #e6ae60; border-radius: 3px;
+}
+.lh-pattern-info small { color: #c9ede2; font: 540 13px/1.24 var(--sans) }
+.lh-pattern-info h3 { font: 650 24px/1 var(--display); color: #ffeecf }
+.lh-pattern-info .hideout-action { flex: none; padding: 8px 14px; min-height: 44px; margin: 0 }
+.lh-thread { padding: 0 4px }
+.lh-thread p { color: #ffe4c1; font: italic 16px/1.3 Georgia, serif }
+.lh-thread small { display: block; margin-top: 4px; font-size: 13px; color: #bdd9d1 }
+@container cabin (max-width: 324px) {
+  .lh-swatches { gap: 5px; padding: 5px; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)) }
+  .lh-swatch { padding: 2px }
+  .lh-pattern-info h3 { font-size: 21px }
+  .lh-pattern-info .hideout-action { padding-inline: 8px }
+}
+@media (max-height: 610px) and (max-width: 499px) {
+  .homestead.lh-atelier { gap: 5px; margin-top: 3px }
+  .lh-atelier .lh-painting > svg { max-height: 135px }
+  .lh-swatch .lh-cloth { max-width: 44px }
+  .lh-atelier .lh-case-title h3 { font-size: 23px }
+  .lh-thread p { font-size: 14px }
+}
+@media (max-height: 610px) and (min-width: 500px) {
+  .homestead.lh-atelier { grid-template-columns: 45% minmax(0, 1fr); gap: 6px 10px; margin-top: 4px }
+  .lh-atelier .lh-case-title { grid-area: 1 / 1 }
+  .lh-atelier .lh-case-title h3 { font-size: 23px }
+  .lh-atelier .lh-painting { grid-area: 2 / 1 / 4 }
+  .lh-atelier .lh-painting > svg { max-height: 147px }
+  .lh-swatches { grid-area: 1 / 2 / 3; gap: 5px; padding: 6px; grid-template-columns: repeat(auto-fit, minmax(45px, 1fr)); align-content: center }
+  .lh-pattern-info { grid-area: 3 / 2 }
+  .lh-swatch .lh-cloth { max-width: 40px }
+  .lh-thread { grid-column: 1 / -1 }
+  .lh-thread p { font-size: 14px }
+}
+
+@media (max-height: 345px) and (min-width: 500px) {
+  .lh-atelier .lh-painting > svg { max-height: 111px }
+  .lh-swatches { padding: 4px; gap: 4px }
+  .lh-swatch .lh-cloth { max-width: 36px }
+}
+.lh-atelier .lh-swatch:focus-visible { outline: 2px solid #fff3bb; outline-offset: 1px }

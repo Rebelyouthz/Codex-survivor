@@ -1,3 +1,5 @@
+import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
+import { dye, sample, weave } from './cabinTextiles.ts'
 import type { WeaponId } from './combat.ts'
 import { schools, schoolIds, echoes, type Disciplines } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
@@ -13,7 +15,7 @@ import { carried, isVoyage, keepsakes, rescued, souvenirEffect } from './voyage.
 import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
+export type HomePanel = { swatch?: number | null; patternTop?: number; inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -63,7 +65,7 @@ const repeat = (count: number, draw: (n: number) => string) => Array.from({ leng
 // A single still illustration of the same four elevations as the camp model.
 // Branches paint only the objects actually installed. The empty wall, bare
 // ridge and unplanted soil are intentional, so the first evening is visible.
-function glade() {
+function glade(pattern?: CabinPattern) {
   const pines = (color: string, base: number, count: number) =>
     `<g fill="${color}">${repeat(count, i =>
       `<use href="#lh-pine" transform="translate(${Math.round(i * 722 / count)} ${base + i * 7 % 14}) scale(${(i * 13 % 34 + 25) / 50})"/>`,
@@ -139,9 +141,10 @@ function glade() {
     `<circle cx="172" cy="${142 + 12 * i}" r="7"/><circle cx="495" cy="${142 + 12 * i}" r="7"/>`)}
   </g>
   <use href="#lh-glass" x="349" y="192"/>
-  <path d="M320 163l-16 8v46l16-1M378 163l16 8v46l-16-1" fill="#306457" stroke="#301d22" stroke-width="4"/>
+  <path d="M320 163l-16 8v46l16-1M378 163l16 8v46l-16-1" fill="#${pattern ? dye(pattern, 1) : '306457'}" stroke="#301d22" stroke-width="4"/>
   <path d="M291 245l33-6h52l22 4-19 6h-61zm-5 17 42-9h40l16 6-14 8h-64zm39 15 32-6h50l37 9-39 9h-66Z" fill="#8f704f" opacity=".65"/>
-  <path d="M171 66H478L523 145H140Z" fill="url(#lh-roof)" stroke="#3d2527" stroke-width="7"/>
+  <path d="M171 66H478L523 145H140Z" fill="${pattern ? '#241b27' : 'url(#lh-roof)'}" stroke="#3d2527" stroke-width="7"/>
+  ${pattern ? weave(pattern) : ''}
   <path d="M171 65H478L523 144M141 146H524" stroke="#d3975e" stroke-width="4" fill="none"/>
   <path d="M140 151H525" stroke="#1b2022" stroke-width="7"/>
   <path d="M191 104V46H222V86L211 103" fill="#675253" stroke="#412e33" stroke-width="4"/>
@@ -149,7 +152,7 @@ function glade() {
   <path d="M192 61h14v10h15m-30 11h30M186 43H228" stroke="#b98667" fill="none" stroke-width="3"/>
   <path d="M207 43C209 32 177 40 170 25S131 20 119 4C165 6 169 8 183 19S227 26 207 43" fill="#d2e6d9" opacity=".29"/>
   <path d="M304 98 350 57 397 98V135H304Z" fill="#6c3e33" stroke="#431d24" stroke-width="5"/>
-  <path d="M294 102 350 45 409 103 401 112 350 68 302 111Z" fill="#266660" stroke="#152932" stroke-width="5"/>
+  <path d="M294 102 350 45 409 103 401 112 350 68 302 111Z" fill="#${pattern ? dye(pattern, 1) : '266660'}" stroke="#152932" stroke-width="5"/>
   <path d="M294 101 350 46 409 102" fill="none" stroke="#85bea3" stroke-width="3"/>
   <use href="#lh-glass" transform="translate(350 106) scale(.75)"/> `
 }
@@ -157,7 +160,7 @@ function glade() {
 function cabin(home: Homestead, selected: Room) {
   const { oven, garden, loft, beacon } = home.ranks
   const pin = { oven: [245, 186], garden: [474, 190], loft: [350, 104], beacon: [274, 47] }[selected]
-  return `<svg viewBox="0 0 720 292" aria-hidden="true" focusable="false">${glade()}
+  return `<svg viewBox="0 0 720 292" aria-hidden="true" focusable="false">${glade(cabinPattern(home.pattern))}
     ${oven ? `
       <path d="M197 218h90v8h-4v24h-6v-24h-68v24h-7v-24h-5Z" fill="#844630" stroke="#351f22" stroke-width="3"/>
       <path d="M193 218h97" stroke="#daa15f" stroke-width="6"/>
@@ -256,16 +259,16 @@ const inscriptions = [
   'I washed the canvas twice. If you hold it to your face, the sea is still there.',
 ]
 
-function caseButton(view: HTMLElement, panel: HomePanel, look: () => void, owned: number, packed?: number) {
+function caseButton(view: HTMLElement, panel: HomePanel, look: () => void, owned: number, packed?: number, using = false) {
   const opening = panel.keepsake === undefined
   const control = node('button', opening ? 'lh-lid' : 'lh-back')
   control.type = 'button'
   control.dataset.campAction = 'home-case'
   if (opening) {
-    control.innerHTML = lootIcon('voyage-' + (packed ?? owned - 1))
+    control.innerHTML = lootIcon((using ? 'crew-' : 'voyage-') + (packed ?? owned - 1))
     const label = node('span', '')
     label.append(node('b', '', 'Keepsake case'), node('small', '', packed === undefined
-      ? 'Nothing packed' : 'Carrying ' + keepsakes[packed][0]))
+      ? 'Nothing packed' : 'Carrying ' + (using ? crewLessons[packed][0] : keepsakes[packed][0])))
     control.append(label, node('strong', '', owned + ' / ' + keepsakes.length), node('i', '', '›'))
   } else control.textContent = '‹ Projects'
   control.onclick = () => {
@@ -366,14 +369,15 @@ function crewView(game: Progression, panel: HomePanel, action: Action, look: () 
     toggle.className = 'lh-mode'
     toggle.setAttribute('aria-pressed', String(current))
     const art = node('span', '')
-    art.innerHTML = lesson ? icon('note') : lootIcon('voyage-' + i)
+    art.innerHTML = lootIcon(locked ? 'lock' : (lesson ? 'crew-' : 'voyage-') + i)
     const cap = node('span', '')
     cap.append(node('b', '', label), node('small', '', lesson ? effect : normal))
-    toggle.append(art, cap, node('strong', '', locked ? 'Locked' : current ? 'In use' : 'Carry'))
+    toggle.append(art, cap, node('strong', '', locked ? 'Locked' : current ? 'In use' : packed === i ? 'Switch' : 'Carry'))
     work.append(toggle)
   }
   if (packed !== undefined && packed !== i)
     work.append(node('p', 'lh-lesson-help', 'This replaces ' + keepsakes[packed][0] + '.'))
+  if (known) work.append(swatchBook(view, panel, look, i))
   view.append(head, story, work)
   return view
 }
@@ -384,7 +388,7 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   if (panel.meeting === index) return crewView(game, panel, action, look, view, index, packed)
   const name = keepsakes[index][0]
   const lesson = taught(c, index)
-  const effect = (lesson ? crewLessons[index][0] + ' · ' : '') + souvenirEffect(c, index)
+  const effect = souvenirEffect(c, index)
   const active = packed === index
   const site = sites[index]
   view.classList.add('lh-show-case')
@@ -418,9 +422,9 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   const piece = node('div', 'lh-piece')
   piece.setAttribute('aria-live', 'polite')
   const art = node('div', '')
-  art.innerHTML = lootIcon('voyage-' + index)
+  art.innerHTML = lootIcon((lesson ? 'crew-' : 'voyage-') + index)
   const title = node('div', '')
-  title.append(node('small', '', site.location), node('h3', '', name))
+  title.append(node('small', '', lesson ? name : site.location), node('h3', '', lesson ? crewLessons[index][0] : name))
   piece.append(art, title, node('p', 'lh-benefit', effect))
   const pack = node('div', 'lh-pack')
   const carriedNow = node('div', '')
@@ -581,10 +585,123 @@ function paintCabin(home: Homestead, room: Room, panel: HomePanel) {
   return frame
 }
 
+// Liv writes a line on the back of each sample. A visit, a visitor and the
+// effect carried into the field may all be different from the chosen pattern.
+const stitches = [
+  'Eilidh unpicked the edge of her scarf. The gold strand marks the turn for home.',
+  'Cem cupped a moth between his palms until I had the shape of the wings right.',
+  'Rúnar drew the first crack in the lava with a curl of wire from the engine room.',
+  'Alva pressed a rose in the ship’s ledger. We found a pink print four pages deep.',
+  'Renzo held two scraps of silk up to the projector. A mask flickered on the wall.',
+  'Nura painted the blue line on her flask at the height the spring used to reach.',
+  'Bo stayed up for the first two leaves. I heard the news over the breakfast radio.',
+  'Tove stitched a new white band as each name was crossed off the missing list.',
+]
+
+const nameOf = (index?: number) => cabinPattern(index)?.name ?? 'Red cedar'
+
+function swatchBook(view: HTMLElement, panel: HomePanel, look: () => void, index: number, earned?: number[]) {
+  const button = node('button', earned ? 'lh-lid lh-patterns' : 'lh-pattern-gift')
+  button.type = 'button'
+  button.dataset.campAction = earned ? 'home-patterns' : 'home-gift-' + index
+  button.innerHTML = sample(index)
+  const copy = node('span', '')
+  copy.append(node('b', '', earned ? 'Cabin patterns' : nameOf(index)), node('small', '',
+    earned ? earned.length + (earned.length === 1 ? ' crew gift' : ' crew gifts') + ' · Free to change'
+      : 'Lesson gift · Preview at home'))
+  button.append(copy, node('i', '', '›'))
+  button.onclick = () => {
+    panel.swatch = index
+    const parent = view.parentElement
+    panel.patternTop = parent?.scrollTop
+    const focused = document.activeElement === button
+    look()
+    if (parent) parent.scrollTop = 0
+    if (focused) parent?.querySelector<HTMLElement>('.lh-swatch[aria-pressed=true]')?.focus({ preventScroll: true })
+  }
+  return button
+}
+
+function showPattern(view: HTMLElement, game: Progression, panel: HomePanel, look: () => void,
+    action: Action, earned: number[]) {
+  const home = game.state.homestead
+  const saved = home.pattern
+  const selected = panel.swatch ?? undefined
+  const sender = selected === undefined ? 'Liv · Original' :
+    crewNames[selected] + ' · ' + sites[selected].location.split(' · ')[0]
+  const applied = selected === saved
+  view.classList.add('lh-atelier')
+  view.setAttribute('aria-label', 'Cabin patterns')
+  const head = node('header', 'lh-case-title')
+  const back = node('button', 'lh-back', panel.meeting === undefined ? '‹ Home' : '‹ Jetty')
+  back.type = 'button'
+  back.dataset.campAction = 'home-pattern-back'
+  back.onclick = () => {
+    const parent = view.parentElement
+    panel.swatch = undefined
+    const focused = document.activeElement === back
+    look()
+    if (parent) parent.scrollTop = panel.patternTop ?? 0
+    if (focused) parent?.querySelector<HTMLElement>('.lh-patterns, .lh-pattern-gift')?.focus({ preventScroll: true })
+  }
+  head.append(back, node('h3', '', 'Cabin patterns'))
+  const picture = paintCabin({ ...home, pattern: selected }, panel.selected ?? home.active ?? 'oven', panel)
+  const palette = node('div', 'lh-swatches')
+  palette.setAttribute('role', 'group')
+  palette.setAttribute('aria-label', 'Preview a pattern')
+  for (const i of [undefined, ...earned]) {
+    const choice = node('button', 'lh-swatch')
+    const label = nameOf(i) + ' · ' + (i === undefined ? 'Liv' : crewNames[i])
+    choice.type = 'button'
+    choice.dataset.campAction = 'home-swatch-' + (i ?? 'cedar')
+    choice.setAttribute('aria-pressed', String(i === selected))
+    choice.setAttribute('aria-label', label + (i === saved ? ' · In use' : ''))
+    choice.title = label
+    choice.innerHTML = sample(i)
+    if (i === saved) {
+      choice.setAttribute('aria-current', 'true')
+      const mark = node('i', '', '✓')
+      mark.setAttribute('aria-hidden', 'true')
+      choice.append(mark)
+    }
+    choice.onclick = () => {
+      if (i === selected) return
+      panel.swatch = i ?? null
+      look()
+    }
+    palette.append(choice)
+  }
+  const details = node('div', 'lh-pattern-info')
+  const title = node('div', '')
+  title.setAttribute('aria-live', 'polite')
+  title.append(node('small', '', sender), node('h3', '', nameOf(selected)))
+  const set = action('home-dye', applied ? 'In use' : selected === undefined ? 'Restore' : 'Apply',
+    () => {
+      const parent = view.parentElement
+      const ok = game.chooseCabinPattern(selected, saved)
+      // The apply button becomes disabled as this page is replaced.
+      if (ok && document.activeElement === set)
+        queueMicrotask(() => parent?.querySelector<HTMLElement>('.lh-swatch[aria-current]')?.focus({ preventScroll: true }))
+      return ok
+    }, applied)
+  set.setAttribute('aria-label', (applied ? 'In use · ' : 'Apply for free · ') + nameOf(selected))
+  details.append(title, set)
+  const note = node('div', 'lh-thread')
+  note.append(node('p', '', selected === undefined
+    ? 'We cut the first shingles before we had a door. I kept one to match the colour next spring.'
+    : stitches[selected]), node('small', '', 'Roof and textiles only · Free to change'))
+  view.append(head, picture, palette, details, note)
+  return view
+}
+
 export function homesteadView(game: Progression, panel: HomePanel, action: Action, look: () => void) {
   const state = game.state
   const view = node('section', 'homestead')
   const owned = rescued(state.campaign)
+  const earned = owned ? crewNames.map((_, i) => i).filter(i => i < owned && lessonKnown(state.campaign, i)) : []
+  if (panel.swatch !== undefined && earned.length && (panel.swatch === null || earned.includes(panel.swatch)))
+    return showPattern(view, game, panel, look, action, earned)
+  panel.swatch = undefined
   const packed = carried(state.campaign)
   if (isVoyage(panel.keepsake) && panel.keepsake < owned)
     return keepsakeCase(game, panel, action, look, view, panel.keepsake, owned, packed)
@@ -711,8 +828,9 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
   work.append(detail, pack)
   view.append(illustration, tabs, work)
+  if (earned.length) view.append(swatchBook(view, panel, look, home.pattern ?? earned[0], earned))
   if (plates.length) view.append(openWall(book, plates, panel, look, view))
-  if (owned) view.append(caseButton(view, panel, look, owned, packed))
+  if (owned) view.append(caseButton(view, panel, look, owned, packed, packed !== undefined && taught(state.campaign, packed)))
   if (rank) {
     const journal = node('aside', 'lh-journal')
     const heading = node('div', 'lh-title')

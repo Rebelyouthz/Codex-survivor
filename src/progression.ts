@@ -1471,6 +1471,11 @@ export function normalizeSave(raw: unknown): ProgressionState {
   if (state.disciplines.focus) delete state.workshop.fusion
   state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
   validateHome(state, isComplete)
+  // The crew log is authoritative. An old, damaged or partial save cannot
+  // equip a gift from someone who never reached the jetty.
+  const pattern = record(saved.homestead).pattern
+  if (isComplete(state, 'home') && isVoyage(pattern) && pattern < rescued(state.campaign) &&
+      lessonKnown(state.campaign, pattern)) state.homestead.pattern = pattern
   const opener = state.disciplines.opener
   if (opener && (!isComplete(state, 'forge') || !knowsManual(state, opener))) delete state.disciplines.opener
   // Old slots did not record entry into Ringbreaker's arena. Keep access
@@ -1614,6 +1619,17 @@ export class Progression {
       campaign.voyage = book
       campaign.hard = true
       campaign.hero = hero
+      return true
+    })
+  }
+
+  chooseCabinPattern(index: number | undefined, expected?: number) {
+    return this.#change(state => {
+      const { homestead: home, campaign } = state
+      if (!isComplete(state, 'home') || home.pattern !== expected || index === expected) return false
+      if (index === undefined) delete home.pattern
+      else if (isVoyage(index) && index < rescued(campaign) && lessonKnown(campaign, index)) home.pattern = index
+      else return false
       return true
     })
   }

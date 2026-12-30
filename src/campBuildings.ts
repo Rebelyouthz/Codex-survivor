@@ -6,6 +6,7 @@ import { lamp } from './lanterns.ts'
 import { detail, EVEN } from './nature.ts'
 import { EGG_NESTS, PERCH } from './campLayout.ts'
 import * as THREE from 'three'
+import { cedar } from './cabinPatterns.ts'
 
 /**
  * Camp architecture. Every house is raised the way it would be in the field,
@@ -472,9 +473,11 @@ const timber = new Set([C.log, C.logDark, C.plank, C.plankLight, C.beam, 0x7a3a2
 
 // One construction piece per course. Offset alternate rows by half a tile,
 // clip the exposed corners and darken the edge that tucks under the next row.
+const tileCount = (width: number) => Math.round(width / .365)
+
 function shingles(width: number, run: number, row: number, side: number, along: 'x' | 'z') {
   const pos: number[] = [], shade: number[] = []
-  const n = Math.round(width / 0.365), pitch = width / n
+  const n = tileCount(width), pitch = width / n
   const offset = (row % 2) / 2
   for (let i = 0; i < n + offset; i++) {
     const seed = i + row * 31 + side * 197
@@ -522,6 +525,7 @@ function* roof(
     color?: number
     gable?: number
     courses?: number
+    cabinRoof?: boolean
     frontRun?: number
   },
 ) {
@@ -555,7 +559,8 @@ function* roof(
       yield
       const s = ((i + 0.5) / courses) * slope
       const [cx, cy, cz] = place(s, 0)
-      k.piece(shingles(length, slope / courses, i, side, along), color, cx, cy, cz, rot)
+      const tiles = k.piece(shingles(length, slope / courses, i, side, along), color, cx, cy, cz, rot)
+      if (o.cabinRoof) tiles.userData.course = { row: i, across: tileCount(length) + i % 2, courses }
     }
   }
   // Fascia boards along both eaves.
@@ -829,7 +834,7 @@ function* cabin(k: Kit, w: number, d: number) {
   }
   if (k.stage(3)) {
     floor(k, w - 0.4, d - 0.4, base + 0.04)
-    const ridge = yield* roof(k, { w, d, eave: top, pitch: 0.62, overhang: 0.38, color: 0x805039, gable: C.log })
+    const ridge = yield* roof(k, { w, d, eave: top, pitch: 0.62, overhang: 0.38, color: cedar, gable: C.log, cabinRoof: true })
     // South-facing loft cutting into the slope above the bed.
     const loft = -0.34
     k.box(C.logDark, loft, 2.64, -1.19, 1.36, 0.64, 0.8)

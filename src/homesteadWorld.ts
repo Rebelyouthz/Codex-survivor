@@ -2,6 +2,7 @@ import * as T from 'three'
 import { isVoyage } from './voyage.ts'
 import { isManual, type WeaponDisplay } from './discipline.ts'
 import { homeRack } from './homeRack.ts'
+import { cabinPattern, cedar, shingleDye } from './cabinPatterns.ts'
 import { Surface } from './fittings.ts'
 import type { Homestead } from './homestead.ts'
 
@@ -198,8 +199,66 @@ function pennant(s: Surface, id: number) {
   }
 }
 
+const repaint = new WeakMap<T.Object3D, (id?: number) => void>()
+
+// Keep just the ranges of the two main slopes in the existing timber batch.
+// Never retain source meshes or touch the positions used by HouseRaise.
+export function bindCabinRoof(cabin: T.Object3D, geometry: T.BufferGeometry, parts: readonly T.Mesh[]) {
+  const ranges: { row: number; courses: number; across: number; start: number; stride: number }[] = []
+  let offset = 0, end = 0
+  for (const piece of parts) {
+    const n = piece.geometry.attributes.position.count
+    const course = piece.userData.course
+    if (course) {
+      if (n % course.across) return
+      ranges.push({ ...course, start: offset, stride: n / course.across })
+      end = offset + n
+    }
+    offset += n
+  }
+  if (!ranges.length) return
+  const attr = geometry.attributes.color as T.BufferAttribute
+  const first = ranges[0].start * 3
+  let plain: Float32Array | undefined
+  let selected: number | undefined
+  repaint.set(cabin, id => {
+    if (selected === id) return
+    const pattern = cabinPattern(id)
+    const rgb = attr.array as Float32Array
+    if (pattern) {
+      // Preserve the actual grain, weathering and brightness of each tile.
+      // Keep a pristine copy only for a house that has been painted.
+      plain ??= rgb.slice(first, end * 3)
+      const stain = new T.Color(cedar)
+      const dyes = pattern.dye.map(hex => {
+        const color = new T.Color(hex)
+        return [color.r / stain.r, color.g / stain.g, color.b / stain.b]
+      })
+      for (const { row, courses, across, start, stride } of ranges) {
+        for (let col = 0; col < across; col++) {
+          const [red, green, blue] = dyes[shingleDye(pattern, row, col, across, courses)]
+          const stop = (start + (col + 1) * stride) * 3
+          for (let i = stop - stride * 3; i < stop; i += 3) {
+            rgb[i] = plain[i - first] * red
+            rgb[i + 1] = plain[i - first + 1] * green
+            rgb[i + 2] = plain[i - first + 2] * blue
+          }
+        }
+      }
+    } else if (plain) {
+      rgb.set(plain, first)
+      plain = undefined
+    } else return
+    selected = pattern ? id : undefined
+    attr.clearUpdateRanges()
+    attr.addUpdateRange(first, end * 3 - first)
+    attr.needsUpdate = true
+  })
+}
+
 export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: number, display?: WeaponDisplay) {
   if (!cabin) return
+  repaint.get(cabin)?.(home?.pattern)
   const old = cabin.children.find(child => child.name === fittings)
   const ranks = home?.ranks
   const badge = isVoyage(souvenir) ? souvenir + 1 : 0

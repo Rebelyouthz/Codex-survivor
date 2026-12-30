@@ -40,6 +40,12 @@ Pick a keepsake in the case and tap the rescued passenger's portrait. Carry it o
 | Bo | Defeat 300 enemies | Recover 3 HP per level gained in the field |
 | Tove | Win 2 maps | Deal 8% more direct manual damage to bosses |
 
+### A gift for the Cabin
+
+Finish a lesson with a rescued crewmate to learn their pattern. At **Cabin → Home → Cabin patterns**, tap a swatch to preview the roof and the fabrics indoors. **Go inside** shows the rug and wall hangings. A gold frame follows your preview and a check marks the design on the house. Choose **Apply** to take it home or **Restore** to return to red cedar. You can also preview from the crew member’s **Lesson gift**.
+
+Each of the eight designs is free to change. You keep the design even if you pack a different keepsake or switch the active room. Changing the pattern has no effect on battle statistics.
+
 ## Building your deck
 
 Unlocking a card puts it in the pool for future level-ups. It does not fill a slot until you choose it. A card earned during an expedition stays unlocked even if you die.

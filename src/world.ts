@@ -1,4 +1,4 @@
-import { syncHomestead } from './homesteadWorld.ts'
+import { bindCabinRoof, syncHomestead } from './homesteadWorld.ts'
 import type { WeaponDisplay } from './discipline.ts'
 import type { Homestead } from './homestead.ts'
 import { archiveInlay } from './archiveFloor.ts'
@@ -1245,6 +1245,7 @@ export class World {
           drive(t)
         })
       }
+      if (group.name === 'home') bindCabinRoof(group, geometry, parts)
       const apply = bindSigns(geometry, parts)
       if (apply) {
         const indicators = (group.userData.indicators ??= [])

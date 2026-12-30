@@ -6,6 +6,8 @@ export const rooms = ['oven', 'garden', 'loft', 'beacon'] as const
 export type Room = typeof rooms[number]
 export type Homestead = {
   nights: number
+  /** One freely chosen crew pattern. Absence preserves Liv's original cedar. */
+  pattern?: number
   ranks: Record<Room, number>
   active: Room | null
 }

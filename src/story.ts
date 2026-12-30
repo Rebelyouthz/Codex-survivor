@@ -1,5 +1,6 @@
 import { afterStories } from './afterStory.ts'
 import { crewLessons, crewNames } from './crewLessons.ts'
+import { cabinPatterns } from './cabinPatterns.ts'
 import { keepsakes, rescued } from './voyage.ts'
 import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
@@ -472,10 +473,11 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       const [lesson, effect, goal, max] = crewLessons[trainee]
       const done = end === max
       result.push({
-        key: 'voyage-' + trainee,
+        key: (done ? 'crew-' : 'voyage-') + trainee,
         label: done ? lesson : crewNames[trainee] + ' · Lesson ' + end + '/' + max,
         amount: done ? 1 : end - start, rarity: done ? 'Legendary' : 'Rare',
-        detail: done ? crewNames[trainee] + ' · ' + effect + ' Choose in ' + home + ' → Keepsake case.'
+        detail: done ? crewNames[trainee] + ' · ' + effect + ' Choose in ' + home + ' → Keepsake case.' +
+          ' Pattern unlocked · ' + cabinPatterns[trainee].name + '.'
           : goal + ' with the ' + keepsakes[trainee][0].toLowerCase() + ' to learn ' + lesson + '.',
       })
     }

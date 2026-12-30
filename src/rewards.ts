@@ -1,6 +1,7 @@
 import { isManual } from './discipline.ts'
 import { weaponSeal } from './weaponSeal.ts'
 import { afterArt } from './afterArt.ts'
+import { crewArt } from './crewArt.ts'
 import { disc, group, paint, pair, radial, stockArt, kitArt, returnArt } from './rewardPieces.ts'
 import { crest as relicCrests, relief } from './relicInsignia.ts'
 import { MODEL, MAKERS, modelIds, type ModelId } from './makers.ts'
@@ -2186,6 +2187,7 @@ const art: Record<string, string> = {
   ...kitArt,
   ...returnArt,
   ...afterArt,
+  ...crewArt,
   ...wearArt,
 
   ...systemArt,

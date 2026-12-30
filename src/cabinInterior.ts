@@ -1,3 +1,5 @@
+import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
+import { dye, weave } from './cabinTextiles.ts'
 import type { Homestead, Room } from './homestead.ts'
 
 // A cutaway of Liv's cabin, looking out across the same north shore as the roof view.
@@ -86,7 +88,7 @@ function shore() {
     ${oval('@blue', 551, 234, 100, 34)}`
 }
 
-function frame() {
+function frame(pattern?: CabinPattern) {
   const corner = '331825'
   return `
     ${row(6, i => `<use href="#@timber" transform="translate(${-i * 43} ${157 + i * 24}) scale(${(1 + i * 43 / 447).toFixed(3)} 1)"/>`)}
@@ -123,15 +125,15 @@ function frame() {
     ${oval('@blue', 536, 312, 158, 56)}
     ${oval('@pool', 250, 306, 230, 128)}
     ${oval('@shade', 332, 351, 170, 41)}
-    <g transform="translate(296 342) scale(1 .26)">
+    ${pattern ? weave(pattern, true) : `<g transform="translate(296 342) scale(1 .26)">
       ${oval('7e2a2a', 0, 0, 143)}${oval('d68a4e', 0, 0, 131)}${oval('376768', 0, 0, 121)}
       ${row(28, i => `<path fill="#f3b967" d="M0-116 8-101 0-88-8-101Z" transform="rotate(${(i * 360 / 28).toFixed(1)})"/>`)}
       ${oval('722739', 0, 0, 88)}${oval('bc543f', 0, 0, 74)}
       ${row(8, i => `<path fill="#fad490" d="M0-69 11-27 0-9-11-27Z" transform="rotate(${i * 45})"/>`)}
-    </g>`
+    </g>`}`
 }
 
-function nook(complete: boolean) {
+function nook(complete: boolean, pattern?: CabinPattern) {
   // A candle in the window, the rota on its nail and a cat in the good chair.
   return `
     ${shape('2e1621', 'M257 167H385V251H257Z')}
@@ -140,7 +142,7 @@ function nook(complete: boolean) {
     ${shape('1c3e47', 'M282 230l7-9-4 1 11-14-4 1 8-17 8 17-4-1 6 12 4-6-3 1 7-14 8 14-3-1 11 14 38-9v13Z')}
     ${line('69372e', 5, 'M321 172v65M275 193h103')}
     ${line('dfa676', 2, 'M323 178v61m1-49h52')}
-    ${shape('@jade', 'M264 172h35q6 19-16 42l8 24-24 2ZM378 172h-24q-6 28 11 42l-12 24 24 3Z', '173842')}
+    ${shape(pattern ? dye(pattern, 1) : '@jade', 'M264 172h35q6 19-16 42l8 24-24 2ZM378 172h-24q-6 28 11 42l-12 24 24 3Z', '173842')}
     ${line('ffe0a4', 4, 'M268 210l15 3m82 1 11-3')}
     ${shape('@spar', 'M253 241H385L376 253H257Z', '331b21')}
     ${oval('@pool', 305, 228, 91)}
@@ -213,7 +215,7 @@ function lookout(n: number) {
     </g>` : ''}`
 }
 
-function loft(n: number) {
+function loft(n: number, pattern?: CabinPattern) {
   return `
     ${oval('391823', 330, 54, 47)}
     ${oval('@oak', 330, 53, 43)}
@@ -236,11 +238,11 @@ function loft(n: number) {
     </g>` : ''}
     ${n > 1 ? `<g data-furnishing="loft-2">
       ${shape('ffebbc', 'M316 98Q315 80 337 84L360 76 361 103Z', '4f2522')}
-      ${shape('@wool', 'M239 117Q242 92 273 94L329 93 349 103 346 153Q296 149 241 154Z', '5f1d2b')}
+      ${shape(pattern ? dye(pattern, 0) : '@wool', 'M239 117Q242 92 273 94L329 93 349 103 346 153Q296 149 241 154Z', '5f1d2b')}
       ${line('ffb154', 3, 'M245 110Q289 104 343 109M244 148Q300 143 343 147')}
       ${row(4, i => `<g transform="translate(${252 + i * 24} 127)">
-        ${shape('ffce73', 'M0-17 11 0 0 17-11 0Z')}
-        ${shape(i % 2 ? '377768' : 'ac3031', 'M0-10 6 0 0 10-6 0Z')}
+        ${shape(pattern ? dye(pattern, 3) : 'ffce73', 'M0-17 11 0 0 17-11 0Z')}
+        ${shape(pattern ? dye(pattern, 1 + i % 2) : i % 2 ? '377768' : 'ac3031', 'M0-10 6 0 0 10-6 0Z')}
         ${oval('ffddb1', 0, 0, 2.4)}
       </g>`)}
       ${shape('507765', 'M301 94v10l10 5 10-5V94Z', 'e6cd79', 2)}
@@ -443,15 +445,16 @@ function gleam(room: Room, rank: number) {
 
 export function cabinInterior(home: Homestead, selected: Room): string {
   const { oven, garden, loft: bed, beacon } = home.ranks
+  const pattern = cabinPattern(home.pattern)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 400" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true">
     ${palette()}
     ${shore()}
-    ${frame()}
+    ${frame(pattern)}
     ${focus(selected)}
     ${lookout(beacon)}
-    ${loft(bed)}
-    ${nook(oven + garden + bed + beacon === 16)}
+    ${loft(bed, pattern)}
+    ${nook(oven + garden + bed + beacon === 16, pattern)}
     ${ladder()}
     ${kitchen(oven)}
     ${deck(garden)}\n    ${gleam(selected, home.ranks[selected])}

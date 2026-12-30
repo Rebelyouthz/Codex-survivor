@@ -5,6 +5,7 @@ import { Progression, type RunResult } from '../src/progression.ts'
 import { crewLessons, lessonKnown, taught } from '../src/crewLessons.ts'
 import { carried, keepsakes, souvenirEffect } from '../src/voyage.ts'
 import { rewardsSince } from '../src/story.ts'
+import { cabinPatterns } from '../src/cabinPatterns.ts'
 import { journalText } from '../src/fieldJournal.ts'
 
 const receipt = (i: number, id = 'homecoming'): RunResult => ({
@@ -23,6 +24,7 @@ test('every keepsake teaches a unique second use in the field and the player cho
   for (let i = 0; i < 8; ++i) {
     let p = new Progression(home(i))
     const item = receipt(i)
+    const first = p.state
     assert.equal(p.chooseLesson(i, true, i), false)
     assert.ok(p.finishRun(item))
     assert.ok(!p.finishRun(item))
@@ -32,9 +34,20 @@ test('every keepsake teaches a unique second use in the field and the player cho
     }
     assert.equal(lessonKnown(p.state.campaign, i), false)
     const before = p.state
+    const training = rewardsSince(first, before)
+    assert.ok(training.some(r => r.key === 'voyage-' + i && r.rarity === 'Rare'))
+    assert.ok(!training.some(r => r.key.startsWith('crew-') || r.detail?.includes(cabinPatterns[i].name)))
+    assert.equal(p.chooseCabinPattern(i), false)
     assert.ok(p.finishRun({ ...item, id: 'again', outcome: i === 7 ? 'victory' : 'death' }))
-    const prize = rewardsSince(before, p.state).find(r => r.key === 'voyage-' + i)
+    const prizes = rewardsSince(before, p.state)
+    const prize = prizes.find(r => r.key === 'crew-' + i)
     assert.equal(prize?.label, crewLessons[i][0])
+    assert.equal(prize?.amount, 1)
+    assert.ok(prize?.detail?.includes(crewLessons[i][1]))
+    assert.ok(prize?.detail?.includes(cabinPatterns[i].name))
+    assert.ok(!prizes.some(r => r.key === 'voyage-' + i))
+    assert.ok(p.chooseCabinPattern(i))
+    assert.equal(p.state.campaign.log?.carrying, i)
     assert.equal(lessonKnown(p.state.campaign, i), true)
     assert.equal(souvenirEffect(p.state.campaign, i), keepsakes[i][1])
     assert.equal(p.chooseLesson(i, true, (i + 1) % 8), false)
