@@ -1,5 +1,6 @@
 import { loadedManuals, manualCapacity } from './manualLoadout.ts'
 import { afterWarden } from './afterWardens.ts'
+import { rankAngle, rankBearing, rankTrail, voyageBody, voyageWatch } from './voyageRanks.ts'
 import { Sounding } from './voyageWork.ts'
 import { taught } from './crewLessons.ts'
 import { carried, voyageIndex } from './voyage.ts'
@@ -8268,8 +8269,14 @@ export class CombatSim {
       this.activeEnemies.length <= 177
     ) {
       // Three small runners on one bearing replace a normal spawn.
-      const bearing = this.random() * TWO_PI
-      for (let i = -1; i <= 1; i++) this.spawnEnemy('grunt', i ? 7.3 : 6.7, bearing + i * 0.135)
+      let bearing = this.random() * TWO_PI
+      const rank = this.afterIndex === undefined ? undefined : voyageWatch(this.afterIndex, this.phase).rank
+      if (rank) bearing = rankBearing(bearing, this.player.x, this.player.y, this.arenaRadius - 1.2)
+      for (let i = 0; i < 3; i++) {
+        const distance = i === 1 ? 6.7 : 7.3
+        this.spawnEnemy('grunt', rank ? 6.7 + rankTrail(rank, i, 3) : distance,
+          bearing + (rank ? rankAngle(rank, i, 3) : (i - 1) * .135))
+      }
       this.nextPack = this.tick + 60 * 23
     } else {
       const type = nest.species(this.stage)
@@ -8400,9 +8407,12 @@ export class CombatSim {
     }
     const first = !((this.met >> BREEDS.indexOf(breed)) & 1)
     let arrived: Enemy | undefined
+    const rank = this.afterIndex === undefined || pack < 2 ? undefined : voyageWatch(this.afterIndex, this.phase).rank
+    if (rank) bearing = rankBearing(bearing, this.player.x, this.player.y, this.arenaRadius - 1.2)
     for (let i = 0; i < pack; i++) {
-      const spread = (i - (pack - 1) / 2) * 0.17
-      if (this.spawnEnemy(species.kind, 7.4 + (i % 2) * 0.9 + this.wild() * 0.8, bearing + spread, breed))
+      const spread = rank ? rankAngle(rank, i, pack) : (i - (pack - 1) / 2) * 0.17
+      const distance = 7.4 + (rank ? rankTrail(rank, i, pack) : (i % 2) * 0.9) + this.wild() * 0.8
+      if (this.spawnEnemy(species.kind, distance, bearing + spread, breed))
         arrived = this.activeEnemies[this.activeEnemies.length - 1]
     }
     if (!arrived) return false
@@ -8624,7 +8634,14 @@ export class CombatSim {
       guise = wardenRite(this.realm, this.afterIndex).body
       if (this.creatureReady && !this.creatureReady(guise)) return false
     } else if (!form || form === 'single') {
-      guise = this.dressUp(kind, runner, id * 131 + (enemy.generation + 1) * 7)
+      const turn = id * 131 + (enemy.generation + 1) * 7
+      guise = this.dressUp(kind, runner, turn)
+      // Preserve the original request queue. Only a fully loaded local can
+      // exchange places with an ordinary recruit. Never unblock a stalled slot.
+      if (guise && this.afterIndex !== undefined && !form && packAngle === undefined) {
+        const local = voyageBody(voyageWatch(this.afterIndex, this.phase), kind, turn ^ this.tick)
+        if (local && local !== guise && (!this.creatureReady || this.creatureReady(local, true))) guise = local
+      }
       // These two roles have their own always-resident eight-legged bodies.
       if (!guise && kind !== 'ram' && kind !== 'brute') return false
     }
