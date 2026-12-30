@@ -839,6 +839,7 @@ export class Creatures {
   private heroX = 0
   private heroZ = 0
   private closeup?: Enemy
+  private shotFrame = 0
 
   constructor() {
     this.root.name = 'Bestiary'
@@ -1014,6 +1015,7 @@ export class Creatures {
     this.heroX = heroX
     this.heroZ = heroZ
     // A finisher can start from rifle range. Keep the physical origin for movement and effects.
+    this.shotFrame = dt
     this.closeup = closeup?.kind === 'boss' ? closeup : undefined
     this.shared.clock.value = (this.shared.clock.value + dt) % 600
     for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.count = 0
@@ -1210,12 +1212,15 @@ export class Creatures {
       m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
     }
     m.hitAt += dt
-    m.flash = Math.max(0, m.flash - dt * 7.5)
+    // Put the pose in slow motion, but age the surface at camera speed.
+    // Otherwise an electric hit blacks out the armour for the second cue.
+    const film = enemy === this.closeup ? this.shotFrame : dt
+    m.flash = Math.max(0, m.flash - film * 7.5)
     // The combat clock pauses at the first prompt. Finish the last
     // discharge once rather than exciting the muscles every rendered frame.
     const ill = enemy !== this.closeup && enemy.statusTime > 0 ? enemy.statusElement : undefined
-    m.frost = damp(m.frost, ill === 'ice' ? 1 : 0, 6, dt)
-    m.charge.step(dt)
+    m.frost = damp(m.frost, ill === 'ice' ? 1 : 0, 6, film)
+    m.charge.step(film)
     const bolt = ill === 'electric' && enemy.statusPower === 'lightning'
     const zapped = ill === 'electric' && !roundStatus(enemy)
     // Front-load the muscular lock, then let the char outlast the current.
@@ -1223,9 +1228,9 @@ export class Creatures {
       const age = Math.max(0, 2.2 - enemy.statusTime)
       m.charge.scar = Math.max(m.charge.scar, 1 - age * 0.68)
       m.shock = (1 - smoothstep(age, 0.11, 0.56)) * (0.78 + 0.22 * Math.cos(age * 42))
-    } else m.shock = zapped ? damp(m.shock, 1, 9, dt) : Math.max(0, m.shock - dt * 10)
-    m.venom = damp(m.venom, ill === 'poison' ? 1 : 0, 3, dt)
-    m.char = damp(m.char, ill === 'fire' ? 1 : 0, 2.4, dt)
+    } else m.shock = zapped ? damp(m.shock, 1, 9, film) : Math.max(0, m.shock - film * 10)
+    m.venom = damp(m.venom, ill === 'poison' ? 1 : 0, 3, film)
+    m.char = damp(m.char, ill === 'fire' ? 1 : 0, 2.4, film)
 
     // Loose joints chase the first one, each a little later than the last.
     const { sway } = m

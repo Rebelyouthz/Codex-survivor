@@ -61,7 +61,9 @@ export function cutAway(material: THREE.Material, tree = false) {
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-       {
+       // A cutaway must never punch a hole in a tread, rail inlay or
+       // landing beneath a performer. These can sit just above the water.
+       if (propWorld.y > 0.045) {
          // Clear both performers from any angle, including inside the crown of a tree.
          if (duelFocus.w > 0.0) {
            vec3 ray = cameraPosition - duelFocus.xyz;

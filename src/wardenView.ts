@@ -219,12 +219,12 @@ const fixtures: readonly Fixture[] = [
 // separate from the eight crossings, including during same-stage replays.
 const stationFixtures: Record<Station, Fixture> = {
   [PHAROS]: { // Brass, stepped burning glasses. Each one opens onto sea glass.
-    wide: -.87, close: -1.34, count: 6, facets: 16,
+    wide: -.87, close: -1.34, count: 6, facets: 16, flute: .083,
     profile: [[0,-.17,.23],[.086,-.14,.42],[.096,-.13,.91],[.092,-.1,.29],
       [.15,-.08,.7],[.193,-.04,.22],[.227,-.06,.96],[.239,-.04,.34],
       [.239,.046,.16],[.218,.08,1],[.181,.061,.14],[.159,.088,.96],
-      [.137,.079,.28],[.126,.106,.76],[.105,.075,.05],[0,.06,.21]],
-    light: [[0,.068],[.106,.084],[.098,.124],[.055,.15],[0,.157]],
+      [.143,.079,.28],[.137,.106,.76],[.116,.075,.05],[0,.06,.21]],
+    light: [[0,.067],[.131,.084],[.12,.127],[.095,.128],[.079,.146],[.067,.151],[.05,.14],[.032,.157],[0,.164]],
   },
   [ARECIBO]: { // Parabolic receivers. Only the tips of the feed horns glow.
     wide: -1.31, close: -1.15, count: 3, facets: 18, flute: .065,
@@ -254,12 +254,29 @@ function fixtureBody(spec: Fixture) {
   return geo
 }
 
+// The same three panes that had to be aligned at the beacon. Cut a
+// stepped Fresnel lens, with a bright centre and a moving glint as it turns.
+function fresnelGlass(geo: T.BufferGeometry, rows: number, facets: number) {
+  const count = geo.getAttribute('position').count
+  const bands = [.08, .17, .95, .25, .48, .92, .37, .88, 1]
+  const colour = []
+  for (let i = 0; i < count; i++) {
+    const row = i % rows
+    const light = bands[row] ?? 1
+    const angle = 2 * Math.PI * Math.floor(i / rows) / facets
+    const glint = row >= 7 ? .75 : Math.pow(Math.max(0, Math.cos(angle - .72)), 12) * .63
+    colour.push(light + glint, light + glint, light + glint)
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colour, 3))
+}
+
 const ease = T.MathUtils.smoothstep
 export class WardenView {
   readonly root = new T.Group()
   private jewel = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0.4, flatShading: true })
   private gold = new T.MeshStandardMaterial({ vertexColors: true, color: 0xd19248, metalness: 0.61, roughness: 0.34 })
   private light = new T.MeshBasicMaterial({ toneMapped: false })
+  private glassFace = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
   private frame = new T.Group()
   private pulse = new T.Mesh(
     shockFront(),
@@ -292,7 +309,7 @@ export class WardenView {
     const { stage, rite, afterIndex } = f
     this.stage = stage
     this.afterIndex = afterIndex
-    this.light.color.set(afterIndex === PHAROS ? 0x4dffc3 : rite.colour).multiplyScalar(2.2)
+    this.light.color.set(rite.colour).multiplyScalar(2.2)
     this.pulse.material.color.set(rite.colour)
     this.jewel.color.set(rite.colour)
     this.jewel.emissive.set(rite.colour).multiplyScalar(afterIndex === undefined ? .24 : .028)
@@ -310,10 +327,17 @@ export class WardenView {
     const inset = spec
       ? new T.LatheGeometry(spec.light.map(([r, y]) => new T.Vector2(r, y)), spec.facets)
       : new T.OctahedronGeometry(.05).translate(stage === 3 ? .06 : 0, tip, 0)
+    const lighthouse = afterIndex === PHAROS
+    if (spec && lighthouse) fresnelGlass(inset, spec.light.length, spec.facets)
     this.batches.push(
       new T.InstancedMesh(spec ? fixtureBody(spec) : relief(stage), !spec && stage === 4 ? this.gold : this.jewel, count),
-      new T.InstancedMesh(inset, this.light, count),
+      new T.InstancedMesh(inset, lighthouse ? this.glassFace : this.light, count),
     )
+    if (lighthouse) {
+      const panes = [0xffae32, 0x4cd5ff, 0x55ffb9]
+      const tint = new T.Color()
+      for (let i = 0; i < count; i++) this.batches[1].setColorAt(i, tint.setHex(panes[i % 3]).multiplyScalar(1.38))
+    }
     for (const mesh of this.batches) {
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 2, 0), 8)
@@ -358,11 +382,17 @@ export class WardenView {
         }
       } else if (route === PHAROS) {
         const side = i < 3 ? -1 : 1, row = i % 3
-        // Coupled shutters fan apart above the blade. Keep the centre
-        // clear for both Liv's approach and the Lenswright's sword.
-        const tilt = side * (.55 + .44 * (1 - f.prep)) + (row - 1) * .32
-        o.position.set(side * (1.29 + .14 * Math.cos(tilt)), .67 + row * .63 + f.follow * .44, -.62)
-        o.rotation.set(1.35 + (row - 1) * .2, -tilt, -.43 * beat, 'YXZ')
+        // A crown of shutters folds open behind his shoulders. Keep both
+        // triplets readable across the cut, and leave the sword arm free.
+        const axis = -1.32
+        const flare = .5 - .5 * Math.cos(Math.PI * beat)
+        const arc = .18 + row * .43 + .19 * f.follow
+        const across = side * (1.31 + .19 * flare) * Math.cos(arc)
+        const rise = h * .49 + Math.sin(arc) * (1.37 + .15 * flare)
+        const back = -.43 - .13 * row
+        o.position.set(across * Math.cos(axis) + back * Math.sin(axis), rise, back * Math.cos(axis) - across * Math.sin(axis))
+        o.rotation.set(1.36 + .23 * row, axis - side * (.24 + .38 * (1 - flare)), .08 * side, 'YXZ')
+        o.rotateY(side * beat * .85)
       } else if (route === ARECIBO) {
         // Three independent bearings close on the same focus at impact.
         const angle = a + Math.PI + .24
