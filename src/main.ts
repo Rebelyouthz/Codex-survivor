@@ -2510,6 +2510,8 @@ function meetField(active: CombatSim) {
 function furnishSector(active: CombatSim) {
   rescuePod = undefined
   if (active.inEnclosures) tepeDeposits(field.nodes)
+  if (active.sounding && voyageBuilder)
+    voyageBuilder.deposits(active.sounding.route, active.phase, field.nodes, (x, y, r) => world.open(x, y, r))
   trackRescue = false
   if (!active.sounding && active.stage === 2 && active.phase === 1 && active.route && !progression.state.memories.includes('elias-free')) {
     for (let i = 0; i < 36; i++) {
@@ -3776,7 +3778,7 @@ function showPause(background = false, reportOnly = false): void {
   const exitAction =
     screen === 'run'
       ? canReturn(progression.state)
-        ? '<button class="secondary" data-action="extract">Extract</button>'
+        ? '<button class="secondary" data-action="extract">' + (sim?.onBoard ? 'Extract without boarding Nine' : 'Extract') + '</button>'
         : '<button class="secondary" data-action="menu">Abandon run</button>'
       : '<button class="secondary" data-action="menu">Main Menu</button>'
   showModal(
@@ -4332,7 +4334,7 @@ function titleRunSelector(): void {
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div data-campaign></div>' + readinessPanel(true) + '<div class="cards">' +
       list +
       '</div>' +
-      (campaign.voyage ? '' : pathLinks(progression) + epilogueEntry(progression)) +
+      pathLinks(progression) + (campaign.voyage ? '' : epilogueEntry(progression)) +
       (!campaign.voyage && progression.gizaUnlocked
         ? '<section class="path-choices"><button data-path="survey">Giza · Survey records · ' +
           surveyRecords.filter((id) => progression.hasFinding(id)).length +
@@ -5211,7 +5213,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const isTrader = person === TRADE_POST || person === INEZ_STALL
   const machine = field.camp && progression.state.hero.level >= artifactGate && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
-  const n = tree || person || departing || aim || machine || lid ? undefined : field.nearest(p)
+  const n = tree || person || departing || aim || machine || lid || sim?.onBoard ? undefined : field.nearest(p)
   // One hold belongs to one site. Crossing into a different work ring
   // must not spend that house's materials or enter it by accident.
   if (interact && working && workTarget && !isResource(workTarget) && workTarget !== n) needRelease = true

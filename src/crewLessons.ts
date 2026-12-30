@@ -44,7 +44,7 @@ export function taught(c: Campaign, i: number) {
   return lessonKnown(c, i) && c.log?.lessons?.[i]?.taught === true
 }
 
-function earned(i: number, result: RunResult) {
+function earned(i: number, result: RunResult, practiceTime: number) {
   const run = result.run!
   switch (i) {
     case 0:
@@ -52,7 +52,7 @@ function earned(i: number, result: RunResult) {
       return result.passage ? Math.min(3, valid(result.passage.signals))
         : 1 + Number(!!result.vein) + Number(!!result.relay && !!result.vein)
     case 1: return Math.max(0, valid(run.level) - 1)
-    case 2: return Math.min(1 + 2 * run.time,
+    case 2: return Math.min(1 + 2 * practiceTime,
       Object.values(result.practice ?? {}).reduce<number>((sum, value) => sum + valid(value), 0))
     case 3: return valid(result.hunt?.headHits)
     case 4: return valid(result.perfectDodges)
@@ -65,13 +65,15 @@ function earned(i: number, result: RunResult) {
 
 // Called on the same transactional copy as the run receipt, *before* a rescue
 // can unlock a new slot. Leave early or die and the work you did still counts.
-export function studyWithCrew(c: Campaign, packed: number | undefined, result: RunResult) {
-  if (packed === undefined || result.souvenir !== packed || !c.log || !result.id || !result.run ||
-      !result.activity || !valid(result.run.time) || !(result.activity.contact || valid(result.run.kills))) return
+export function studyWithCrew(c: Campaign, packed: number | undefined, result: RunResult, vaultTime?: number) {
+  if (packed === undefined || result.souvenir !== packed || !c.log || !result.id || !result.run || !result.activity) return
+  // Only Rúnar studies manual hits. The other seven lessons use the surface.
+  const lessonTime = packed === 2 ? vaultTime : undefined
+  if (!lessonTime && (!valid(result.run.time) || !(result.activity.contact || valid(result.run.kills)))) return
   const total = crewLessons[packed][3]
   const current = c.log.lessons?.[packed]?.marks ?? 0
   if (current >= total) return
-  const gain = earned(packed, result)
+  const gain = earned(packed, result, lessonTime ?? result.run.time)
   if (gain <= 0) return
   const book = c.log.lessons ??= {}
   book[packed] = { marks: Math.min(total, current + gain) }

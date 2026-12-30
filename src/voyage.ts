@@ -11,6 +11,7 @@ export const isBook = (key: unknown): key is Book => key === 'soundings' || key 
 export const bookTitle = { soundings: 'The Lost Hours', eclipse: 'Nine Lives' }
 export const bookDifficulty = { soundings: 'Hard', eclipse: 'Eclipse' }
 export const offsetFor = (book: Book) => book === 'soundings' ? 0 : 4
+export const voyagePrefix = (index: number) => books[Math.floor(index / 4)] + '-a' + (index % 4 + 1) + '-'
 export const isVoyage = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < 8
 

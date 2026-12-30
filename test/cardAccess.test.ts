@@ -76,3 +76,29 @@ test('Sawthorn shows 86 saved cuts + 4 live as On return without enabling an ear
   run.status = 'dead'
   assert.equal(saw().meter?.text, '86 / 90')
 })
+
+test('the Forge and the Card Vault independently open Solar Disc and Stormspire schools', () => {
+  const camp = new Progression({
+    buildings: { hearth: 3, forge: 4 }, workshop: { parts: 6, sorties: 7 },
+    resources: { wood: 12, ore: 24, scrap: 24, essence: 24 },
+  })
+  const card = (game: Progression, id: string, run?: CombatSim) => catalogueView(game.state, run).find(e => e.c.id === id)!
+  for (const id of ['sun', 'storm'] as const) {
+    assert.equal(card(camp, id).status, 'Locked')
+    assert.ok(camp.forge(id))
+    const after = new Progression(camp.state)
+    const row = card(after, id)
+    assert.equal(row.status, 'Unlocked')
+    assert.match(row.route, /Forge.*Card Vault/)
+    assert.equal(row.held, undefined)
+    assert.ok(after.chooseOpener(id))
+    const full = new CombatSim({ route: true, stage: 1, profileLevel: 4, expedition: true,
+      starter: 'pistol', unlockedManuals: ['pistol', id] })
+    assert.equal(card(after, id, full).status, 'Conditional')
+    assert.match(card(after, id, full).needs, /Manual row full/)
+    const draw = new Progression({ vault: [{ id, rarity: 'Common' }] })
+    assert.equal(card(draw, id).status, 'Unlocked')
+  }
+  assert.equal(card(camp, 'viper').status, 'Locked')
+  assert.doesNotMatch(card(camp, 'viper').route, /Forge/)
+})

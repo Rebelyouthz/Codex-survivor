@@ -1,7 +1,7 @@
 import type { WeaponId } from './combat.ts'
 import { knowsManual } from './manualLoadout.ts'
 import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
-import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
+import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyagePrefix, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
 import { changeSchool, mountWeapon, type MountOrder, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder, type SealBook } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
@@ -840,6 +840,20 @@ function reachedGiza(state: ProgressionState) {
   return state.threat[3] > 0 || state.records.map4.time > 0 || state.memories.includes('a4-won') ||
     state.completedRuns.some(id => id === 'giza-seal-1' || id === 'giza-seal-2')
 }
+// The rescue and its final recording must survive the same interruption.
+// Older saves can have the passenger but no scene if the page closed during
+// the homecoming. Use only confirmed rescues, never a partial signal tally.
+function archiveRescues({ campaign, memories }: ProgressionState) {
+  const count = rescued(campaign)
+  for (let i = 0; i < count && memories.length < 280; ++i) {
+    const prefix = voyagePrefix(i)
+    const key = prefix + 'won'
+    if (memories.includes(key)) continue
+    const boss = memories.indexOf(prefix + 'boss')
+    if (boss < 0) memories.push(key)
+    else memories.splice(boss + 1, 0, key)
+  }
+}
 export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3', 'map4'] as const
 export type RecordMode = (typeof RECORD_MODES)[number]
 /** A finished run, as the record book sees it. */
@@ -994,8 +1008,9 @@ export type RunResult = {
   seals?: SealBook
   /** The optional return at the first passage, distinct from the final sector's Time Relay. */
   safeReturn?: boolean
-  /** Campaign field time only. Other modes keep their own reward rules. */
-  activity?: { seconds: number; contact: boolean }
+  /** The field clock excludes vault visits. Only the manual hit rate limit
+   * uses studySeconds, which also includes time spent fighting below. */
+  activity?: { seconds: number; contact: boolean; studySeconds?: number }
   defeatMove?: LessonAttack
   fieldGoal?: boolean
   powerPicks?: (keyof Tuning)[]
@@ -1470,6 +1485,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     state.unlockedStage = 4
   if (state.disciplines.focus) delete state.workshop.fusion
   state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
+  archiveRescues(state)
   validateHome(state, isComplete)
   // The crew log is authoritative. An old, damaged or partial save cannot
   // equip a gift from someone who never reached the jetty.
@@ -1957,12 +1973,15 @@ export class Progression {
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
       const bonus = campaignBonus(state, result)
-      studyWithCrew(state.campaign, packedSouvenir(state.campaign), result)
+      const study = activity?.studySeconds
+      const vaultTime = !result.passage && run && study !== undefined && Number.isSafeInteger(study) &&
+        study > 0 && run.time >= 0 && study >= run.time && this.vaultProgress(stage) >= 2 ? study : undefined
+      studyWithCrew(state.campaign, packedSouvenir(state.campaign), result, vaultTime)
       const page = result.passage ? notePassage(state.campaign, result.passage) : undefined
       // Actual campaign contact is banked even on a short failed run.
       // No practice from harvest, practice dummies, standing idle or a retried receipt.
-      if (result.practice && result.id && activity && run && (activity.contact || count(run.kills) > 0))
-        recordPractice(state.disciplines, result.practice, run.time, result.seals)
+      if (result.practice && result.id && activity && run && (activity.contact || count(run.kills) > 0 || vaultTime))
+        recordPractice(state.disciplines, result.practice, vaultTime ?? run.time, result.seals)
       const defeat = result.outcome === 'death' && (activity ? activity.contact || count(run?.kills) > 0 : bonus)
       // Only the fixed level-one award waits for a qualifying expedition.
       // Kills, levels, active time and all field loot still count on short trips.
@@ -2035,6 +2054,7 @@ export class Progression {
         const best = page ?? state.records[run.mode]
         const won = result.outcome === 'victory'
         for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
+        if (page && won) archiveRescues(state)
       }
       addStock(state, result.secured)
       if (result.spoils) {

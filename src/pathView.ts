@@ -82,6 +82,14 @@ export function trailChoice(game: Progression, stage: number) {
 }
 export function pathLinks(game: Progression) {
   const { pending, fragments, sunSeal } = game.state.paths
+  const saved = game.state.paths.caches.length
+  const claims =
+    (saved ? `<button data-path="vault-cache">Open vault cache · ${saved}</button>` : '') +
+    (pending ? '<button data-path="claim">Collect your stone</button>' : '')
+  // Changing stories hides the trail entrances, but not a reward still owed.
+  if (game.state.campaign.voyage) return claims
+    ? `<section class="path-choices"><div><b>Side trails</b> · Saved finds</div>${claims}</section>`
+    : ''
   const sealText =
     sunSeal === 'bound'
       ? 'Legendary stone secured'
@@ -97,12 +105,10 @@ export function pathLinks(game: Progression) {
         : '',
     )
     .join('')
-  const saved = game.state.paths.caches.length
   if (!list && !pending && !saved) return ''
   return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Fragments and one stone.${game.state.paths.dies < maxDies && !pending ? ' Next clear unlocks ' + discovery(game.state.paths.dies) + '.' : ''}</p>
  ${sealText ? `<div class="seal-strip"><i aria-hidden="true"></i>Sun Seal · ${sealText}</div>` : ''}
- ${saved ? `<button data-path="vault-cache">Open vault cache · ${saved}</button>` : ''}
- ${pending ? '<button data-path="claim">Collect your stone</button>' : list}</section>`
+ ${claims}${pending ? '' : list}</section>`
 }
 export function cacheChoice(game: Progression, run?: string) {
   const c = run ? game.state.paths.caches.find((prize) => prize.run === run) : game.state.paths.caches[0]

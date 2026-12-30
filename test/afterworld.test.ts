@@ -4,6 +4,7 @@ import * as T from 'three'
 import { afterTargets } from '../src/afterRoutes.ts'
 import { afterworld } from '../src/afterworld.ts'
 import { CAMPAIGN_RADIUS } from '../src/combat.ts'
+import { FieldWork } from '../src/field.ts'
 import { GroundWindow } from '../src/terrain.ts'
 import { World } from '../src/world.ts'
 
@@ -51,6 +52,19 @@ test('each of the 24 sites has its own moving centrepiece, clear approaches and 
       }[]
       assert.equal(plans.filter(site => site.landmark).length, 1, key)
       const open = group.userData.afterworldOpen
+      const deposits = new FieldWork(false, phase).nodes
+      const stock = () => deposits.map(n => [n.kind, n.hits])
+      const before = stock()
+      afterworld.deposits(goals, phase, deposits, open)
+      assert.deepEqual(stock(), before, key)
+      for (const n of deposits) {
+        assert.ok(open(n.x, n.y, 1.3), key)
+        assert.ok(Math.hypot(n.x - target.x, n.y - target.y) >= 6, key)
+        assert.ok(deposits.every(d => d === n || Math.hypot(n.x - d.x, n.y - d.y) >= 4), key)
+      }
+      const placed = structuredClone(deposits)
+      afterworld.deposits(goals, phase, deposits, open)
+      assert.deepEqual(deposits, placed, key)
       for (const site of plans) {
         assert.equal(open(site.x, site.z, 0.1), false, key)
         assert.ok([...site.outline, ...site.crest].every(Number.isFinite), key)
@@ -69,7 +83,9 @@ test('each of the 24 sites has its own moving centrepiece, clear approaches and 
         const steps = Math.ceil(4 * Math.hypot(a.x - b.x, a.y - b.y))
         for (let k = 0; k <= steps; k++) {
           const f = k / steps
-          assert.ok(open(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 1.4), key)
+          const x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f
+          assert.ok(open(x, y, 1.4), key)
+          assert.ok(deposits.every(n => (x - n.x) ** 2 + (y - n.y) ** 2 >= 2.8 ** 2), key)
         }
       }
 

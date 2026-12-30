@@ -210,3 +210,56 @@ test('three knocks then two replies, no duplicates on a repeated tick or an inte
   assert.equal(sim.sounding!.signals,3)
   assert.equal(sim.sounding!.rescued,false)
 })
+
+test('pinned supplies wait for the full valve or reply, including the walk back, then resume', () => {
+  for (const index of [1, 2, 6, 7]) {
+    const { p, sim, f } = crossing(index)
+    enter(sim, index === 7 ? 3 : 2)
+    const book = new SurveyBook()
+    const read = () => book.read(sim, f, p)
+    const cache = read().pins.find(a => a.type === 'chest')!
+    book.follow(cache)
+    assert.equal(read().urgent, false)
+    const goal = sim.activeObjective!
+    const work = sim.sounding!
+    const stand = (offset: number, ticks: number) => {
+      sim.player.x = goal.x + offset
+      sim.player.y = goal.y
+      for (let t = 0; t < ticks && !goal.complete; t++) {
+        sim.tick++
+        sim.interact()
+      }
+    }
+    stand(0, 100)
+    assert.ok(work.steppingOut)
+    assert.ok(read().urgent)
+    assert.equal(book.focus, undefined)
+    stand(3, 5)
+    assert.ok(read().urgent)
+    assert.match(voyageAction(sim)!.hint, index === 7 ? /Stay out/ : /Return/)
+    stand(index === 7 ? 3 : 0, 110)
+    assert.ok(goal.complete)
+    assert.equal(read().urgent, false)
+    assert.equal(read().pin?.anchor, cache.anchor)
+  }
+})
+
+test('the next moving mark keeps the compass, a deliberate detour still works', () => {
+  const { p, sim, f } = crossing(0)
+  const book = new SurveyBook()
+  const read = () => book.read(sim, f, p)
+  book.follow(read().pins.find(a => a.type === 'chest')!)
+  const goal = sim.activeObjective!
+  for (let i = 0; i < 100; i++) {
+    sim.player.x = goal.x
+    sim.player.y = goal.y
+    sim.tick++
+    sim.interact()
+    if (Math.hypot(goal.x - sim.player.x, goal.y - sim.player.y) > 4) break
+  }
+  assert.ok(Math.hypot(goal.x - sim.player.x, goal.y - sim.player.y) > 4)
+  assert.ok(read().urgent)
+  sim.player.x = goal.x + 8
+  assert.equal(read().urgent, false)
+  assert.equal(book.focus?.type, 'chest')
+})

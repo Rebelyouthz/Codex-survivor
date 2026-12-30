@@ -238,10 +238,15 @@ export class SurveyBook {
       pin = tracked && pins.find((a) => a.anchor === tracked)
       if (!pin) this.waypoint = undefined
     }
-    // Combat objectives always take precedence. Tracked supplies resume when safe.
+    // A sight can jump 4.9 m when Liv reaches its 1.75 m ring. Keep
+    // both the next mark and the valve return visible until she leaves.
+    const signal = sim.sounding?.active
     const urgent = !!(
       sim.finale ||
       sim.onBoard ||
+      sim.sounding?.steppingOut ||
+      (signal && !signal.complete && signal.progress > 0 &&
+        (signal.x - sim.player.x) ** 2 + (signal.y - sim.player.y) ** 2 <= 7 ** 2) ||
       sim.fireWatch?.heat ||
       sim.fireWatch?.lighting ||
       sim.trial ||

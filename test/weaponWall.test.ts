@@ -88,3 +88,20 @@ test('rejected storage never advances the display, reward, run receipt or practi
   assert.throws(() => camp.finishRun(receipt('t', 2)), /quota/)
   assert.equal(camp.state, before)
 })
+
+test('the earliest valid seal hangs when one return brings several awards', () => {
+  const weapons = { pistol: veteran(), katana: veteran(), smg: veteran() }
+  const camp = new Progression({ buildings, disciplines: { weapons } })
+  const before = camp.state
+  // No contact for the SMG. The pistol evolved first, followed by the
+  // blade, then the pistol improved to gold during the same expedition.
+  const seals = { smg: 1, pistol: 1, katana: 1 } as const
+  assert.ok(camp.finishRun({ ...receipt('double', 2),
+    practice: { katana: 34, pistol: 80 }, seals: { ...seals, pistol: 2 } }))
+  assert.deepEqual(mountedWeapon(camp.state.disciplines), { weapon: 'pistol', gilded: true })
+  assert.equal(camp.state.disciplines.weapons.smg?.seal, undefined)
+  assert.equal(camp.state.disciplines.weapons.katana?.seal, 1)
+  const awards = medals(before, camp.state)
+  assert.deepEqual(awards.filter(row => row.detail?.includes('On the Cabin wall')).map(row => row.key), ['gilt-pistol'])
+  assert.equal(new Progression(camp.state).state.disciplines.mounted, 'pistol')
+})

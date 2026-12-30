@@ -9,7 +9,7 @@ import { deedProgress } from './deeds.ts'
 import { arcana, isArcanum, learnedCards } from './arcana.ts'
 import { ALL_CALLING_CARDS, CALLINGS, CALLING_LEVEL } from './callings.ts'
 import { SLOT_CARDS } from './deal.ts'
-import { weapons } from './equipment.ts'
+import { weapons } from './manualLoadout.ts'
 import { TRIAL_ARMS } from './trialArms.ts'
 import { cardType } from './cardPortrait.ts'
 import { isAction } from './fieldActions.ts'
@@ -29,6 +29,7 @@ for (const card of [blade, ...MANUALS, ...ARMS, ...CARDS, ...EXTRAS, ...BALLISTI
 
 export const catalogue: ReadonlyMap<string, CardDefinition> = entries
 const vault = new Set(VAULT.map(c => c.id))
+const forgeable = new Set<string>(Object.values(weapons))
 const prizes = new Map(CHALLENGES.flatMap(g => g.prize.kind === 'arm' ? [[String(g.prize.id), g] as const] : []))
 const callingCards = new Set(ALL_CALLING_CARDS.map(c => c.id))
 const conditions: Record<string, string> = {
@@ -120,8 +121,11 @@ export function catalogueView(s: ProgressionState, run?: CombatSim) {
       route = id === 'rift' || id === 'nova'
         ? 'Decode the ' + (id === 'rift' ? 'first' : 'second') + ' signal or find this in the Card Vault.'
         : 'Draw this in the Card Vault or find it in an eligible chest.'
+      // Solar Disc and Stormspire have a second source. Crafting opens
+      // the school and base card without granting the vault's rarity.
+      if (forgeable.has(id)) route = 'Craft at the Forge, draw in the Card Vault or find in an eligible chest.'
       if (companion) needs = 'Bring a companion with a free ' + companion.toLowerCase() + ' slot.'
-      if (!held) status = 'Locked'
+      if (!held && !crafted.has(id)) status = 'Locked'
       else if (companion && !hasPet) status = 'Conditional'
     } else if (id === 'katana') {
       route = 'Learn Moon Edge in the skill tree.'

@@ -26,7 +26,7 @@ export const sites: readonly Site[] = [
     places: ['Copper Moor', 'The Peat Cut', 'The Stone Clock'],
     gates: ['Follow the cut', 'Cross the meridian'],
     signals: [['Line up the stones', 'align'], ['Lift the black box', 'draw'], ['Read the ninth shadow', 'drift']],
-    lead: 'An SOS rattles the compass on Liv’s windowsill. The call is nine minutes old. The ship was lost before Sera was born.',
+    lead: 'An SOS rattles the compass on Liv’s windowsill. The call is nine minutes old. The ship vanished twenty-six years ago.',
   },
   {
     title: 'A Pocket of Air',

@@ -1,5 +1,6 @@
 import type { CombatSim } from './combat.ts'
 import { reached } from './arsenal.ts'
+import { rescued } from './voyage.ts'
 import { emptyHunt, type Hunt } from './huntLedger.ts'
 import type { ProgressionState as Profile, Building, Rarity } from './progression.ts'
 import type { WearKind } from './sets.ts'
@@ -44,11 +45,15 @@ const hunt = (id: keyof Hunt): Measure => (s, run) =>
   s.ledger.hunt[id] + (run?.route ? Math.min(run.kills, run.hunt[id]) : 0)
 const deed = (id: keyof Profile['deeds']): Measure => (s, run) =>
   reached(id, s.deeds[id], Math.floor(run?.tally[id] ?? 0))
-const highestHard: Measure = s => Math.max(...Object.values(s.campaign.hardCleared))
+// The Lost Hours is one Hard story, shared across the party. Only its
+// consecutive rescues count. Neither replays nor Eclipse add extra chapters.
+const highestHard: Measure = s => Math.max(Math.min(4, rescued(s.campaign)), ...Object.values(s.campaign.hardCleared))
 const reloads: Measure = (s, run) => s.perfectReloads + (run?.route || run?.endless ? run.perfectReloads : 0)
 const dodges: Measure = (s, run) => s.perfectDodges + (run?.perfectDodges ?? 0)
 const chain: Measure = (s, run) => Math.max(s.bestChain, run?.bestChain ?? 0)
-const bestKills: Measure = (s, run) => Math.max(run?.kills ?? 0, ...Object.values(s.records).map(r => r.kills))
+const bestKills: Measure = (s, run) => Math.max(
+  run?.kills ?? 0, ...Object.values(s.records).map(r => r.kills), ...(s.campaign.log?.pages ?? []).map(r => r.kills),
+)
 const routes: Measure = s => s.paths.clears.filter(Boolean).length
 const knownMagic: Measure = s => Object.values(s.workshop.grimoire.ranks).filter(Boolean).length
 
@@ -136,7 +141,7 @@ export function catalogue(buildings: Buildings): Goal[] {
   add('sera','The Empty Chair','Complete Sera’s story',4,s=>s.campaign.cleared.sera,item('night-mantle','Relic'))
   add('inez','The Last Receipt','Complete Inez’s story',4,s=>s.campaign.cleared.inez,item('night-bands','Relic'))
   add('hard','Black Crown','Complete any story on Hard',4,highestHard,item('night-drop','Mythical'))
-  add('phoenix','All Three Fires','Complete all three Hard stories',12,s=>Object.values(s.campaign.hardCleared).reduce((a,b)=>a+b,0),tokens(12))
+  add('phoenix','All Three Fires','Complete Liv’s, Sera’s and Inez’s original stories on Hard',12,s=>Object.values(s.campaign.hardCleared).reduce((a,b)=>a+b,0),tokens(12))
 
   add('hearth','A Place to Return','Light the Hearth',1,built('hearth'),coins(3))
   add('cabin','Under One Roof','Finish the Cabin',1,built('home'),weave(1))

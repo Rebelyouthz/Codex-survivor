@@ -74,6 +74,9 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
     const next = sites[offset + count]
     text += row(next.location, next.title + ' · ' + next.signals[0][0], current ? 'Next voyage' : 'Next')
   }
+  if (quests && !current && profile.gizaUnlocked)
+    text += row(profile.atlasOpen ? 'Giza · Camp atlas · Side trails' : 'Giza · Side trails',
+      'At Expedition, tap ' + campaignLabel(c) + ' and choose Original. Your log and keepsakes stay with you.', 'Original')
   return text
 }
 

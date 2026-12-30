@@ -1,6 +1,7 @@
 import { afterWardens } from './afterWardens.ts'
 import type { Scene } from './story.ts'
 import { sites } from './voyageSites.ts'
+import { voyagePrefix } from './voyage.ts'
 
 type Talk = Scene['lines']
 const liv = (s: string): Talk[number] => ['Liv', s]
@@ -22,7 +23,7 @@ const log: Log[] = [
   {
     arrival: [
       sera('It was quiet for six mornings. This morning the little compass on the sill started tapping against the glass. Three short, three long, three short.'),
-      inez('Rescue Nine went missing before Sera was born. The distress call is nine minutes old. Get the standing stones in line. I need a bearing.'),
+      inez('Rescue Nine vanished twenty-six years ago. The distress call is nine minutes old. Get the standing stones in line. I need a bearing.'),
     ],
     below: [
       liv('There’s a braided cable in the peat. I used to tie that knot in Sera’s shoelaces. You can get it undone with mittens on.'),
@@ -193,7 +194,7 @@ export function afterStories() {
   const chapters: Record<string, Scene> = {}
   for (const [i, entry] of log.entries()) {
     const site = sites[i], keeper = afterWardens[i]
-    const key = (i < 4 ? 'soundings-' : 'eclipse-') + 'a' + (i % 4 + 1) + '-'
+    const key = voyagePrefix(i)
     const scene = (beat: string, title: string, action: string, lines: Talk) => {
       chapters[key + beat] = { title, picture: 0, vista: i, action, lines }
     }

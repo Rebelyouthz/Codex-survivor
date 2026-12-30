@@ -155,6 +155,7 @@ export function restoreDisciplines(value: unknown): Disciplines {
 export function recordPractice(book: Disciplines, gains: Practice, seconds: number, earned?: SealBook) {
   if (!Number.isFinite(seconds) || seconds < 0) return
   const cap = Math.min(practiceLimit, 2 + Math.floor(seconds * 2))
+  let first = false
   for (const weapon of schoolIds) {
     const gain = gains[weapon]
     if (!gain || !Number.isSafeInteger(gain) || gain < 1) continue
@@ -167,9 +168,16 @@ export function recordPractice(book: Disciplines, gains: Practice, seconds: numb
         (seal === 1 || row.learned.includes('fuse'))) {
       // Only the first ever award hangs itself. Keep an intentionally
       // empty wall empty, and never replace someone’s favourite weapon.
-      if (!book.mounted && !schoolIds.some(id => book.weapons[id]?.seal)) book.mounted = weapon
+      if (!book.mounted && !schoolIds.some(id => book.weapons[id]?.seal)) first = true
       row.seal = seal
     }
+  }
+  // The study records seals in hit order. Only consider validated awards,
+  // since one expedition can bring home several for the first time.
+  if (first && earned) for (const weapon of Object.keys(earned)) {
+    if (!isManual(weapon) || !book.weapons[weapon]?.seal) continue
+    book.mounted = weapon
+    break
   }
 }
 

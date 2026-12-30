@@ -3884,6 +3884,9 @@ export class CombatSim {
     const a = inside.passage!
     if (!a.crossed && !a.failed && inside.status !== 'dead') return false
     inside.transferStock(this)
+    // Only the surface settles this expedition. Its clock and contact stay
+    // frozen below ground, but paid practice has also used the vault clock.
+    if (this.study && inside.contactTick >= 0) this.vaultStudyTicks = inside.tick
     this.child = undefined
     this.player.invulnerable = 0.85
     if (inside.status === 'dead') {
@@ -3944,12 +3947,7 @@ export class CombatSim {
         this.releaseProjectile(i, this.activeProjectiles[i], true)
     }
   }
-  advanceRoom() {
-    if (!this.passage?.advance()) return false
-    this.phase++
-    this.arsenal.clear()
-    this.terrainPowers.clear()
-    this.clearForms()
+  private clearFlights() {
     for (let i = this.activeProjectiles.length - 1; i >= 0; i--)
       this.releaseProjectile(i, this.activeProjectiles[i], true)
     for (const p of this.activePickups) {
@@ -3958,6 +3956,14 @@ export class CombatSim {
       this.pickupFree.push(p.id)
     }
     this.activePickups.length = 0
+  }
+  advanceRoom() {
+    if (!this.passage?.advance()) return false
+    this.phase++
+    this.arsenal.clear()
+    this.terrainPowers.clear()
+    this.clearForms()
+    this.clearFlights()
     this.player.x = 0
     this.player.y = 4
     this.player.invulnerable = 1
@@ -4330,9 +4336,15 @@ export class CombatSim {
 
   private activeTicks = 0
   private contactTick = -Infinity
+  private vaultStudyTicks = 0
 
   get activity() {
-    return { seconds: this.activeTicks / 60, contact: this.contactTick >= 0 }
+    const field = { seconds: this.activeTicks / 60, contact: this.contactTick >= 0 }
+    // One bound for the whole practice record, never a second award. Combine
+    // ticks before rounding so two partial seconds are not both thrown away.
+    return this.vaultStudyTicks
+      ? { ...field, studySeconds: Math.floor((this.tick + this.vaultStudyTicks) / 60) }
+      : field
   }
 
   get preparationBlocked() {
@@ -4471,6 +4483,7 @@ export class CombatSim {
     } else if (action === 'done') {
       this.finale = undefined
       this.followKeeper()
+      if (this.onBoard) this.clearFlights()
     }
   }
 
@@ -4584,14 +4597,17 @@ export class CombatSim {
       return
     }
     this.tick += 1
-    if (this.route && (this.tick - this.contactTick <= 60 || Math.abs(input.moveX) + Math.abs(input.moveY) > 0.1))
-      this.activeTicks++
     if (this.sounding?.boarding) {
+      // Without a scripted finale, the last hit can be inside the shot
+      // loop. Return objects to the pools only once that pass has ended.
+      if (this.projectileCount || this.activePickups.length) this.clearFlights()
       this.updateAim(input)
       this.updateMovement(input, false)
       this.interact()
       return
     }
+    if (this.route && (this.tick - this.contactTick <= 60 || Math.abs(input.moveX) + Math.abs(input.moveY) > 0.1))
+      this.activeTicks++
     if (this.origin.needle && !this.guardsAwake) this.wakeSurveyors()
     // Evaluate the position that was on screen when the button was pressed,
     // before advancing the reload. Holding R cannot auto-hit the timing band.
@@ -10856,7 +10872,13 @@ export class CombatSim {
       this.objectives[2] = this.sounding.beginBoarding()
       this.player.invulnerable = 2
       this.player.blocking = false
-      this.dashTimer = 0
+      this.dodgeWindow = this.counterTimer = this.focusTicks = 0
+      this.dashTimer = this.lungeTicks = this.player.z = this.player.reloadTimer = 0
+      this.atHand = undefined
+      this.rift = null
+      this.frostFields.length = 0
+      this.traps.length = this.altars.length = 0
+      this.shafts.clear()
       this.clearForms()
       this.burrow.clear()
       this.terrainPowers.clear()
