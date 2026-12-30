@@ -67,7 +67,7 @@ import { piecesOf, SET_IDS, SETS, statIcon, statName, statShort, STATS, written,
 import { renderBench, setBook, type BenchView, type Made } from './bench.ts'
 import { compareGear, guardPreview } from './gearComparison.ts'
 import { GEAR, specialistFit, weapons, weaponBonuses } from './equipment.ts'
-import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
+import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS, intrinsicFor } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
 import { isTrialPower } from './trialArms.ts'
@@ -2671,6 +2671,8 @@ export class HideoutPanel {
       const chosen = candidate ?? old
       if (chosen) {
         describe(chosen)
+        const arm = wearable ? undefined : weapons[base.kind]
+        const fixed = arm && intrinsicFor(arm)
         const need = fitCost(chosen),
           held = game.state.workshop.couplings
         if (preview && current === 'guard') {
@@ -2682,6 +2684,12 @@ export class HideoutPanel {
           hint('Return to the Forge for a one-time free fitting on your equipped katana.')
         else if (chosen !== old && held < need)
           hint('Find fitting kits in caches or defeat Wardens.')
+        else if (current === 'rune' && fixed)
+          hint('Fixed ' + fixed + ' · the rune adds fitting damage only.')
+        else if (current === 'rune' && arm && arm !== 'katana')
+          hint('Use standard ammo for the rune’s element. Fitting damage always applies.')
+        else if (current === 'sight' && arm && !WEAPON_SPECS[arm].spread)
+          hint('Already precise · spread stays at zero. Other fitting bonuses apply.')
         else if (chosen === old && current === 'muzzle' && base.kind === 'shotgun')
           hint(cuts[base.choke ?? 'echo'].note)
         else if (preview && (current === 'sight' || current === 'magazine' || current === 'barrel')) {
@@ -2851,7 +2859,7 @@ export class HideoutPanel {
                 .concat(find(i.runeId))
                 .flatMap((p) => (p ? [ITEMS[p.kind].label] : []))
               const ammo = this.activeAmmo(i.id)
-              const intrinsic = ['sun', 'prism', 'storm', 'frost'].includes(i.kind)
+              const intrinsic = intrinsicFor(weapons[i.kind])
               return {
                 id: 'gun:' + i.id,
                 icon: i.kind,
@@ -2863,7 +2871,7 @@ export class HideoutPanel {
                   ...patterns.filter((p) => i.patterns?.[p.slot]).map((p) => p.name),
                   i.socket != null ? gemLabel(i.socket, true, i.kind === 'katana') : '',
                   i.second != null ? gemLabel(i.second, true, i.kind === 'katana') : '',
-                  intrinsic ? 'Intrinsic' : isArchery(i.kind) ? arrowName(i.kind,ammo) : AMMUNITION[ammo].label,
+                  intrinsic ? 'Fixed ' + intrinsic : isArchery(i.kind) ? arrowName(i.kind,ammo) : AMMUNITION[ammo].label,
                 ]
                   .filter(Boolean)
                   .join(' · '),
@@ -3071,8 +3079,8 @@ export class HideoutPanel {
   private ammunition(gun: InventoryItem) {
     if (ITEMS[gun.kind].slot !== 'ranged') return element('span', '', 'Melee · two-handed')
     if (!carried(this.progression.state.inventory).has(gun.id)) return element('span', '', 'Equip to select ammunition')
-    const fixed: Partial<Record<ItemKind, string>> = { sun: 'Fire', prism: 'Electric', storm: 'Electric', frost: 'Ice' }
-    if (fixed[gun.kind]) return element('span', '', 'Intrinsic · ' + fixed[gun.kind])
+    const fixed = intrinsicFor(weapons[gun.kind])
+    if (fixed) return element('span', '', 'Fixed ' + fixed)
     const selected = this.activeAmmo(gun.id)
     const select = this.pick(
       gun.kind === 'longbow' ? 'Arrowheads' : gun.kind === 'crossbow' ? 'Bolt heads' : 'Ammunition',

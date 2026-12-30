@@ -10,7 +10,7 @@ import type { Tuning } from './talents.ts'
 /** What a find out of a chest does, in one line: the numbers that rose, or what it gives from now on. */
 export function giftWorth(
   gift: Gift,
-  run: Pick<CombatSim, 'pathRank'> & Partial<Pick<CombatSim, 'steadyTicks' | 'training'>>,
+  run: Pick<CombatSim, 'pathRank'> & Partial<Pick<CombatSim, 'steadyTicks' | 'training' | 'roundArcs'>>,
   tuning: Tuning,
 ) {
   const { card, quality = 0, pathId } = gift
@@ -37,6 +37,7 @@ export function giftWorth(
   const seen = (extra: number) => ({
     steadyTicks: run.steadyTicks,
     training: run.training,
+    roundArcs: card.id === 'electric-shot' ? run.roundArcs : undefined,
     quality: { [card.id]: quality },
     pathRank: (id: string, path: PathId) => run.pathRank(id, path) - (id === card.id && path === pathId ? extra : 0),
   })

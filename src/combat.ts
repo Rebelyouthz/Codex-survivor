@@ -274,6 +274,15 @@ export type WeaponId =
   | 'frost'
 export type ElementId = 'physical' | 'fire' | 'ice' | 'poison' | 'electric'
 export type AmmoId = 'standard' | 'hollow' | 'dumdum' | 'armor' | ElementId
+/** Fixed weapon elements cannot be overridden by a rune, ammunition or Electric Rounds. */
+export function intrinsicFor(id: WeaponId): ElementId | undefined {
+  if (isTrialManual(id)) return trialElements[id]
+  if (id === 'viper' || id === 'mortar') return 'poison'
+  if (id === 'flame' || id === 'censer' || id === 'sun' || id === 'sunspike') return 'fire'
+  if (id === 'shard' || id === 'frost') return 'ice'
+  if (id === 'glassgun' || id === 'prism' || id === 'storm') return 'electric'
+}
+
 export type SurvivorPowerId =
   | TrialPower
   | 'sunwheel' | 'bonefan' | 'frostchain' | 'scarab' | 'prismray'
@@ -1625,7 +1634,7 @@ export const CARDS: readonly CardDefinition[] = [
   {
     id: 'electric-shot',
     title: 'Electric Rounds',
-    description: 'Electrify physical rounds. Jump to one nearby foe, then one more at ranks 3, 5 and 7. Each jump loses 10% damage. Pierce at rank 3.',
+    description: 'Charge physical shots and boost electric ones. Standard guns and bows arc to 1–4 foes, losing 10% per jump.',
     rarity: 'Rare',
     kind: 'weapon',
   },
@@ -1779,7 +1788,7 @@ const refinedText: Readonly<Record<string, string>> = {
   stride: 'Move faster and shorten the dash cooldown.',
   focus: 'Earn more special charge on each kill.',
   vamp: 'Recover more health every sixth kill.',
-  'electric-shot': 'Stronger rounds. Gain another jump at ranks 3, 5 and 7.',
+  'electric-shot': 'Stronger electric hits. Jumping shots gain a target at ranks 3, 5 and 7.',
   stock: 'Replenish reserve ammunition and strengthen specials.',
   executioner: 'Execute weakened enemies sooner. Wardens resist execution.',
   frenzy: 'Raise the kill streak attack speed cap.',
@@ -5961,31 +5970,31 @@ export class CombatSim {
   }
 
   get intrinsicElement(): ElementId | undefined {
-    if (isTrialManual(this.currentWeapon)) return trialElements[this.currentWeapon]
-    if (this.currentWeapon === 'viper' || this.currentWeapon === 'mortar') return 'poison'
-    if (this.currentWeapon === 'flame' || this.currentWeapon === 'censer') return 'fire'
-    if (this.currentWeapon === 'shard') return 'ice'
-    if (this.currentWeapon === 'sun' || this.currentWeapon === 'sunspike') return 'fire'
-    if (this.currentWeapon === 'glassgun') return 'electric'
-    if (this.currentWeapon === 'prism' || this.currentWeapon === 'storm') return 'electric'
-    if (this.currentWeapon === 'frost') return 'ice'
-    return undefined
+    return intrinsicFor(this.currentWeapon)
+  }
+
+  /** Resolve equipped and holstered shots by the same rules as the next live attack. */
+  private elementFor(id: WeaponId, electrify = false): ElementId {
+    if (id === 'katana' && this.bladeElement) return this.bladeElement
+    const fixed = intrinsicFor(id)
+    if (fixed) return fixed
+    if (id !== 'katana') {
+      const ammo = this.ammoFor(id)
+      const rune = this.origin.weaponElements?.[id]
+      if (ammo === 'standard' && rune) return rune
+      if (ammo === 'fire' || ammo === 'ice' || ammo === 'poison' || ammo === 'electric') return ammo
+      if (electrify || this.cardLevel('electric-shot') > 0) return 'electric'
+    }
+    if (this.baseElement === 'physical' && this.cardLevel('field') >= 3) return 'electric'
+    return this.baseElement
   }
 
   get attackElement(): ElementId {
-    if (this.currentWeapon === 'katana' && this.bladeElement) return this.bladeElement
-    const fixed = this.intrinsicElement
-    if (fixed) return fixed
-    const rune = this.origin.weaponElements?.[this.currentWeapon]
-    if (this.ammo === 'standard' && rune && this.currentWeapon !== 'katana') return rune
-    if (
-      this.currentWeapon !== 'katana' &&
-      (this.ammo === 'fire' || this.ammo === 'ice' || this.ammo === 'poison' || this.ammo === 'electric')
-    )
-      return this.ammo
-    if (this.currentWeapon !== 'katana' && this.cardLevel('electric-shot') > 0) return 'electric'
-    if (this.baseElement === 'physical' && this.cardLevel('field') >= 3) return 'electric'
-    return this.baseElement
+    return this.elementFor(this.currentWeapon)
+  }
+
+  get roundArcs() {
+    return this.loadout.some(w => canJump(w) && this.elementFor(w, true) === 'electric')
   }
 
   private sixth = 0
@@ -12881,20 +12890,25 @@ export class CombatSim {
     return 1
   }
 
-  private tabletPower(id: SurvivorPowerId) {
+  private powerElement(id: SurvivorPowerId): ElementId {
     const rank = this.cardLevel(id)
-    const reserve = 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
-      (rank >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
     const ice = (isTrialPower(id) && trialElements[id] === 'ice') || id === 'orbit' || id === 'waterfall' || id === 'nova' || id === 'frostchain' || id === 'avalanche'
-    const element = isTrialPower(id) ? trialElements[id] : ice ? 'ice'
+    return isTrialPower(id) ? trialElements[id] : ice ? 'ice'
       : id === 'meteor' || id === 'pyre' || id === 'hexes' || id === 'geyser' || id === 'sundial' ? 'fire'
       : id === 'lightning' || id === 'sunbee' || id === 'prismray' ? 'electric'
       : id === 'rift' ? (fused(this.cardLevels, 'rift') ? 'fire' : 'electric')
       : id === 'aura' ? (this.cardLevel('firestorm') ? 'fire' : rank >= 3 ? 'electric' : 'physical')
       : id === 'totem' || id === 'scarab' || id === 'mire' ? 'poison' : 'physical'
+  }
+
+  private tabletPower(id: SurvivorPowerId) {
+    const rank = this.cardLevel(id)
+    const reserve = 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
+      (rank >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
+    const element = this.powerElement(id)
     const multiplier = this.damageScale * this.powerBoost(id) * reserve *
       this.callingElementBonus(element) * (this.skills.includes('fuse') ? 1.15 : 1) *
-      (ice ? 1 + 0.06 * this.pathRank('shatterpoint', 'p5') : 1)
+      (element === 'ice' ? 1 + 0.06 * this.pathRank('shatterpoint', 'p5') : 1)
     return powerMetric(id, rank, {
       levels: this.cardLevels, area: this.area, form: this.hasForm(id), mask: this.tuning[id] ?? 0,
       path: this.pathRank.bind(this), recovery: this.powerRecovery(id, powerWeight(rank)), multiplier,
@@ -13234,7 +13248,9 @@ export class CombatSim {
       case 'edge': return [['Current weapon', change(before.standing.hit(this.currentWeapon), this.standing.hit(this.currentWeapon), ' base damage')]]
       case 'tempo': return [['Current weapon', change(before.tabletWeapon(this.currentWeapon).rate, this.tabletWeapon(this.currentWeapon).rate, ' attacks/s')]]
       case 'span': return [['Radius scale', change(100 * before.area, 100 * this.area, '%')]]
-      case 'electric-shot': return [['Round arc', roundJumps(card.nextLevel) + ' of 4 jumps · ' + metres(JUMP_METRES) + ' each'],
+      case 'electric-shot': return !this.roundArcs
+        ? [['Electric damage', 'Stronger electric shots · no round arcs with this kit']]
+        : [['Round arc', roundJumps(card.nextLevel) + ' of 4 jumps · ' + metres(JUMP_METRES) + ' each'],
         ['Falloff', '−10% per jump · 90%, 81%, 72.9%, 65.61% before defences'],
         ['Ranks', '+1 jump at 3, 5 and 7 · pierce at 3 · no explosive splash']]
       case 'shock': return [['On hit', 'Electric or every third weapon hit · ' + seconds(26 - 3 * path('p4')) + ' recovery'],
@@ -13886,19 +13902,10 @@ export class CombatSim {
     if (id === 'storm-tide') return has('lightning') && has('waterfall')
     if (id === 'firestorm') return has('aura') && has('meteor')
     if (id === 'shatterpoint') {
-      const cold =
-        has('orbit') || has('hailwheel') || has('glacialrift') || this.loadout.includes('glacerifle') ||
-        this.loadout.includes('shard') ||
-        has('nova') ||
-        this.bladeElement === 'ice' ||
-        this.loadout.some(
-          (id) =>
-            id !== 'katana' &&
-            (this.ammoFor(id) === 'ice' ||
-              (this.ammoFor(id) === 'standard' && this.origin.weaponElements?.[id] === 'ice')),
-        ) ||
-        this.loadout.includes('frost')
-      const spark = has('lightning') || has('voltlance') || has('thunderhead') || this.cardLevel('shock') > 0 || this.cardLevel('electric-shot') > 0
+      const channel = (e: ElementId) => this.loadout.some(w => this.elementFor(w) === e) ||
+        SURVIVOR_POWERS.some(p => has(p) && this.powerElement(p) === e)
+      const cold = channel('ice') || this.cardLevel('cold-front') > 0 || this.cardLevel('glass-path') > 0
+      const spark = channel('electric') || this.cardLevel('shock') > 0 || this.cardLevel('conductor') > 0
       return cold && spark
     }
     return SURVIVOR_POWERS.filter(has).length >= 3
@@ -13982,18 +13989,23 @@ export class CombatSim {
       case 'stock':
         if (this.canSpecial) return ''
         return this.loadout.some(w => WEAPON_SPECS[w].reserve > 0) ? '' : 'Equip a ranged weapon'
+      case 'cold-front':
+      case 'suture':
       case 'opener':
         return this.loadout.some(w => w !== 'katana' && WEAPON_SPECS[w].magazine > 0) ? '' : 'Equip a magazine weapon'
       case 'pierce':
-        return this.loadout.some(w => w !== 'rocket' && WEAPON_SPECS[w].velocity > 0) ? '' : 'Equip a piercing weapon'
+        return this.loadout.some(w => w !== 'rocket' && w !== 'flame' && w !== 'censer' && w !== 'mortar' &&
+          WEAPON_SPECS[w].velocity > 0) ? '' : 'Equip a piercing weapon'
       case 'split':
         if (this.powerLevels.blades) return ''
         return this.loadout.some(w => w !== 'katana') ? '' : 'Equip a gun or Spinning Blades'
       case 'blade-rush':
         return this.loadout.includes('katana') ? '' : 'Equip a katana'
       case 'rapid-fire':
-      case 'electric-shot':
         return this.loadout.some(w => w !== 'katana') ? '' : 'Equip a ranged weapon'
+      case 'electric-shot':
+        return this.loadout.some(w => w !== 'katana' && this.elementFor(w, true) === 'electric')
+          ? '' : 'Equip physical or electric rounds'
       case 'supply-health':
         return this.player.health < this.player.maxHealth ? '' : 'Full health'
       case 'supply-rounds':

@@ -28,10 +28,10 @@ export const ITEM_GUIDE: Record<ItemKind, string> = {
     WearKind,
     string
   >),
-  'ember-rune': 'Fire on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
-  'frost-rune': 'Ice on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
+  'ember-rune': 'Fire on blades or standard rounds without a fixed element · +12 HP on chest gear or +3 HP on accessories and clothing',
+  'frost-rune': 'Ice on blades or standard rounds without a fixed element · +12 HP on chest gear or +3 HP on accessories and clothing',
   ...Object.fromEntries(modelIds.map(id => [id, traits(id, GEAR.edge)])) as Record<ModelId, string>,
-  optic: '−' + Math.round((1 - GEAR.sight) * 100) + '% spread',
+  optic: '−' + Math.round((1 - GEAR.sight) * 100) + '% spread where present',
   magazine: '+' + GEAR.magazine + ' rounds per magazine · +' + Math.round((GEAR.feed - 1) * 100) + '% fire rate',
   barrel: '+' + Math.round(GEAR.edge * 100) + '% damage',
   muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% fire rate',

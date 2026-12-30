@@ -18,7 +18,7 @@ const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 export function cardMetric(
   c: CardChoice,
   tuning: Tuning,
-  run?: Pick<CombatSim, 'pathRank' | 'quality'> & Partial<Pick<CombatSim, 'area' | 'cardLevels' | 'tabletMetric'>> & {
+  run?: Pick<CombatSim, 'pathRank' | 'quality'> & Partial<Pick<CombatSim, 'area' | 'cardLevels' | 'tabletMetric' | 'roundArcs'>> & {
     player?: { health: number; maxHealth: number }
     hasForm?: (id: string) => boolean
     steadyTicks?: number
@@ -136,8 +136,8 @@ export function cardMetric(
     stock: '+' + number(8 * p + 5 * branch('p3')) + ' % special damage',
     field: '+' + number(0.65 * n + 0.18 * branch('p1')) + ' m pickup radius',
     focus: '+' + number(20 * p + 6 * branch('p1')) + ' % base charge',
-    'electric-shot': '+' + number(100 * ((1 + 0.13 * p) * (1 + 0.06 * branch('p1')) - 1)) + '% shot damage' +
-      (rank ? ' · ' + roundJumps(rank) + (roundJumps(rank) === 1 ? ' jump' : ' jumps') : ''),
+    'electric-shot': '+' + number(100 * ((1 + 0.13 * p) * (1 + 0.06 * branch('p1')) - 1)) + '% electric shot damage' +
+      (rank && id === 'electric-shot' && run?.roundArcs !== false ? ' · ' + roundJumps(rank) + (roundJumps(rank) === 1 ? ' jump' : ' jumps') : ''),
     thorns: number(12 * n + 5 * branch('p2')) + ' damage on parry',
     shock: 1 + rank + branch('p1') + ' targets · ' + number(10 + 4 * n + 4 * branch('p3')) + ' damage',
   }

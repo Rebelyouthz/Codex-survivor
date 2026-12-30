@@ -85,13 +85,16 @@ export function weaponBonuses(items: readonly Item[], item?: Item) {
   const cost = item?.mods.magazine && item.patterns?.magazine
     ? Math.round((WEAPON_SPECS[weapons[item.kind]].magazine + capacity) * 0.1)
     : 0
+  // Stormspire accepts both fittings. Both rate bonuses are relative to the bare grip.
+  const rate = item?.mods.muzzle ? cuts[item.choke ?? 'echo'].rate : 1
+  const wrap = item?.mods.wrap ? GEAR.speed - 1 : 0
   return {
     damage:
       damage * (GEAR.base + quality(item) + fitted + Number(!!(item?.mods.edge || item?.mods.barrel)) * GEAR.edge),
     speed:
       speed *
       (rail ? 0.92 : 1) *
-      (item?.mods.muzzle ? cuts[item.choke ?? 'echo'].rate : item?.mods.wrap ? GEAR.speed : 1) *
+      (rate + wrap) *
       feed,
     magazine: capacity - cost,
     precision,
