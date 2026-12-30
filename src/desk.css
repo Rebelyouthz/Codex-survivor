@@ -164,8 +164,20 @@ dialog.path-atlas {
 /* The archive: every memory shows its own picture. */
 #modal-content.desk[data-view='archive'] {
   width: min(100%, 720px);
+  display: flex;
+  flex-direction: column;
+}
+#modal-content.desk .archive-shelves + p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+#modal-content.desk .archive-shelves button[aria-pressed=false] {
+  background: #10272d;
+  border: 1px solid #6d8d8e;
 }
 .desk .memory-list {
+  min-height: 0;
+  grid-auto-rows: max-content;
   display: grid;
   gap: 8px;
   margin: 0;
@@ -285,8 +297,9 @@ dialog.path-atlas {
     margin-bottom: 20px;
   }
   #modal-content.desk .memory-list button {
-    grid-template-columns: 88px minmax(0, 1fr) 20px;
-    gap: 10px;
+    grid-template-columns: min(24vw, 88px) minmax(0, 1fr) 20px;
+    gap: 8px;
+    padding-right: 8px;
   }
   .memory-list b {
     font-size: 18px;
@@ -334,6 +347,20 @@ dialog.path-atlas {
   #modal-content.desk .memory-list button {
     grid-template-columns: 70px minmax(0, 1fr) 20px;
     min-height: 48px;
+  }
+}
+@media (max-width: 360px) {
+  #modal-content.desk[data-view='archive'] > h2 {
+    font-size: 26px;
+    margin-bottom: 12px;
+  }
+}
+@media (min-width: 540px) and (max-height: 550px) and (orientation: landscape) {
+  #modal-content.desk[data-view='archive'] .modal-actions {
+    position: absolute;
+    top: 10px;
+    right: 18px;
+    margin: 0;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

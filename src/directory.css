@@ -193,7 +193,7 @@
     display: none;
   }
   .house em {
-    max-width: none;
+    max-width: min(10em, 37vw);
     font-size: 12px;
   }
   .next-step strong {

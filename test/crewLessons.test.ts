@@ -5,6 +5,7 @@ import { Progression, type RunResult } from '../src/progression.ts'
 import { crewLessons, lessonKnown, taught } from '../src/crewLessons.ts'
 import { carried, keepsakes, souvenirEffect } from '../src/voyage.ts'
 import { rewardsSince } from '../src/story.ts'
+import { journalText } from '../src/fieldJournal.ts'
 
 const receipt = (i: number, id = 'homecoming'): RunResult => ({
   id, souvenir: i, stage: 1, outcome: 'death', xp: 20,
@@ -179,4 +180,21 @@ test('Nura trades the heal for a four-second boost starting at the perfect reloa
   s.tick++
   const normal = hit(s, 'grunt')[0]
   assert.ok(Math.abs(boosted / normal - 1.12) < .0001)
+})
+
+test('the voyage journal distinguishes the packed lesson from its original keepsake effect', () => {
+  for (const [i, [name, effect]] of keepsakes.entries()) {
+    const p = new Progression(home(i, true))
+    assert.ok(p.chooseVoyage('eclipse', 'liv'))
+    const run = new CombatSim({ route: true, expedition: true, campaign: p.state.campaign, stage: 1, seed: 145 })
+    const lesson = crewLessons[i]
+    const packed = () => journalText('Storyline', p, run)
+    for (const text of [packed(), journalText('Storyline', p)]) {
+      assert.ok(text.includes(name) && text.includes(lesson[0]) && text.includes(lesson[1]))
+      assert.ok(!text.includes(effect))
+    }
+    assert.ok(p.chooseLesson(i, false, i))
+    assert.ok(journalText('Storyline', p).includes(effect))
+    assert.ok(packed().includes(lesson[1]) && !packed().includes(effect))
+  }
 })

@@ -457,10 +457,12 @@ export function endingOptions(memories: readonly string[]) {
 }
 export function rewardsSince(before: ProgressionState, after: ProgressionState): Reward[] {
   const result: Reward[] = []
+  const cabinReady = after.buildings.home >= BUILDINGS.home.phases.length
+  const home = (cabinReady ? 'Cabin' : 'Build Cabin') + ' → Home'
   for (let index = rescued(before.campaign); index < rescued(after.campaign); index++) {
     const [label, gain] = keepsakes[index]
     result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythical',
-      detail: gain + (index === 0 ? ' Packed now.' : '') + ' Change keepsakes at Cabin → Home.' })
+      detail: gain + (index === 0 ? ' Packed.' : '') + ' ' + home + ' → Keepsake case.' })
   }
   const trainee = before.campaign.log?.carrying
   if (trainee !== undefined) {
@@ -469,9 +471,13 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     if (end > start) {
       const [lesson, effect, goal, max] = crewLessons[trainee]
       const done = end === max
-      result.push({ key: 'voyage-' + trainee, label: done ? lesson : crewNames[trainee] + ' · ' + end + '/' + max,
+      result.push({
+        key: 'voyage-' + trainee,
+        label: done ? lesson : crewNames[trainee] + ' · Lesson ' + end + '/' + max,
         amount: done ? 1 : end - start, rarity: done ? 'Legendary' : 'Rare',
-        detail: done ? effect + ' Choose your effect in the Cabin under Home.' : goal + ' while carrying the ' + keepsakes[trainee][0].toLowerCase() + '.' })
+        detail: done ? crewNames[trainee] + ' · ' + effect + ' Choose in ' + home + ' → Keepsake case.'
+          : goal + ' with the ' + keepsakes[trainee][0].toLowerCase() + ' to learn ' + lesson + '.',
+      })
     }
   }
   const add = (key: string, label: string, amount: number, rarity?: string) => {
@@ -489,12 +495,11 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   for (const id of schoolIds) {
     const seal = after.disciplines.weapons[id]?.seal
     if (seal && seal > (before.disciplines.weapons[id]?.seal ?? 0)) {
-      const ready = after.buildings.home >= BUILDINGS.home.phases.length
       result.push({
         key: (seal === 2 ? 'gilt-' : 'silver-') + id, amount: 1, rarity: seal === 2 ? 'Legendary' : 'Rare',
         label: (seal === 2 ? 'Gold' : 'Silver') + ' · ' + fusionNames[id],
         detail: (seal === 2 ? 'First fusion hit' : 'First evolution hit') + ' · ' +
-          (!ready ? 'Build Cabin to display' : after.disciplines.mounted === id ? 'On the Cabin wall' : 'Cabin → Home → Weapon wall'),
+          (!cabinReady ? 'Build Cabin to display' : after.disciplines.mounted === id ? 'On the Cabin wall' : 'Cabin → Home → Weapon wall'),
       })
     }
     const old = before.disciplines.weapons[id]?.practice ?? 0
@@ -517,7 +522,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   const evenings = after.homestead.nights - before.homestead.nights
   if (evenings > 0) result.push({
     key: 'home-evening', label: 'Cabin evening', amount: evenings,
-    detail: 'Spend at Cabin → Home', rarity: 'Uncommon',
+    detail: home + ' · Furnish rooms for expedition bonuses.', rarity: 'Uncommon',
   })
   add('token', 'Artifact Token', after.coffer.tokens - before.coffer.tokens, 'Epic')
   add('ward-key', 'Chest Key', after.coffer.keys - before.coffer.keys, 'Rare')

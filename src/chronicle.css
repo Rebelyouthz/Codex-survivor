@@ -29,6 +29,11 @@ button.chronicle-switch:after { content: '▾' }
 @media (max-width: 480px) {
   #main-menu .masthead:has(.chronicle-switch) .brand strong { display: none }
 }
+@media (max-width: 375px) {
+  #modal-content button.chronicle-switch { gap: 4px; padding: 4px 6px; font-size: 15px }
+  #modal-content button.chronicle-switch i { width: 26px }
+  #modal-content button.chronicle-switch:before { font-size: 13px }
+}
 @media (max-width: 355px) {
   #main-menu button.chronicle-switch { font-size: 16px; gap: 5px }
   #main-menu button.chronicle-switch i { width: 27px }

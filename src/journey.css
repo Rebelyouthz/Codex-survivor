@@ -377,8 +377,16 @@
   }
 }
 
-#modal-content [data-log-plate] {
+#modal-content [data-log-plate]:not(button) {
   background: linear-gradient(170deg, #193349, #477976 60%, #162536) 50% 50% / cover;
+}
+/* Each unlocked crossing uses its own log image. No old chapter art under a locked card. */
+#modal-content.desk[data-view='deploy'] .upgrade-card[data-log-plate] {
+  --scene: linear-gradient(135deg, #102737, #355055, #102737);
+  --strip: 50%;
+}
+#modal-content.desk[data-view='deploy'] .upgrade-card[data-place][data-log-plate]::before {
+  background-size: auto, cover;
 }
 #modal-content.story-box .scene-art[data-log-plate] {
   aspect-ratio: 2;

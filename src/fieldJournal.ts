@@ -15,6 +15,7 @@ import { lootIcon } from './rewards.ts'
 import { sites } from './voyageSites.ts'
 import { afterWardens } from './afterWardens.ts'
 import { carried, keepsakes, offsetFor } from './voyage.ts'
+import { crewLessons, taught } from './crewLessons.ts'
 import { chartSign, voyageAction } from './afterworldChart.ts'
 
 export const pages = ['Map', 'Storyline', 'Quests', 'Challenges', 'Achievements', 'Codex'] as const
@@ -56,8 +57,14 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
   } else {
     text += row(site.title, site.lead, site.coordinate)
     if (current) text += row(site.location, site.places[current.phase - 1], recovered ? 'Replay' : 'Here')
-    const souvenir = current ? current.keepsake : carried(c)
-    if (souvenir !== undefined) text += row(keepsakes[souvenir][0], keepsakes[souvenir][1], 'Carried')
+    const souvenir = current ? current.souvenir : carried(c)
+    if (souvenir !== undefined) {
+      // The expedition keeps what was packed at departure, even after a profile change.
+      const lesson = current ? current.crewLesson === souvenir : taught(c, souvenir)
+      const [name, effect] = keepsakes[souvenir]
+      const [technique, learned] = crewLessons[souvenir]
+      text += row(name, lesson ? technique + ' · ' + learned : effect, 'Carried')
+    }
   }
   if (count === 4) {
     text += row('Log complete', c.voyage === 'soundings'

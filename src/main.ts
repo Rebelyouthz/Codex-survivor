@@ -19,7 +19,7 @@ import { CampBearing } from './campBearing.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
 import './campWayfinding.css'
 import { prepared } from './progression.ts'
-import { phaseCost } from './field.ts'
+import { nextLesson, readinessLines, type LessonCard } from './fieldNotes.ts'
 import { returnHint } from './workshop.ts'
 import { epilogueEntry, openEpilogue } from './epilogue.ts'
 import { newSketch, yardPages } from './attackStudies.ts'
@@ -457,6 +457,7 @@ function sendPlace(budget: number) {
 }
 /** The name of a place on a shut cover, for as long as the first picture of it is in the making. */
 function coverPlace(kicker: string, place: string) {
+  narrator.hide()
   const cover = element('crossing')
   cover.innerHTML = `<div><small>${kicker}</small><h2>${place}</h2><p class="crossing-wait" hidden></p></div>`
   cover.className = 'opening'
@@ -1186,10 +1187,11 @@ function paintLog() {
   if (!targets.length) return
   void import('./afterVistas.ts').then(({afterVista}) => {
     for (const target of targets) {
-      if (!target.isConnected) continue
+      if (!target.isConnected || !target.dataset.logPlate) continue
       const index = Number(target.dataset.logPlate)
       const image = chartPlates[index] ??= 'url("data:image/svg+xml,' + encodeURIComponent(afterVista(index)) + '")'
-      target.style.backgroundImage = image
+      if (target instanceof HTMLButtonElement) target.style.setProperty('--scene', image)
+      else target.style.backgroundImage = image
     }
   }).catch(() => undefined)
 }
@@ -1604,18 +1606,7 @@ function showTheWay(site?: Building) {
 
 /** Every house on one page, in building order: what it is for, what waits there, and a press to step inside. */
 let relayShown = false
-function readinessLines() {
-  const { hero, weapon } = progression.state.preparation
-  function where(site: 'home' | 'forge', action: string) {
-    const info = progression.buildInfo(site)
-    const name = BUILDINGS[site].label
-    return info.completed ? name + ' · ' + action : 'Build ' + name + ' · ' + phaseCost(progression, info.cost)
-  }
-  return [
-    hero ? '✓ Liv trained' : where('home', 'Learn a skill or spend an attribute point'),
-    weapon ? '✓ Weapon ready' : where('forge', progression.gripRepair ? 'Fit Grip Wrap · Free repair' : 'Fit Grip Wrap or raise your blade to Lv 2 · 2 scrap + 1 precision part'),
-  ]
-}
+
 
 const hitBackHint = 'At half HP or less, hit back with a manual weapon within ' + REPLY_SECONDS +
   's to regain ' + REPLY_SHARE * 100 + '% of the last wound.'
@@ -1632,12 +1623,12 @@ function readinessPanel(deploy = false) {
       '<span>' + wardSummary + ' ' + wardHint + ' ' + hitBackHint + '</span></div></section>'
   }
   return '<section class="next-step"><div><small>SALISBURY · BEFORE THE STAIRS</small>' +
-    readinessLines().map((line) => '<span>' + line + '</span>').join('<br>') +
+    readinessLines(progression).map((line) => '<span>' + line + '</span>').join('<br>') +
     (opening ? '<br><span>' + hitBackHint + '</span>' : '') + '</div></section>'
 }
 
 function showReturnRelay() {
-  const [hero, weapon] = readinessLines()
+  const [hero, weapon] = readinessLines(progression)
   showModal('return-relay', regalMarkup({
     tone: 'teal', art: 'salisbury', badge: 'drive', kicker: 'Salisbury · Return relay',
     title: 'The guardian waits',
@@ -2567,6 +2558,8 @@ function changePhase(): void {
     return
   }
   if (sim.route && renderedPhase > 1) {
+    // Drop the previous card caption before showing the next place name.
+    narrator.hide()
     way.begin(!sim.sounding && sim.stage === 1 && !calmMotion.matches ? descentDuration : 0)
     element('crossing').className = way.stairs ? 'shaft' : ''
     if (way.stairs) {
@@ -3196,14 +3189,6 @@ function setProgress(id: string, value: number, max: number): void {
   if (progress.value !== now) progress.value = now
 }
 
-/** How to use what was just unlocked: with keys and mouse, then with touch. */
-const gateHints: Record<string, [string, string]> = {
-  dash: [
-    'Press Space while you move',
-    'Swipe the left stick past its rim, the way you want to go. The dash badge does the same.',
-  ],
-  katana: ['Press F when a charge tier is full', 'Tap the glowing core when a charge tier is full'],
-}
 async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void> {
   if (!sim) return
   if (sim.passage?.archive) {
@@ -3327,6 +3312,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   const medals = readyGoals(progression.state).filter(g => g.read(previousState) < g.target)
   const loot = rewardsSince(previousState, progression.state).filter((item) => !/^Profile level /.test(item.label))
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
+  // Keep the new decisions together before ordinary stacks on short displays.
+  loot.sort((a, b) => Number(!!b.detail) - Number(!!a.detail))
   const title = perimeter
     ? 'Supply Run'
     : endless
@@ -3343,7 +3330,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   const showLoot = () => {
     const before = previousState.hero,
       after = progression.state.hero
-    const gates: [string, string, string][] = []
+    const gates: LessonCard[] = []
     if (previousState.campaign.cleared.liv < 4 && progression.state.campaign.cleared.liv === 4)
       gates.push(['archive', 'Two new stories · Hard', 'Choose Sera or Inez at Expedition or on the title screen. Each has a new story and a signature move. Hard opens a separate four-chapter route for all three.'])
     if (previousState.stats.deaths === 0 && finalOutcome === 'death')
@@ -3382,27 +3369,18 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
         'You can fight this map again at a higher threat. Foes grow tougher and hit harder, and the pay grows with them. Pick the level under the map before you deploy.',
       ])
     const showGate = () => {
-      const gate = gates.shift()
+      const gate = nextLesson(gates, padMenus.active, compactGraphics)
       if (!gate) {
         closeModal()
         takeLoot()
         return
       }
-      const how = padMenus.active
-        ? gate[0] === 'dash'
-          ? 'Press L1 / LB while moving'
-          : 'Press R1 / RB when charged'
-        : gateHints[gate[0]]?.[compactGraphics ? 1 : 0]
       showModal(
         'unlock',
         regalMarkup(
           {
             tone: 'teal',
-            icon: gate[0],
-            kicker: 'Unlocked',
-            title: gate[1],
-            text: gate[2],
-            points: how ? [[gate[0], how]] : undefined,
+            ...gate,
             actions: '<button class="primary" data-action="story-next">Continue</button>',
           },
           'modal-heading',
@@ -3410,7 +3388,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       )
       storyNext = showGate
       audio.reward()
-      narrator.once(gate[2], 'Narrator', false)
+      narrator.once(gate.line, 'Narrator', false)
     }
     const near = closestDeed(previousState.deeds, progression.state.deeds, (id) =>
       progression.state.vault.some((c) => c.id === id),
@@ -3452,7 +3430,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       notes: [
         ...(medals.length ? ['Challenges · ' + (medals.length === 1 ? medals[0].title : medals.length + ' new medals') + ' · Claim in Camp'] : []),
         ...(safeReturn && !previousState.blueprints.includes('pistol') ? ['Safe return · Pistol + 1 skill point'] : []),
-        ...(journey && !previousState.campaign.voyage && !prepared(progression.state) ? [readinessLines()[progression.state.preparation.hero ? 1 : 0]] : []),
+        ...(journey && !previousState.campaign.voyage && !prepared(progression.state) ? [readinessLines(progression)[progression.state.preparation.hero ? 1 : 0]] : []),
         ...(journey && progression.state.workshop.sorties === previousState.workshop.sorties
           ? [returnHint(progression.state.workshop)] : []),
         ...(!recorded && storage.status !== 'saved' ? ['Save pending · Keep this window open'] : []),
@@ -4321,6 +4299,7 @@ function titleRunSelector(): void {
           '" data-deploy-stage="' +
           (index + 1) +
           '" ' +
+          (campaign.voyage ? 'data-log-plate="' + (locked ? '' : voyageIndex(campaign, index + 1)) + '" ' : '') +
           (locked ? 'disabled' : '') +
           '><small>' +
           (locked ? 'LOCKED' : alternate ? index < chapterCount(campaign) ? 'COMPLETE' : 'NEXT CHAPTER'
@@ -4354,6 +4333,7 @@ function titleRunSelector(): void {
       '<div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
+  if (campaign.voyage) paintLog()
   showProvisions()
   campaignSwitch(modalContent.querySelector<HTMLElement>('[data-campaign]')!, progression, stage => {
     selectedStage = stage
@@ -4435,7 +4415,13 @@ document.addEventListener('click', async (event) => {
     return
   }
   if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
-    playScene(target.dataset.memory, modalKind === 'logbook' ? () => showJournal('Storyline') : () => memoryBook(lastShelf), true)
+    const key = target.dataset.memory
+    const inJournal = modalKind === 'logbook'
+    playScene(key, () => {
+      if (inJournal) showJournal('Storyline')
+      else memoryBook(lastShelf)
+      modalContent.querySelector<HTMLButtonElement>(`[data-memory="${key}"]`)?.focus()
+    }, true)
     return
   }
   if (
