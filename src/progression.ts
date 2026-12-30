@@ -1556,11 +1556,11 @@ function isMounted(state: Bag, id: string) {
   return state.inventory.items.some((item) => item.runeId === id || Object.values(item.mods).includes(id))
 }
 
-function nextId(state: ProgressionState, prefix: string) {
+function nextId(state: ProgressionState, prefix: string, busy?: ReadonlySet<string>) {
   let id: string
   do {
     id = prefix + state.nextId++
-  } while (state.inventory.items.some((item) => item.id === id) || state.pets.some((pet) => pet.id === id))
+  } while (busy ? busy.has(id) : state.inventory.items.some((item) => item.id === id) || state.pets.some((pet) => pet.id === id))
   return id
 }
 
@@ -2079,15 +2079,22 @@ export class Progression {
         if (result.spoils.tokens===1) state.coffer.tokens=count(state.coffer.tokens+1)
         state.coins = count(state.coins + count(result.spoils.coins))
         state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
-        for (const find of result.spoils.finds.slice(0, 24))
+        // Long crossings can yield more than one page of gear. The serial
+        // advances even on collision, so the pre-batch set never needs updating.
+        const finds = Array.isArray(result.spoils.finds) ? result.spoils.finds : []
+        const busy = finds.length > 4
+          ? new Set([...state.inventory.items.map(item => item.id), ...state.pets.map(pet => pet.id)])
+          : undefined
+        for (const find of finds)
           if (
+            find && hasKey(ITEMS, find.kind) &&
             ((FIELD_PARTS as readonly ItemKind[]).includes(find.kind) ||
               isWear(find.kind) ||
               (state.blueprints.includes(find.kind) && ITEMS[find.kind]?.slot === 'ranged')) &&
             isOneOf(RARITIES, find.rarity)
           )
             state.inventory.items.push({
-              id: nextId(state, 'item-'),
+              id: nextId(state, 'item-', busy),
               kind: find.kind,
               rarity: find.rarity,
               level: 1,
@@ -2095,10 +2102,13 @@ export class Progression {
               mods: {},
             })
       }
-      for (const egg of result.spoils?.eggs?.slice(0, 8) ?? []) {
+      const eggs = result.spoils?.eggs
+      for (const egg of Array.isArray(eggs) ? eggs : []) {
+        if (state.pets.length >= MOST_PETS) break
+        if (!egg || !Number.isInteger(egg.grade) || !isOneOf(PET_SPECIES, egg.species)) continue
         // Field drops have six grades. The hatchery also has Relic below Mythical.
         const rarity = FIND_GRADES[egg.grade]
-        if (Number.isInteger(egg.grade) && isOneOf(PET_SPECIES, egg.species) && rarity && state.pets.length < MOST_PETS)
+        if (rarity)
           layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), eggRandom))
       }
       if (result.outcome !== 'death') addStock(state, result.loot)

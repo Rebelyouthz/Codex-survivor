@@ -620,8 +620,9 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   for (const id of after.hero.skills)
     if (!before.hero.skills.includes(id))
       result.push({ key: id, label: SKILLS[id].label, amount: 1, rarity: 'Epic', detail: SKILLS[id].desc })
+  const previousItems = new Map(before.inventory.items.map(i => [i.id, i]))
   for (const item of after.inventory.items) {
-    const old = before.inventory.items.find((i) => i.id === item.id)
+    const old = previousItems.get(item.id)
     if (!old || item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)
       add(item.kind, ITEMS[item.kind].label + ' · Level ' + item.level, 1, item.rarity)
     // Parts and runes fitted to gear show what they went into.
