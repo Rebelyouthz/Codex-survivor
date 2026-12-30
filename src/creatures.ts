@@ -1,3 +1,5 @@
+import { LastStand } from './keeperMotion.ts'
+import type { WardenFinale } from './wardenFinale.ts'
 import { MeshyMotionBank } from './meshyBank.ts'
 import { remainsFar } from './remains.ts'
 import { isTrialManual } from './trialArms.ts'
@@ -828,6 +830,7 @@ export class Creatures {
   private readonly rigs = new Map<Breed, Rig>()
   private readonly loading = new Set<Breed>()
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  private readonly stand = new LastStand()
   private readonly movers = Array.from({ length: BODIES }, () => new Mover())
   private readonly parts = Array.from({ length: PARTS }, () => new Part())
   private readonly shatters = Array.from({ length: SHATTERS }, () => new Shatter())
@@ -1030,7 +1033,7 @@ export class Creatures {
   }
 
   /** Draw a living creature. Returns false while its body is still loading. */
-  live(enemy: Enemy, heading: number, dt: number, visible = true) {
+  live(enemy: Enemy, heading: number, dt: number, visible = true, finale?: WardenFinale) {
     const breed = enemy.breed ?? enemy.guise
     if (!breed) return false
     if (breed === 'mothman') return this.bats.live(enemy, heading, dt, visible, this.gore)
@@ -1045,9 +1048,10 @@ export class Creatures {
       m.size *= enemy.bulk ?? 1
     }
     m.contact = -1
-    this.advance(m, rig, enemy, heading, dt)
+    const keeper = finale?.afterIndex !== undefined && finale.foe === enemy && finale.rite.body === breed ? finale : undefined
+    this.advance(m, rig, enemy, heading, dt, !!keeper)
     if (!visible) return true
-    this.compose(m, rig, enemy)
+    this.compose(m, rig, enemy, keeper)
     const base = this.claim(HEADER + rig.count * 3)
     if (base < 0) return true
     const far = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ) > this.detail
@@ -1142,7 +1146,7 @@ export class Creatures {
   }
 
   /** Integrate gait, blows and flinches for one creature. */
-  private advance(m: Mover, rig: Rig, enemy: Enemy, heading: number, dt: number) {
+  private advance(m: Mover, rig: Rig, enemy: Enemy, heading: number, dt: number, closing = false) {
     const species = enemy.raider ? RAIDERS[enemy.raider] : rig.species
     m.seen = this.frame
     m.clock += dt
@@ -1206,7 +1210,7 @@ export class Creatures {
       const left = strike.windup + strike.recovery - t
       m.strikeWeight = damp(m.strikeWeight, smoothstep(left, 0, 0.24), 16, dt)
     } else if (enemy.guise === 'bockfot') this.follow(m, rig, enemy, dt)
-    else if (!enemy.breed) this.duel(m, rig, enemy, dt)
+    else if (!enemy.breed && !closing) this.duel(m, rig, enemy, dt)
     else {
       m.striking = false
       m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
@@ -1422,7 +1426,7 @@ export class Creatures {
   }
 
   /** Build the pose of a living creature in `poseA`, then place it in the world. */
-  private compose(m: Mover, rig: Rig, enemy: Enemy) {
+  private compose(m: Mover, rig: Rig, enemy: Enemy, keeper?: WardenFinale) {
     const species = enemy.raider ? RAIDERS[enemy.raider] : rig.species
     const { skeleton, motion: bank } = rig
     const pose = this.gait(m, bank)
@@ -1470,6 +1474,8 @@ export class Creatures {
     this.behold(pose, m, enemy)
     this.give(pose, m)
     if (m.shock > 0.05) contract(pose, m.clock, m.shock * .8, m.to)
+    if (keeper) m.yaw = this.stand.pose(pose, skeleton, m.yaw, keeper)
+    else if (enemy.warden) this.stand.remember(pose, m.yaw, enemy)
     if (rig.tail > 0) {
       const { q } = pose
       for (let j = rig.tail, k = 0; j < rig.count; j++, k++) {
@@ -1988,7 +1994,7 @@ export class Creatures {
   }
 
   /** Begin a death. Returns false when this creature has no body here. */
-  fell(event: CombatEvent, distance: number) {
+  fell(event: CombatEvent, distance: number, finale?: WardenFinale) {
     const breed = this.bodyIn(event)
     if (breed === 'mothman') return this.bats.fell(event, distance, this.gore)
     const rig = breed && this.rigs.get(breed)
@@ -2012,12 +2018,16 @@ export class Creatures {
       if (event.perforated && this.gore > 0) exit = this.wound(m, rig, event, m.clock, at)
       m.charge.strike(event, m.channel)
     }
+    // Start the fall at contact, not back in the guard the Keeper held before Liv ran in.
+    const keeper = finale?.afterIndex !== undefined && event.source === finale.rite.source &&
+      event.targetId === finale.foe.id && event.targetGeneration === finale.foe.generation &&
+      finale.rite.body === breed ? finale : undefined
     this.compose(m, rig, {
       x: m.x,
       y: m.y,
       // A body shot out of the air falls from where it was.
       z: rig.species.kind === 'wing' ? Math.max(0, event.z - rig.species.height * 0.5 - 0.3) : m.height,
-    } as Enemy)
+    } as Enemy, keeper)
     const seed = Math.floor(m.seed * 1e5) + event.targetGeneration! * 31
     const plan = planDemise(event, rig.species, seed, distance)
     releaseAccent(plan,rig.breed)
@@ -2943,6 +2953,7 @@ export class Creatures {
   }
 
   clear() {
+    this.stand.clear()
     this.closeup = undefined
     for (const m of this.movers) {
       m.generation = -1
@@ -2962,6 +2973,7 @@ export class Creatures {
   }
 
   dispose() {
+    this.stand.clear()
     this.disposed = true
     this.root.removeFromParent()
     for (const rig of this.rigs.values()) rig.dispose()

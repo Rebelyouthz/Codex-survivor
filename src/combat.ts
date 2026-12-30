@@ -1966,6 +1966,12 @@ export class CombatSim {
   // The level pulse can cross 5%. Pick the earned card first, then start
   // the camera and the full input window without another combat tick.
   private afterCards?: WardenFinale | RingDuel
+  // Hold a cancelled wind-up while the card is dealt. Keep the camera and
+  // the input window on finale, which starts only after the choice.
+  get queuedKeeper() {
+    const pending = this.afterCards
+    return pending instanceof WardenFinale && pending.afterIndex !== undefined ? pending : undefined
+  }
   private readonly ownedKinds: readonly string[]
   private readonly fieldGuns: NonNullable<CombatOptions['fieldGuns']>
   readonly route: boolean

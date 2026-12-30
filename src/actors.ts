@@ -2724,7 +2724,7 @@ export class Actors {
     if (killed) {
       if (event.denizen) event = this.bestiary.hit(event, true, this.effects.blood)
       else if (event.bug) this.flies.fell(event)
-      else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
+      else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y), sim.finale)
       else if (event.hunter) this.hunter.down(event, this.effects.blood)
       else if (weaverEvent(event) || event.practiceDummy) this.defeat(event, sim, living)
       // Collapse from the feet, but emit at the actual blade / refracted ray contact.
@@ -4718,7 +4718,8 @@ export class Actors {
         )
       }
     }
-    if (!this.creatures.live(enemy, heading, dt, visible)) return false
+    const finale = sim.finale ?? (enemy.warden && sim.queuedKeeper)
+    if (!this.creatures.live(enemy, heading, dt, visible, finale)) return false
     if (!visible) return true
     const r = enemy.radius
     this.draw(this.shadows, enemy.x, enemy.y, 0.016, r * (1.5 - Math.min(0.6, enemy.z * 0.5)), 1, r * 1.35, heading)
