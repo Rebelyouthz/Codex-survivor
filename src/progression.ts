@@ -31,9 +31,11 @@ import { isWear, WEAR, WEAR_KINDS, type WearKind } from './sets.ts'
 import {
   ADULT_AT,
   bredGrade,
+  eggExchange,
   FEED_XP,
   inherit,
   levelCap,
+  MOST_PETS,
   MOST_TRAITS,
   nestGrade,
   patrolYield,
@@ -611,7 +613,7 @@ export function petCareResult(pet: Pet) {
   }
   return { next, xp }
 }
-export const MOST_PETS = 24
+export { MOST_PETS }
 
 export const caravan = {
   timber: { label: 'Sawn Timber', cost: 6, gain: { wood: 10 } },
@@ -2120,12 +2122,15 @@ export class Progression {
       }
       const eggs = result.spoils?.eggs
       for (const egg of Array.isArray(eggs) ? eggs : []) {
-        if (state.pets.length >= MOST_PETS) break
         if (!egg || !Number.isInteger(egg.grade) || !isOneOf(PET_SPECIES, egg.species)) continue
         // Field drops have six grades. The hatchery also has Relic below Mythical.
         const rarity = FIND_GRADES[egg.grade]
-        if (rarity)
-          layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), eggRandom))
+        if (!rarity) continue
+        // Settle against the real roster in opening order. A chest preview
+        // does not mint essence or occupy a place in the saved pen.
+        const essence = eggExchange(egg.grade, state.pets.length)
+        if (essence) addStock(state, { essence })
+        else layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), eggRandom))
       }
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + xp)

@@ -85,6 +85,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     chalkFracture: profile.paths.archive >= 3,
     expedition: true,
     ownedKinds: items.map((i) => i.kind),
+    petCount: profile.pets.length,
     fieldGuns: profile.blueprints
       .filter((k) => ITEMS[k].slot === 'ranged')
       .map((kind) => ({ kind, label: ITEMS[kind].label })),

@@ -110,7 +110,7 @@ import { STAGES, THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatH
 import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type CallingId } from './callings.ts'
 import { Companion, type Pack } from './companion.ts'
 import { CHEST_WEAR, fieldWear, HORN, HUSK, REFUSAL, SET_IDS, WEAR, type SetId } from './sets.ts'
-import { chestEgg, petMight, PETS, type PetBuild } from './pets.ts'
+import { chestEgg, eggExchange, petMight, PETS, type PetBuild } from './pets.ts'
 import { FEATS, playFeat, quietFeat, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
 import {
   gradeOdds,
@@ -396,6 +396,8 @@ export interface CombatOptions {
   ringbreaker?: boolean
   wardenFinales?: boolean
   ownedKinds?: readonly string[]
+  /** Includes eggs already waiting in camp. */
+  petCount?: number
   fieldGuns?: { kind: import('./progression.ts').ItemKind; label: string }[]
   /** The power an artifact lends, and how strong and how quick it is. */
   relic?: { feat: FeatId; might: number; area: number; haste: number; ready?: boolean }
@@ -3340,6 +3342,7 @@ export class CombatSim {
     if (!chest.burst) this.bankCoins(coins)
     const egg = this.profileRun ? chestEgg(grade, this.nest) : undefined
     if (egg) {
+      const exchange = eggExchange(egg.grade, (this.origin.petCount ?? 0) + this.spoils.eggs.length)
       this.spoils.eggs.push(egg)
       gifts.push({
         id: 'egg-' + egg.species,
@@ -3348,6 +3351,7 @@ export class CombatSim {
         from: 0,
         to: 0,
         egg: true,
+        ...(exchange ? { eggEssence: exchange } : {}),
       })
     }
     const ring = chest.source === 'ringbreaker'
@@ -3435,8 +3439,11 @@ export class CombatSim {
     if (event) {
       event.source = 'cache'
       const first = gifts[0]
+      const exchange = gifts.find(g => g.eggEssence)?.eggEssence
+      const lead = exchange ? 'Pen full · +' + exchange + ' essence'
+        : first ? first.title + (first.to ? ' R' + first.to : '') : ''
       event.message = GRADES[grade] + ' · ' + coins + ' gold' +
-        (first ? ' · ' + first.title + ' R' + first.to : '') + (gifts.length > 1 ? ' +' + (gifts.length - 1) : '')
+        (lead ? ' · ' + lead : '') + (gifts.length > 1 ? ' +' + (gifts.length - 1) : '')
     }
   }
 

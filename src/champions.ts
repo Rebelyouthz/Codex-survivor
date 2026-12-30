@@ -145,6 +145,8 @@ export type Gift = {
   path?: string
   /** For the hatchery, not for the fight. */
   egg?: boolean
+  /** A full pen at reveal. The receipt checks capacity again. */
+  eggEssence?: number
   /** A piece of clothing, by its family. For the pack, not for the fight. */
   gear?: string
   /** A part for a weapon. It lies in the pack when she comes home. */

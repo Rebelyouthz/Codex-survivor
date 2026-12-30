@@ -238,6 +238,13 @@ export const bredGrade = (a: number, b: number, roll: number) =>
 /** The hatchery's own eggs are humble. The good ones lie in war chests. */
 export const nestGrade = (roll: number) => (roll < 0.7 ? 0 : roll < 0.94 ? 1 : 2)
 
+export const MOST_PETS = 24
+/** An extra field egg finds another hearth. Common is one nest search,
+ * Mythical the six essence paid for a spare artifact. No resale of bred eggs. */
+export function eggExchange(grade: number, occupied: number) {
+  return occupied >= MOST_PETS && Number.isInteger(grade) && grade >= 0 && grade <= 5 ? grade + 1 : 0
+}
+
 /** Does a chest hold an egg, and which? The rare chests hold the rare eggs. */
 export function chestEgg(grade: number, random: () => number) {
   const roll = random(),

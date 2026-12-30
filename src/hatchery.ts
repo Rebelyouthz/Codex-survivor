@@ -609,7 +609,9 @@ export function renderHatchery(desk: Desk) {
   const { game } = desk
   const pets = [...game.state.pets].sort((a, b) => rank(b) - rank(a))
   const view = make('section', 'hideout-section pet-house')
-  view.append(make('h3', '', 'Companions'))
+  view.append(make('h3', '', 'Companions · ' + pets.length + ' / ' + MOST_PETS))
+  if (pets.length >= MOST_PETS - 1)
+    view.append(make('p', 'hideout-muted', 'When the pen is full, camp families take new chest eggs and give 1–6 essence by rarity.'))
   if (!game.buildInfo('hatchery').completed) {
     view.append(
       make(

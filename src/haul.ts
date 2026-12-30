@@ -136,7 +136,7 @@ export const STAYS = { keep: 'Keep', run: 'This run' } as const
 const stepOf = (gift: Gift) =>
   gift.token ? 'At the Reliquary' : gift.gun ? 'Weapon' :
   gift.egg
-    ? 'Hatches at the camp'
+    ? gift.eggEssence ? 'Pen full · egg rehomed' : 'Hatches at the camp'
     : gift.gear
       ? gift.gear + ' set'
       : gift.part
