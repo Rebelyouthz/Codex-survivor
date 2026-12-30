@@ -31,16 +31,30 @@ export function surfaceFor(biome: Biome) {
 }
 export type Surface = ReturnType<typeof surfaceFor>
 
+export type Shore = {
+  surface: 'rain' | 'flood'
+  header: string
+  pattern: string
+  uniforms: Record<string, THREE.IUniform>
+}
+
 // Vertex-scale weather masks keep the large cloud and canopy bands cheap.
 // Wet hollows share the ground material and the shadow from the live sun.
-export function weatherGround(material: THREE.MeshStandardMaterial, surface: Surface, time: { value: number }, site?: Site | 'hideout') {
+export function weatherGround(
+  material: THREE.MeshStandardMaterial,
+  surface: Surface,
+  time: { value: number },
+  site?: Site | 'hideout',
+  coast?: Shore,
+) {
   const water = surface === 'rain' || surface === 'flood'
   const alive = surface === 'flood' || surface === 'ember'
   // Only wet ground shines.
   if (!water) matte(material)
   const floor = site && site !== 'hideout' ? SITE_FLOOR[site] : undefined
   if (surface === 'stone' && !floor) return
-  material.customProgramCacheKey = () => floor ? surface + '-' + site : surface
+  const shore = coast?.surface === surface ? coast : undefined
+  material.customProgramCacheKey = () => shore ? surface + '-voyage' : floor ? surface + '-' + site : surface
   material.onBeforeCompile = (shader) => {
     // Inside the dry chambers the albedo map already sampled by Three is
     // enough for erosion. No wetness, wind or turf sampling in these shaders.
@@ -58,6 +72,7 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
         }`)
       return
     }
+    if (shore) Object.assign(shader.uniforms, shore.uniforms)
     shader.uniforms.seasonTime = time
     readsTurf(shader)
     if (surface === 'ember') shader.uniforms.crackMap = { value: crackMap() }
@@ -96,6 +111,7 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
       ember: '',
     }
     shader.fragmentShader =
+      (shore?.header ?? '') +
       'varying vec2 weatherMask;varying vec2 groundAt;' +
       (alive || surface === 'leaf' ? 'uniform float seasonTime;' : '') +
       (surface === 'ember' ? 'uniform sampler2D crackMap;' : '') +
@@ -115,7 +131,7 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
    float hollow=sin(groundAt.x*1.22+sin(groundAt.y*1.84))+
      cos(groundAt.y*1.56+sin(groundAt.x*.9))+.46*sin(groundAt.x*3.1-groundAt.y*.87);
    vec4 trodden=turfAt(groundAt);
-   ${pattern[surface]}
+   ${shore?.pattern ?? pattern[surface]}
    ${floor ? '{' + floor + '}' : ''}
    // Where many have walked the soil shows, snow packs down blue, and fire leaves its black.
    ${wornGround[surface]}

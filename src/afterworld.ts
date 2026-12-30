@@ -1,3 +1,4 @@
+import { shore } from './afterworldTides.ts'
 import { instrument } from './afterSignals.ts'
 import type { PlaneGeometry } from 'three'
 import { Survey } from './afterworldKit.ts'
@@ -37,3 +38,4 @@ export function afterworld(...input:Parameters<typeof assemble>) {
 afterworld.assemble = assemble
 afterworld.climate = climate
 afterworld.instrument = instrument
+afterworld.shore = shore

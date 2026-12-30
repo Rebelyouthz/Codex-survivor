@@ -252,7 +252,18 @@ export class Mason {
     p.scale.set(w, h, d)
     this.draw(name, color, { geometry, finish: skin })
   }
-  bar(name: Shape, color: number, x: number, y: number, z: number, u: number, v: number, w: number, width: number, depth = width) {
+  bar(
+    name: Shape,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    u: number,
+    v: number,
+    w: number,
+    width: number,
+    depth = width,
+  ) {
     const p = this.piece
     p.position.set((x + u) * 0.5, (y + v) * 0.5, (z + w) * 0.5)
     p.scale.set(width, Math.hypot(u - x, v - y, w - z), depth)
@@ -262,14 +273,22 @@ export class Mason {
   arc(name: Shape, color: number, x: number, z: number, a: number, r: number, y: number, w: number, h: number, d: number) {
     this.add(name, color, x + r * sin(a), y, z + r * cos(a), w, h, d, a)
   }
-  scope(x: number, y: number, z: number, yaw: number, draw: (p: Mason) => void, roll = 0, pitch = 0, width = 1) {
+  scope(x: number, y: number, z: number, yaw: number, draw: (p: Mason) => void, roll = 0, pitch = 0, width = 1, depth = 1) {
     const old = this.base,
       p = this.piece
     p.position.set(x, y, z)
     p.rotation.set(pitch, yaw, roll, 'YXZ')
-    p.scale.set(width, 1, 1)
+    p.scale.set(width, 1, depth)
     p.updateMatrix()
     this.base = new T.Matrix4().multiplyMatrices(old, p.matrix)
+    draw(this)
+    this.base = old
+  }
+  /** Set a mechanism on the forward part of its existing foundation.
+   * This transform is baked once, keeping the moving parts on their axles. */
+  mount(z: number, scale: number, draw: (p: Mason) => void) {
+    const old = this.base
+    this.base = new T.Matrix4().makeScale(scale, scale, scale).setPosition(0, 0, z).premultiply(old)
     draw(this)
     this.base = old
   }
@@ -493,25 +512,39 @@ export class Survey {
         dz = b.y - a.y
       const length = Math.hypot(dx, dz),
         yaw = Math.atan2(dx, dz)
+      // Preserve the established row count, including its seeded scatter.
+      // Fit the tread edges to the landing lip. Let the road continue
+      // through the crossing lamps. Over water the last rows flare into
+      // a short landing which supports both lamps, including skew arrivals.
       const count = Math.floor(length / step)
-      for (let i = 0; i < count; i++) {
-        const t = (i + 0.5) / count,
-          start = t * length,
-          end = (1 - t) * length
-        const reach = j === 1 ? end : start
-        if (start < 1.6 || end < 1.6 || reach < 2.17) continue
-        const gap = Math.min(1.955, Math.max(0, reach - step * 0.53) * tangent)
+      const rows = count - Math.ceil((1.6 * count) / length - 0.5) - Math.ceil((2.17 * count) / length - 0.5)
+      if (rows < 1) continue
+      const quay = j === 2 && this.phase === 1 && (this.index === 2 || this.index === 4)
+      // Allow for the narrower stepped jetty, the polar runway marks
+      // and the oblique theatre steps. All distances are in metres.
+      const theatre = this.index === 4 && this.phase === 2
+      const seat = this.index === 7 ? 1.831 : this.index === 6 ? 2.162 : theatre ? 2.315 : 1.942
+      const start = j === 1 ? 1.487 : seat
+      const finish = j === 1 ? seat : quay ? -2.662 : -0.472
+      const stride = (length - start - finish) / rows
+      for (let i = 0; i < rows; i++) {
+        const at = start + (i + 0.5) * stride
+        const t = at / length
+        const reach = j === 1 ? length - at : at
+        const gap = Math.min(1.955, Math.max(0, reach - stride * 0.53) * tangent)
         const shift = side * (1.955 - gap) * 0.64
         const width = Math.min(1, (gap + Math.abs(shift)) / 1.955)
+        const flare = quay ? 2.18 - 1.18 * T.MathUtils.smoothstep(length - at, 2.4, 6.7) : 1
         this.p.scope(
           a.x + dx * t + cos(yaw) * shift,
-          0,
+          i === 0 || (j === 1 && i === rows - 1) ? -0.007 : 0,
           a.y + dz * t - sin(yaw) * shift,
           yaw,
           p => build(p, serial++, t),
           0,
           0,
-          width,
+          width * flare,
+          (stride * count) / length,
         )
       }
     }

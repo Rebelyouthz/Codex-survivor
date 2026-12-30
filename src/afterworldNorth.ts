@@ -1,5 +1,20 @@
 import * as T from 'three'
-import { type Mason, type Survey, bone, brass, copper, iron, PI, pitch, rope, sin, cos, sides, tar, turn } from './afterworldKit.ts'
+import {
+  type Mason,
+  type Survey,
+  bone,
+  brass,
+  copper,
+  iron,
+  PI,
+  pitch,
+  rope,
+  sin,
+  cos,
+  sides,
+  tar,
+  turn,
+} from './afterworldKit.ts'
 import { buoy, line, spokes, tank } from './afterworldCraft.ts'
 
 const amber = 0xffac5c,
@@ -195,7 +210,18 @@ function fissures(s: Survey) {
                 0,
                 0.277 * sin(a),
               )
-              p.add('basalt', cinder, 0.566 * sin(a), 0.569 + 0.421 * cos(7 * j), 0.314 * cos(a), 0.147, 0.156, 0.142, a, 0.238 * j)
+              p.add(
+                'basalt',
+                cinder,
+                0.566 * sin(a),
+                0.569 + 0.421 * cos(7 * j),
+                0.314 * cos(a),
+                0.147,
+                0.156,
+                0.142,
+                a,
+                0.238 * j,
+              )
             }
           },
           (g, t) => {
@@ -241,11 +267,22 @@ function station(s: Survey) {
     p.add('cast', iron, 0, 0.122, -0.079, 8.395, 0.459, 3.551)
     p.add('cast', pitch, 0, 1.821, -0.372, 4.623, 3.042, 2.267)
     p.add('cast', copper, 0, 3.479, -0.332, 4.783, 0.471, 2.649)
+    // Slatted heat exchanger and riveted access rails on the condenser.
+    p.add('metal', pitch, 0, 3.725, -0.362, 2.524, 0.063, 1.84)
+    for (let j = -4; j <= 4; j++)
+      p.add('metal', j % 3 ? steel : brass, 0, 3.801, -0.362 + j * 0.189, 2.36, 0.058, 0.114, 0, 0, 0.268)
+    for (const sign of sides) {
+      p.add('metal', orange, sign * 1.234, 3.779, -0.362, 0.082, 0.116, 1.909)
+      p.add('drum', iron, sign * 1.447, 0.373, 1.457, 0.391, 0.219, 0.394)
+    }
     p.add('drum', iron, 0, 1.966, 0.791, 3.19, 0.391, 3.19, 0, 0, PI / 2)
     p.add('drum', pitch, 0, 1.966, 1.002, 2.906, 0.365, 2.906, 0, 0, PI / 2)
     for (const sign of sides) {
       const x = 3.176 * sign
       tank(p, x, -0.773, 0.829, 3.245 + sign * 0.863, 0xbc5931)
+      p.add('drum', pitch, x, 1.78, 0.827, 0.653, 0.173, 0.653, 0, 0, PI / 2)
+      p.add('drum', bone, x, 1.78, 0.913, 0.507, 0.076, 0.507, 0, 0, PI / 2)
+      p.add('metal', 0x992d21, x + sign * 0.057, 1.846, 0.977, 0.057, 0.263, 0.04, 0, -0.689 * sign)
       p.add('pipe', brass, x, 1.036, 0.563, 0.391, 1.962, 0.391)
       p.add('pipe', brass, sign * 2.37, 1.967, 0.563, 0.372, 1.942, 0.372, 0, PI / 2)
       for (let j = 0; j < 3; j++) p.add('drum', iron, x, 1.964 - 0.637 * j, 0.563, 0.533, 0.132, 0.533)
@@ -295,8 +332,8 @@ export function surtsey(s: Survey) {
 function trestle(p: Mason, x: number, z: number, h: number) {
   const pitch = h * 0.19
   for (const sign of sides) {
-    p.add('rock', snow, x, 0.11, z + sign * 0.977, 1.479, 0.751, 1.519)
-    p.bar('metal', iron, x, 0.124, z + sign * 1.094, x, h, z + sign * 0.413, 0.211)
+    p.add('rock', snow, x, 0.11, z + sign * 0.916 - 0.263, 1.479, 0.751, 1.338)
+    p.bar('metal', iron, x, 0.124, z + sign * 1.061, x, h, z + sign * 0.413, 0.211)
     p.add('drum', steel, x, h + 0.206, z + sign * 0.719, 0.538, 0.194, 0.538, 0, 0, PI / 2)
   }
   for (let j = 0; j < 5; j++) {
@@ -347,36 +384,45 @@ function cableway(s: Survey) {
     10.667,
     4.728,
     p => {
-      for (const sign of sides) trestle(p, 4.118 * sign, 0, 4.443 + 0.408 * sign)
-      for (const sign of sides) line(p, pitch, -4.118, 4.391, 0.731 * sign, 4.118, 5.207, 0.731 * sign, 0.421, 0.072, 20)
-      p.motion(
-        'Ore bucket',
-        0,
-        0,
-        0,
-        p => {
-          for (const sign of sides) {
-            const z = sign * 0.731
-            p.add('drum', pitch, 0, 0.128, z, 0.354, 0.108, 0.354, 0, 0, PI / 2)
-            p.bar('metal', iron, 0, 0.181, z, -0.064, -0.836, z, 0.151)
-            p.add('cast', iron, 0, -0.824, z, 2.062, 0.172, 0.143)
-            p.add('cast', 0x214256, 0, -1.351, z, 1.915, 0.997, 0.088)
-            p.add('light', amber, -0.371, -1.352, z + sign * 0.057, 0.541, 0.603, 0.041)
-            p.add('metal', iron, 0, -1.337, z + sign * 0.06, 0.097, 0.971, 0.062)
-            for (const u of sides) p.add('metal', orange, 0.941 * u, -1.466, z, 0.128, 1.177, 0.124)
-          }
-          p.add('cast', snow, 0, -0.725, 0, 2.12, 0.148, 1.664)
-          p.add('cast', orange, 0, -2.163, 0, 2.001, 0.833, 1.618)
-          p.add('cast', bone, 0, -2.336, 0, 2.023, 0.128, 1.649)
-          p.add('cast', iron, 0, -2.63, 0, 1.868, 0.188, 1.359)
-          p.lamp(amber, -0.41, -1.26, 0.981, 6)
-        },
-        (g, t) => {
-          const u = 0.5 + 0.344 * sin(0.481 * t)
-          g.position.set((u - 0.5) * 8.236, 4.391 + 0.816 * u - 1.684 * u * (1 - u), 0)
-          g.rotation.z = 0.034 * sin(0.481 * t - 0.324)
-        },
-      )
+      // Both the suspension and the carriage use the same cable endpoints
+      // and sag. The low downhill trestle keeps the cabin in the field of view.
+      p.scope(0, 0, 1.127, 0, p => {
+        const height = 2.977,
+          slope = 0.153,
+          sag = 0.317,
+          cable = height + 0.442
+        for (const sign of sides) trestle(p, 3.748 * sign, 0, height + slope * sign)
+        for (const sign of sides)
+          line(p, pitch, -3.748, cable - slope, 0.731 * sign, 3.748, cable + slope, 0.731 * sign, sag, 0.072, 20)
+        p.motion(
+          'Ore bucket',
+          0,
+          0,
+          0,
+          p => {
+            for (const sign of sides) {
+              const z = sign * 0.731
+              p.add('drum', pitch, 0, 0.128, z, 0.354, 0.108, 0.354, 0, 0, PI / 2)
+              p.bar('metal', iron, 0, 0.181, z, -0.064, -0.836, z, 0.151)
+              p.add('cast', iron, 0, -0.824, z, 2.062, 0.172, 0.143)
+              p.add('cast', 0x214256, 0, -1.351, z, 1.915, 0.997, 0.088)
+              p.add('light', amber, -0.371, -1.352, z + sign * 0.057, 0.541, 0.603, 0.041)
+              p.add('metal', iron, 0, -1.337, z + sign * 0.06, 0.097, 0.971, 0.062)
+              for (const u of sides) p.add('metal', orange, 0.941 * u, -1.466, z, 0.128, 1.177, 0.124)
+            }
+            p.add('cast', snow, 0, -0.725, 0, 2.12, 0.148, 1.664)
+            p.add('cast', orange, 0, -2.163, 0, 2.001, 0.833, 1.618)
+            p.add('cast', bone, 0, -2.336, 0, 2.023, 0.128, 1.649)
+            p.add('cast', iron, 0, -2.63, 0, 1.868, 0.188, 1.359)
+            p.lamp(amber, -0.41, -1.26, 0.981, 6)
+          },
+          (g, t) => {
+            const u = 0.5 + 0.344 * sin(0.481 * t)
+            g.position.set((u - 0.5) * 7.496, cable + slope * (2 * u - 1) - 4 * sag * u * (1 - u), 0)
+            g.rotation.z = 0.034 * sin(0.481 * t - 0.324)
+          },
+        )
+      })
       for (const sign of sides) p.add('rock', frost, sign * 2.424, 0.063, 0.732, 1.233, 0.457, 0.983)
     },
     0.05,
@@ -527,25 +573,25 @@ function polar(s: Survey) {
     p.add('drum', orange, 0, 0.411, -0.045, 3.916, 0.203, 3.916)
     p.add('drum', iron, 0, 0.826, -0.045, 2.459, 0.762, 2.459)
     for (const sign of sides) {
-      p.bar('metal', steel, 1.296 * sign, 0.627, 0, 0.576 * sign, 2.763, 0, 0.369, 0.639)
-      p.bar('metal', iron, 0.219 * sign, 0.627, 0, 0.576 * sign, 2.763, 0, 0.121, 0.348)
+      p.bar('metal', steel, 1.296 * sign, 0.627, 0, 0.576 * sign, 1.712, 1.339, 0.369, 0.639)
+      p.bar('metal', iron, 0.219 * sign, 0.627, 0, 0.576 * sign, 1.712, 1.339, 0.121, 0.348)
       const x = 3.369 * sign
       p.add('rock', snow, x, 0.175, -0.627, 1.733, 1.074, 1.742)
-      p.add('pipe', iron, x, 2.435, -0.532, 0.159, 4.981, 0.159)
-      p.add('lens', amber, x, 4.963, -0.532, 0.213, 0.269, 0.213)
+      p.add('pipe', iron, x, 2.083, -0.532, 0.159, 4.278, 0.159)
+      p.add('lens', amber, x, 4.23, -0.532, 0.213, 0.269, 0.213)
       for (let j = 0; j < 6; j++)
-        p.add('metal', j % 3 ? orange : steel, x, 4.691 - 0.234 * j, -0.532, 0.671 + 0.108 * j, 0.05, 0.083, 0.237 * sign)
+        p.add('metal', j % 3 ? orange : steel, x, 4.012 - 0.234 * j, -0.532, 0.671 + 0.108 * j, 0.05, 0.083, 0.237 * sign)
       for (const side of sides) p.bar('pipe', steel, x, 3.119, -0.532, x + 0.62 * side, 0.026, -0.532 + side * 1.913, 0.048)
     }
     p.motion(
       'Shortwave sweep',
       0,
-      3.051,
-      0,
+      1.922,
+      1.491,
       p => {
         p.add('drum', iron, 0, 0, -0.323, 1.547, 0.769, 1.547, 0, 0, PI / 2)
-        receiver(p, 2.366)
-        p.lamp(blue, 0, 0, 2.317, 9.3)
+        receiver(p, 1.538)
+        p.lamp(blue, 0, 0, 1.631, 9.3)
       },
       (g, t) => {
         g.rotation.set(-0.714 - 0.148 * cos(0.63 * t), 0.961 * sin(0.417 * t), 0, 'YXZ')

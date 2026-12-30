@@ -790,7 +790,7 @@ export class World {
     const ground = yield* groundMesh(theme, random, groundOf(themes[site]))
     this.visibleGround = new GroundWindow(ground.geometry)
     const surface = surfaceFor(name)
-    weatherGround(ground.material, surface, this.wind, after ? undefined : site)
+    weatherGround(ground.material, surface, this.wind, after ? undefined : site, after?.build.shore(after.index, phase))
     if (site === 'hideout') this.lightLanes(ground)
     this.prints = new Footfalls(surface, this.wind)
     this.root.add(sunlight, sunlight.target, rim, ground, this.prints.mesh)

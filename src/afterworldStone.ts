@@ -99,20 +99,24 @@ function caveHouses(s: Survey) {
     for (const sign of sides)
       p.add(
         'block',
-        sign === 1 ? umber : 0x976441,
-        skew + 0.633 * sign,
-        -0.04,
+        sign === 1 ? 0x6a462f : 0x744f38,
+        skew + 0.681 * sign,
+        -0.037,
         0,
-        0.093 + 0.053 * sin(i),
+        0.145 + 0.039 * sin(i),
         0.047,
         0.836,
         0.037 * sin(i),
       )
-    if (i % 3 === 0) p.add('slab', tuff, skew + 1.008, -0.053, 0, 0.74, 0.065, 0.51, i * 3.1)
+    if (i % 2 === 0) {
+      // Broken limestone sleepers just beneath the cart ruts.
+      p.add('slab', i % 6 ? tuff : cream, skew + 1.128, -0.05, 0, 0.669, 0.076, 0.534, i * 3.1)
+      p.add('slab', umber, skew - 1.123, -0.051, 0.138, 0.487, 0.078, 0.395, i * 1.19)
+    }
   })
   s.head(9, 5.6, p => {
     for (const sign of sides) {
-      spire(p, sign * 2.628, -0.54, 3.37, sign === 1 ? 4.112 : 5.86, sign)
+      spire(p, sign * 2.628, -0.54, 3.37, sign === 1 ? 3.883 : 4.523, sign)
       p.add('rock', tuff, sign * 1.512, 0.755, 0.171, 1.71, 2.559, 2.52)
     }
     p.add('rock', tuff, 0, 1.598, -0.987, 4.34, 4.532, 2.81, 0.148)
@@ -186,9 +190,9 @@ function wheelstone(s: Survey) {
     }
     p.add('slab', tuff, 0, 3.476, -0.828, 5.281, 1.118, 1.519)
     p.add('block', cave, 0, 1.63, -1.092, 4.238, 3.409, 0.119)
-    p.add('block', cave, 0, 0.018, 0.427, 7.99, 0.13, 1.191)
+    p.add('block', cave, 0, 0.018, 0.701, 7.99, 0.13, 1.191)
     for (const sign of sides) {
-      p.add('metal', brass, 0, 0.106, 0.431 + sign * 0.656, 7.28, 0.074, 0.115)
+      p.add('metal', brass, 0, 0.106, 0.705 + sign * 0.656, 7.28, 0.074, 0.115)
       marker(p, 3.29 * sign, 1.41, 1.995)
     }
     // Real rolling motion. The inspection hole and stone courses share
@@ -197,7 +201,7 @@ function wheelstone(s: Survey) {
       'Millstone door',
       0,
       1.683,
-      0.41,
+      0.684,
       p => {
         for (let i = 0; i < 21; i++) {
           const a = (turn * i) / 21
@@ -301,7 +305,8 @@ function refuge(s: Survey) {
     if (i % 3) p.scope(0, 0, 0, 0, p => arch(p, umber, tuff, 2.257, 1.884, 0.543, 1.277, 9))
     else {
       p.add('slab', tuff, 0, 0.289, 0, 3.82, 0.748, 1.082)
-      for (let j = 0; j < 4; j++) jar(p, j * 0.754 - 1.11, 0.572, 0.17 * cos(j), 0.688 + 0.221 * sin(j), j % 2 ? dusk : terracotta)
+      for (let j = 0; j < 4; j++)
+        jar(p, j * 0.754 - 1.11, 0.572, 0.17 * cos(j), 0.688 + 0.221 * sin(j), j % 2 ? dusk : terracotta)
     }
   })
 }
@@ -355,15 +360,19 @@ function siq(s: Survey) {
     p.add('slab', rose[4], 0, 4.313, -0.847, 5.986, 1.182, 1.556, 0.096, 0.043)
     p.scope(0, 0, -0.766, 0, p => arch(p, rose[1], rose[7], 3.08, 2.517, 0.569, 1.192, 13))
     // A bronze bucket swings above the continuation of the water channel.
+    for (const sign of sides) {
+      p.bar('metal', brass, sign * 0.469, 3.836, -0.414, sign * 0.469, 3.838, 1.636, 0.114)
+      p.bar('metal', brass, sign * 0.783, 3.294, -0.271, sign * 0.469, 3.838, 1.395, 0.087)
+    }
     p.motion(
       'Water carrier',
       0,
-      3.951,
-      -0.447,
+      3.829,
+      1.516,
       p => {
-        p.bar('pipe', rope, -0.462, 0.061, 0, -0.164, -1.276, 0, 0.046)
-        p.bar('pipe', rope, 0.462, 0.061, 0, 0.164, -1.276, 0, 0.046)
-        jar(p, 0, -2.146, 0, 0.959, brass)
+        p.bar('pipe', rope, -0.462, 0.061, 0, -0.164, -1.686, 0, 0.046)
+        p.bar('pipe', rope, 0.462, 0.061, 0, 0.164, -1.686, 0, 0.046)
+        jar(p, 0, -2.556, 0, 0.959, brass)
       },
       (g, t) => {
         g.rotation.z = 0.116 * sin(2.16 * t)
@@ -416,50 +425,53 @@ function pilaster(p: Mason, x: number, base: number, z: number, h: number, w: nu
 function khazneh(s: Survey) {
   flagstones(s, 0xb36a4c, 0xd18d67, 0x834132)
   s.head(10.636, 5.388, p => {
-    for (const sign of sides) escarpment(p, sign * 4.039, -0.828, 5.841 + 0.388 * sign, 2.064, 2.981, 0.06)
-    p.add('block', rose[0], 0, 3.077, -1.061, 7.511, 6.263, 1.19)
-    // Six shafts on the lower order. An open pediment around the tholos above.
-    for (let i = 0; i < 4; i++) p.add('block', rose[i + 1], 0, 0.062 + i * 0.144, 1.743 - 0.42 * i, 7.181 - i * 0.114, 0.182, 0.479)
-    p.add('block', rose[4], 0, 0.247, 0.057, 7.366, 0.552, 0.984)
-    p.add('block', cave, 0, 1.722, -0.441, 1.736, 2.513, 0.339)
-    for (const sign of sides) {
-      p.add('block', rose[6], sign * 0.918, 1.68, -0.103, 0.208, 2.41, 0.331)
-      p.add('block', rose[1], sign * 1.565, 0.559, 1.414, 0.419, 0.415, 1.472)
-    }
-    p.add('block', rose[7], 0, 2.948, -0.166, 2.311, 0.272, 0.397)
-    for (const u of [-2.976, -2.057, -1.156, 1.156, 2.057, 2.976]) pilaster(p, u, 0.479, 0.178, 2.914, 0.378)
-    p.add('block', rose[7], 0, 3.455, 0.029, 6.982, 0.168, 1.081)
-    p.add('block', rose[0], 0, 3.665, -0.068, 6.771, 0.347, 1.084)
-    for (let i = -12; i <= 12; i++) p.add('block', rose[3], i * 0.261, 3.706, 0.499, 0.174, 0.241, 0.15)
-    p.add('block', rose[7], 0, 3.918, 0.041, 7.096, 0.174, 1.188)
-    p.add('column', rose[5], 0, 4.812, 0.095, 1.656, 1.789, 1.656)
-    for (const sign of sides) {
-      for (const u of [1.731, 2.784]) pilaster(p, u * sign, 4.007, 0.268, 1.736, 0.338)
-      for (const u of [0.259, 0.708]) pilaster(p, u * sign, 4.007, 0.951 - u * 0.42, 1.718, 0.264)
-      p.add('block', rose[4], sign * 2.312, 5.721, 0.082, 1.676, 0.211, 0.994)
-      p.add('block', rose[7], sign * 2.152, 6.067, 0.091, 2.119, 0.213, 1.133, 0, -0.345 * sign)
-      p.add('block', rose[7], sign * 0.842, 4.278, 0.524, 1.843, 0.163, 0.281, 0, -0.387 * sign)
-    }
-    p.add('column', rose[7], 0, 5.844, 0.218, 2.119, 0.275, 2.119)
-    p.add('cone', rose[3], 0, 6.193, 0.218, 2.083, 0.664, 2.083)
-    p.add('column', rose[6], 0, 6.549, 0.212, 0.612, 0.21, 0.617)
-    jar(p, 0, 6.612, 0.199, 0.708, rose[7])
-    p.motion(
-      'Treasury key',
-      0,
-      1.874,
-      0.291,
-      p => {
-        p.scope(0, 0, 0, 0, p => spokes(p, 0.586, 6, brass, gold))
-        p.add('lens', 0x61ffed, 0, 0, 0.175, 0.276, 0.353, 0.252)
-      },
-      (g, t) => {
-        g.rotation.y = 0.716 * sin(t * 0.762)
-        g.position.y = 0.118 * sin(t * 1.367)
-      },
-    )
-    p.lamp(0x42ebed, 0, 1.84, 0.878, 11)
-    for (const sign of sides) p.lamp(0xff954f, 2.561 * sign, 3.916, 1.75, 12)
+    for (const sign of sides) escarpment(p, sign * 4.039, -0.828, 4.254 + 0.32 * sign, 2.178, 2.981, 0.06)
+    p.mount(1.044, 0.806, p => {
+      p.add('block', rose[0], 0, 3.077, -1.061, 7.511, 6.263, 1.19)
+      // Six shafts on the lower order. An open pediment around the tholos above.
+      for (let i = 0; i < 4; i++)
+        p.add('block', rose[i + 1], 0, 0.062 + i * 0.144, 1.743 - 0.42 * i, 7.181 - i * 0.114, 0.182, 0.479)
+      p.add('block', rose[4], 0, 0.247, 0.057, 7.366, 0.552, 0.984)
+      p.add('block', cave, 0, 1.722, -0.441, 1.736, 2.513, 0.339)
+      for (const sign of sides) {
+        p.add('block', rose[6], sign * 0.918, 1.68, -0.103, 0.208, 2.41, 0.331)
+        p.add('block', rose[1], sign * 1.565, 0.559, 1.414, 0.419, 0.415, 1.472)
+      }
+      p.add('block', rose[7], 0, 2.948, -0.166, 2.311, 0.272, 0.397)
+      for (const u of [-2.976, -2.057, -1.156, 1.156, 2.057, 2.976]) pilaster(p, u, 0.479, 0.178, 2.914, 0.378)
+      p.add('block', rose[7], 0, 3.455, 0.029, 6.982, 0.168, 1.081)
+      p.add('block', rose[0], 0, 3.665, -0.068, 6.771, 0.347, 1.084)
+      for (let i = -12; i <= 12; i++) p.add('block', rose[3], i * 0.261, 3.706, 0.499, 0.174, 0.241, 0.15)
+      p.add('block', rose[7], 0, 3.918, 0.041, 7.096, 0.174, 1.188)
+      p.add('column', rose[5], 0, 4.812, 0.095, 1.656, 1.789, 1.656)
+      for (const sign of sides) {
+        for (const u of [1.731, 2.784]) pilaster(p, u * sign, 4.007, 0.268, 1.736, 0.338)
+        for (const u of [0.259, 0.708]) pilaster(p, u * sign, 4.007, 0.951 - u * 0.42, 1.718, 0.264)
+        p.add('block', rose[4], sign * 2.312, 5.721, 0.082, 1.676, 0.211, 0.994)
+        p.add('block', rose[7], sign * 2.152, 6.067, 0.091, 2.119, 0.213, 1.133, 0, -0.345 * sign)
+        p.add('block', rose[7], sign * 0.842, 4.278, 0.524, 1.843, 0.163, 0.281, 0, -0.387 * sign)
+      }
+      p.add('column', rose[7], 0, 5.844, 0.218, 2.119, 0.275, 2.119)
+      p.add('cone', rose[3], 0, 6.193, 0.218, 2.083, 0.664, 2.083)
+      p.add('column', rose[6], 0, 6.549, 0.212, 0.612, 0.21, 0.617)
+      jar(p, 0, 6.612, 0.199, 0.708, rose[7])
+      p.motion(
+        'Treasury key',
+        0,
+        1.874,
+        0.291,
+        p => {
+          p.scope(0, 0, 0, 0, p => spokes(p, 0.586, 6, brass, gold))
+          p.add('lens', 0x61ffed, 0, 0, 0.175, 0.276, 0.353, 0.252)
+        },
+        (g, t) => {
+          g.rotation.y = 0.716 * sin(t * 0.762)
+          g.position.y = 0.118 * sin(t * 1.367)
+        },
+      )
+      p.lamp(0x42ebed, 0, 1.84, 0.878, 11)
+      for (const sign of sides) p.lamp(0xff954f, 2.561 * sign, 3.916, 1.75, 12)
+    })
   })
   s.entrance(
     6.928,
@@ -509,7 +521,7 @@ function cistern(s: Survey) {
       'Nabatean water lift',
       0,
       2.041,
-      0.277,
+      2.071,
       p => {
         spokes(p, 1.821, 14, copper, brass)
         for (let j = 0; j < 14; j++) {
@@ -522,9 +534,9 @@ function cistern(s: Survey) {
         g.rotation.z = 0.284 * t
       },
     )
-    p.add('pipe', copper, 0, 2.041, -0.38, 0.173, 2.246, 0.173, 0, 0, PI / 2)
+    p.add('pipe', copper, 0, 2.041, 0.35, 0.173, 3.787, 0.173, 0, 0, PI / 2)
     for (const sign of sides) p.bar('pipe', iron, 0, 2.041, -1.451, 1.278 * sign, 0.128, -1.461, 0.139)
-    p.lamp(0x4af5e9, 0, 0.756, 1.439, 18, 8)
+    p.lamp(0x4af5e9, 0, 0.756, 2.625, 18, 8)
     for (let j = 0; j < 8; j++)
       p.add('metal', 0x85e2d9, 1.69 * sin(2.65 * j), 0.225, 1.3 + 0.46 * cos(4.614 * j), 0.374, 0.029, 0.031, 0.236 * cos(j))
   })

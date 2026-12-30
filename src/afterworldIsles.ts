@@ -71,26 +71,39 @@ function moor(s: Survey) {
   s.path(0.734, (p, i) => {
     const x = 0.062 * sin(i * 1.24)
     p.add('slab', i % 4 ? 0x736047 : 0x8e7657, x, -0.042, 0, 0.85 + 0.3 * sin(i), 0.053, 0.62, 0.27 * cos(i))
-    if (i % 3 !== 0) p.add('slab', i % 2 ? 0x656144 : 0x8d7259, (i % 2 ? 0.82 : -0.82) + x, -0.041, 0.087, 0.57, 0.047, 0.55, i)
+    if (i % 3 !== 0)
+      p.add('slab', i % 2 ? 0x656144 : 0x8d7259, (i % 2 ? 0.82 : -0.82) + x, -0.041, 0.087, 0.57, 0.047, 0.55, i)
   })
   s.head(6.6, 3.8, p => {
-    for (let i = 0; i < 19; i++) p.arc('rock', gneiss[i % 5], 0, 0, (turn * i) / 19, 1.25 + 0.15 * cos(i), 0.18, 0.785, 0.75, 0.99)
+    for (let i = 0; i < 19; i++)
+      p.arc('rock', gneiss[i % 5], 0, 0, (turn * i) / 19, 1.25 + 0.15 * cos(i), 0.18, 0.785, 0.75, 0.99)
     blade(p, -2.61, -0.335, 3.12, 3)
     blade(p, 2.426, -0.271, 2.51, 1)
     blade(p, 0, -0.483, 4.76, 4)
     for (const sign of sides) heather(p, 1.62 * sign, 1.02, 8)
-    // The survey crew lashed a split windsock to the long stone.
-    p.add('wood', tar, -0.726, 2.536, -0.05, 0.128, 5.27, 0.128)
-    for (let i = 0; i < 3; i++) p.add('wood', rope, -0.726, 2 + i * 0.74, -0.05, 0.17, 0.176, 0.17)
+    // The survey crew set the windsock low on the near side of the stones.
+    p.add('wood', tar, -1.785, 1.726, 1.034, 0.128, 3.599, 0.128)
+    for (let i = 0; i < 3; i++) p.add('wood', rope, -1.785, 1.297 + i * 0.72, 1.034, 0.17, 0.176, 0.17)
     p.motion(
       'Storm pennant',
-      -0.726,
-      5.08,
-      -0.05,
+      -1.785,
+      3.449,
+      1.034,
       p => {
         for (let j = 0; j < 7; j++) {
           const d = 0.427 - j * 0.038
-          p.add('drum', j % 2 ? bone : ruby, 0.128 + j * 0.251, -0.039 * j + 0.062 * sin(j), 0, d, 0.268, d, 0, -PI / 2 - 0.155)
+          p.add(
+            'drum',
+            j % 2 ? bone : ruby,
+            0.128 + j * 0.251,
+            -0.039 * j + 0.062 * sin(j),
+            0,
+            d,
+            0.268,
+            d,
+            0,
+            -PI / 2 - 0.155,
+          )
         }
       },
       (g, t) => {
@@ -150,33 +163,36 @@ function cut(s: Survey) {
       p.add('rock', i % 4 ? peat : 0x623725, (i - 7.5) * 0.464, 0.759, -0.35, 0.612, 1.437 + 0.26 * cos(i), 0.529)
     for (const sign of sides) {
       stack(p, 2.731 * sign, 0.794, 4 + Number(sign > 0))
-      for (const depth of sides) p.bar('wood', oak, 1.351 * sign, 0.026, 0.356 + depth * 0.825, 1.351 * sign, 3.459, 0.356, 0.226)
-      p.add('timber', rope, 1.351 * sign, 3.13, 0.356, 0.329, 0.495, 0.389)
+      for (const depth of sides)
+        p.bar('wood', oak, 1.351 * sign, 0.026, 0.827 + depth * 0.825, 1.351 * sign, 3.175, 0.827, 0.226)
+      p.add('timber', rope, 1.351 * sign, 2.846, 0.827, 0.329, 0.495, 0.389)
     }
-    p.add('pipe', iron, 0, 3.223, 0.365, 0.162, 3.861, 0.162, 0, PI / 2)
+    p.add('pipe', iron, 0, 2.939, 0.835, 0.162, 3.861, 0.162, 0, PI / 2)
     p.motion(
       'Peat windlass',
       0,
-      3.223,
-      0.364,
+      2.939,
+      0.835,
       p => {
         p.scope(1.829, 0, 0, PI / 2, p => spokes(p, 0.636, 8, brass, iron))
-        for (let i = 0; i < 14; i++) p.add('drum', i % 2 ? rope : oak, (i - 6.5) * 0.084, 0, 0, 0.575, 0.096, 0.575, 0, PI / 2)
+        for (let i = 0; i < 14; i++)
+          p.add('drum', i % 2 ? rope : oak, (i - 6.5) * 0.084, 0, 0, 0.575, 0.096, 0.575, 0, PI / 2)
       },
       (g, t) => {
         g.rotation.x = 0.972 * sin(t * 0.65)
       },
     )
-    for (const sign of sides) p.bar('pipe', rope, 0.414 * sign, 3.216, 0.633, 0.414 * sign, 1.281, 0.633, 0.044)
+    for (const sign of sides) p.bar('pipe', rope, 0.414 * sign, 2.932, 1.104, 0.414 * sign, 1.281, 1.104, 0.044)
     p.motion(
       'Carried peat',
       0,
       1.39,
-      0.659,
+      1.13,
       p => {
         p.add('timber', tar, 0, 0, 0, 1.158, 0.587, 0.778)
         for (let j = 0; j < 3; j++) p.add('timber', j === 1 ? oak : rope, 0, (j - 1) * 0.201, 0.382, 1.245, 0.124, 0.088)
-        for (let i = 0; i < 3; i++) p.add('timber', peat, (i - 1) * 0.33, 0.306, 0, 0.375, 0.264, 0.571, 0.093 * i, -0.107 * i)
+        for (let i = 0; i < 3; i++)
+          p.add('timber', peat, (i - 1) * 0.33, 0.306, 0, 0.375, 0.264, 0.571, 0.093 * i, -0.107 * i)
       },
       (g, t) => {
         g.position.y = 0.274 * sin(t * 0.65)
@@ -221,33 +237,36 @@ function orrery(s: Survey) {
       blade(p, 2.646 * sign, 1.53, 1.824, 2)
       heather(p, 3.234 * sign, 1.799, 5)
     }
-    for (let i = 0; i < 3; i++)
-      p.add('column', i === 1 ? brass : 0x615445, 0, 0.1 + 0.208 * i, 0, 4.33 - 0.58 * i, 0.244, 4.33 - 0.58 * i)
-    p.add('column', copper, 0, 1.524, 0, 0.362, 2.095, 0.362)
-    p.add('ring', brass, 0, 2.641, 0, 4.108, 4.108, 4.108, 0.084, 0.013, -0.452)
-    p.add('lens', 0xffc472, 0, 2.641, 0, 0.756, 0.756, 0.756)
-    p.lamp(0xffb565, 0, 2.715, 0, 31, 9)
-    p.motion(
-      'Metonic calendar',
-      0,
-      2.641,
-      0,
-      p => {
-        p.add('ring', gold, 0, 0, 0, 3.458, 3.458, 3.458, 0, 0, PI / 2)
-        p.add('ring', copper, 0, 0, 0, 2.28, 2.28, 2.28, 0, 0, -0.281)
-        for (let i = 0; i < 19; i++)
-          p.arc('drum', i % 3 === 0 ? gold : bronze, 0, 0, (i * turn) / 19, 1.638, 0, 0.108, 0.216, 0.108)
-        p.add('drum', bone, 0, 0.022, 1.637, 0.297, 0.394, 0.297)
-        p.add('drum', copper, 0, 0.022, -1.637, 0.259, 0.349, 0.259)
-      },
-      (g, t) => {
-        g.rotation.set(0.528 + 0.262 * sin(0.184 * t), 0.326 * t, 0.219, 'ZXY')
-      },
-    )
+    p.mount(1.176, 0.76, p => {
+      for (let i = 0; i < 3; i++)
+        p.add('column', i === 1 ? brass : 0x615445, 0, 0.1 + 0.208 * i, 0, 4.33 - 0.58 * i, 0.244, 4.33 - 0.58 * i)
+      p.add('column', copper, 0, 1.524, 0, 0.362, 2.095, 0.362)
+      p.add('ring', brass, 0, 2.641, 0, 4.108, 4.108, 4.108, 0.084, 0.013, -0.452)
+      p.add('lens', 0xffc472, 0, 2.641, 0, 0.756, 0.756, 0.756)
+      p.lamp(0xffb565, 0, 2.715, 0, 31, 9)
+      p.motion(
+        'Metonic calendar',
+        0,
+        2.641,
+        0,
+        p => {
+          p.add('ring', gold, 0, 0, 0, 3.458, 3.458, 3.458, 0, 0, PI / 2)
+          p.add('ring', copper, 0, 0, 0, 2.28, 2.28, 2.28, 0, 0, -0.281)
+          for (let i = 0; i < 19; i++)
+            p.arc('drum', i % 3 === 0 ? gold : bronze, 0, 0, (i * turn) / 19, 1.638, 0, 0.108, 0.216, 0.108)
+          p.add('drum', bone, 0, 0.022, 1.637, 0.297, 0.394, 0.297)
+          p.add('drum', copper, 0, 0.022, -1.637, 0.259, 0.349, 0.259)
+        },
+        (g, t) => {
+          g.rotation.set(0.528 + 0.262 * sin(0.184 * t), 0.326 * t, 0.219, 'ZXY')
+        },
+      )
+    })
   })
   s.entrance(5.96, 4.247, p => {
     for (const sign of sides) blade(p, 1.742 * sign, -0.368, 3.568, 2 + sign)
-    for (let j = 0; j < 9; j++) p.add('slab', gneiss[j % 5], (j - 4) * 0.483, 0.202, 0.925, 0.546, 0.445, 0.655, 0.052 * cos(j))
+    for (let j = 0; j < 9; j++)
+      p.add('slab', gneiss[j % 5], (j - 4) * 0.483, 0.202, 0.925, 0.546, 0.445, 0.655, 0.052 * cos(j))
     line(p, brass, -1.882, 2.831, -0.232, 1.812, 2.613, -0.232, 0.721)
     p.add('lens', 0xffda73, 0, 1.98, -0.206, 0.229, 0.34, 0.237)
     p.lamp(0xffc871, 0, 1.98, 0.182, 11)

@@ -41,7 +41,17 @@ function roof(p: Mason, x: number, z: number, y: number, w: number, d: number) {
     p.add('block', rust, x, y, z + sign * d * 0.25, w, 0.174, d * 0.594, 0, 0, 0.543 * sign)
     for (let i = 0; i < tiles; i++) {
       const u = x + w * ((i + 0.5) / tiles - 0.5)
-      p.bar('pipe', i % 3 ? tile : 0x98391f, u, y + d * 0.151 + 0.133, z, u, y - d * 0.151 + 0.133, z + d * 0.506 * sign, 0.126)
+      p.bar(
+        'pipe',
+        i % 3 ? tile : 0x98391f,
+        u,
+        y + d * 0.151 + 0.133,
+        z,
+        u,
+        y - d * 0.151 + 0.133,
+        z + d * 0.506 * sign,
+        0.126,
+      )
     }
   }
   p.add('pipe', rust, x, y + d * 0.151 + 0.139, z, 0.214, w + 0.16, 0.214, 0, PI / 2)
@@ -71,7 +81,7 @@ function bastion(p: Mason, x: number, z: number, h: number, hat: boolean) {
 }
 
 function rampart(s: Survey) {
-  flagstones(s, 0x897552, 0xa48c65, mortar)
+  flagstones(s, 0xb9a890, 0xd5c4a0, mortar)
   s.head(9.074, 4.627, p => {
     for (const sign of sides) {
       bastion(p, sign * 2.961, -0.573, 4.261 + sign * 0.273, true)
@@ -198,7 +208,7 @@ function abbey(s: Survey) {
           x = 1.043 * sin(a),
           y = 1.043 * cos(a)
         p.add('ring', quartz, x, y, 0.169, 0.667, 1.224, 2.541, 0, -a)
-        p.add('lens', j % 2 ? 0xb44a55 : 0x296974, x, y, 0.091, 0.552, 1.069, 0.191, 0, -a)
+        p.add('lens', j % 2 ? 0xd6515b : 0x287a91, x, y, 0.091, 0.552, 1.069, 0.191, 0, -a)
       }
       p.add('ring', brass, 0, 0, 0.089, 0.977, 0.977, 2.311)
       p.add('lens', honey, 0, 0, 0.083, 0.696, 0.696, 0.219)
@@ -266,46 +276,70 @@ function beacon(s: Survey) {
     }
   })
   s.head(6.771, 5.341, p => {
-    p.add('column', mortar, 0, 0.296, -0.312, 4.291, 0.638, 4.291)
-    p.add('taper', quartz, 0, 2.448, -0.312, 3.599, 4.269, 3.599)
-    for (const y of [2.463, 3.073]) {
-      const w = 3.662 - (y - 0.488) * 0.438
-      p.model('Lightkeeper stripe', () => new T.CylinderGeometry(0.46, 0.5, 1, 14), 'stone', ruby, 0, y, -0.312, w, 0.397, w)
-    }
-    p.add('timber', tar, 0, 1.219, 1.457, 0.986, 1.632, 0.194, 0, 0, -0.196)
+    // A low harbour light on a stone breakwater. Keep the lamp and its
+    // brass Fresnel rings in view from the lens controls on the jetty.
+    p.add('column', mortar, 0, 0.027, -0.414, 5.117, 0.246, 4.517)
     for (const sign of sides) {
-      p.add('block', mortar, 0.542 * sign, 1.237, 1.373, 0.149, 1.684, 0.227, 0, 0, -0.196)
-      p.add('metal', iron, 0, 1.196 + 0.456 * sign, 1.573 - 0.091 * sign, 0.949, 0.106, 0.064)
+      p.add('rock', mortar, sign * 1.198, 0.267, -1.352, 2.393, 1.491, 1.964)
+      p.add('rock', chalk, sign * 2.309, 0.298, 0.969, 1.219, 1.261, 1.538)
     }
-    p.add('block', chalk, 0, 2.117, 1.261, 1.513, 0.212, 0.431)
-    p.add('ball', brass, 0.326, 1.279, 1.557, 0.129, 0.135, 0.153)
-    p.add('block', mortar, 0, 0.459, 1.547, 1.511, 0.312, 0.741)
-    p.add('block', chalk, 0, 0.203, 2.046, 1.673, 0.303, 0.391)
-    p.add('drum', pitch, 0, 4.292, -0.312, 3.079, 0.312, 3.079)
-    for (let j = 0; j < 10; j++) {
-      const a = (j * turn) / 10
-      p.arc('pipe', pitch, 0, -0.312, a, 1.44, 4.742, 0.074, 0.737, 0.074)
-      if (j % 2 === 0) p.arc('pipe', iron, 0, -0.312, a, 0.96, 5.311, 0.117, 1.759, 0.12)
-    }
-    p.add('ring', iron, 0, 5.065, -0.312, 3.046, 3.046, 1.508, 0, 0, PI / 2)
-    p.add('cone', rust, 0, 6.352, -0.312, 2.667, 0.862, 2.667)
-    p.add('drum', pitch, 0, 6.012, -0.312, 2.424, 0.206, 2.424)
-    p.add('ball', gold, 0, 6.826, -0.312, 0.372, 0.379, 0.372)
-    p.motion(
-      'Fresnel lens',
-      0,
-      5.183,
-      -0.312,
-      p => {
-        p.add('lens', 0xfffcd3, 0, 0, 0, 1.079, 1.127, 1.098)
-        for (let j = 0; j < 9; j++) p.add('drum', brass, 0, (j - 4) * 0.123, 0, 1.43, 0.047, 1.428)
-        p.add('lens', honey, 0, 0, 0.647, 0.716, 1.284, 0.521)
-        p.lamp(0xffc368, 0, 0, 1.853, 23, 10)
-      },
-      (g, t) => {
-        g.rotation.y = t * 0.756
-      },
-    )
+    p.mount(1.295, 0.597, p => {
+      p.add('column', mortar, 0, 0.296, -0.312, 4.291, 0.638, 4.291)
+      p.add('taper', quartz, 0, 2.448, -0.312, 3.599, 4.269, 3.599)
+      for (const y of [2.463, 3.073]) {
+        const w = 3.662 - (y - 0.488) * 0.438
+        p.model(
+          'Lightkeeper stripe',
+          () => new T.CylinderGeometry(0.46, 0.5, 1, 14),
+          'stone',
+          ruby,
+          0,
+          y,
+          -0.312,
+          w,
+          0.397,
+          w,
+        )
+      }
+      p.add('timber', tar, 0, 1.219, 1.457, 0.986, 1.632, 0.194, 0, 0, -0.196)
+      for (const sign of sides) {
+        p.add('block', mortar, 0.542 * sign, 1.237, 1.373, 0.149, 1.684, 0.227, 0, 0, -0.196)
+        p.add('metal', iron, 0, 1.196 + 0.456 * sign, 1.573 - 0.091 * sign, 0.949, 0.106, 0.064)
+      }
+      p.add('block', chalk, 0, 2.117, 1.261, 1.513, 0.212, 0.431)
+      p.add('drum', brass, 0.326, 1.279, 1.557, 0.128, 0.163, 0.128, 0, 0, PI / 2)
+      p.add('block', mortar, 0, 0.459, 1.547, 1.511, 0.312, 0.741)
+      p.add('block', chalk, 0, 0.203, 2.046, 1.673, 0.303, 0.391)
+      p.add('drum', pitch, 0, 4.292, -0.312, 3.079, 0.312, 3.079)
+      for (let j = 0; j < 10; j++) {
+        const a = (j * turn) / 10
+        p.arc('pipe', pitch, 0, -0.312, a, 1.44, 4.742, 0.074, 0.737, 0.074)
+        if (j % 2 === 0) p.arc('pipe', iron, 0, -0.312, a, 0.96, 5.311, 0.117, 1.759, 0.12)
+      }
+      p.add('ring', iron, 0, 5.065, -0.312, 3.046, 3.046, 1.508, 0, 0, PI / 2)
+      p.add('cone', rust, 0, 6.352, -0.312, 2.667, 0.862, 2.667)
+      p.add('drum', pitch, 0, 6.012, -0.312, 2.424, 0.206, 2.424)
+      p.add('drum', pitch, 0, 6.737, -0.312, 0.457, 0.138, 0.457)
+      p.add('pipe', gold, 0, 6.936, -0.312, 0.243, 0.351, 0.243)
+      // Only the lamp and its reflector turn. The concentric prism bands
+      // belong to the stationary gallery and batch with its handrail.
+      for (let j = 0; j < 9; j++)
+        p.add('drum', brass, 0, 5.183 + (j - 4) * 0.123, -0.312, 1.43, 0.047, 1.428)
+      p.motion(
+        'Fresnel lens',
+        0,
+        5.183,
+        -0.312,
+        p => {
+          p.add('lens', 0xfffcd3, 0, 0, 0, 1.079, 1.127, 1.098)
+          p.add('lens', honey, 0, 0, 0.647, 0.716, 1.284, 0.521)
+          p.lamp(0xffc368, 0, 0, 1.853, 23, 10)
+        },
+        (g, t) => {
+          g.rotation.y = t * 0.756
+        },
+      )
+    })
     for (const sign of sides) p.add('rock', mortar, 2.183 * sign, 0.179, 0.311, 2.064, 1.334, 2.492)
   })
   s.entrance(5.374, 4.188, p => keeper(p), -0.176)
@@ -520,11 +554,12 @@ function theatre(s: Survey) {
       p.add('metal', brass, sign * 2.804, 1.982, 0.727, 1.903, 0.113, 0.171, 0, -0.167 * sign)
       p.add('pipe', gold, sign * 2.276, 1.726, 0.801, 0.091, 0.641, 0.099)
       p.add('ball', gold, sign * 2.276, 1.414, 0.801, 0.217, 0.328, 0.215)
+      p.add('pipe', brass, sign * 1.097, 3.832, 1.163, 0.037, 1.591, 0.039)
       p.motion(
         sign === 1 ? 'Comedy' : 'Tragedy',
         sign * 1.097,
-        2.681,
-        -0.077,
+        2.239,
+        1.163,
         p => mask(p, sign),
         (g, t) => {
           g.rotation.y = 0.345 * sin(0.785 * t + 0.671 * sign)
@@ -533,6 +568,10 @@ function theatre(s: Survey) {
         },
       )
       p.lamp(0xff9d48, sign * 1.579, 2.291, 1.438, 8.9)
+    }
+    for (let j = -5; j <= 5; j++) {
+      p.add('metal', night, j * 0.469, 0.392, 1.711, 0.216, 0.132, 0.24)
+      p.add('lens', honey, j * 0.469, 0.451, 1.717, 0.152, 0.128, 0.167)
     }
     p.add('block', marble, 0, 4.836, 0, 8.998, 0.523, 2.717)
     p.add('block', gold, 0, 4.797, 1.398, 8.974, 0.137, 0.107)
@@ -569,55 +608,58 @@ function tideclock(s: Survey) {
   })
   s.head(8.736, 5.228, p => {
     p.add('block', mortar, 0, 0.133, -0.431, 7.625, 0.481, 3.283)
-    p.add('block', jade, 0, 2.486, -0.863, 5.132, 4.626, 1.276)
-    for (const sign of sides) {
-      const x = sign * 2.811
-      p.add('block', marble, x, 2.679, -0.542, 0.618, 5.451, 1.721)
-      p.add('block', ivory, x, 5.273, -0.562, 0.891, 0.282, 2.017)
-      p.add('ball', brass, x, 5.681, -0.551, 0.641, 0.703, 0.646)
-      p.add('column', ivory, x, 2.037, 0.381, 0.531, 4.128, 0.534)
-      p.add('drum', gold, x, 4.081, 0.381, 0.737, 0.245, 0.701)
-      p.add('drum', gold, x, 0.47, 0.381, 0.771, 0.332, 0.764)
-      p.add('block', mortar, sign * 3.511, 1.19, -0.794, 1.163, 2.462, 1.384)
-      p.add('lens', honey, sign * 3.502, 2.73, -0.749, 0.387, 0.741, 0.433)
-    }
-    p.add('block', ivory, 0, 5.071, -0.729, 5.109, 0.276, 1.473)
-    p.add('drum', night, 0, 2.669, 0.024, 4.863, 0.352, 4.863, 0, 0, PI / 2)
-    p.add('ring', brass, 0, 2.669, 0.219, 4.892, 4.892, 4.247)
-    p.add('ring', copper, 0, 2.669, 0.268, 3.818, 3.818, 3.437)
-    for (let j = 0; j < 24; j++) {
-      const a = (j * turn) / 24
-      p.add(
-        'metal',
-        j % 3 ? ivory : gold,
-        2.097 * sin(a),
-        2.669 + 2.097 * cos(a),
-        0.261,
-        j % 3 ? 0.062 : 0.158,
-        j % 3 ? 0.246 : 0.37,
-        0.129,
+    p.mount(1.009, 0.805, p => {
+      p.add('block', jade, 0, 2.486, -0.863, 5.132, 4.626, 1.276)
+      for (const sign of sides) {
+        const x = sign * 2.811
+        p.add('block', marble, x, 2.679, -0.542, 0.618, 5.451, 1.721)
+        p.add('block', ivory, x, 5.273, -0.562, 0.891, 0.282, 2.017)
+        p.add('ball', brass, x, 5.681, -0.551, 0.641, 0.703, 0.646)
+        p.add('column', ivory, x, 2.037, 0.381, 0.531, 4.128, 0.534)
+        p.add('drum', gold, x, 4.081, 0.381, 0.737, 0.245, 0.701)
+        p.add('drum', gold, x, 0.47, 0.381, 0.771, 0.332, 0.764)
+        p.add('block', mortar, sign * 3.511, 1.19, -0.794, 1.163, 2.462, 1.384)
+        p.add('lens', honey, sign * 3.502, 2.73, -0.749, 0.387, 0.741, 0.433)
+      }
+      p.add('block', ivory, 0, 5.071, -0.729, 5.109, 0.276, 1.473)
+      p.add('drum', night, 0, 2.669, 0.024, 4.863, 0.352, 4.863, 0, 0, PI / 2)
+      p.add('ring', brass, 0, 2.669, 0.219, 4.892, 4.892, 4.247)
+      p.add('ring', copper, 0, 2.669, 0.268, 3.818, 3.818, 3.437)
+      for (let j = 0; j < 24; j++) {
+        const a = (j * turn) / 24
+        p.add(
+          'metal',
+          j % 3 ? ivory : gold,
+          2.097 * sin(a),
+          2.669 + 2.097 * cos(a),
+          0.261,
+          j % 3 ? 0.062 : 0.158,
+          j % 3 ? 0.246 : 0.37,
+          0.129,
+          0,
+          -a,
+        )
+      }
+      p.motion(
+        'Tidal clock',
         0,
-        -a,
+        2.669,
+        0.524,
+        p => {
+          spokes(p, 1.529, 8, brass, gold)
+          p.add('drum', jade, 0, 0, 0.04, 1.819, 0.155, 1.819, 0, 0, PI / 2)
+          p.add('lens', 0x61dfec, 0, 0, 0.147, 0.588, 0.591, 0.329)
+          p.add('metal', gold, 0, 0.783, 0.221, 0.143, 2.422, 0.089)
+          for (const sign of sides)
+            p.bar('metal', gold, 0.197 * sign, 1.756, 0.226, 0, 2.179, 0.226, 0.126, 0.097)
+          p.add('lens', 0xddd8c9, 1.367, 0, 0.151, 0.553, 0.546, 0.542)
+          p.add('lens', honey, -1.389, 0, 0.156, 0.569, 0.563, 0.569)
+        },
+        (g, t) => {
+          g.rotation.z = -t * 0.152
+        },
       )
-    }
-    p.motion(
-      'Tidal clock',
-      0,
-      2.669,
-      0.524,
-      p => {
-        spokes(p, 1.529, 8, brass, gold)
-        p.add('drum', jade, 0, 0, 0.04, 1.819, 0.155, 1.819, 0, 0, PI / 2)
-        p.add('lens', 0x61dfec, 0, 0, 0.147, 0.588, 0.591, 0.329)
-        p.add('metal', gold, 0, 0.783, 0.221, 0.143, 2.422, 0.089)
-        p.add('bud', gold, 0, 1.984, 0.243, 0.391, 0.608, 0.15)
-        p.add('ball', ivory, 1.367, 0, 0.151, 0.553, 0.546, 0.542)
-        p.add('lens', honey, -1.389, 0, 0.156, 0.569, 0.563, 0.569)
-      },
-      (g, t) => {
-        g.rotation.z = -t * 0.152
-      },
-    )
+    })
     waterline(p, 0, 1.743, 6.263, 1.36, 0x196771)
     p.add('block', ivory, 0, 0.044, 2.401, 6.934, 0.201, 0.287)
     p.lamp(0x71dbe4, 0, 1.344, 1.211, 14)

@@ -31,21 +31,60 @@ function landing(s: Survey) {
         }
         break
       case 1:
+        // Ventilation grilles run down the sides of the refuge's entrance.
+        for (let j = -2; j <= 2; j++) {
+          const end = Math.abs(j) === 2
+          p.add('block', end ? 0xb88455 : 0x966942, 0, -0.058, j * 0.841, end ? 3.952 : 2.448, 0.081, 0.824)
+        }
+        for (const sign of sides) {
+          const x = 1.596 * sign
+          p.add('block', 0x261d1e, x, -0.069, 0, 0.697, 0.079, 2.519)
+          for (let j = -4; j <= 4; j++) p.add('block', 0x50443e, x, -0.043, 0.276 * j, 0.696, 0.055, 0.129)
+          for (const i of sides) p.add('block', 0xd8af81, x + 0.337 * i, -0.04, 0, 0.052, 0.052, 2.503)
+          p.add('block', 0xc98d51, 2.171 * sign, -0.058, 0, 0.386, 0.081, 2.503)
+        }
+        break
       case 3:
-      case 4:
-      case 5: {
-        const pavement = index === 1 ? 0x966942 : index === 3 ? 0x88755e : index === 4 ? 0x414051 : 0xa06045
-        const base = index === 1 ? 0xc98d51 : index === 3 ? 0xb9a892 : index === 4 ? 0xd5b890 : 0xe7a475
-        const band = index === 4 || index === 5 ? 0x277870 : 0x584538
-        p.add('column', pavement, 0, -0.071, 0, 4.758, 0.095, 4.758)
+        p.add('column', 0x88755e, 0, -0.071, 0, 4.758, 0.095, 4.758)
         for (let i = 0; i < 14; i++) {
           const a = ((i + 0.5) * turn) / 14
-          p.arc('block', i % 2 || index === 1 ? base : band, 0, 0, a, 2.088, -0.049, 0.896, 0.066, 0.328)
-          if (index !== 1)
-            p.add('metal', index === 3 ? brass : gold, 1.814 * sin(a), -0.029, 1.814 * cos(a), 0.149, 0.033, 0.149, a + PI / 4)
+          p.arc('block', i % 2 ? 0xb9a892 : 0x584538, 0, 0, a, 2.088, -0.049, 0.896, 0.066, 0.328)
+          p.add('metal', brass, 1.814 * sin(a), -0.029, 1.814 * cos(a), 0.149, 0.033, 0.149, a + PI / 4)
+        }
+        break
+      case 4: {
+        // A terrazzo carpet with dark marble corners and brass inlay.
+        const marble = phase === 1 ? 0x285751 : phase === 2 ? 0x783c45 : 0x293f5d
+        for (let i = -2; i <= 2; i++)
+          for (let j = -2; j <= 2; j++) {
+            const edge = Math.max(Math.abs(i), Math.abs(j)) === 2
+            const tile = !edge ? 0xa9997e : (i + j) % 2 ? 0xdec7a3 : marble
+            p.add('block', tile, i * 0.863, -0.058, j * 0.863, 0.852, 0.081, 0.852)
+          }
+        for (const sign of sides) {
+          p.add('metal', brass, sign * 2.177, -0.035, 0, 0.057, 0.043, 4.404)
+          p.add('metal', brass, 0, -0.035, sign * 2.177, 4.291, 0.043, 0.057)
+          for (const k of sides) p.add('metal', gold, sign * 1.726, -0.029, k * 1.726, 0.275, 0.036, 0.275, PI / 4)
         }
         break
       }
+      case 5:
+        // Narrow blue courses draw water from the carved cistern.
+        for (let i = -3; i <= 3; i++) {
+          const width = Math.abs(i) < 3 ? 2.414 : 2.096
+          p.add('block', i % 2 ? 0xb27250 : 0xb97650, 0, -0.06, i * 0.626, width, 0.084, 0.613)
+        }
+        for (const sign of sides) {
+          p.add('metal', 0x277870, sign * 1.334, -0.04, 0, 0.211, 0.046, 3.132)
+          for (const k of sides) {
+            p.add('block', 0xedb487, sign * 1.354, -0.055, k * 1.789, 0.577, 0.084, 0.429)
+            p.add('metal', brass, sign * 1.334, -0.037, k * 1.471, 0.218, 0.052, 0.098)
+          }
+          for (let j = -1; j <= 1; j++)
+            p.add('block', j ? 0xd89066 : 0xca7958, 1.823 * sign, -0.057, j * 1.041, j ? 0.706 : 0.693, 0.083, 1.022)
+          p.add('block', 0xe7a475, 2.314 * sign, -0.057, 0, 0.232, 0.084, 1.52)
+        }
+        break
       case 2:
         for (let i = -2; i <= 2; i++)
           for (let j = -2; j <= 2; j++) {
