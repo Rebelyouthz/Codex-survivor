@@ -257,16 +257,8 @@
   }
 }
 .scene-name .talker.elias {
-  display: grid;
-  place-items: center;
   aspect-ratio: 1;
-  background: repeating-linear-gradient(#0b2429, #0b2429 3px, #173539 4px);
-  color: #89ecdc;
-}
-.scene-name .talker.elias::before {
-  content: 'E';
-  font: bold 26px Georgia;
-  text-shadow: 0 0 12px #61e1ed;
+  background: #102533 url('/art/elias.svg') center / cover no-repeat;
 }
 
 .sector-map .survey-plot {

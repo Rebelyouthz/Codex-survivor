@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { onWatch } from './voyage.ts'
+import type { Campaign } from './campaign.ts'
+import type { CrewVisitor } from './crewVisitor.ts'
 import { Pattern } from './livRig.ts'
 import { SKILL_TREE } from './campLayout.ts'
 import { ELIAS_FIRE, INEZ_STALL, SERA_DESK, SERA_FIRE, inezSpot, seraSpot } from './campPeople.ts'
@@ -6,7 +9,7 @@ import { BUILDINGS } from './progression.ts'
 
 type Resident = 'Sera' | 'Elias' | 'Inez'
 type Point = { x: number; y: number }
-type Profile = { memories: readonly string[]; buildings: { home: number; hearth: number; shop?: number } }
+type Profile = { campaign?: Campaign; memories: readonly string[]; buildings: { home: number; hearth: number; shop?: number } }
 const { smoothstep, clamp, damp } = T.MathUtils
 const { sin, cos } = Math
 const copper: [number, number, number] = [0xe8a04f, .5, .15]
@@ -315,6 +318,26 @@ export class CampResidents {
   private sera?: Villager
   private elias?: Villager
   private inez?: Villager
+  private visitor?: CrewVisitor
+  private loading = false
+  private retryAt = 0
+
+  private watch(index: number | undefined, t: number, hero: Point, reduced: boolean) {
+    if (this.visitor) {
+      this.visitor.update(index, t, hero, reduced)
+      return
+    }
+    if (index === undefined || this.loading || t < this.retryAt) return
+    this.loading = true
+    void import('./crewVisitor.ts').then(({ CrewVisitor }) => {
+      this.visitor = new CrewVisitor(this.root)
+      this.loading = false
+    }, () => {
+      // Retry at most twice a minute when the device is offline.
+      this.retryAt = t + 30
+      this.loading = false
+    })
+  }
 
   constructor(scene: T.Object3D) {
     this.root.name = 'Chalk Quarry • residents'
@@ -329,6 +352,7 @@ export class CampResidents {
       return
     }
     this.root.visible = true
+    this.watch(onWatch(profile.campaign), seconds, hero, reducedMotion)
     const bench = profile.buildings.hearth >= BUILDINGS.hearth.phases.length
     this.sera ??= new Villager('Sera', this.root)
     this.inez ??= new Villager('Inez', this.root)

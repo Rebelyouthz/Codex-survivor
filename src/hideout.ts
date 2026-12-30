@@ -527,7 +527,7 @@ export class HideoutPanel {
     root.addEventListener('click', () => this.coach())
   }
 
-  visit(station: Building, comparisonId?: string) {
+  visit(station: Building, comparisonId?: string, passenger?: number) {
     if (!this.progression.buildInfo(station).completed) return
     const comparison = station === 'stash' && comparisonId
       ? this.progression.state.inventory.items.find(item => item.id === comparisonId)
@@ -565,8 +565,8 @@ export class HideoutPanel {
       this.modTarget = this.progression.state.inventory.items.find((i) => i.kind === 'katana')?.id ?? ''
     }
     this.select(
-      station === 'home' ? 'character' : lesson ? 'mods' : this.tabs()[0],
-      first && !this.coached ? BUILDING_DESCRIPTION[station] : '',
+      station === 'home' ? (passenger === undefined ? 'character' : 'homestead') : lesson ? 'mods' : this.tabs()[0],
+      first && !this.coached ? BUILDING_DESCRIPTION[station] : '', passenger,
     )
   }
 
@@ -611,9 +611,12 @@ export class HideoutPanel {
     this.select('improve')
   }
 
-  select(tab: Tab, message = '') {
+  select(tab: Tab, message = '', passenger?: number) {
     if (!this.tabs().includes(tab) || !this.progression.buildInfo(this.station).completed) return
-    if (tab === 'homestead') this.cabin.keepsake = undefined
+    if (tab === 'homestead') {
+      this.cabin.keepsake = this.cabin.meeting = passenger
+      this.cabin.shelfTop = this.cabin.scroll = 0
+    }
     if (this.activeTab !== tab) {
       if (tab === 'mods' && (this.activeTab === 'guns' || this.activeTab === 'arsenal')) {
         const { items, equipped } = this.progression.state.inventory

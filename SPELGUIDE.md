@@ -23,6 +23,8 @@ Every first rescue earns a permanent keepsake, a workshop part and an extra reli
 
 ### Lessons at the jetty
 
+Look for the lantern on the mill bank. The newest rescue takes the first watch there. Another passenger takes over when you return from a qualifying field trip, even if you fell. Open **Camp** and tap the portrait marked **Jetty** to find them. Tap the hand beside them to open their lesson. The watch changes independently of what you pack.
+
 Pick a keepsake in the case and tap the rescued passenger's portrait. Carry it on a campaign or voyage to work on that person's lesson. Your progress comes back even after a defeat. Once you finish, choose one of two effects for the item. Switching is free and does not change your cabin room bonus.
 
 | Teacher | While carrying their keepsake | Alternative effect |

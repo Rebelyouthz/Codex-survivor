@@ -4307,7 +4307,8 @@ export class Actors {
     const stride = this.walk(dt, heading)
     this.flourish = Math.max(0, this.flourish - dt * 3.8)
     this.plunge = Math.max(0, this.plunge - dt * 4.5)
-    this.placeHero(player.x, player.y, player.z, weapon)
+    const resting = sim.inCamp && this.stand.weight === 0
+    this.placeHero(player.x, player.y, player.z, resting ? undefined : weapon)
     if (this.stand.weight > 0) {
       const { root } = this.hero.rig, { stand } = this
       const dx = stand.x - player.x, dy = stand.y - player.y
@@ -4325,6 +4326,14 @@ export class Actors {
       const lift = sim.perimeter ? bridgeHeight(pivot.x, pivot.z) : tepeHeight(pivot.x, pivot.z)
       pivot.y += lift
       this.heroShadow.position.y += lift
+    }
+    // No target or drawn weapon around the fire. Use the same unarmed walk
+    // as the introduction. Station previews and the gathering tool take over.
+    if (resting && this.heldPreview === undefined) {
+      this.reticle.visible = this.aimTip.visible = this.guard.visible = false
+      this.hero.rig.pose({ time: sim.elapsed, ...stride })
+      this.trail.update(this.hero.rig.right, dt, false)
+      return
     }
     if (this.heldPreview !== undefined) {
       this.hero.weapon.visible = false

@@ -1,4 +1,4 @@
-import { bookTitle, carried, crossingThreat, keepsakes, page as blankPage, pageRecord, rescued, souvenirEffect, voyageIndex } from './voyage.ts'
+import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, souvenirEffect, voyageIndex } from './voyage.ts'
 import { sites, voyageSites } from './voyageSites.ts'
 import { activeHome } from './homestead.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
@@ -11,7 +11,8 @@ import { WeaveTree, atWeave } from './weaveTree.ts'
 import { CampResidents } from './campResidents.ts'
 import { seraLesson, fieldAdvice } from './seraLesson.ts'
 import type { RingImpact } from './ringbreaker.ts'
-import { campPeople, conversationSpot, eliasScene, inezSpot, ELIAS_FIRE, SERA_FIRE, SERA_DESK, INEZ_STALL } from './campPeople.ts'
+import { crewNames } from './crewLessons.ts'
+import { campPeople, CREW_SPOT, conversationSpot, eliasScene, inezSpot, ELIAS_FIRE, SERA_FIRE, SERA_DESK, INEZ_STALL } from './campPeople.ts'
 import { SKILL_SPOT } from './campLayout.ts'
 import { CampBearing } from './campBearing.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
@@ -1661,7 +1662,10 @@ function campContacts() {
   const people = campPeople(progression.state)
   return '<div class="camp-contacts" aria-label="Find people">' + people.map(person => {
     const active = surveyBook.visiting && surveyBook.focus?.anchor === person.spot
-    const portrait = person.name === 'Wanderer'
+    const guest = person.spot === CREW_SPOT ? onWatch(progression.state.campaign) : undefined
+    const portrait = guest !== undefined
+      ? '<span class="contact-seal" data-passenger="' + guest + '">' + lootIcon('voyage-' + guest) + '</span>'
+      : person.name === 'Wanderer'
       ? '<span class="contact-seal">' + stationLogo('shop') + '</span>'
       : '<span class="talker ' + person.name.toLowerCase() + '"></span>'
     return `<button data-person="${person.name}" aria-pressed="${active}"
@@ -1744,16 +1748,20 @@ function campDirectory() {
       '<button class="secondary" data-action="close">Back</button></div>',
     true,
   )
+  const guest = modalContent.querySelector<HTMLElement>('.camp-contacts [data-passenger]')
+  if (guest) void import('./crewPortraits.ts').then(({ crewPortrait }) => {
+    if (guest.isConnected) guest.innerHTML = crewPortrait(Number(guest.dataset.passenger))
+  }, () => { /* Keep their keepsake as the offline badge. */ })
 }
 
-function visit(station: Building, comparisonId?: string) {
+function visit(station: Building, comparisonId?: string, passenger?: number) {
   if (!progression.buildInfo(station).completed) return
   controller.setEnabled(false)
   panelOpen = true
   camp.hidden = false
   returnStation = undefined
   stationHeader(station)
-  hideout.visit(station, comparisonId)
+  hideout.visit(station, comparisonId, passenger)
 }
 
 let returnStation: ReturnType<typeof hideout.checkpoint> | undefined
@@ -5159,6 +5167,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const person = field.camp ? conversationSpot(p, progression.state) : undefined
   const sera = person === SERA_FIRE || person === SERA_DESK
   const elias = person === ELIAS_FIRE
+  const guest = person === CREW_SPOT ? onWatch(progression.state.campaign) : undefined
   const departing = field.camp && sim?.inCamp && atDeparture(p)
   const isTrader = person === TRADE_POST || person === INEZ_STALL
   const machine = field.camp && progression.state.hero.level >= artifactGate && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
@@ -5176,7 +5185,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (person && interact && !needRelease) {
     needRelease = true
     if (surveyBook.focus?.anchor === person && !endVisit()) surveyBook.clear()
-    if (elias) talkToElias()
+    if (guest !== undefined) {
+      if (progression.buildInfo('home').completed) visit('home', undefined, guest)
+      else {
+        showTheWay('home')
+        toast(crewNames[guest] + ' · Finish the Cabin to study together')
+      }
+    } else if (elias) talkToElias()
     else if (sera) talkToSera(p)
     else if (progression.state.memories.includes('trader')) trader()
     else playScene('trader', trader)
@@ -5357,6 +5372,10 @@ function updateField(p: Location, dt: number, interact: boolean) {
   } else if (sera) {
     changeText('work-title', person === SERA_FIRE ? 'Sera · Fire pit' : 'Sera · Study')
     changeText('work-info', pressHint() + ' · Talk and plan')
+  } else if (guest !== undefined) {
+    changeText('work-title', crewNames[guest] + ' · Jetty')
+    changeText('work-info', pressHint() + (progression.buildInfo('home').completed
+      ? ' · ' + keepsakes[guest][0] + ' lesson' : ' · Track Cabin construction'))
   } else if (elias) {
     const signal = eliasScene(progression.state.memories)
     changeText('work-title', 'Elias · Field engineer')
@@ -5553,7 +5572,7 @@ function atCampGoal(p: Location, target: Location) {
   if (target === DEPARTURE) return atDeparture(p)
   if (target === SKILL_SPOT) return atWeave(p)
   const d = Math.hypot(target.x - p.x, target.y - p.y)
-  if (target === TRADE_POST || target === INEZ_STALL || target === ELIAS_FIRE || target === SERA_FIRE || target === SERA_DESK)
+  if (target === TRADE_POST || target === INEZ_STALL || target === CREW_SPOT || target === ELIAS_FIRE || target === SERA_FIRE || target === SERA_DESK)
     return conversationSpot(p, progression.state) === target
   if (target === RELIQUARY_SPOT) return d < 1.35
   if ('kind' in target) return d < 2.05 && field.nearest(p) === target &&

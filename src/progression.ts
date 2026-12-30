@@ -1,5 +1,5 @@
 import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
-import { bookOpen, carried as packedSouvenir, isVoyage, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
+import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
 import { changeSchool, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
@@ -1954,7 +1954,10 @@ export class Progression {
       if (bonus) {
         const previous = state.workshop.sorties
         fieldReturn(state, result, isComplete)
-        if (state.workshop.sorties > previous) returnHome(state, result)
+        if (state.workshop.sorties > previous) {
+          returnHome(state, result)
+          if (activity) nextWatch(state.campaign)
+        }
         if (result.outcome === 'extract' && result.id && run?.mode === 'map' + stage && state.workshop.sorties > previous)
           state.ledger.extracts = count(state.ledger.extracts + 1)
       }
@@ -1976,7 +1979,10 @@ export class Progression {
           if (!page.time && result.passage) {
             state.coffer.tokens = count(state.coffer.tokens + (result.passage.index < 4 ? 1 : 2))
             state.workshop.parts = count(state.workshop.parts + 1)
-            if (result.passage.index === 0 && state.campaign.log) state.campaign.log.carrying = 0
+            if (state.campaign.log) {
+              state.campaign.log.watch = result.passage.index
+              if (result.passage.index === 0) state.campaign.log.carrying = 0
+            }
           }
         } else state.threat[stage - 1] = next
       }

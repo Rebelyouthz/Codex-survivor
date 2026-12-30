@@ -23,6 +23,7 @@ export type ShipsLog = {
   pages: RecordPage[]
   carrying?: number
   lessons?: CrewBook
+  watch?: number
 }
 export type PassageReceipt = {
   index: number
@@ -70,6 +71,8 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
     cleared++
   }
   if (isVoyage(carrying) && carrying < cleared) log.carrying = carrying
+  const watch = (raw as ShipsLog).watch
+  if (isVoyage(watch) && watch < cleared) log.watch = watch
   const lessons = readCrew((raw as ShipsLog).lessons, cleared)
   if (lessons) log.lessons = lessons
   return log.pages.length ? log : undefined
@@ -81,6 +84,16 @@ export function rescued(c: Campaign) {
   while (pages?.[cleared]?.time && cleared < 8) cleared++
   return cleared
 }
+export function onWatch(c?: Campaign) {
+  if (!c?.log || c.cleared.liv !== 4) return
+  const n = rescued(c)
+  if (n) return isVoyage(c.log.watch) && c.log.watch < n ? c.log.watch : n - 1
+}
+export function nextWatch(c: Campaign) {
+  const who = onWatch(c)
+  if (who !== undefined && c.log) c.log.watch = (who + 1) % rescued(c)
+}
+
 export function bookOpen(c: Campaign, book: Book) {
   return isBook(book) && c.cleared.liv === 4 && rescued(c) >= offsetFor(book)
 }

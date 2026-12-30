@@ -54,3 +54,32 @@ test('inspection holds the selected weapon with its own fittings and restores ca
   actors.work('hammer', 0, .35)
   assert.ok(actors['tools'].visible && actors['hammer'].visible)
 })
+
+test('Liv lowers both hands in camp, still uses tools, and draws her selected weapon past the camp boundary', t => {
+  const actors = new Actors(new Scene())
+  t.after(() => actors.dispose())
+  const sim = new CombatSim({ perimeter: true })
+  const { weapon, rig } = actors['hero']
+  Object.assign(sim.player, { x: 4.06, y: -1.4 })
+  actors.sync(sim, 1 / 60)
+  assert.ok(sim.inCamp)
+  assert.ok(!weapon.visible && !actors['reticle'].visible && !actors['aimTip'].visible)
+  assert.ok(rig.right.position.distanceTo(rig.left.position) > .25)
+  actors.work('hammer', 0, .3)
+  assert.ok(actors['tools'].visible && actors['hammer'].visible)
+  const blade = heldWeapon('katana', actors.modelFor('katana'), {
+    id: 'testing', kind: 'katana', rarity: 'Common', level: 1, tier: 0, mods: {},
+  })
+  actors.previewWeapon(blade)
+  actors.sync(sim, 1 / 60)
+  assert.equal(blade.model.parent, rig.right)
+  actors.previewWeapon()
+  actors.sync(sim, 1 / 60)
+  assert.equal(weapon.visible, false)
+  assert.equal(actors['tools'].visible, false)
+  sim.player.x = 40
+  actors.sync(sim, 1 / 60)
+  assert.ok(!sim.inCamp)
+  assert.equal(weapon.visible, true)
+  assert.equal(actors['reticle'].visible, true)
+})

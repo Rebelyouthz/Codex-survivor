@@ -1,13 +1,17 @@
+import { onWatch } from './voyage.ts'
+import type { Campaign } from './campaign.ts'
+import { crewNames } from './crewLessons.ts'
 import { SKILL_SPOT, SKILL_TREE, TRADE_POST } from './campLayout.ts'
 import { BUILDINGS } from './progression.ts'
 
 // World metres. The actors, survey pins and conversation prompts share these anchors.
 export const SERA_FIRE = { x: -2.04, y: 0.03 }
 export const ELIAS_FIRE = { x: 2.04, y: 0.03 }
+export const CREW_SPOT = { x: 4.06, y: -1.4 }
 export const SERA_DESK = { x: SKILL_TREE.x + 1.27, y: SKILL_TREE.z + 1.04 }
 export const INEZ_STALL = { x: -4.16, y: -0.75 }
 type Place = { x: number; y: number }
-type ResidentProfile = { memories: readonly string[], buildings: { home: number; shop?: number } }
+type ResidentProfile = { campaign?: Campaign; memories: readonly string[], buildings: { home: number; shop?: number } }
 
 export function inezSpot(profile: ResidentProfile) {
   return profile.memories.includes('trader') && (profile.buildings.shop ?? 0) >= BUILDINGS.shop.phases.length
@@ -38,6 +42,9 @@ export function campPeople(profile: ResidentProfile) {
   ]
   if (profile.memories.includes('elias-free'))
     people.push({ name: 'Elias', spot: ELIAS_FIRE, place: eliasScene(profile.memories) ? 'Signal ready' : 'Hearth' })
+  const passenger = onWatch(profile.campaign)
+  if (passenger !== undefined)
+    people.push({ name: crewNames[passenger], spot: CREW_SPOT, place: 'Jetty' })
   return people
 }
 export function atDesk(p: Place) {
@@ -50,6 +57,8 @@ export function conversationSpot(p: Place, profile: ResidentProfile) {
   if (Math.abs(p.x) > 5.2 || p.y > 1.16 || p.y < -6.85) return
   if ((p.x - ELIAS_FIRE.x)**2 + (p.y - ELIAS_FIRE.y)**2 < 1.12**2 && profile.memories.includes('elias-free'))
     return ELIAS_FIRE
+  if ((p.x - CREW_SPOT.x)**2 + (p.y - CREW_SPOT.y)**2 < 1.12**2 && onWatch(profile.campaign) !== undefined)
+    return CREW_SPOT
   if ((p.x - INEZ_STALL.x)**2 + (p.y - INEZ_STALL.y)**2 < 1.02**2 && inezSpot(profile) === INEZ_STALL)
     return INEZ_STALL
   if (seraSpot(profile) === SERA_FIRE)
