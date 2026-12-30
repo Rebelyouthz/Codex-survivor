@@ -56,23 +56,37 @@ export function pairOutcome(id: string) {
   return twinPowers.some(([key]) => key === id) ? 'Automatic fusion · Frees one slot' : 'Pair bonus · Slots unchanged'
 }
 
-// The preview and the actual pick share this lookup. Derive the partner
-// from learned recipes, never from the distribution of locked cards.
-export function schoolNotice(run: CombatSim, card: Pick<CardChoice, 'id' | 'nextLevel'>) {
+// A power can point back to a weapon only after learning its Synergy.
+export function cardSchool(run: CombatSim, id: string) {
   const skill = run.study
   if (!skill) return
-  const arm = isManual(card.id) ? card.id : skill.partners[card.id as keyof typeof skill.partners]
+  const arm = isManual(id) ? id : skill.partners[id as keyof typeof skill.partners]
   if (!arm) return
   const flags = skill.skills[arm]
-  if (!flags) return
+  if (flags) return { arm, flags }
+}
+
+// Use the rank on the offer rather than reading the old rank from the run.
+// The same card is read before the flip and again after the pick. Research
+// and training can start a discovery as high as R5, crossing both thresholds.
+export function schoolNotice(run: CombatSim, card: Pick<CardChoice, 'id' | 'nextLevel'> & Partial<Pick<CardChoice, 'level'>>) {
+  const school = cardSchool(run, card.id)
+  if (!school) return
+  const { arm, flags } = school
   const { name, effect, union, partner } = schools[arm]
   const next = card.nextLevel
+  const previous = card.level ?? next - 1
   const other = arm === card.id ? partner : arm
   if (flags.fuse && next >= ceiling(card.id) && run.cardLevels[other] >= ceiling(other))
     return { title: name, kind: 'Weapon fusion', text: echoes[effect].title + ' → ' + echoes[union].title + ' after 0.2 s' }
-  if (flags.evolve && card.id === arm && next === 3)
-    return { title: name, kind: 'Evolution', text: echoes[effect].detail + ' every ' + echoes[effect].delay + ' s on hit' }
-  if (flags.link && next === 1 && (card.id === arm ? run.cardLevels[partner] > 0 : run.loadout.includes(arm)))
+  const links = flags.link && previous === 0 && (card.id === arm ? run.cardLevels[partner] > 0 : run.loadout.includes(arm))
+  if (flags.evolve && card.id === arm && previous < 3 && next >= 3)
+    return {
+      title: name, kind: links ? 'Evolution + synergy' : 'Evolution',
+      text: echoes[effect].detail + ' on hit · ' + echoes[effect].delay + ' s cooldown' +
+        (links ? ' · +6% each with ' + fusionNames[partner] : ''),
+    }
+  if (links)
     return { title: name, kind: 'Synergy', text: fusionNames[arm] + ' + ' + fusionNames[partner] + ' · +6% damage' }
 }
 
@@ -82,7 +96,9 @@ export function linkHint(run: CombatSim, card: CardChoice) {
   const tracked = run.trackedSchool
   if (tracked && (card.id === tracked || card.id === schools[tracked].partner)) {
     const other = card.id === tracked ? schools[tracked].partner : tracked
-    return schools[tracked].name + ' · ' + fusionNames[other] + ' ' + (run.cardLevels[other] ?? 0) + '/' + ceiling(other)
+    return schools[tracked].name + ' · ' + (run.study?.skills[tracked]?.fuse
+      ? fusionNames[other] + ' ' + (run.cardLevels[other] ?? 0) + '/' + ceiling(other)
+      : 'Pair with ' + fusionNames[other])
   }
   const pair = unisons.find(([a, b]) => card.id === a || card.id === b)
   if (!pair) return 'Gain the rank and one bonus for this run.'

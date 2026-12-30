@@ -21,7 +21,8 @@ import { vitalGain } from './cardMetrics.ts'
 import { unisons, twinPowers, completion } from './mastery.ts'
 import { cardMetric, cardWords, gain } from './presentation.ts'
 import { type Tuning } from './talents.ts'
-import { linkHint } from './pathAtlas.ts'
+import { cardSchool, fusionNames, schoolNotice } from './pathAtlas.ts'
+import { echoes, isManual, schools } from './discipline.ts'
 
 // A signed trade-off can combine a gain and a cost in one line. Comparisons
 // have their own rules (for instance shorter reload times are favourable).
@@ -42,6 +43,54 @@ export function pathEffect(text: string) {
 
 export const pairFor = (id: string) => unisons.find(([a, b]) => a === id || b === id)
 export const oneShot = (card: CardChoice) => card.kind === 'slot' || card.id.startsWith('supply-') || card.id === 'overdrive'
+
+/** The Forge and the original pairs are independent. One pick can complete
+ * either, neither, or both, sometimes with two different partners. */
+export function tabletLinks(card: CardChoice, run: CombatSim) {
+  const { id, nextLevel } = card
+  const rows: [string, string][] = []
+  const notice = schoolNotice(run, card)
+  const school = cardSchool(run, id)
+  const rank = (key: string) => key === id ? nextLevel : run.cardLevels[key] ?? 0
+  const part = (key: string) => fusionNames[key] + (rank(key) ? ' R' + rank(key) :
+    isManual(key) && run.loadout.includes(key) ? ' (carried)' : ' (missing)')
+  const pair = pairFor(id)
+  const classic = completion(run.cardLevels, id, nextLevel)
+  let headline = ''
+  if (school) {
+    const { arm, flags: learned } = school
+    const { partner, name, effect, union } = schools[arm]
+    const main = echoes[effect], follow = echoes[union]
+    if (notice) {
+      if (notice.kind === 'Synergy') headline = name + ' · +6% each with ' + fusionNames[id === arm ? partner : arm]
+      else if (notice.kind === 'Weapon fusion') headline = (classic ? classic[2] + ' + ' : '') + name + ' · ' + notice.text
+      else headline = main.title + ' · ' + notice.text
+    }
+    if (learned.evolve && (id === arm || learned.fuse))
+      rows.push(['Evolution', part(arm) + ' · From R3, ' + main.title + ' triggers on hit. ' +
+        main.detail + ' · ' + main.force + ' base damage · ' + main.delay + ' s cooldown.'])
+    if (learned.link) {
+      rows.push([name, part(arm) + ' + ' + part(partner) + '. Carry both for +6% damage each.' +
+        (learned.fuse ? ' At R' + MAX_RANK + ' each, ' + main.title + ' triggers ' + follow.title +
+          ' after 0.2 s. ' + follow.detail + ' · ' + follow.force + ' base damage.' : '')])
+    }
+  }
+  if (pair) {
+    rows.push([pair[2], part(pair[0]) + ' + ' + part(pair[1]) + '. Both at rank ' + MAX_RANK + ' · ' +
+      pair[3].replace(' One automatic slot opens.', '') + (['lightning', 'meteor', 'aura'].includes(pair[0])
+        ? ' Orb every 3.6 s · 13 m range · 2.4 m base radius.' : '')])
+  }
+  if (notice?.kind === 'Weapon fusion' || (classic && twinPowers.includes(classic))) {
+    // Both ingredients already have ranks. Project just the final rank
+    // through the real slot getter so a shared partner never pays twice.
+    const next: CombatSim = Object.assign(Object.create(run), { cardLevels: { ...run.cardLevels, [id]: nextLevel } })
+    const count = run.automaticCount, after = next.automaticCount
+    rows.push(['Auto slots', after < count
+      ? count + ' → ' + after + ' used. One slot opens.'
+      : 'Already sharing a slot. No additional slot opens.'])
+  }
+  return { headline, rows }
+}
 
 /** A projection keeps the offer grade and existing paths constant. Nothing in the run is rolled or spent. */
 export function rankTable(card: CardChoice, run: CombatSim, tuning: Tuning) {
@@ -81,7 +130,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const title = button.querySelector('.tablet-name')!.textContent || card.title
   dialog.setAttribute('aria-label', title)
   dialog.style.setProperty('--tone', rarityColors[card.rarity] ?? rarityColors.Common)
-  const pair = pairFor(card.id)
+  const links = tabletLinks(card, run)
   let menu = pathMenu(run, card)
   let selected: PathOption | undefined
   const line = (label: string, value: string) =>
@@ -100,6 +149,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       ? line('Now · ' + card.level, cardMetric(card, tuning, run, true))
       : card.id === 'vital' ? line('Now', cardMetric(card, tuning, run, true)) : '',
     '<div class="projection"></div>',
+    links.rows.map(([heading, detail]) => line(heading, detail)).join(''),
     shape ? line(run.hasForm(card.id) ? 'Active form' : 'Rank 4 form', shape.title + ' · ' + shape.effect) : '',
     shape && card.level
       ? line(
@@ -134,20 +184,6 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
               : ''),
         )
       : '',
-    pair
-      ? line(
-          'Fusion',
-          linkHint(run, card) +
-            '<br>Both at rank ' +
-            MAX_RANK +
-            ' · ' +
-            pair[3] +
-            (pair[0] !== 'lodestar' && twinPowers.includes(pair) ? ' Frees one automatic slot.' : '') +
-            (['lightning', 'meteor', 'aura'].includes(pair[0])
-              ? ' Orb every 3.6 s · 13 m range · 2.4 m base radius.'
-              : ''),
-        )
-      : '',
     row.length > 1
       ? '<h3>Future ranks</h3><p>Same rarity and existing paths. Excludes this draft, future bonuses and enemy defences.</p>' +
         row
@@ -166,7 +202,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const benefits = gradeBenefits(card)
   const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
   dialog.dataset.family = cardType(card)
-  const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank 1'
+  const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank ' + card.nextLevel
   dialog.innerHTML = `<div class="tablet-overview">
       <span class="reverse-skin" aria-hidden="true"><i class="astrolabe"></i><span class="tablet-socket"></span></span>
       ${hasPaths ? '<div class="path-list" role="group" aria-label="Choose one path"></div>' : ''}
@@ -178,6 +214,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
         ${hasPaths ? '<div class="path-head"><button data-edit aria-expanded="false">Priority</button><button data-reset>Reset</button></div>' : ''}
       </header>
       <div class="readout" aria-live="polite">${changes(after)}</div>
+      ${links.headline ? '<div class="grade-perks mastery-note"><span>' + links.headline + '</span></div>' : ''}
       ${swap.startsWith('Replaces') ? '<p class="worse">↓ ' + swap + '</p>' : ''}
       ${hasPaths ? '<div class="path-notes"></div><small class="path-key" role="status"></small>' : ''}
       ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
@@ -391,7 +428,22 @@ export function handFit(card: CardChoice, run: CombatSim) {
   const { id, kind, level, nextLevel } = card
   if (kind === 'calling') return 'Choose your path'
   if (kind === 'slot') return 'Your row is full'
+  const notice = schoolNotice(run, card)
+  if (notice?.kind === 'Weapon fusion') {
+    const classic = completion(run.cardLevels, id, nextLevel)
+    return classic ? classic[2] + ' + ' + notice.title : 'Fuse · ' + notice.title
+  }
+  if (notice?.kind === 'Evolution + synergy') return 'Evolve + Synergy'
+  if (notice?.kind === 'Evolution' && isManual(id)) return 'Evolve · ' + echoes[schools[id].effect].title
+  if (notice?.kind === 'Synergy') return 'Synergy · +6% each'
   if (completion(run.cardLevels, id, nextLevel)) return 'Fuse now'
+  const plan = run.trackedSchool
+  if (plan && (id === plan || id === schools[plan].partner)) {
+    const other = id === plan ? schools[plan].partner : plan
+    return run.study?.skills[plan]?.fuse
+      ? fusionNames[other] + ' ' + (run.cardLevels[other] ?? 0) + '/' + MAX_RANK
+      : 'Pair with ' + fusionNames[other]
+  }
   if (nextLevel === MAX_RANK) return 'Final rank'
   const pair = pairFor(id)
   if (pair) {
@@ -465,7 +517,8 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const rank = node('small', 'card-rank')
   rank.append(node('b', 'card-grade', card.rarity), node('span', 'card-kind', families[family]))
   const title = card.title.replace(/^(Trained|Evolution|Research|Vault|Mastery) · /, '')
-  const name = node('strong', 'tablet-name', unlock ? 'Fuse · ' + unlock[2] : title)
+  const simultaneous = unlock && schoolNotice(run, card)?.kind === 'Weapon fusion'
+  const name = node('strong', 'tablet-name', unlock ? 'Fuse · ' + (simultaneous ? fusionNames[card.id] : unlock[2]) : title)
   if (name.textContent!.length > 15) name.classList.add('long')
   const description = node(
     'span',

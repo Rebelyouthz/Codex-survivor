@@ -31,6 +31,31 @@ function portrait(id: string) {
   return tile
 }
 
+// Follow the same dependencies as trainWeapon. When an entire branch is
+// occupied, name a point the player can actually return right now.
+export function returnFirst(mark: Mark, learned: readonly Mark[]): Mark | undefined {
+  const remaining = learned.filter(m => m !== mark)
+  const blocked = remaining.find(m => !requires(m, remaining))
+  return blocked && (returnFirst(blocked, learned) ?? blocked)
+}
+
+export function masteryNeed(arm: WeaponId, mark: Mark, learned: readonly Mark[]) {
+  if (requires(mark, learned)) return ''
+  const school = schools[arm]
+  const grip = techniques[school.grip][0], sight = techniques[school.sight][0]
+  switch (mark) {
+    case 'craft': return grip
+    case 'strike': return sight
+    case 'link': return grip + ' or ' + sight
+    case 'evolve': return techniques[school.craft][0] + ' or ' + techniques[school.strike][0]
+    case 'fuse': return [
+      !learned.includes('grip') && grip, !learned.includes('sight') && sight,
+      !learned.includes('evolve') && 'Evolution', !learned.includes('link') && 'Synergy',
+    ].filter(Boolean).join(' + ')
+    default: return ''
+  }
+}
+
 export function masteryView(game: Progression, panel: WorkBook, act: Action, render: () => void) {
   const state = game.state
   const book = state.disciplines
@@ -54,25 +79,26 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
   const sight = (mark: Mark) => learned.includes(mark)
   const can = (mark: Mark) => requires(mark, learned)
   const first = schoolMarks.find(m => !sight(m) && can(m))
-  const selected = panel.mark ?? first ?? learned[learned.length - 1]
+  const selected = panel.mark ?? (sight('fuse') ? 'fuse' : first) ?? learned[learned.length - 1]
   function node(id: Mark) {
     switch (id) {
       case 'link': return {
-        label: 'Synergy', hint: partner, need: 'Either first technique',
+        label: 'Synergy', hint: can(id) ? partner : 'Either first skill',
         detail: 'Carry ' + fusionNames[arm] + ' and ' + partner + ' together. Both deal +6% damage.',
       }
       case 'evolve': return {
-        label: 'Evolution', hint: main.title + ' · R3', need: 'Either second technique',
+        label: 'Evolution', hint: can(id) ? main.title + ' · R3' : 'Either second skill',
         detail: 'From weapon rank 3, a hit triggers ' + main.detail + ' · ' + main.force + ' base damage · ' + main.delay + ' s cooldown.',
       }
       case 'fuse': return {
-        label: school.name, hint: 'Fusion · R8 + R8', need: 'Both first techniques, Evolution and Synergy',
-        detail: 'At R8 + R8, ' + main.title + ' triggers a second hit after 0.2 s · ' + last.detail + ' · ' + last.force + ' base damage.',
+        label: school.name, hint: can(id) ? 'Fusion · R8 + R8' : 'Both first + Evolution + Synergy',
+        detail: 'R8 weapon + R8 ' + partner + ' · ' + main.title + ' → ' + last.title + ' in 0.2\u00a0s · ' + last.detail + ' · ' + last.force + ' base damage.',
       }
       default: {
         const [label, detail] = techniques[school[id]]
-        const need = id === 'craft' ? techniques[school.grip][0] : id === 'strike' ? techniques[school.sight][0] : ''
-        return { label, detail, hint: '', need }
+        const tier = id === 'grip' || id === 'sight' ? 'First' : 'Second'
+        const hint = can(id) ? tier + (sight(id) ? '' : ' · 1 point') : 'Needs ' + masteryNeed(arm, id, learned)
+        return { label, detail, hint }
       }
     }
   }
@@ -82,7 +108,7 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
   const select = make('select', '')
   select.setAttribute('aria-label', 'Select a manual weapon')
   for (const id of owned) {
-    const opt = new Option(fusionNames[id] + (free(id) ? ' · ' + free(id) + ' free' : '') + (book.focus === id ? ' ★' : ''), id)
+    const opt = new Option(fusionNames[id] + (free(id) ? ' · ' + free(id) + ' unspent' : '') + (book.focus === id ? ' ★' : ''), id)
     opt.selected = arm === id
     select.add(opt)
   }
@@ -97,10 +123,10 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     make('strong', '', fusionNames[arm] + '  ▾'))
   pick.append(portrait(arm), names, select)
   const counter = make('div', 'ms-score')
-  counter.append(art('school-point'), make('strong', '', String(unspent)), make('small', '', 'Free'))
+  counter.append(art('school-point'), make('strong', '', String(unspent)), make('small', '', 'Unspent'))
   const bar = make('div', 'ms-meter')
   for (let i = 0; i < thresholds.length; i++) {
-    const step = make('span', i < points ? 'earned' : '')
+    const step = make('span', i < learned.length ? 'spent' : i < points ? 'earned' : '')
     if (i === points) {
       const start = thresholds[i - 1] ?? 0
       step.style.setProperty('--earned', 100 * (practice - start) / (target - start) + '%')
@@ -108,8 +134,8 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     bar.append(step)
   }
   const meter = make('div', 'ms-progress')
-  meter.append(make('span', '', points + '/6 points'), bar,
-    make('span', '', target ? practice + '/' + target + ' hits' : 'Mastered'))
+  meter.append(make('span', '', points + '/' + thresholds.length + ' earned · ' + learned.length + ' spent'), bar,
+    make('span', '', target ? practice + '/' + target + ' marks' : 'Practice complete'))
   banner.append(pick, counter, meter)
   page.append(banner)
 
@@ -121,14 +147,14 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     const b = make('button', 'ms-node')
     b.type = 'button'
     b.dataset.mark = id
+    b.dataset.campAction = 'mastery-' + arm + '-' + id
     const status = sight(id) ? 'Learned' : !can(id) ? 'Locked' : unspent ? 'Available' : 'Needs a point'
     b.dataset.state = status
-    b.ariaLabel = label + ' · ' + status
+    b.ariaLabel = label + ' · ' + status + ' · ' + hint
     b.setAttribute('aria-pressed', String(id === selected))
     const text = make('span', 'ms-lines')
-    text.append(make('small', '', sight(id) ? ('✓ ' + (hint || 'Learned')) : id === 'fuse' || id === 'link' || id === 'evolve' ? hint :
-      can(id) ? '1 point' : 'Second technique'),
-      make('b', '', label))
+    text.append(make('small', '', (sight(id) ? '✓ ' : '') + hint),
+      make('b', '', id === 'fuse' && !can(id) ? 'Fusion · ' + label : label))
     b.append(id === 'link' ? portrait(other) : art(id === 'fuse' || id === 'evolve' ? id : school[id]), text)
     b.onclick = () => {
       panel.mark = id
@@ -138,13 +164,16 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
   }
   const descr = make('article', 'ms-descr')
   descr.setAttribute('aria-live', 'polite')
-  const { label, detail, need } = node(selected)
+  const { label, detail } = node(selected)
   const known = sight(selected)
-  const remaining = learned.filter(m => m !== selected)
-  const child = remaining.find(m => !requires(m, remaining))
+  const child = known && returnFirst(selected, learned)
+  const swap = !target && !unspent && !known && can(selected) && learned.find(m =>
+    !returnFirst(m, learned) && requires(selected, learned.filter(other => other !== m)))
   const help = known ? child ? 'Return ' + node(child).label + ' first.' : 'Return this point at no cost.' :
-    !can(selected) ? 'Requires ' + need + '.' :
-    !unspent ? (target ? (target - practice) + ' more hits earn a point.' : 'Return one point to change paths.') : 'Permanent · Free to change'
+    !can(selected) ? 'Requires ' + masteryNeed(arm, selected, learned) + '.' :
+    swap ? 'Return ' + node(swap).label + ' to switch.' :
+    !unspent && target ? (target - practice) + ' more ' + (target - practice === 1 ? 'mark' : 'marks') + ' with ' + fusionNames[arm] + ' for a point.' :
+    'Permanent · Free to change'
   descr.append(make('h4', '', label), make('p', '', detail), make('p', 'ms-require', help))
   const btn = act('learn-' + arm + '-' + selected, known ? 'Return point' : 'Learn · 1 point', () => {
     const ok = game.trainWeapon({ weapon: arm, change: selected, expected })
@@ -159,15 +188,15 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     else link.textContent = selected === 'fuse' ? 'Frees one auto slot per build unless the partner already shares a slot.' :
       'From level 3, favour an eligible card. Replaces any tracked fusion.'
     if (arm === 'katana') link.textContent += ' Red Knot ranks require Moon Edge and a second weapon.'
-    if (sight('link')) descr.append(act('watch-' + arm, focus ? 'Tracking · Stop' : 'Track ' + partner,
+    if (sight('link')) descr.append(act('watch-' + arm, focus ? 'Stop tracking' : 'Track ' + partner,
       () => game.trainWeapon({ weapon: arm, change: 'focus', expected }), false))
     descr.append(link)
   }
   page.append(grid, descr)
   const info = make('details', 'ms-guide')
   info.append(make('summary', '', 'How to master a weapon'),
-    make('p', '', 'Land hits on expeditions, even on a loss. Each weapon earns up to one mark every half second and 80 per trip. Pellets in one shot count once. Your training stays when you change gear.'),
-    make('p', '', 'Six points, seven techniques. Learn both first techniques, then one second technique to reach Fusion. Or train both branches and leave Fusion for another build.'),
+    make('p', '', 'Land hits on expeditions, even on a loss. Each weapon earns up to one mark every half second and 80 per trip. Pellets in one shot count once. Spend each point on the weapon that earned it.'),
+    make('p', '', 'Six points, seven techniques. Either first technique opens Synergy. Either second opens Evolution. For Fusion, learn both first techniques, one second, Synergy and Evolution. You can return points for free.'),
     make('p', '', 'Card ranks start again each run. Tracking helps you find the pair once both cards are unlocked.'))
   page.append(info)
   return page

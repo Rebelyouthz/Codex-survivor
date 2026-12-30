@@ -259,6 +259,7 @@ dialog.refine.tablet-info .route-row button[aria-pressed=true] {
 .tablet-info .route-row[data-selected=true] label :is(strong,small) { color: #ffe2a6 }
 dialog.tablet-info .path-key { display: block; margin: 5px 0; font: 500 15px/1.1 var(--display); text-align: center; color: #f0d7a8; letter-spacing: 0 }
 .tablet-info .grade-perks { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 7px }
+.tablet-info .mastery-note { margin: 4px 0 }
 .tablet-info .grade-perks span {
   font: 600 15px/1.2 var(--display);
   padding: 3px 6px;

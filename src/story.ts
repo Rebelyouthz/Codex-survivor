@@ -484,20 +484,25 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
-  const lessons: string[] = []
-  let points = 0
+  const earned: string[] = [], practising: string[] = []
+  let points = 0, marks = 0
   for (const id of schoolIds) {
     const old = before.disciplines.weapons[id]?.practice ?? 0
     const now = after.disciplines.weapons[id]?.practice ?? 0
     if (now <= old) continue
     const rank = schoolPoints(now)
-    points += rank - schoolPoints(old)
-    lessons.push(fusionNames[id] + ' ' + (thresholds[rank] ? now + '/' + thresholds[rank] : 'complete'))
+    const gain = rank - schoolPoints(old)
+    points += gain
+    marks += now - old
+    const progress = fusionNames[id] + ' ' + (thresholds[rank] ? now + '/' + thresholds[rank] : 'practice complete')
+    if (gain) earned.push(progress + ' (+' + gain + (gain === 1 ? ' point)' : ' points)'))
+    else practising.push(progress)
   }
-  if (lessons.length) result.push({
-    key: 'school-point', amount: points || 1, rarity: points ? 'Rare' : 'Common',
-    label: points === 1 ? 'Mastery point' : points ? 'Mastery points' : 'Weapon practice',
-    detail: 'Forge → Mastery · ' + lessons.join(' · '),
+  if (marks) result.push({
+    key: 'school-point', amount: points || marks, rarity: points ? 'Rare' : 'Common',
+    label: points ? (points === 1 ? 'Mastery point' : 'Mastery points') : (marks === 1 ? 'Practice mark' : 'Practice marks'),
+    detail: (after.buildings.forge < BUILDINGS.forge.phases.length ? 'Build Forge' : 'Forge') +
+      ' → Mastery · ' + earned.concat(practising).join(' · '),
   })
   const evenings = after.homestead.nights - before.homestead.nights
   if (evenings > 0) result.push({

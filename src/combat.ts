@@ -4952,12 +4952,6 @@ export class CombatSim {
     if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + ETCH.mend)
     this.cardLevels[id] = choice.nextLevel
     if (choice.worth) this.quality[id] = (this.quality[id] ?? 0) + choice.worth
-    if (this.trackedPair) {
-      const plan = this.trackedSchool
-      if (plan ? this.study?.skills[plan]?.fuse ? fusionReady(plan, this.cardLevels) :
-        this.loadout.includes(plan) && this.cardLevel(schools[plan].partner) > 0 : fused(this.cardLevels, this.trackedPair))
-        this.trackedPair = undefined
-    }
     if (id === 'fault' && this.nextFault === 0) this.nextFault = this.kills
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
@@ -4971,6 +4965,14 @@ export class CombatSim {
       if (!this.loadout.includes(weapon)) this.loadout.push(weapon)
       else this.refillAmmo(0.28)
       if (!given) this.equip(weapon)
+    }
+    // Claim a tracked link after *both* the rank and the loadout are final.
+    // The automatic can be picked before its manual partner.
+    if (this.trackedPair) {
+      const plan = this.trackedSchool
+      if (plan ? this.study?.skills[plan]?.fuse ? fusionReady(plan, this.cardLevels) :
+        this.loadout.includes(plan) && this.cardLevel(schools[plan].partner) > 0 : fused(this.cardLevels, this.trackedPair))
+        this.trackedPair = undefined
     }
     if (id === 'vital') {
       if (branch === 'p1') this.player.maxHealth += 8

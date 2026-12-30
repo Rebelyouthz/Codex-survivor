@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CombatSim, WEAPON_SPECS, type WeaponId } from '../src/combat.ts'
+import { CombatSim, CARDS, ARMS, MANUALS, EXTRAS, deckCard, WEAPON_SPECS, type WeaponId } from '../src/combat.ts'
 import { schoolIds, schools, type Disciplines, type Mark } from '../src/discipline.ts'
 import { WeaponStudy } from '../src/disciplineBattle.ts'
 import { fusionRoutes, schoolNotice } from '../src/pathAtlas.ts'
@@ -140,4 +140,33 @@ test('field packs increase both starting and replenished stock', () => {
   s['reserves'].smg = 0
   s['refillAmmo'](2)
   assert.equal(s['reserves'].smg, capacity)
+})
+
+test('tracking ends at the actual unlock in either order, and never early for a learned fusion', () => {
+  for (const id of schoolIds) {
+    const partner = schools[id].partner
+    for (const fuse of [false, true]) {
+      for (const firstManual of [true, false]) {
+        const run = new CombatSim({ ...expedition, skills: ['keen'], unlockedManuals: ['pistol'], starter: id === 'katana' ? 'pistol' : undefined, disciplines: book(id, fuse ? learned : ['grip', 'link']) })
+        const order = firstManual ? [id, partner] : [partner, id]
+        const take = (key: string, nextLevel: number) => {
+          const card = run['deck']().manuals.find(c => c.id === key) ?? deckCard(key) ?? [...CARDS,...ARMS,...MANUALS,...EXTRAS].find(c => c.id === key)
+          assert.ok(card, key)
+          run['take']({ ...card, nextLevel, level: run['cardLevel'](key) })
+        }
+        assert.equal(run.trackedSchool, id)
+        if (id !== 'katana' || !firstManual) take(order[0], 1)
+        if (id !== 'katana') assert.equal(run.trackedSchool, id)
+        if (id !== 'katana' || firstManual) take(order[1], 1)
+        if (fuse) {
+          assert.equal(run.trackedSchool, id)
+          take(order[0], 8)
+          assert.equal(run.trackedSchool, id)
+          take(order[1], 8)
+        }
+        assert.equal(run.trackedPair, undefined, [id, ...order, fuse].join(' '))
+        assert.ok(fusionRoutes(run).find(row => row.key === 'study-' + id)?.active)
+      }
+    }
+  }
 })
