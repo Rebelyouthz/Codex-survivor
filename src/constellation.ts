@@ -4,38 +4,11 @@ import { lessonStats } from './lessonStats.ts'
 import { mediaFile } from './media.ts'
 import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
-import { lootIcon } from './rewards.ts'
+import { heroNames } from './campaign.ts'
+import { board as graph, firstLesson, height as H, lanes, place as at, studyPlan, skillText, width as W, afterLesson } from './weavePlan.ts'
+import { nightSky, roads, lightRoads } from './weaveEngraving.ts'
+import { engraving } from './weaveStones.ts'
 
-// Rows follow the prerequisites inside a branch, so a branch can grow deeper than four nodes.
-function depthOf(id: Skill, ids: readonly Skill[]): number {
-  const inside = SKILLS[id].requires.filter((parent) => ids.includes(parent as Skill)) as Skill[]
-  return inside.length ? 1 + Math.max(...inside.map((parent) => depthOf(parent, ids))) : 0
-}
-const ROW = 150,
-  TOP = 118
-const rows = Math.max(...BRANCHES.map((b) => 1 + Math.max(...b.ids.map((id) => depthOf(id, b.ids)))))
-const W = BRANCHES.length * 256,
-  H = TOP + (rows - 1) * ROW + 131,
-  MID = H / 2
-const SPREAD: Record<number, number[]> = { 1: [0], 2: [-57, 57], 3: [-82, 0, 82] }
-const graph = BRANCHES.flatMap((b, i) => {
-  const depth = b.ids.map((id) => depthOf(id, b.ids))
-  const own = 1 + Math.max(...depth)
-  // Shorter branches sit centred beside the deepest one.
-  const shift = ((rows - own) / 2) * ROW
-  return b.ids.map((id, j) => {
-    const row = b.ids.filter((_, k) => depth[k] === depth[j])
-    const offsets = SPREAD[row.length] ?? row.map((_, k) => (k - (row.length - 1) / 2) * 70)
-    return {
-      id,
-      x: 128 + i * 256 + offsets[row.indexOf(id)],
-      y: TOP + shift + depth[j] * ROW,
-      color: b.color,
-      branch: i,
-    }
-  })
-})
-const at = (id: Skill) => graph.find((n) => n.id === id)!
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 // Borrow the playing element. Even in the offline edition a second decoder is unnecessary.
 function watchLesson(
@@ -167,44 +140,6 @@ function watchLesson(
   play()
 }
 
-function sky() {
-  let stars = ''
-  for (let i = 1; i <= 360; i++) {
-    const x = (i * 173.33 + Math.sin(i * 17) * 43 + W) % W,
-      y = (i * 57.17 + Math.sin(i * 7) * 97 + H) % H
-    stars +=
-      '<circle cx="' +
-      x.toFixed(1) +
-      '" cy="' +
-      y.toFixed(1) +
-      '" r="' +
-      (i % 9 === 1 ? 1.5 : 0.7) +
-      '" opacity="' +
-      (0.25 + (i % 7) * 0.1) +
-      '"/>'
-  }
-  const dial = Array.from(
-    { length: 72 },
-    (_, i) => '<path d="M0 -188v' + (i % 6 === 0 ? 18 : 6) + '" transform="rotate(' + i * 5 + ')"/>',
-  ).join('')
-  return (
-    '<g fill="#e2ead7">' +
-    stars +
-    '</g>' +
-    BRANCHES.map(
-      (b, i) =>
-        '<g transform="translate(' +
-        (i * 256 + 128) +
-        ' ' +
-        MID +
-        ')" stroke="' +
-        b.color +
-        '" stroke-width=".8" opacity=".23" fill="none">' +
-        dial +
-        '<circle r="188"/><circle r="178"/><circle r="98"/><path d="M0 -203 104 0 0 204 -104 0Z M-127 0H127 M0 -194V194"/></g>',
-    ).join('')
-  )
-}
 export function openTree(
   game: Progression,
   onChange: (old: ProgressionState) => void,
@@ -215,11 +150,10 @@ export function openTree(
   const dlg = document.createElement('dialog')
   dlg.className = 'star-map' + (game.state.hero.skills.length ? '' : ' first-skill')
   dlg.setAttribute('aria-label', 'Memory Weave skill tree')
-  dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Memory Weave</h2></div><b data-points></b><button aria-label="Close" data-close>×</button></header>
- <nav aria-label="Branches">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
- <section class="star-space"><div class="star-sheet" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
- ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">${String(i + 1).padStart(2, '0')} · ${b.name}</h3>`).join('')}
- ${graph.map((n) => `<button class="star-node" ${lessons[n.id] ? 'data-film="true"' : ''} data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
+  dlg.innerHTML = `<header><div><small>SKILL TREE / ${heroNames[game.state.campaign.hero]}</small><h2>Memory Weave</h2></div><b data-points></b><button aria-label="Close" data-close>×</button></header>
+ <nav aria-label="Branches">${lanes.map(b => `<button style="--hue:${b.color}" data-branch="${b.i}">${b.name} <span></span></button>`).join('')}</nav>
+ <section class="star-space"><div class="star-field"><div class="star-sheet" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${nightSky()}<g class="links">${roads()}</g></svg>
+ ${graph.map(n => `<button class="star-node" ${lessons[n.id] ? 'data-film="true"' : ''} data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}${n.tight ? ';--tag:98px' : ''}"><i>${engraving(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div></div>
  <div class="star-zoom"><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-zoom=".8" aria-label="Zoom out">−</button><button data-fit aria-label="Center">◎</button></div></section>
  <footer aria-live="polite"></footer>`
   document.body.append(dlg)
@@ -234,15 +168,14 @@ export function openTree(
     }
     $('nav').prepend(prestige)
   }
-  const space = $('.star-space'),
+  const space = $('.star-field'),
     sheet = $('.star-sheet'),
     footer = $('footer')
-  let id: Skill = focus ??
-    graph.find(
-      (n) =>
-        !game.state.hero.skills.includes(n.id) &&
-        SKILLS[n.id].requires.every((parent) => game.state.hero.skills.includes(parent)),
-    )?.id ?? 'keen'
+  const nodes = [...dlg.querySelectorAll<HTMLButtonElement>('[data-node]')]
+  const tabs = [...dlg.querySelectorAll<HTMLButtonElement>('[data-branch]')]
+  const links = dlg.querySelector('.links')!
+  let id: Skill = focus ?? firstLesson(game.state.hero) ?? 'keen'
+  let destination: Skill | undefined
   let x = 0,
     y = 0,
     z = 1,
@@ -256,9 +189,15 @@ export function openTree(
     sheet.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + z + ')'
   }
   function center(reset = false) {
-    if (reset) z = Math.min(1.05, Math.max(0.67, space.clientHeight / (H - 37)))
-    x = space.clientWidth / 2 - at(id).x * z
-    y = space.clientHeight / 2 - (z * H <= space.clientHeight + 30 ? H / 2 : at(id).y) * z
+    const node = at(id), lane = lanes[node.branch]
+    const spaceY = space.clientHeight
+    const laneHeight = (lane.rows - 1) * 153 + 166
+    if (reset) z = Math.max(.79, Math.min(1.13, (spaceY-8) / laneHeight, space.clientWidth / lane.width))
+    // Keep siblings in sight when the branch fits, including the two
+    // flanking lessons of the three-way forks. At manual zoom follow the pin.
+    const fits = lane.width * z <= space.clientWidth + 1
+    x = space.clientWidth / 2 - (fits ? lane.x : node.x) * z
+    y = spaceY / 2 - (laneHeight * z <= spaceY ? H / 2 + 11 : node.y + 17) * z
     draw()
   }
   function zoom(factor: number, px = space.clientWidth / 2, py = space.clientHeight / 2) {
@@ -283,54 +222,63 @@ export function openTree(
     clips.retain(lessons[id] ? id : undefined)
     const hero = game.state.hero,
       known = (k: Skill) => hero.skills.includes(k)
-    const n = at(id),
-      s = SKILLS[id],
-      missing = s.requires.filter((k) => !known(k))
+    const n = at(id), s = SKILLS[id], learned = known(id)
+    const description = skillText(id, game.state.veteranControls)
+    const plan = studyPlan(hero,id)
+    if (destination && (known(destination) || destination === id)) destination = undefined
+    const path = destination ? studyPlan(hero,destination) : plan
+    const short = Math.max(0, s.cost - hero.skillPoints)
+    const locked = plan.parents.length > 0
+    const visit = learned ? (path.next ?? afterLesson(hero,id)) : locked ? plan.next : undefined
+    const canLearn = !learned && !locked && !short
+    dlg.classList.toggle('first-skill', !hero.skills.length && canLearn)
     $('[data-points]').textContent = hero.skillPoints + ' SP · ' + hero.skills.length + '/' + graph.length
     dlg.style.setProperty('--hue', n.color)
-    for (const node of graph) {
-      const b = $<HTMLButtonElement>('[data-node="' + node.id + '"]')
-      const spec = SKILLS[node.id]
-      b.dataset.state = known(node.id)
-        ? 'owned'
-        : spec.requires.some((p) => !known(p))
-          ? 'locked'
-          : hero.skillPoints >= spec.cost
-            ? 'ready'
-            : 'open'
+    graph.forEach((node,i) => {
+      const b = nodes[i], spec = SKILLS[node.id]
+      const state = known(node.id) ? 'owned' : spec.requires.some(p => !known(p)) ? 'locked'
+        : hero.skillPoints >= spec.cost ? 'ready' : 'open'
+      if (state !== b.dataset.state) {
+        b.dataset.state = state
+        b.querySelector('small')!.textContent = state === 'owned' ? '✓' : String(spec.cost)
+        const price = state === 'owned' ? 'learned' : (state === 'locked' ? 'locked, ' : '') + spec.cost + ' skill points'
+        b.setAttribute('aria-label', spec.label + ', ' + price)
+      }
+      b.tabIndex = node.id === id ? 0 : -1
       b.setAttribute('aria-pressed', String(node.id === id))
-      b.querySelector('small')!.textContent = known(node.id) ? '✓' : String(spec.cost)
-    }
-    $('.links').innerHTML = graph
-      .map((child) =>
-        SKILLS[child.id].requires
-          .map((k) => {
-            const a = at(k),
-              b = child,
-              on = known(k),
-              mid = (a.y + b.y) * 0.5
-            const d =
-              a.branch === b.branch
-                ? `M${a.x} ${a.y} C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`
-                : `M${a.x} ${a.y} C${a.x + 155} ${a.y} ${b.x - 110} ${b.y - 100} ${b.x} ${b.y}`
-            return `<path d="${d}" stroke="#050d13" stroke-width="8"/><path d="${d}" stroke="${on ? child.color : '#555e63'}" stroke-width="${on ? 3 : 2}" class="${on ? 'lit' : ''}" ${known(child.id) ? '' : 'stroke-dasharray="7 5"'}/>`
-          })
-          .join(''),
-      )
-      .join('')
-    for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-branch]'))
-      b.setAttribute('aria-pressed', String(Number(b.dataset.branch) === n.branch))
-    const active = $('[data-branch="' + n.branch + '"]')
+      b.toggleAttribute('data-waypoint', node.id !== id && path.steps.includes(node.id))
+    })
+    lightRoads(links, known, path.steps, id)
+    tabs.forEach((b,i) => {
+      const { ids, name } = lanes[i]
+      const count = ids.filter(known).length
+      const ready = ids.some(k => !known(k) && SKILLS[k].cost <= hero.skillPoints && SKILLS[k].requires.every(known))
+      b.setAttribute('aria-pressed', String(i === n.branch))
+      b.toggleAttribute('data-ready', ready)
+      b.setAttribute('aria-label', name + ', ' + count + ' of ' + ids.length + ' learned' + (ready ? ', training available' : ''))
+      b.querySelector('span')!.textContent = count === ids.length ? '✓' : count + '/' + ids.length
+    })
+    const active = tabs[n.branch]
     active.parentElement!.scrollLeft =
       active.offsetLeft - active.parentElement!.clientWidth / 2 + active.offsetWidth / 2
-    const requirements = missing.length
-      ? 'Requires ' + missing.map((k) => SKILLS[k].label).join(' + ')
-      : known(id)
-        ? 'Permanent · active on the next expedition'
-        : hero.skillPoints < s.cost
-          ? 'Trade a death echo at the hearth or raise your profile level.'
-          : 'Permanent · costs ' + s.cost + ' SP'
-    footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'LEARNED' : s.cost + ' SP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ learned' : missing.length ? 'Locked' : 'Learn · ' + s.cost + ' SP'}</button>`
+    const via = destination ? 'To ' + SKILLS[destination].label + ' · ' + path.cost + ' SP left' : ''
+    const income = game.state.echoes && game.buildInfo('hearth').completed
+      ? 'Hearth → Quests · Trade 1 echo for 1 SP.'
+      : 'Each profile level gives 1 skill point (SP).'
+    const parents = plan.parents.map(k => SKILLS[k].label).join(' + ')
+    const viaParent = plan.parents.length === 1 && plan.steps.length === 3
+      ? SKILLS[plan.steps[0]].label + ' → ' + parents
+      : 'Needs ' + parents
+    const hint = locked ? viaParent + ' · ' + plan.cost + ' SP total'
+      : learned ? via || 'Learned · active next run.'
+      : short ? income
+      : via || 'Permanent · applies next run.'
+    const action = visit
+      ? (locked ? 'Find ' : 'Next · ') + SKILLS[visit].label + ' ›'
+      : learned ? 'All skills learned' : short ? 'Need ' + short + ' more SP' : 'Learn · ' + s.cost + ' SP'
+    const line = destination && !learned && short ? via : BRANCHES[n.branch].name + ' · ' + (learned ? 'LEARNED' : s.cost + ' SP')
+    footer.innerHTML = `<i>${engraving(id)}</i><div><small>${line}</small><h3>${s.label}</h3><p>${description}</p><em>${hint}</em></div><button data-learn ${visit ? 'data-visit="'+visit+'"' : canLearn ? '' : 'disabled'}>${action}</button>`
+    footer.scrollTop = 0
     const lesson = lessons[id]
     const comparison = compare(id)
     const detail = comparison ?? examples[id]
@@ -381,7 +329,7 @@ export function openTree(
       }
       trigger.onclick = () => {
         void start()
-        watchLesson(tape, trigger, s.label, s.desc, comparison ? [lesson[0], lesson[1], comparison] : lesson)
+        watchLesson(tape, trigger, s.label, description, comparison ? [lesson[0], lesson[1], comparison] : lesson)
       }
       trigger.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -412,10 +360,22 @@ export function openTree(
       badge.replaceWith(trigger)
     }
     $('[data-learn]').onclick = () => {
+      if (dlg.dataset.pending) return
+      if (visit) {
+        select(visit,true, locked ? id : destination)
+        $('[data-node="' + id + '"]').focus({ preventScroll:true })
+        return
+      }
       const old = game.state
-      if (dlg.dataset.pending || !game.learnSkill(id)) return
+      try {
+        if (!canLearn || !game.learnSkill(id)) return
+      } catch {
+        $('footer em').textContent = 'Could not save. Your skill points are unchanged.'
+        return
+      }
       compare = lessonStats(game)
       render()
+      center()
       const node = $('[data-node="' + id + '"]')
       if (!reduced())
         node.animate(
@@ -433,8 +393,9 @@ export function openTree(
       )
     }
   }
-  function select(k: Skill, reset = false) {
-    if (k === id && !reset) return
+  function select(k: Skill, reset = false, goal?: Skill) {
+    if (dlg.dataset.pending || (k === id && !reset)) return
+    destination = goal
     // A previously heard line is skipped by Narrator.once, so selecting it
     // must independently silence any playing or still-loading description.
     window.clearTimeout(voice)
@@ -443,10 +404,10 @@ export function openTree(
     render()
     center(reset)
     voice = window.setTimeout(() => {
-      if (dlg.open && id === k) describe?.(SKILLS[k].desc)
+      if (dlg.open && id === k) describe?.(skillText(k, game.state.veteranControls))
     }, 140)
   }
-  for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-node]')) {
+  for (const b of nodes) {
     b.onclick = (e) => {
       if (!drag || e.detail === 0) select(b.dataset.node as Skill)
     }
@@ -454,10 +415,11 @@ export function openTree(
       if (b.matches(':focus-visible') && !points.size) select(b.dataset.node as Skill)
     }
   }
-  for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-branch]')) {
+  for (const b of tabs) {
     b.onclick = () => {
-      const group = BRANCHES[Number(b.dataset.branch)]
-      select(group.ids.find((k) => !game.state.hero.skills.includes(k)) ?? group.ids[3], true)
+      const { ids } = lanes[Number(b.dataset.branch)]
+      const end = ids.reduce((a,b) => at(a).y > at(b).y ? a : b)
+      select(firstLesson(game.state.hero, ids) ?? end, true)
     }
   }
   for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-zoom]')) b.onclick = () => zoom(Number(b.dataset.zoom))
@@ -512,6 +474,20 @@ export function openTree(
   dlg.onkeydown = (e) => {
     e.stopPropagation()
     if (e.key === '+' || e.key === '-') zoom(e.key === '+' ? 1.25 : 0.8)
+    if (!(e.target instanceof HTMLButtonElement) || !e.target.dataset.node || !e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    const from = at(id)
+    const candidates = graph.filter(n => {
+      if (e.key === 'ArrowLeft') return n.x < from.x
+      if (e.key === 'ArrowRight') return n.x > from.x
+      return n.branch === from.branch && (e.key === 'ArrowUp' ? n.y < from.y : n.y > from.y)
+    })
+    const distance = (n: typeof from) => Math.abs(n.y - from.y) + Math.abs(n.x - from.x)
+    const next = candidates.sort((a,b) => distance(a)-distance(b))[0]
+    if (next) {
+      select(next.id)
+      $('[data-node="' + id + '"]').focus({ preventScroll:true })
+    }
   }
   const resize = () => center(true)
   window.addEventListener('resize', resize)

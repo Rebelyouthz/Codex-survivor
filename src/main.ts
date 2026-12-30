@@ -4448,7 +4448,7 @@ document.addEventListener(
     if (screen === 'menu' && !menu.inert) audio.music('red-thread')
     const pressed = pressedButton === b && performance.now() - pressedAt < 1500
     pressedButton = null
-    const action = b.hasAttribute('data-node')
+    const action = b.hasAttribute('data-node') || b.hasAttribute('data-visit')
       ? 'node'
       : b.hasAttribute('data-learn')
         ? 'learn'

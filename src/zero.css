@@ -243,31 +243,11 @@
 }
 .star-map footer .lesson-open {
   display: block;
-  width: clamp(135px, 21vw, 240px);
-  aspect-ratio: 25/14;
+  aspect-ratio: 16/9;
   border-radius: 4px;
   border: 1px solid var(--hue);
   box-shadow: 0 6px 21px #030607a8;
   flex: none;
-}
-@media (max-width: 620px) {
-  .star-map footer:has(.lesson-open) {
-    grid-template-columns: minmax(88px, 30%) 1fr;
-  }
-  .star-map footer .lesson-open {
-    width: 100%;
-  }
-}
-@media (max-height: 500px) and (orientation: landscape) {
-  .star-map footer .lesson-open {
-    width: min(100%, 150px);
-  }
-  .star-map footer:has(.lesson-open) {
-    display: flex;
-  }
-  .star-map footer button {
-    flex: none;
-  }
 }
 .lesson-open {
   cursor: zoom-in;
@@ -649,7 +629,9 @@ dialog.refine {
   clip-path: polygon(28% 12%, 94% 50%, 28% 88%);
   pointer-events: none;
 }
-.star-map footer .lesson-open { aspect-ratio: 16/9; }
+@media (min-width:621px) and (min-height:501px) {
+  .star-map footer .lesson-open { width:clamp(135px,21vw,240px) }
+}
 .lesson-notes { padding-top: 12px; }
 .lesson-notes b, .lesson-notes small { display: block; }
 .lesson-notes b { font: 600 21px/1.1 var(--display); color: #ffda95; }
@@ -675,8 +657,6 @@ dialog.refine {
   transform: translate(-50%, -50%) rotate(45deg);
 }
 .lesson-player.lesson-hit .lesson-notes small { color: #ffe294; }
-.star-map:has(.move-reel) .star-node::after,
-.star-map:has(.move-reel) .star-node::before { animation-play-state: paused; }
 .lesson-open::after {
   content: '';
   width: 22px;
@@ -684,7 +664,6 @@ dialog.refine {
   padding: 0;
   background: #07141edb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M6 16L16 6M7 6H16V15' stroke='%23ffe2a6' stroke-width='2' fill='none'/%3E%3C/svg%3E") center/contain;
 }
-.star-map:has(.move-reel) .links .lit { animation-play-state: paused; }
 .lesson-open, .lesson-film { isolation: isolate; contain: paint; }
 .move-reel { transform: translateZ(0); }
 .lesson-example {

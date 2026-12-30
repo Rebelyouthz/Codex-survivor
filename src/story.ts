@@ -20,6 +20,7 @@ import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
+import { skillText } from './weavePlan.ts'
 import { BUILD_GAINS, BUILDINGS, EQUIPMENT_SLOTS, IMPLANTS, ITEMS, RARITIES, SKILLS, type Building, type Item, type Pet, type ProgressionState, type Resource } from './progression.ts'
 import { deckCard, STARTER_CARDS } from './combat.ts'
 import { deposits } from './field.ts'
@@ -679,7 +680,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   add('skill', 'Skill Points', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
   for (const id of after.hero.skills)
     if (!before.hero.skills.includes(id))
-      result.push({ key: id, label: SKILLS[id].label, amount: 1, rarity: 'Epic', detail: SKILLS[id].desc })
+      result.push({ key: id, label: SKILLS[id].label, amount: 1, rarity: 'Epic', detail: skillText(id, after.veteranControls) })
   // Keep the first occurrence in place. Only physical copies can stack,
   // with the serial omitted and every property of the saved find retained.
   // Ordinary drops have no parts. Index the packed items lazily when a

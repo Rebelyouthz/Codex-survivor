@@ -1,4 +1,6 @@
 import type { Cue } from './rewards.ts'
+import { studyMedal } from './weaveStones.ts'
+import type { Skill } from './talents.ts'
 
 /** What a reward is for. Every occasion opens in its own way, in its own room of the camp. */
 import { GRADES } from './deal.ts'
@@ -111,7 +113,7 @@ export function chestArt(grade = 'Common') {
 }
 
 const line = 'pathLength="1"'
-const rites: Partial<Record<Occasion, () => string>> = {
+const rites: Partial<Record<Occasion, (learned?: Skill) => string>> = {
   contract: () =>
     svg(
       `<g class="scroll-sheet"><path fill="#e8d3a4" d="M40 30H160L164 60 158 92 163 130 158 146H42L37 122 43 88 36 56Z"/><path fill="#c9a86d" d="M40 30H160L161 40H39ZM42 146H158L160 136H41Z"/>
@@ -128,7 +130,10 @@ const rites: Partial<Record<Occasion, () => string>> = {
       <g class="forge-hammer"><path fill="#8a5a36" d="M104 40 180 6l4 8-76 34z"/><path fill="#b98350" d="M104 40 180 6l1.500 3-76 34z"/><path fill="#56626d" d="M84 26 112 14 128 52 100 64Z"/><path fill="#94a4b0" d="M84 26 112 14 115 22 87 34Z"/></g>`,
       'forge',
     ),
-  skill: () => {
+  skill: (learned) => {
+    const heart = learned
+      ? `<g class="weave-heart"><g transform="translate(56 42)scale(1.375)">${studyMedal(learned)}</g></g>`
+      : star(100, 86, 38, 'class="weave-heart" fill="#fff"')
     const at = [
       [100, 22],
       [150, 48],
@@ -140,7 +145,7 @@ const rites: Partial<Record<Occasion, () => string>> = {
     ] as const
     return svg(
       `<g fill="none" stroke="currentColor" stroke-width="2"><path ${line} class="ink weave" d="${at.map((p, i) => (i ? 'L' : 'M') + p.join(' ')).join('')}Z"/><path ${line} class="ink weave late" d="M${at[0].join(' ')}L${at[3].join(' ')}L${at[6].join(' ')}L${at[2].join(' ')}L${at[5].join(' ')}L${at[1].join(' ')}L${at[4].join(' ')}Z" opacity=".5"/></g>
-      ${at.map(([x, y], i) => star(x, y, 9, `class="node" style="--n:${i}" fill="currentColor"`)).join('')}${star(100, 86, 38, 'class="weave-heart" fill="#fff"')}`,
+      ${at.map(([x, y], i) => star(x, y, 9, `class="node" style="--n:${i}" fill="currentColor"`)).join('')}${heart}`,
       'weave',
     )
   },
@@ -197,8 +202,8 @@ const rites: Partial<Record<Occasion, () => string>> = {
       'circuit',
     ),
 }
-export function riteArt(kind: Occasion, grade?: string) {
-  return kind === 'chest' ? chestArt(grade) : (rites[kind]?.() ?? '')
+export function riteArt(kind: Occasion, grade?: string, learned?: Skill) {
+  return kind === 'chest' ? chestArt(grade) : (rites[kind]?.(learned) ?? '')
 }
 /** Blows of a hammer, a seal, a landing: the moments that sound and throw sparks, in ms. */
 const strikes: Partial<Record<Occasion, [at: number, cue: Cue, sparks: number][]>> = {
@@ -253,13 +258,14 @@ type Stage = {
   cue: (step: Cue) => void
   sparks: (anchor: Element, color: string, count: number) => void
   done: () => void
+  learned?: Skill
   /** Colours of the grades, for the light that climbs under a chest's lid. */
   tints?: readonly string[]
   /** The voice of a chest. Without it the ordinary cues are used. */
   chest?: (what: HaulCue, grade: number) => void
 }
 /** Plays the opening of an occasion over the frame. The returned function ends it at once. */
-export function openScene({ dialog, scene, tint, cue, sparks, done, tints, chest }: Stage) {
+export function openScene({ dialog, scene, tint, cue, sparks, done, tints, chest, learned }: Stage) {
   if (scene.kind === 'chest' && tints) {
     const rite = document.createElement('div')
     rite.className = 'rite-stage chest-stage'
@@ -303,7 +309,7 @@ export function openScene({ dialog, scene, tint, cue, sparks, done, tints, chest
   rite.className = 'rite-stage'
   rite.style.setProperty('--beam', tint)
   rite.style.setProperty('--length', look.length + 'ms')
-  rite.innerHTML = '<div class="rite-body">' + riteArt(scene.kind, scene.grade) + '</div><strong></strong>'
+  rite.innerHTML = '<div class="rite-body">' + riteArt(scene.kind, scene.grade, learned) + '</div><strong></strong>'
   rite.querySelector('strong')!.textContent = scene.kind === 'chest' ? scene.grade + ' chest' : look.line
   dialog.append(rite)
   dialog.classList.add('unsealing')

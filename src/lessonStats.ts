@@ -2,7 +2,8 @@ import { value } from './cardMetrics.ts'
 import { CombatSim, WEAPON_SPECS } from './combat.ts'
 import { openingRank } from './etching.ts'
 import { heroKit, sidearm } from './heroKit.ts'
-import type { Progression } from './progression.ts'
+import { ITEMS, type Progression } from './progression.ts'
+import { GUARD_TIME, MIRROR_GUARD_TIME } from './guardTrace.ts'
 import { MAX_RANK } from './refinement.ts'
 import { SKILLS, type Skill } from './talents.ts'
 
@@ -46,6 +47,12 @@ export function lessonStats(game: Progression) {
     switch (id) {
       case 'keen':
         return 'First cut · ' + pair((s) => s.standing.hit('katana')) + ' damage'
+      case 'finisher':
+        return !known(id) && !kit.veteranControls && kit.profileLevel < 3
+          ? 'Unlock Special now · 8 charge for lift → thrust'
+          : '8 charge · Special → lift → thrust'
+      case 'mirror':
+        return 'Parry window · ' + (GUARD_TIME * 1000) + ' → ' + (MIRROR_GUARD_TIME * 1000) + ' ms'
       case 'reachblade':
       case 'iaido': {
         const reach = 1 + 0.4 * (stats.area - 1)
@@ -58,7 +65,8 @@ export function lessonStats(game: Progression) {
         const power = stats.dash + (missing.has('dash') ? 0.22 : 0) - (id === 'dash' && known('dash') ? 0.22 : 0)
         const base = power * 17 / 60
         const range = id === 'slide' ? change(11 * base, 14 * base) : change(ticks * base, ticks * (base + 0.22 * 17 / 60))
-        return 'Full dash · ' + range + ' m'
+        const early = id === 'dash' && !known(id) && !kit.veteranControls && kit.profileLevel < 2
+        return (early ? 'Unlock Dash now · ' : 'Full dash · ') + range + ' m'
       }
       case 'brace':
         return 'Guard per second · ' + pair((s) => s.standing.guardRecovery)
@@ -80,8 +88,12 @@ export function lessonStats(game: Progression) {
       case 'second-look':
         return 'Redraws · ' + added(stats.rerolls, 1)
       case 'sling': {
+        // The weapon school's carry perk applies to base reserve before Back sling.
         const ammo = WEAPON_SPECS[gun].reserve
-        return gun[0].toUpperCase() + gun.slice(1) + ' reserve · ' + change(ammo, Math.ceil(ammo * 1.12))
+        const base = sim.study?.skills[gun]?.carry ? Math.ceil(ammo * 1.15 - 1e-8) : ammo
+        const { items, equipped } = game.state.inventory
+        const title = ITEMS[items.find(item => item.id === equipped.ranged)?.kind ?? 'pistol'].label
+        return title + ' reserve · ' + change(base, Math.ceil(base * 1.12))
       }
       case 'critical':
         return 'Blade · hit 8 · ' + change(blade, blade * 1.5)

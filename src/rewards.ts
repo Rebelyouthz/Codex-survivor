@@ -1,4 +1,6 @@
 import { approach } from './logStamps.ts'
+import { studyMedal } from './weaveStones.ts'
+import { SKILLS, type Skill } from './talents.ts'
 import { housePlate, ingredient } from './housePlate.ts'
 import { isManual } from './discipline.ts'
 import { weaponSeal } from './weaponSeal.ts'
@@ -2847,12 +2849,22 @@ export function rewardFace(item: Reward) {
   }
 }
 
-function card(item: Reward) {
+// A skill receipt gets the same stamp in the ceremony, dial and tile.
+export function skillAward(scene: Scene, items: readonly Reward[]): Skill | undefined {
+  if (scene.kind !== 'skill' || items.length !== 1 || items[0].amount !== 1) return
+  const key = items[0].key
+  if (Object.hasOwn(SKILLS, key)) return key as Skill
+}
+
+function card(item: Reward, learned?: Skill) {
+  const icon = learned
+    ? `<svg class="loot-icon" viewBox="0 0 64 64" aria-hidden="true">${studyMedal(learned)}</svg>`
+    : lootIcon(item.key)
   const tile = document.createElement('li')
   const face = rewardFace(item)
   tile.style.setProperty('--tint', rewardTint(item))
   tile.innerHTML = `<div class="loot-piece">
-    <span class="loot-art">${lootIcon(item.key)}</span>
+    <span class="loot-art">${icon}</span>
     ${face.amount ? '<strong' + (item.amount >= 10000 ? ' class="loot-large"' : '') + '>' + face.amount + '</strong>' : ''}
     <span class="loot-label"></span>
     ${face.stamp ? '<small></small>' : ''}
@@ -2937,6 +2949,7 @@ export function revealRewards(
   scene: Scene = { kind: 'pack' },
 ): void {
   if (!items.length && !scene.draw) return done()
+  const learned = skillAward(scene, items)
   const dialog = document.createElement('dialog')
   dialog.className = 'loot-reveal'
   dialog.dataset.scene = scene.kind
@@ -2956,7 +2969,7 @@ export function revealRewards(
     <div class="loot-hero">
       <div class="loot-dial" aria-hidden="true">
         ${compass}
-        <div class="loot-bag">${riteArt(scene.kind, sealed ? 'Common' : scene.grade) || lootIcon('bag')}</div>
+        <div class="loot-bag">${riteArt(scene.kind, sealed ? 'Common' : scene.grade, learned) || lootIcon('bag')}</div>
         <span class="loot-seal">${check}</span>
       </div>
       <div role="status" class="loot-count"></div>
@@ -2970,7 +2983,7 @@ export function revealRewards(
   const layer = dialog.querySelector<HTMLElement>('.loot-effects')!
   const counter = dialog.querySelector<HTMLElement>('.loot-count')!
   const grid = dialog.querySelector('ul')!
-  const tiles = items.map(card)
+  const tiles = items.map(item => card(item, learned))
   const single = items.length === 1 && scene.kind === 'pack' && items[0].detail && items[0].amount === 1 ? items[0] : undefined
   if (single) {
     dialog.classList.add('single-award', 'skill-award')
@@ -3025,7 +3038,8 @@ export function revealRewards(
   const refreshCount = () => {
     const more = grid.scrollHeight > grid.clientHeight + 1
     grid.tabIndex = more ? 0 : -1
-    const text = more ? total + ' collected · Scroll'
+    const text = learned ? (more ? 'See skill below' : 'Ready next run')
+      : more ? total + ' collected · Scroll'
       : count > items.length ? total + ' collected' : single ? 'Acquired' : 'All loot collected'
     if (counter.textContent !== text) counter.textContent = text
   }
@@ -3149,6 +3163,7 @@ export function revealRewards(
   else if (look.length)
     skip = openScene({
       dialog,
+      learned,
       scene,
       tint: glow ?? look.tint,
       cue: play,
