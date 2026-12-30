@@ -2167,6 +2167,7 @@ export class CombatSim {
   }
   private readonly skills: readonly string[]
   private readonly favorite?: WeaponId
+  private readonly katanaStart: boolean
   rift: { x: number; y: number; ticks: number; radius: number } | null = null
   private nextRift = 1800
   private surgeTicks = 0
@@ -4155,6 +4156,7 @@ export class CombatSim {
           this.skills.includes('harness') ? options.reserveWeapon : undefined,
           this.mirrorStitch ? options.mirrorWeapon : undefined)
       : [...new Set(weapons)]
+    this.katanaStart = this.route && this.loadout.length === 1
     if (this.expedition) for (const id of this.loadout) if (id !== 'katana') this.cardLevels[id] = 1
     this.bladeElement = options.bladeElement
     this.traceScenery = options.traceScenery
@@ -13882,7 +13884,14 @@ export class CombatSim {
     if (id === 'harpoon') return this.profileRun
     if (id === 'viper' || id === 'shard') return false
     if (!this.unlockedManuals) return id !== 'sun' && id !== 'storm'
-    if (id === 'pistol') return this.loadout.includes(id) ? this.profileRun : this.loadout.length === 1
+    if (id === 'pistol') {
+      if (this.loadout.includes(id)) return this.profileRun
+      // A chest gift or a different opener must not invalidate an eligible
+      // pistol plan. Slot limits and banishes still apply in deck().
+      return this.loadout.length === 1 || (this.katanaStart && (
+        (this.level <= 2 && this.favorite === id) || this.trackedSchool === id || this.trackedPair === id
+      ))
+    }
     return this.unlockedManuals.includes(id)
   }
 
@@ -13919,6 +13928,7 @@ export class CombatSim {
         }
         if (id === 'hourglass' && !this.canDash) return 'Unlock Dash'
         if (manual ? !this.manualUnlocked(manual.id) : !available.some(c => c.id === id)) {
+          if (id === 'pistol') return 'Equip the pistol or take only your katana.'
           if (manual && !VAULT.some(c => c.id === id) && !isSealed(id)) return 'Unlock weapon in camp'
           return 'Discovery required'
         }

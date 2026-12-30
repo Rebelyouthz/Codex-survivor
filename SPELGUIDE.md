@@ -95,6 +95,16 @@ Build the **Baker’s table** in the oven room and furnish a second room. Open *
 
 Only the dish you take into the campaign makes progress. A victory, an objective or a return that earns workshop supplies counts, including a defeat. Short trips build toward 45 active seconds and 12 kills, or 90 active seconds with combat. The chain keeps your best result. The other goals add up. You can still earn all six plates after finishing the house. Read Sera’s note by selecting a painted plate, then **Go inside** to see it hanging under the loft.
 
+### Liv’s travel album
+
+After your first victory as Liv and your first furnished room, choose **Cabin → Home → Go inside → Travel album**. Tap a stamp or swipe across the paper to read Liv’s note from each place you have cleared. Your fastest win and most kills can come from different attempts. You can read the album as any hero.
+
+### Travel plans
+
+Furnish one room, two rooms or all four to hang one, two or three plans by the door. Before setting out, open **Deploy → Pack for the trip → Travel plans → Review**. Save your choice of Cabin room or dish, keepsake or learned effect, level-two opening weapon and the fusion you are tracking. The plan remembers your choices. Room upgrades apply automatically.
+
+Tap another plan to see exactly what will change. **Use plan** restores the whole set at once. If a refunded technique or a full holster gets in the way, the plan stays on the peg until you resolve the conflict. Your equipment and paid supplies always stay put. Removing or replacing a plan asks for confirmation.
+
 ### Test your weapon
 
 In **Forge → Mastery**, choose a weapon and tap **Try weapon**. Three spring targets record the total damage and the split between targets. One trial holds the trigger for three quarters of a second and lets effects resolve for the rest of a 2.8 second window. A special fires once. Tap the distance to move between lines or use **Slow** to see how each shot and its follow-up land.

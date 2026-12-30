@@ -10,6 +10,7 @@ export type Homestead = {
   /** One freely chosen crew pattern. Absence preserves Liv's original cedar. */
   pattern?: number
   table?: BreakfastTable
+  pegs?: import('./packNotes.ts').Pegs
   ranks: Record<Room, number>
   active: Room | null
 }
@@ -77,7 +78,7 @@ export const homePlans: Record<Room, Plan> = {
 }
 
 type Finished = (state: ProgressionState, id: Building) => boolean
-const isRoom = (id: unknown): id is Room => typeof id === 'string' && Object.hasOwn(homePlans, id)
+export const isRoom = (id: unknown): id is Room => typeof id === 'string' && Object.hasOwn(homePlans, id)
 const validCount = (n: unknown) => Number.isSafeInteger(n) && Number(n) > 0 ? Number(n) : 0
 // Total evenings spent upon completing each rank, including rank zero.
 const spent = [0, 1, 2, 3, 5]

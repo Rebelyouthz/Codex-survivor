@@ -1,7 +1,7 @@
 import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, souvenirEffect, souvenirName, voyageIndex } from './voyage.ts'
 import { toggleReceiver } from './shipSignal.ts'
 import { sites, voyageSites } from './voyageSites.ts'
-import { activeHome } from './homestead.ts'
+import { travelSlip } from './travelSlip.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
@@ -4269,7 +4269,7 @@ function provisionRow(): string {
   }
   if (!progression.buildInfo('home').completed) return opening
   const packed = affordable(state.workshop.packed, state.resources)
-  const home = activeHome(state.homestead)
+  const plan = travelSlip(state)
   const souvenir = carried(state.campaign)
   return (
     '<section class="provisions" aria-label="Pack for the trip"><header><b>Pack for the trip</b><small><span id="pack-count">' +
@@ -4295,8 +4295,9 @@ function provisionRow(): string {
         '</span></button>'
       )
     }).join('') +
-    '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') +
-    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + souvenirName(state.campaign, souvenir) + ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + opening + '</section>'
+    '</div>' + (plan ? '<div class="tr-note">' + plan + '</div>' :
+      (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + souvenirName(state.campaign, souvenir) +
+        ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + opening) + '</section>'
   )
 }
 /** Only the marks change, so the thumb and the focus stay where they are. */
@@ -4522,6 +4523,22 @@ document.addEventListener('click', async (event) => {
   }
   if (target.dataset.threat) {
     stepThreat(target as HTMLButtonElement)
+    return
+  }
+  if (target.hasAttribute('data-note-open') && modalKind === 'deploy') {
+    const host = target.closest<HTMLElement>('.tr-note')
+    if (!host) return
+    target.disabled = true
+    try {
+      const { reviewPack } = await import('./travelPegs.ts')
+      if (modalKind === 'deploy' && !modal.hidden && target.isConnected)
+        reviewPack(host, progression, () => audio.reward())
+    } catch (error) {
+      console.warn('Travel plans unavailable', error)
+      if (target.isConnected) target.querySelector('strong')!.textContent = 'Retry ›'
+    } finally {
+      target.disabled = false
+    }
     return
   }
   if (target.dataset.provision && isProvision(target.dataset.provision)) {

@@ -1,3 +1,4 @@
+import { emblem } from './cabinMarks.ts'
 import { canServe, dishes } from './breakfast.ts'
 import { invite, sitDown } from './breakfastView.ts'
 import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
@@ -52,14 +53,6 @@ const notes: Record<Room, [string, string, string, string]> = {
 }
 const lastPage = 'On the rota by the door, someone has written my name against next Tuesday. Dishes. I leave it there.'
 
-const emblem = {
-  oven: 'M3 21h18V11a9 9 0 0 0-18 0Zm4 0v-9a5 5 0 0 1 10 0v9m-7-3q-1-2 2-6 4 5 1 6ZM3 12h4m10 0h4M12 3v4',
-  garden: 'M12 22v-8Q4 14 2 6q10 0 10 8c0-7 3-10 10-12q0 11-10 12m-5 8h10M7 10l5 4 5-6',
-  loft: 'M1 12 12 2l11 10M5 10v11h14V10M8 16h8v-3a4 4 0 0 0-8 0Zm4-6v6M3 21h18',
-  beacon: 'M3 9 12 4l9 5ZM12 1v3M5 9v10m14 0V9M3 19h18l-3 3H6Zm7-5 2-3 2 3-2 3Z',
-  nights: 'M14 2a10 10 0 1 0 8 14A10 10 0 0 1 14 2Zm4 3v6m-3-3h6',
-  note: 'M3 5q4-3 9 0 5-3 9 0v15q-5-3-9 0-5-3-9 0Zm9 0v15M6 9h3m-3 4h3m6-4h3m-3 4h3',
-}
 const icon = (id: keyof typeof emblem) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
    stroke-linejoin="round" aria-hidden="true"><path d="${emblem[id]}"/></svg>`
@@ -678,7 +671,8 @@ function showWall(game: Progression, panel: HomePanel, look: () => void, action:
 // and discard a delayed tap if the player already changed rooms or tabs.
 let insideCabin: typeof import('./cabinInterior.ts').cabinInterior | undefined
 
-function paintCabin(home: Homestead, room: Room, panel: HomePanel) {
+function paintCabin(home: Homestead, room: Room, panel: HomePanel,
+    shelf?: { mount: HTMLElement; state: Progression['state'] }) {
   const frame = node('div', 'lh-painting')
   const door = node('button', 'lh-door')
   door.type = 'button'
@@ -688,6 +682,14 @@ function paintCabin(home: Homestead, room: Room, panel: HomePanel) {
     frame.querySelector(':scope > svg')?.remove()
     frame.insertAdjacentHTML('afterbegin', (inside || cabin)(home, room))
     frame.classList.toggle('lh-interior', !!inside)
+    shelf?.mount.querySelector('.folio-link')?.remove()
+    if (inside && shelf && home.active && shelf.state.campaign.cleared.liv) {
+      void import('./travelAlbum.ts').then(({ albumLink }) => {
+        if (!frame.isConnected || !panel.inside || shelf.mount.querySelector('.folio-link')) return
+        const book = albumLink(shelf.state)
+        if (book) shelf.mount.prepend(book)
+      }).catch(() => undefined)
+    }
     door.textContent = inside ? 'Outside' : 'Go inside'
     door.setAttribute('aria-label', inside ? 'View the cabin from outside' : 'Go inside the cabin')
   }
@@ -867,7 +869,8 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     look()
   }
 
-  const illustration = paintCabin(home, room, panel)
+  const work = node('div', 'lh-work')
+  const illustration = paintCabin(home, room, panel, { mount: work, state })
   illustration.addEventListener('click', event => {
     const id = (event.target as SVGElement).dataset.room
     if (id && rooms.includes(id as Room)) select(id as Room)
@@ -901,7 +904,6 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     tabs.append(button)
   }
 
-  const work = node('div', 'lh-work')
   const detail = node('div', 'lh-detail')
   const step = next ? 'Step ' + (rank + 1) + ' of ' + plan.steps.length : 'Complete'
   const title = node('div', 'lh-title')

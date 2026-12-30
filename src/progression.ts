@@ -1,3 +1,4 @@
+import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
 import type { WeaponId } from './combat.ts'
 import { knowsManual } from './manualLoadout.ts'
 import { canAnswer, lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
@@ -1496,6 +1497,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       lessonKnown(state.campaign, pattern)) state.homestead.pattern = pattern
   const opener = state.disciplines.opener
   if (opener && (!isComplete(state, 'forge') || !knowsManual(state, opener))) delete state.disciplines.opener
+  restorePegs(state, record(saved.homestead).pegs, isComplete)
   // Old slots did not record entry into Ringbreaker's arena. Keep access
   // when an earlier run is ambiguous, including before versioned saves.
   const legacy = saved.preparation === undefined && (
@@ -1639,6 +1641,10 @@ export class Progression {
       campaign.hero = hero
       return true
     })
+  }
+
+  packNote(order: PackOrder) {
+    return this.#change(state => packByDoor(state, order, isComplete))
   }
 
   chooseCabinPattern(index: number | undefined, expected?: number) {
