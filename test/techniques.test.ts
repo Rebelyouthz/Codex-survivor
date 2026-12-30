@@ -106,13 +106,13 @@ test('all chain lengths preserve opening cuts, rate and wrapping, even with atta
     for (const speed of [1, 1.8, 2.4]) {
       const sim = new CombatSim({ attackSpeed: speed, skills: ['fourth', 'fifth'].slice(0, len - 3) })
       const steps = []
-      const period = Math.ceil(18 / speed)
-      for (let i = 0; i < period * (len + 1); i++) {
+      const contact = (n: number) => n ? Math.ceil((18 * n) / speed - 1e-8) : 0
+      for (let i = 0; i < contact(len + 1); i++) {
         sim.step(aim)
         const evt = sim.events.find((a) => a.type === 'attack' && a.weapon === 'katana')
         if (evt) {
-          assert.equal(i, steps.length * period)
-          assert.equal(evt.bladePeriod, period / 60)
+          assert.equal(i, contact(steps.length))
+          assert.equal(evt.bladePeriod, (contact(steps.length + 1) - i) / 60)
           steps.push(evt.bladeStep)
           assert.equal(sim.nextBladeStep, (steps.length % len) + 1)
         }

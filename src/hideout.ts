@@ -99,7 +99,7 @@ import {
 } from './progression.ts'
 import { CHALLENGES } from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
-import type { AmmoId } from './combat.ts'
+import { cadenceTicks, type AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
   build: 'Camp plan',
@@ -404,8 +404,8 @@ export function weaponStats(
       : row('Damage', spec.damage * now.damage, previous.damage * bare.damage, (v) => pellets + number(v)),
     row(
       item.kind === 'katana' ? 'Swings' : 'Fire rate',
-      now.speed / spec.cadence,
-      bare.speed / previous.cadence,
+      60 / cadenceTicks(spec.cadence, now.speed),
+      60 / cadenceTicks(previous.cadence, bare.speed),
       (v) => number(v) + ' /s',
       true,
     ),
@@ -2731,7 +2731,7 @@ export class HideoutPanel {
                     ' × ' +
                     (WEAPON_SPECS.shotgun.damage * stats.damage * pattern.hit).toFixed(1) +
                     ' dmg · ' +
-                    (stats.speed / WEAPON_SPECS.shotgun.cadence).toFixed(2) +
+                    (60 / cadenceTicks(WEAPON_SPECS.shotgun.cadence, stats.speed)).toFixed(2) +
                     '/s · ' +
                     ((spread * 360) / Math.PI).toFixed(1) +
                     '°' +
@@ -2765,7 +2765,7 @@ export class HideoutPanel {
               info.slot === 'magazine'
                 ? ' · ' + (spec.magazine + stat.magazine) + ' rounds'
                 : info.slot === 'barrel'
-                  ? ' · ' + (stat.speed / spec.cadence).toFixed(2) + '/s'
+                  ? ' · ' + (60 / cadenceTicks(spec.cadence, stat.speed)).toFixed(2) + '/s'
                   : ''
             hint(
               info.name +

@@ -24,18 +24,20 @@ function practice(actors: Actors, attackSpeed = 1) {
 test('the whole chain feeds each contact, including the thrust back to cut one, without skating', (t) => {
   const actors = new Actors(new Scene())
   t.after(() => actors.dispose())
-  for (const [speed, limit] of [[1, 0.4], [1.8, 0.65], [2.4, 0.79]]) {
+  for (const [speed, limit] of [[1, 0.4], [1.8, 0.65], [2.4, 0.79], [2.55, 0.79], [3, 0.8]]) {
     const { frame, attacks, legs } = practice(actors, speed)
     const sole = (i: number, z = 0.184) => legs[i].foot.localToWorld(new Vector3(0, -0.099, z))
-    const period = Math.ceil(18 / speed)
+    // 2.4× alternates 8 and 7 ticks. Measure the transition on the
+    // contact itself and assert that no strike slipped between contacts.
+    const expected = [1,2,3,4,5].map(i => Math.ceil(18 * i / speed - 1e-8))
     let last = frame(true)
     const toes = [sole(0), sole(1)]
     const heel = sole(0, -0.078).y
     let rise = 0
-    for (let n = 1; n <= 5 * period; n++) {
+    for (let n = 1; n <= expected[4]; n++) {
       const current = frame(true)
-      if (n % period === 0) {
-        assert.equal(attacks.length, 1 + n / period)
+      assert.equal(attacks.length, 1 + expected.filter(f => f <= n).length, 'frame '+n+' at '+speed)
+      if (expected.includes(n)) {
         assert.ok(current.distanceTo(last) < limit, `tip jumped at frame ${n}, speed ${speed}`)
       }
       last = current

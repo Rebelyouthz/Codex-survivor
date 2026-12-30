@@ -4422,6 +4422,10 @@ export class Actors {
     const blend = this.loadedStep ? 1 - THREE.MathUtils.smoothstep(clock - this.loadedAt, 0, 6) : 0
     const loaded = blend > 0 ? this.loadedStep : 0
     const loadingBeat = loaded ? (this.loadedAt - this.bladeAt) / (60 * this.bladePeriod) : 0
+    // On a very quick chain seven and eight tick beats can alternate.
+    // Carry a little more of the turn before contact on the shorter beats
+    // so the hand doesn't have to snap to the hit pose on the last tick.
+    const follow = loaded ? THREE.MathUtils.smoothstep(this.bladePeriod * 60, 4, 9) : 1
     const release = Math.max(0, (loadingBeat - 0.66) / 0.34)
     const incoming = release > 0
     const poseStep = incoming ? loaded : flail && this.bladeStep === 3 ? 4 : this.bladeStep
@@ -4497,7 +4501,7 @@ export class Actors {
       rising: incoming ? loaded === 3 : this.rising,
       bladeStep: poseStep,
       chamber: loaded,
-      preparation: blend * (incoming ? 1 - release ** 1.65 : THREE.MathUtils.smoothstep(loadingBeat, 0.35, 0.66)),
+      preparation: blend * (incoming ? 1 - release ** (1.04 + 0.61 * follow) : THREE.MathUtils.smoothstep(loadingBeat, 0.35, 0.66)),
       cutBlend: incoming ? blend : 1,
       strike: poseStrike,
       facingRight: incoming ? loaded % 2 === 1 : this.facingRight,

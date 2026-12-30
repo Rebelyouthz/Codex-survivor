@@ -949,6 +949,12 @@ interface WeaponSpec {
 
 const FULL_BORE = 1.16
 const PARTING_SHOT = 1.22
+
+/** Apply fitted rates to the same whole-tick baseline as a bare weapon. */
+export function cadenceTicks(interval: number, speed: number, quicker = 0) {
+  return swordCadence(Math.ceil(interval * 60 - 1e-8) / speed, quicker)
+}
+
 export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   ...fieldSpecs,
   ...trialSpecs,
@@ -6027,13 +6033,25 @@ export class CombatSim {
       e.y += dy * step
     }
   }
+  private baseInterval(weapon: WeaponId) {
+    const twin = weapon === 'smg' && this.prestige.rank >= 1
+    return twin ? 0.15 : WEAPON_SPECS[weapon].cadence
+  }
+
   // Shared by real attacks and tablet previews. Keep fractional tick debt
   // per weapon so a small rate increase also benefits high-RPM firearms.
   private manualSpeed(weapon: WeaponId) {
     const sword = weapon === 'katana'
     const id = sword ? 'blade-rush' : 'rapid-fire'
     const extra = this.cardLevels[id] ? perkRate(this.weight(id), this.pathRanks[id]) : 0
-    return this.attackBlessing * (this.study?.skills[weapon]?.tempo ? 1.05 : 1) *
+    return this.baseAttackSpeed *
+      (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
+      (this.tick < this.hornUntil ? HORN.rate : 1) *
+      (1 + 0.13 * this.weight('tempo')) *
+      (1 + this.oath('herald') + 0.02 * this.pathRank('herald-oath','p1')) *
+      (this.rite.id === 'bloodmoon' ? 1.45 + 0.06 * this.pathRank('reaver-rite','p3') : 1) *
+      (1 + 0.04 * this.frenzyStacks) *
+      (this.bonuses[weapon]?.speed ?? 1) * this.attackBlessing * (this.study?.skills[weapon]?.tempo ? 1.05 : 1) *
       (1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0) +
       0.04 * this.pathRank('tempo', 'p1') + (sword ? 0.05 * this.pathRank('tempo', 'p5') : 0) + extra)
   }
@@ -6079,23 +6097,15 @@ export class CombatSim {
     }
     const spec = WEAPON_SPECS[weapon]
     const speed = this.manualSpeed(weapon)
-    const interval =
-      (this.dualSMG ? 0.15 : spec.cadence) /
-      ((this.bonuses[weapon]?.speed ?? 1) *
-        this.baseAttackSpeed *
-        (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
-        (this.tick < this.hornUntil ? HORN.rate : 1) *
-        (1 + 0.13 * this.weight('tempo')) *
-        (1 + this.oath('herald') + 0.02 * this.pathRank('herald-oath','p1')) *
-        (this.rite.id === 'bloodmoon' ? 1.45 + 0.06 * this.pathRank('reaver-rite','p3') : 1) *
-        (1 + 0.04 * this.frenzyStacks))
+    const interval = this.baseInterval(weapon)
     this.attackTimer = interval
-    // Keep the unmodified tick cadence, then carry fractional ticks per weapon.
     const quicker = weapon === 'katana' ? this.training.return : 0
-    if (speed > 1 || quicker) {
-      const exact = swordCadence(Math.ceil(interval * 60 - 1e-8) / speed, quicker) - (this.cadenceDebt[weapon] ?? 0)
+    if (speed !== 1 || quicker) {
+      // Only a shot moves this fraction. Idling or reloading never accrues more.
+      const period = cadenceTicks(interval, speed, quicker)
+      const exact = period - (this.cadenceDebt[weapon] ?? 0)
       const ticks = Math.max(1, Math.ceil(exact - 1e-8))
-      this.cadenceDebt[weapon] = exact < 1 ? 0 : ticks - exact
+      this.cadenceDebt[weapon] = period <= 1 ? 0 : Math.max(0, ticks - exact)
       this.attackTimer = Math.max(1, exact) * STEP
     }
     if (weapon === 'sunspike' || weapon === 'longbow') this.attackTimer = Math.max(STEP, this.attackTimer - 12 * STEP)
@@ -13045,13 +13055,8 @@ export class CombatSim {
     const offhand = w === 'pistol' && this.skills.includes('dual-wield')
     const sig = this.pathRank(w, 'signature'), tech = this.pathRank(w, 'technique')
     const paired = fused(this.cardLevels, w)
-    const speed = this.manualSpeed(w)
-    const tempo = (this.bonuses[w]?.speed ?? 1) * this.baseAttackSpeed *
-      (this.tick < this.blessingEnds.tempo ? 1.15 : 1) * (this.tick < this.hornUntil ? HORN.rate : 1) *
-      (1 + 0.13 * this.weight('tempo')) * (1 + this.oath('herald') + 0.02 * this.pathRank('herald-oath','p1')) *
-      (this.rite.id === 'bloodmoon' ? 1.45 + 0.06 * this.pathRank('reaver-rite','p3') : 1) * (1 + 0.04 * this.frenzyStacks)
-    const ticks = Math.ceil(60 * (twin ? 0.15 : s.cadence) / tempo - 1e-8)
-    const rate = 60 / Math.max(w === 'sunspike' ? 13 : 1, swordCadence(ticks / speed, sword ? this.training.return : 0))
+    const ticks = cadenceTicks(this.baseInterval(w), this.manualSpeed(w), sword ? this.training.return : 0)
+    const rate = 60 / Math.max(w === 'sunspike' || w === 'longbow' ? 13 : 1, ticks)
     const reload = this.magazineTime(w)
     const base = this.standing.hit(w) * (twin ? 0.9 : 1)
     let damage = base

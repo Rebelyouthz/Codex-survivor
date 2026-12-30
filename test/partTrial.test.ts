@@ -53,7 +53,9 @@ test('one additional body at 55 percent with unchanged aim and actual firing int
   assert.equal(tuned.damage[2], 0)
   assert.deepEqual(
     tuned.volleys.map((v) => v.tick),
-    [1, 15, 29],
+    // Rail Exit has a −8% rate, i.e. 12 / .92 ticks per recovery.
+    // Carry the 13.04 tick fraction instead of losing nearly a tick each time.
+    [0, 1, 2].map(n => 1 + Math.ceil(12 * n / .92)),
   )
   assert.deepEqual(
     plain.volleys.map((v) => v.tick),
