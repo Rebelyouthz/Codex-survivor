@@ -64,6 +64,8 @@ import { Pack } from './pack.ts'
 import { GOODS, bankedOnLoss } from './goods.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { previewOpening } from './manualLoadout.ts'
+import { isManual } from './discipline.ts'
+import type { MasteryStudio } from './masteryStudio.ts'
 import { openAtlas, schoolNotice, fusionNames } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
@@ -754,11 +756,22 @@ type Screen = 'menu' | 'camp' | 'intro' | 'run'
 let screen: Screen = 'menu'
 let sim: CombatSim | undefined
 let modalKind = ''
+let studio: MasteryStudio | undefined
+function leaveStudio() {
+  if (!studio) return
+  const old = studio
+  studio = undefined
+  camp.hidden = !panelOpen
+  old.dispose()
+  renderer.shadowMap.needsUpdate = true
+  backdrop.refresh()
+}
 let yard: PracticeYard | undefined
 let practiceMove: LessonAttack | undefined
 
 let pendingYard: LessonAttack | undefined
 function leaveYard() {
+  leaveStudio()
   pendingYard = undefined
   if (!yard) return
   yard.dispose()
@@ -1809,6 +1822,7 @@ if (import.meta.env.DEV)
     },
   })
 function resumeCamp() {
+  leaveStudio()
   camp.hidden = true
   panelOpen = false
   needRelease = true
@@ -4389,6 +4403,22 @@ document.addEventListener(
 document.addEventListener('click', async (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
   if (!target || target.disabled || claiming || (way.left && !modalKind)) return
+  const arm = target.dataset.drill
+  if (arm && isManual(arm) && panelOpen && !studio && panel.contains(target)) {
+    target.disabled = true
+    try {
+      const { MasteryStudio } = await import('./masteryStudio.ts')
+      if (!panelOpen || studio || modalKind || !panel.contains(target) || document.querySelector('dialog[open]')) return
+      const { hero, disciplines } = progression.state
+      studio = new MasteryStudio(target, arm, disciplines, target.dataset.pair === 'true',
+        hero.level >= 3 || hero.skills.includes('finisher'), actors, audio, leaveStudio)
+      camp.hidden = true
+    } catch (error) {
+      console.warn('Weapon practice unavailable', error)
+      toast('Could not open the range. Try again.')
+    } finally { target.disabled = false }
+    return
+  }
   if (
     target.matches(
       '[data-path],[data-dial],[data-slab],[data-workpiece],[data-stone],[data-fit],[data-cut],[data-trail]',
@@ -5989,6 +6019,14 @@ function frame(now: number): void {
     (panelOpen && document.querySelector('.star-map[open]'))
   ) {
     phone?.suspend()
+    gauge.rest()
+    return
+  }
+  if (studio) {
+    if (studio.atRest) phone?.suspend()
+    else if (phone?.sample(frameTime)) applyGraphics()
+    renderer.shadowMap.autoUpdate = true
+    studio.draw(renderer, camera.aspect, delta)
     gauge.rest()
     return
   }

@@ -66,6 +66,14 @@ Unlocking a card puts it in the pool for future level-ups. It does not fill a sl
 - **Track the pair** from Synergy or Fusions. From level 3, the lower eligible rank gets priority. The normal unlocks, bans and slot limits apply. A pin at the Forge replaces your Star Lens pin. Changing the pin during a run affects only that run.
 - **Cabin → Home → Weapon wall** opens after you land a damaging evolution in a campaign. The smith cuts that weapon in silver, then in gold when its fusion follow-up deals damage. The first relief hangs automatically once you have built your Cabin. You can show a different piece or take it down for free at any time. The wall remembers your hits even if you return points at the Forge or fall in battle. Displaying a piece leaves your loadout and combat stats alone.
 
+### Test your weapon
+
+In **Forge → Mastery**, choose a weapon and tap **Try weapon**. Three spring targets record the total damage and the split between targets. One trial holds the trigger for three quarters of a second and lets effects resolve for the rest of a 2.8 second window. A special fires once. Tap the distance to move between lines or use **Slow** to see how each shot and its follow-up land.
+
+**Base** tests the bare weapon. **Trained** includes the techniques you have learned. **Paired** adds the partner after you have learned Synergy and unlocked the required card. Each mode compares the same rank, ammunition and targets. Evolution raises the test rank to 3, Fusion to 8. The partner stays quiet so its automatic casts do not inflate the result. A weapon designed for close range may miss from the second line. Choose another distance or switch between a regular burst and a special to clear old comparisons.
+
+Gear and expedition cards stay at the door. The posts cannot give you marks, seals, XP or loot. The test spends no ammunition or resources.
+
 ### New fusions
 
 Max both cards in a row during one expedition to trigger its fusion.

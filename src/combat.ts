@@ -1937,13 +1937,15 @@ const frosted = (enemy: Enemy) => enemy.chill > 0 || (enemy.statusTime > 0 && en
 /** Ticks between two waves of a full Tide family. */
 const ATTUNED_TIDE = 14 * 60
 
+// Only the self-contained Forge drill can opt into small, short-lived pools.
+const forgeTrial = Symbol()
 export class CombatSim {
   readonly player: Player
   readonly pet: Companion | null
-  readonly enemies = Array.from({ length: 256 }, (_, id) => createEnemy(id))
-  readonly projectiles = Array.from({ length: 2048 }, (_, id) => createProjectile(id))
-  private readonly flying = new LiveSlots(this.projectiles.length)
-  readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
+  readonly enemies: Enemy[]
+  readonly projectiles: Projectile[]
+  private readonly flying: LiveSlots
+  readonly pickups: Pickup[]
   readonly events: CombatEvent[] = []
   readonly guardian?: RingDuel
   // Only a live renderer can defer the encounter while media streams.
@@ -2393,9 +2395,9 @@ export class CombatSim {
   private readonly magazines: Record<WeaponId, number>
   private readonly reserves: Record<WeaponId, number>
   private readonly eventPool: CombatEvent[] = []
-  private readonly enemyFree: number[] = this.enemies.map((enemy) => enemy.id).reverse()
-  private readonly projectileFree: number[] = this.projectiles.map((projectile) => projectile.id).reverse()
-  private readonly pickupFree: number[] = this.pickups.map((pickup) => pickup.id).reverse()
+  private readonly enemyFree: number[]
+  private readonly projectileFree: number[]
+  private readonly pickupFree: number[]
   private readonly activeEnemies: Enemy[] = []
   private readonly activeProjectiles: Projectile[] = []
   private readonly activePickups: Pickup[] = []
@@ -3963,7 +3965,17 @@ export class CombatSim {
     this.refillAmmo(0.2)
     return true
   }
-  constructor(options: CombatOptions = {}) {
+  constructor(options: CombatOptions = {}, trial?: typeof forgeTrial) {
+    // Measured peak of 21 simultaneous shots across 468 station / distance /
+    // trigger combinations. Leave room for secondary projectiles and echoes.
+    const compact = trial === forgeTrial
+    this.enemies = Array.from({ length: compact ? 8 : 256 }, (_, id) => createEnemy(id))
+    this.projectiles = Array.from({ length: compact ? 96 : 2048 }, (_, id) => createProjectile(id))
+    this.flying = new LiveSlots(this.projectiles.length)
+    this.pickups = Array.from({ length: compact ? 8 : 256 }, (_, id) => createPickup(id))
+    this.enemyFree = this.enemies.map(enemy => enemy.id).reverse()
+    this.projectileFree = this.projectiles.map(projectile => projectile.id).reverse()
+    this.pickupFree = this.pickups.map(pickup => pickup.id).reverse()
     this.origin = options
     this.training = stationStats(options.stations)
     this.baseSteadyTicks = settleTicks(this.training.steady)
@@ -8388,6 +8400,34 @@ export class CombatSim {
         this.spawnProjectile(r.x, r.y, 0.38, Math.cos(a), Math.sin(a), 5.5, 8, false, 'enemy', 'fire', 0.14, 1.9, 1)
       }
     }
+  }
+
+  /** A closed practice field. It has no route, drops or save callbacks. The three
+   * targets use regular damage rules so an echo can really land on the others.
+   * Their wooden bodies and motion are drawn by the workshop, never as enemies. */
+  static masteryLane(id: WeaponId, book: Disciplines | undefined, rank: 1 | 3 | 8, paired: boolean, metres: number) {
+    const sim = new CombatSim({
+      expedition: true, profileLevel: 5, seed: 927, disciplines: book, skills: ['keen'],
+      starter: id, unlockedManuals: [id],
+    }, forgeTrial)
+    sim.spawnTimer = sim.nextRift = Infinity
+    sim.chests.length = sim.caches.length = sim.urns.length = 0
+    sim.equip(id)
+    sim.cardLevels[id] = rank
+    // A linked weapon should read the partner rank. Its own automatic attacks
+    // stay idle so damage from them is never credited to the manual.
+    if (paired) sim.cardLevels[schools[id].partner] = rank === 8 ? 8 : 1
+    Object.assign(sim.player, { x: -metres/2, y: 0, aimX: 1, aimY: 0 })
+    sim.charge = 8
+    const targets = [0, -1, 1].map(side => {
+      const x = metres/2 + Math.abs(side) * .91, y = side * (id === 'foldbow' ? .82 : 1.41)
+      sim.spawnEnemy('grunt', x, y)
+      const target = sim.activeEnemies.at(-1)!
+      Object.assign(target, { x, y, z: 0, health: 1e6, maxHealth: 1e6, stun: 60, held: 60, attackTimer: 60,
+        breed: undefined, guise: undefined })
+      return target
+    })
+    return { sim, targets }
   }
 
   /** Isolated firing lane. Enter through the same empty-magazine handoff as a live run. */

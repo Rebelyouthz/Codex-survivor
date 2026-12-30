@@ -5,7 +5,7 @@ import {
   availablePoints, echoes, isManual, requires, schoolIds, schoolMarks, schoolPoints, schoolStamp, schools,
   techniques, thresholds, type Mark, type Technique,
 } from './discipline.ts'
-import { previewOpening } from './manualLoadout.ts'
+import { knowsManual, previewOpening } from './manualLoadout.ts'
 import { fusionNames } from './pathAtlas.ts'
 import { lootIcon } from './rewards.ts'
 import type { WeaponId } from './combat.ts'
@@ -175,7 +175,17 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     swap ? 'Return ' + node(swap).label + ' to switch.' :
     !unspent && target ? (target - practice) + ' more ' + (target - practice === 1 ? 'mark' : 'marks') + ' with ' + fusionNames[arm] + ' for a point.' :
     'Permanent · Free to change'
-  descr.append(make('h4', '', label), make('p', '', detail), make('p', 'ms-require', help))
+  const headingRow = make('div', 'ms-heading')
+  headingRow.append(make('h4', '', label))
+  if (arm === 'katana' || knowsManual(state, arm)) {
+    const trial = make('button', 'ms-prove', 'Try weapon')
+    trial.type = 'button'
+    trial.dataset.drill = arm
+    trial.setAttribute('aria-label', 'Try ' + fusionNames[arm] + ' on the training posts')
+    trial.dataset.pair = String(!!explained && explained.status !== 'Locked' && explained.status !== 'Ready')
+    headingRow.append(trial)
+  }
+  descr.append(headingRow, make('p', '', detail), make('p', 'ms-require', help))
   const btn = act('learn-' + arm + '-' + selected, known ? 'Return point' : 'Learn · 1 point', () => {
     const ok = game.trainWeapon({ weapon: arm, change: selected, expected })
     if (ok) panel.mark = selected

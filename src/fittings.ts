@@ -42,13 +42,18 @@ export class Surface {
     this.piece(cube, color, x, y, z, w, h, d, rx, rz, ry)
   }
 
-  attach(group: T.Group, glow = false) {
-    if (!this.indices.length) return
+  geometry() {
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
     geometry.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3))
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     geometry.setIndex(this.indices)
+    return geometry
+  }
+
+  attach(group: T.Group, glow = false) {
+    if (!this.indices.length) return
+    const geometry = this.geometry()
     const material = glow ? new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) :
       new T.MeshStandardMaterial({ vertexColors: true, metalness: .12, roughness: .71 })
     cutAway(material)

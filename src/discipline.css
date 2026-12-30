@@ -150,6 +150,19 @@
   border-block: 1px solid #b0915f99;
   background: linear-gradient(120deg,#1d3135,#111e24);
 }
+.ms-heading { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; gap: 5px }
+.ms-heading .ms-prove {
+  flex: none;
+  min-height: 42px;
+  margin-block: -6px;
+  padding: 5px 10px;
+  font: 600 14px/1.1 var(--sans);
+  color: #a3efdd;
+  background: #10292c;
+  border: 1px solid #61b4a2;
+  border-radius: 4px;
+}
+.ms-heading .ms-prove:focus-visible { outline: 2px solid #ffe2aa }
 .ms-descr h4 { font: 620 24px/1 var(--display); color: #ffefce; margin: 0 }
 .ms-descr p, .ms-guide p { font: 460 14px/1.32 var(--sans); color: #f1f5ee }
 .ms-descr p.ms-require { color: #8fe6d2; font-size: 13px }
