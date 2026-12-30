@@ -3,23 +3,10 @@ import { cuts } from './choke.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { isBullet } from './penetration.ts'
 import { ITEMS, LEVELS_PER_TIER, RARITIES, type Item, type Skill } from './progression.ts'
-import { WEAPON_SPECS, type WeaponId } from './combat.ts'
+import { WEAPON_SPECS } from './combat.ts'
 
-export const weapons: Record<string, WeaponId> = {
-  longbow:'longbow', crossbow:'crossbow', revolver:'revolver', blunderbuss:'blunderbuss',
-  chakram:'chakram', railgun:'railgun', repeater:'repeater',
-  sun: 'sun',
-  storm: 'storm',
-  prism: 'prism',
-  frost: 'frost',
-  katana: 'katana',
-  smg: 'smg',
-  rifle: 'rifle',
-  pistol: 'pistol',
-  shotgun: 'shotgun',
-  machinegun: 'machineGun',
-  launcher: 'rocket',
-}
+import { weapons } from './manualLoadout.ts'
+export { weapons }
 
 /** A set belongs to a single gun. Inspect actual attachments, never spares,
  * and leave the rune and gem slots independent of the mechanical build. */

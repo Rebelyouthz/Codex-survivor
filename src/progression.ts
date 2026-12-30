@@ -1,3 +1,5 @@
+import type { WeaponId } from './combat.ts'
+import { knowsManual } from './manualLoadout.ts'
 import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
 import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
@@ -1469,6 +1471,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
   if (state.disciplines.focus) delete state.workshop.fusion
   state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
   validateHome(state, isComplete)
+  const opener = state.disciplines.opener
+  if (opener && (!isComplete(state, 'forge') || !knowsManual(state, opener))) delete state.disciplines.opener
   // Old slots did not record entry into Ringbreaker's arena. Keep access
   // when an earlier run is ambiguous, including before versioned saves.
   const legacy = saved.preparation === undefined && (
@@ -2180,6 +2184,18 @@ export class Progression {
   hangWeapon(order: MountOrder) {
     if (!isComplete(this.#state, 'home')) return false
     return this.#change(state => mountWeapon(state.disciplines, order))
+  }
+
+  chooseOpener(weapon: WeaponId | null, expected?: WeaponId) {
+    if (!isComplete(this.#state, 'forge')) return false
+    return this.#change(state => {
+      const current = state.disciplines.opener
+      if (current !== expected || (weapon ?? undefined) === current) return false
+      if (weapon === null) delete state.disciplines.opener
+      else if (knowsManual(state, weapon)) state.disciplines.opener = weapon
+      else return false
+      return true
+    })
   }
 
   trainWeapon(order: StudyOrder) {

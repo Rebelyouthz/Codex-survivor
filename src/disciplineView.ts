@@ -5,6 +5,7 @@ import {
   availablePoints, echoes, isManual, requires, schoolIds, schoolMarks, schoolPoints, schoolStamp, schools,
   techniques, thresholds, type Mark, type Technique,
 } from './discipline.ts'
+import { previewOpening } from './manualLoadout.ts'
 import { fusionNames } from './pathAtlas.ts'
 import { lootIcon } from './rewards.ts'
 import type { WeaponId } from './combat.ts'
@@ -64,7 +65,7 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     id === 'katana' || book.weapons[id] || ['Unlocked', 'Conditional'].includes(library.get(id)?.status ?? ''))
   const free = (id: WeaponId) => availablePoints(book.weapons[id])
   const arm = panel.weapon && owned.includes(panel.weapon) ? panel.weapon :
-    owned.find(free) ?? book.focus ?? owned.find(id => book.weapons[id]) ?? owned[0]
+    owned.find(free) ?? book.opener ?? book.focus ?? owned.find(id => book.weapons[id]) ?? owned[0]
   panel.weapon = arm
   const page = make('div', 'hideout-section mastery-forge')
   const school = schools[arm]
@@ -108,7 +109,7 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
   const select = make('select', '')
   select.setAttribute('aria-label', 'Select a manual weapon')
   for (const id of owned) {
-    const opt = new Option(fusionNames[id] + (free(id) ? ' · ' + free(id) + ' unspent' : '') + (book.focus === id ? ' ★' : ''), id)
+    const opt = new Option(fusionNames[id] + (book.opener === id ? ' · Lv 2' : '') + (free(id) ? ' · ' + free(id) + ' unspent' : '') + (book.focus === id ? ' ★' : ''), id)
     opt.selected = arm === id
     select.add(opt)
   }
@@ -192,11 +193,28 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
       () => game.trainWeapon({ weapon: arm, change: 'focus', expected }), false))
     descr.append(link)
   }
-  page.append(grid, descr)
+  const current = book.opener
+  const prepared = current === arm
+  const { reason, conflict } = previewOpening(state, arm)
+  const opening = make('div', 'ms-opening')
+  opening.classList.toggle('prepared', prepared)
+  const note = make('div', '')
+  note.setAttribute('aria-live', 'polite')
+  const heading = prepared ? 'Opening draw · Level 2' : current ? 'Replace ' + fusionNames[current] + '?' : 'Opening draw · Level 2'
+  note.append(make('strong', '', heading), make('p', reason || conflict ? 'warning' : '', reason ||
+    (conflict ? 'Last slot. Taking this blocks ' + fusionNames[conflict] + '.' :
+    prepared ? fusionNames[arm] + ' on your first campaign hand.' :
+    'Offer ' + fusionNames[arm] + ' at level 2. You still choose.')))
+  const choose = act('opener-' + arm, prepared ? 'Clear opener' : 'Set opener',
+    () => game.chooseOpener(prepared ? null : arm, current), !!reason && !prepared)
+  choose.setAttribute('aria-pressed', String(prepared))
+  opening.append(note, choose)
+  page.append(grid, descr, opening)
   const info = make('details', 'ms-guide')
   info.append(make('summary', '', 'How to master a weapon'),
     make('p', '', 'Land hits on expeditions, even on a loss. Each weapon earns up to one mark every half second and 80 per trip. Pellets in one shot count once. Spend each point on the weapon that earned it.'),
     make('p', '', 'Six points, seven techniques. Either first technique opens Synergy. Either second opens Evolution. For Fusion, learn both first techniques, one second, Synergy and Evolution. You can return points for free.'),
+    make('p', '', 'Set one opener for campaign runs. Gear, holsters and banishes still matter. A chest that fills the last slot before level 2 favours your eligible opener. It does not cost a point.'),
     make('p', '', 'Card ranks start again each run. Tracking helps you find the pair once both cards are unlocked.'))
   page.append(info)
   return page

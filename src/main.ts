@@ -64,7 +64,8 @@ import { Finds } from './finds.ts'
 import { Pack } from './pack.ts'
 import { GOODS, bankedOnLoss } from './goods.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
-import { openAtlas, schoolNotice } from './pathAtlas.ts'
+import { previewOpening } from './manualLoadout.ts'
+import { openAtlas, schoolNotice, fusionNames } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
@@ -4246,7 +4247,15 @@ function stepThreat(button: HTMLButtonElement): void {
 /** The bag by the door: two things for the road, paid with what she carried home. */
 function provisionRow(): string {
   const { state } = progression
-  if (!progression.buildInfo('home').completed) return ''
+  const opener = state.disciplines.opener
+  let opening = ''
+  if (opener) {
+    const { reason, conflict } = previewOpening(state, opener)
+    const note = reason || (conflict ? 'Last slot also needed by ' + fusionNames[conflict] + '.' : '')
+    opening = '<div class="ms-home-bonus' + (note ? ' warn' : '') + '">' +
+      (reason ? 'Opener paused' : 'Level 2') + ' · ' + fusionNames[opener] + (note ? ' · ' + note : '') + '</div>'
+  }
+  if (!progression.buildInfo('home').completed) return opening
   const packed = affordable(state.workshop.packed, state.resources)
   const home = activeHome(state.homestead)
   const souvenir = carried(state.campaign)
@@ -4275,7 +4284,7 @@ function provisionRow(): string {
       )
     }).join('') +
     '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') +
-    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + keepsakes[souvenir][0] + ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + '</section>'
+    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + keepsakes[souvenir][0] + ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + opening + '</section>'
   )
 }
 /** Only the marks change, so the thumb and the focus stay where they are. */

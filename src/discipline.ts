@@ -13,7 +13,7 @@ export type Finish = 1 | 2
 export type SealBook = Partial<Record<WeaponId, Finish>>
 export type Training = { practice: number; learned: Mark[]; seal?: Finish }
 export type WeaponDisplay = { weapon: WeaponId; gilded: boolean }
-export type Disciplines = { weapons: Partial<Record<WeaponId, Training>>; focus?: WeaponId; mounted?: WeaponId }
+export type Disciplines = { weapons: Partial<Record<WeaponId, Training>>; focus?: WeaponId; mounted?: WeaponId; opener?: WeaponId }
 export type Practice = Partial<Record<WeaponId, number>>
 export type StudyOrder = { weapon: WeaponId; change: Mark | 'focus'; expected: string }
 
@@ -147,6 +147,7 @@ export function restoreDisciplines(value: unknown): Disciplines {
       rowOut.seal = row.seal
   }
   if (isManual(saved.mounted) && book.weapons[saved.mounted]?.seal) book.mounted = saved.mounted
+  if (isManual(saved.opener)) book.opener = saved.opener
   if (isManual(saved.focus) && book.weapons[saved.focus]?.learned.includes('link')) book.focus = saved.focus
   return book
 }

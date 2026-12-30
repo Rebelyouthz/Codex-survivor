@@ -5,7 +5,7 @@
   min-width: 0;
   display: grid;
   gap: 10px;
-  grid-template-areas: 'arm' 'tree' 'detail' 'guide';
+  grid-template-areas: 'arm' 'tree' 'detail' 'opening' 'guide';
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
 }
@@ -159,6 +159,24 @@
 }
 .ms-descr :is(h4,p) { grid-column: 1/-1 }
 .ms-descr .hideout-action { margin-top: 2px; min-height: 43px }
+.ms-opening {
+  grid-area: opening;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 8px;
+  border-left: 2px solid #816c51;
+  background: #101f23;
+  font: 520 13px/1.26 var(--sans);
+  color: #e3edef;
+}
+.ms-opening strong { font: 600 18px/1.16 var(--display); color: #ffebc4 }
+.ms-opening p { margin: 3px 0 }
+.ms-opening .warning, .ms-home-bonus.warn { color: #ffd298 }
+.ms-opening.prepared { border-color: #63cbba; background: #153031 }
+.ms-opening .hideout-action { min-height: 44px; margin: 0; padding: 6px 10px; font-size: 15px }
+.ms-opening.prepared .hideout-action { background: #15292d; color: #bdf2df; border: 1px solid #76c1aa }
 .ms-guide { grid-area: guide; color: #d7cdad; font: 620 13px/1.4 var(--sans) }
 .ms-guide summary { cursor: pointer; padding: 8px 0 }
 .ms-guide p { margin-block: 0 7px; color: #cad9d7 }
@@ -176,7 +194,7 @@
 @media (min-width: 690px) and (max-height: 540px) {
   .hideout-section.mastery-forge {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-    grid-template-areas: 'arm tree' 'detail tree' 'guide guide';
+    grid-template-areas: 'arm tree' 'detail tree' 'opening opening' 'guide guide';
     align-content: start;
     gap: 6px 12px;
   }

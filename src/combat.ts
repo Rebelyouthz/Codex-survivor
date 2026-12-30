@@ -1,3 +1,4 @@
+import { loadedManuals, manualCapacity } from './manualLoadout.ts'
 import { afterWarden } from './afterWardens.ts'
 import { Sounding } from './voyageWork.ts'
 import { taught } from './crewLessons.ts'
@@ -3261,7 +3262,25 @@ export class CombatSim {
       const fresh = held.filter(other)
       const strange = fresh.length ? fresh : all.filter(other)
       const pool = strange.length ? strange : held
-      const def = pool[Math.floor(this.deal() * pool.length)] ?? OVERDRIVE
+      let def = pool[Math.floor(this.deal() * pool.length)] ?? OVERDRIVE
+      // Automatic chest gifts cannot be declined. Keep the row, grade and
+      // eligibility of the roll. A lesson takes priority only before level 2.
+      const lesson = this.level === 1 ? this.favorite : undefined
+      const plan = this.trackedSchool
+      if ((lesson || plan) && !this.cardLevel(def.id)) {
+        if (def.kind === 'manual') {
+          const free = this.manualSlots - this.loadout.length
+          const opening = lesson && !this.loadout.includes(lesson) ? pool.find(c => c.id === lesson) : undefined
+          const focus = plan && !this.loadout.includes(plan) ? pool.find(c => c.id === plan) : undefined
+          if (free === 1) def = opening ?? focus ?? def
+          // Two distinct unheld choices need both places. If this roll
+          // already fits either one, let it stand.
+          else if (free === 2 && opening && focus && opening !== focus && def !== focus) def = opening
+        } else if (plan && def.kind === 'power' && this.automaticCount + 1 === this.automaticSlots) {
+          const partner = schools[plan].partner
+          if (!this.cardLevel(partner)) def = pool.find(c => c.id === partner) ?? def
+        }
+      }
       const card = this.offer(def)
       if (def !== OVERDRIVE && card.nextLevel < MAX_RANK) {
         card.rarity = GRADES[grade]!
@@ -4021,7 +4040,7 @@ export class CombatSim {
       options.profileLevel !== undefined && !this.pursuit
         ? DEEDS.filter((deed) => !this.discoveries.some((d) => d.id === deed.card)).sort((a,b) => a.goal-b.goal)
         : []
-    this.favorite = options.favorite
+    this.favorite = options.favorite ?? (this.route && this.study ? options.disciplines?.opener : undefined)
     this.bonuses = options.bonuses ?? {}
     this.skills = options.skills ?? []
     this.relayRecovery =
@@ -4033,7 +4052,7 @@ export class CombatSim {
     this.oneHand = !!options.oneHand
     this.canDash = veteran || (options.profileLevel ?? 1) >= 2 || this.skills.includes('dash')
     this.canSpecial = veteran || (options.profileLevel ?? 1) >= 3 || this.skills.includes('finisher')
-    this.manualSlots = veteran ? 11 : 2 + Number(this.skills.includes('harness')) + Number(this.mirrorStitch)
+    this.manualSlots = veteran ? 11 : manualCapacity(this.skills.includes('harness'), this.mirrorStitch)
     this.automaticSlots = veteran
       ? 6
       : 2 + Number(this.skills.includes('relay')) + Number(this.skills.includes('duplex'))
@@ -4088,33 +4107,12 @@ export class CombatSim {
     const weapons: readonly WeaponId[] = options.loadout
       ? [primary, ...options.loadout, secondary]
       : [primary, secondary, 'shotgun']
-    this.loadout = this.expedition ? ['katana'] : [...new Set(weapons)]
-    if (
-      this.expedition &&
-      !this.pursuit &&
-      options.starter &&
-      options.starter !== 'katana' &&
-      this.unlockedManuals?.includes(options.starter)
-    ) {
-      this.loadout.push(options.starter)
-      this.cardLevels[options.starter] = 1
-    }
-    if (this.expedition && !this.pursuit) {
-      for (const reserve of [
-        this.skills.includes('harness') && options.reserveWeapon,
-        this.mirrorStitch && options.mirrorWeapon,
-      ]) {
-        if (
-          reserve &&
-          this.unlockedManuals?.includes(reserve) &&
-          !this.loadout.includes(reserve) &&
-          this.loadout.length < this.manualSlots
-        ) {
-          this.loadout.push(reserve)
-          this.cardLevels[reserve] = 1
-        }
-      }
-    }
+    this.loadout = this.expedition
+      ? loadedManuals(this.pursuit ? undefined : this.unlockedManuals, this.manualSlots, options.starter,
+          this.skills.includes('harness') ? options.reserveWeapon : undefined,
+          this.mirrorStitch ? options.mirrorWeapon : undefined)
+      : [...new Set(weapons)]
+    if (this.expedition) for (const id of this.loadout) if (id !== 'katana') this.cardLevels[id] = 1
     this.bladeElement = options.bladeElement
     this.traceScenery = options.traceScenery
     this.sweepScenery = options.sweepScenery
