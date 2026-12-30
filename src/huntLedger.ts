@@ -31,6 +31,10 @@ export function countHeadHit(h: Hunt, zone: string, paid: number) {
   return true
 }
 
+export function creditedToWeapon(weapon: string, power?: string, source = weapon) {
+  return !power && weapon !== 'enemy' && (source === weapon || source === 'air' || source === 'launch' || source === 'execution')
+}
+
 export function countHunt(h: Hunt, foe: Pick<Enemy, 'kind'|'breed'|'guise'|'bug'|'hunter'|'practiceDummy'|'gilded'|'denizen'|'shrike'>,
   zone: string, element: string, weapon: string, power?: string, source = weapon, directHead = false) {
   if (foe.practiceDummy) return
@@ -48,7 +52,7 @@ export function countHunt(h: Hunt, foe: Pick<Enemy, 'kind'|'breed'|'guise'|'bug'
   if (foe.kind === 'shooter' || foe.kind === 'seer') h.shot++
   if (element === 'ice' || element === 'poison' || element === 'electric') h[element]++
   // Generic effects carry the active gun for rendering. They are not gun kills.
-  if (!power && weapon !== 'enemy' && (source === weapon || source === 'air' || source === 'launch' || source === 'execution')) {
+  if (creditedToWeapon(weapon, power, source)) {
     if (weapon === 'katana') h.bladed++
     if (weapon === 'pistol') h.sidearm++
     if (zone === 'head') h.head++

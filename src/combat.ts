@@ -5,7 +5,7 @@ import { taught } from './crewLessons.ts'
 import { carried, voyageIndex } from './voyage.ts'
 import { echoes, fusionReady, isManual, schools, type Disciplines, type Echo } from './discipline.ts'
 import { WeaponStudy, targetBonus, type Abilities } from './disciplineBattle.ts'
-import { countHeadHit, countHunt, emptyHunt } from './huntLedger.ts'
+import { countHeadHit, countHunt, emptyHunt, creditedToWeapon } from './huntLedger.ts'
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
 import { chamberPercent, hardDamage, hardPace, eclipseDamage, eclipsePace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
@@ -932,6 +932,8 @@ interface WeaponSpec {
   spread: number
 }
 
+const FULL_BORE = 1.16
+const PARTING_SHOT = 1.22
 export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   ...fieldSpecs,
   ...trialSpecs,
@@ -2167,6 +2169,7 @@ export class CombatSim {
   rift: { x: number; y: number; ticks: number; radius: number } | null = null
   private nextRift = 1800
   private surgeTicks = 0
+  private stabElement: ElementId = 'physical'
   private stabTick = 0
   private stabX = 0
   private stabY = 0
@@ -3535,10 +3538,10 @@ export class CombatSim {
     if (event) event.source = 'trial'
   }
   private markedFoe?: Enemy
-  private countTrial(enemy: Enemy, weapon: WeaponId | 'enemy') {
+  private countTrial(enemy: Enemy, byBlade: boolean) {
     const { trial } = this
     if (!trial) return
-    if (trial.id === 'toll' || (trial.id === 'steel' && weapon === 'katana')) trial.progress++
+    if (trial.id === 'toll' || (trial.id === 'steel' && byBlade)) trial.progress++
     else if (trial.id === 'marked' && enemy === this.markedFoe) trial.progress = 1
   }
   private endTrial(won: boolean) {
@@ -3827,6 +3830,13 @@ export class CombatSim {
     other.fieldRunes = this.fieldRunes
     other.forageRunes = this.forageRunes
     other.salvageCoins = this.salvageCoins
+    // Ammo moves with its charge, perfect-reload shot and lens. A held
+    // wind-up, unlike a loaded round, does not cross the doorway.
+    other.charge = this.charge
+    other.primed = this.primed
+    other.glassHeat = this.glassHeat
+    other.indexShots = this.indexShots
+    other.drawingSince = -1
     other.player.specialCooldown = this.player.specialCooldown
     other.player.reloadTimer = this.player.reloadTimer
     other.spellReadyAt = other.tick + Math.max(0, this.spellReadyAt - this.tick)
@@ -4648,7 +4658,7 @@ export class CombatSim {
         this.stabX,
         this.stabY,
         'katana',
-        'electric',
+        this.stabElement,
         'head',
         undefined,
         'stab',
@@ -5641,6 +5651,8 @@ export class CombatSim {
     this.indexShots = 0
     this.sight.ticks = 0
     this.sight.key = -1
+    // A buffered bow or spear tap belongs to the weapon that started drawing.
+    this.drawingSince = -1
     this.player.weapon = weapon
     this.player.reloadTimer = 0
     this.reloadRack = false
@@ -5960,6 +5972,11 @@ export class CombatSim {
       0.04 * this.pathRank('tempo', 'p1') + (sword ? 0.05 * this.pathRank('tempo', 'p5') : 0) + extra)
   }
 
+  private openingVolley(projectile: boolean) {
+    return 1 + .09 * this.strength('opener') + .05 * this.pathRank('opener', 'p1') +
+      .2 * Number(fused(this.cardLevels, 'opener')) + (projectile ? .09 * this.pathRank('horizon', 'p5') : 0)
+  }
+
   private attack() {
     const player = this.player
     if (this.attackTimer > 0 || player.reloadTimer > 0) return
@@ -6032,8 +6049,8 @@ export class CombatSim {
     const lesson = this.study?.skills[weapon]
     const damage =
       spec.damage *
-      (lesson?.chamber && player.magazine === player.maxMagazine ? 1.16 : 1) *
-      (lesson?.last && player.magazine === 1 ? 1.22 : 1) *
+      (lesson?.chamber && player.magazine === player.maxMagazine ? FULL_BORE : 1) *
+      (lesson?.last && player.magazine === 1 ? PARTING_SHOT : 1) *
       (this.fieldHero === 'inez' && this.primed && weapon !== 'katana' ? 1 + chamberPercent(this.heroMarks) / 100 : 1) *
       (this.frenzyStacks >= 3 ? 1 + 0.05 * this.pathRank('frenzy', 'p5') : 1) *
       (this.tick < this.breathUntil ? 1 + 0.08 * this.pathRank('two-breaths', 'p5') : 1) *
@@ -6117,10 +6134,7 @@ export class CombatSim {
     const angle = Math.atan2(player.aimY, player.aimX)
     if (weapon === 'flame' || weapon === 'censer') {
       const primed = this.primed ? bonusDamage : 1
-      const first =
-        player.magazine === player.maxMagazine - 1
-          ? 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1') + 0.2 * Number(fused(this.cardLevels, 'opener'))
-          : 1
+      const first = player.magazine === player.maxMagazine - 1 ? this.openingVolley(false) : 1
       if (weapon === 'flame') this.breathe(angle, damage * primed * first, 1)
       else {
         this.flailStep = (this.flailStep + 1) % (this.pathRank(weapon, 'technique') ? 2 : 3)
@@ -6364,6 +6378,7 @@ export class CombatSim {
     if (weapon === 'katana') {
       this.swing(damage * (tier === 1 ? 1.85 : 1.22), tier >= 2, true, aimX, aimY)
       if (tier === 3 || (tier === 2 && this.skills.includes('finisher'))) {
+        this.stabElement = element
         this.stabTick = this.tick + 27
         this.stabX = aimX
         this.stabY = aimY
@@ -6691,7 +6706,7 @@ export class CombatSim {
   }
 
   /** The last nail drives out all the others. */
-  private ripNails(foe: Enemy, damage: number) {
+  private ripNails(foe: Enemy, damage: number, element: ElementId) {
     const { x, y, z } = foe
     foe.nails = 0
     if (this.hasForm('nailer')) {
@@ -6723,7 +6738,7 @@ export class CombatSim {
         other.knockX += nx * 3
         other.knockY += ny * 3
       }
-      this.hit(other, damage * (other === foe ? 2.3 : 1.5), 'nailer', this.attackElement, nx, ny, 'core', 'nails')
+      this.hit(other, damage * (other === foe ? 2.3 : 1.5), 'nailer', element, nx, ny, 'core', 'nails')
       if (this.status !== 'active') return
     }
   }
@@ -6740,6 +6755,8 @@ export class CombatSim {
     marked?: Set<number>,
   ) {
     const player = this.player
+    // Delayed thrusts keep the blade rune even if a different firearm is out.
+    const element = this.stabTick > 0 && this.stabTick === this.tick ? this.stabElement : this.attackElement
     const breaker = this.tick <= this.breakerUntil
     this.breakerUntil = -1
     let ash = !!this.origin.patterns?.katana?.edge
@@ -6880,7 +6897,7 @@ export class CombatSim {
           ? Math.max(enemy.health + 1, damage)
           : force * (descending ? (cut === 'plunge' ? 3 : this.skills.includes('fourth') ? 2 : 1.5) : 1),
         'katana',
-        this.attackElement,
+        element,
         directionX,
         directionY,
         zone,
@@ -6942,7 +6959,7 @@ export class CombatSim {
       projectile.life = projectile.flight = flight
       projectile.radius = 0.16
       if (!special && player.magazine === player.maxMagazine - 1)
-        projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1')
+        projectile.damage *= this.openingVolley(true)
       return projectile
     }
     if (projectile && weapon === 'lantern') {
@@ -6962,8 +6979,7 @@ export class CombatSim {
       const art = this.pathRank(weapon, 'technique')
       const fusion = fused(this.cardLevels, weapon)
       if (!special && player.magazine === player.maxMagazine - (this.dualSMG ? 2 : 1))
-        projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1') + 0.2 * Number(fused(this.cardLevels, 'opener')) +
-          0.09 * this.pathRank('horizon', 'p5')
+        projectile.damage *= this.openingVolley(true)
       const learned = this.study?.skills[weapon]
       if (!special && learned?.puncture) projectile.hitsRemaining++
       const reach = (learned?.swift ? 1.12 : 1) * (1 + 0.04 * this.strength('horizon') + 0.05 * this.pathRank('horizon', 'p1')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
@@ -7892,7 +7908,7 @@ export class CombatSim {
             target.nails = (target.nails ?? 0) + 1
             this.nailed = true
             if (target.nails >= 5 - this.pathRank('nailer', 'signature')) {
-              this.ripNails(target, projectile.damage)
+              this.ripNails(target, projectile.damage, projectile.element)
               if (this.status !== 'active') return
             }
           }
@@ -10645,7 +10661,9 @@ export class CombatSim {
     const trap = source === 'stone' || source === 'rockfall' || source === 'bloom' || source === 'teeth' || source === 'urn'
     if (trap) this.trapKills++
     if (this.trial?.id === 'snare' && (trap || source === 'timber')) this.trial.progress++
-    this.countTrial(enemy, weapon)
+    // A power can carry the drawn katana for rendering. Steel Only uses
+    // the same actual blade credit as the hunt ledger.
+    this.countTrial(enemy, weapon === 'katana' && !enemy.practiceDummy && creditedToWeapon(weapon, powerId, source))
     if (this.calling) this.giftOnKill(enemy)
     if (this.herla && this.tick >= this.hornUntil && ++this.hornCount >= HORN.kills) this.soundHorn()
     if (this.wicker && (enemy.statusTime > 0 || enemy.chill > 0 || element === 'fire' || element === 'poison')) {
@@ -13004,10 +13022,15 @@ export class CombatSim {
       if (offhand || twin) rows.push(['Off hand', value(shot.damage * (twin ? 1 : 0.75)) + ' damage · ' +
         (twin ? 'uses a second round when available' : 'no extra ammo')])
       if (isArchery(w)) rows.push(['Nock', arrowName(w, this.ammoFor(w)) + (w === 'longbow' ? ' · 0.2 s draw' : '')])
-      if (w === 'revolver') rows.push(['Final chamber', value(damage * (1.35 + .45 * sig)) + ' damage'])
-      if (w === 'cinderlock' || w === 'veindrinker') {
-        const burst = trialVolley(w, sig, this.hasForm(w), true)
-        rows.push(['Final chamber', burst.count + ' × ' + value(shot.damage * burst.hit) + ' damage'])
+      const school = this.study?.skills[w]
+      const rounds = (n: number, hit: number) => (n > 1 ? n + ' × ' : '') + value(hit) + ' damage'
+      if (school?.chamber)
+        rows.push(['First chamber', rounds(count, damage * FULL_BORE * this.openingVolley(true) * (1 + this.gem(0, w) / 100))])
+      if (school?.last || w === 'revolver' || w === 'cinderlock' || w === 'veindrinker') {
+        const burst = isTrialManual(w) ? trialVolley(w, sig, this.hasForm(w), true)
+          : isFieldWeapon(w) ? fieldVolley(w, sig, this.hasForm(w), true) : undefined
+        const hit = shot.damage * (burst?.hit ?? 1) * (school?.last ? PARTING_SHOT : 1)
+        rows.push(['Final chamber', rounds(burst?.count ?? count, hit)])
       }
       if (w === 'saltshot' || w === 'cindermaw') rows.push(['Falloff', metres(.42 + shot.life * Math.hypot(shot.vx, shot.vy)) + ' max range'])
       if (w === 'sawthorn') rows.push(['Bleed', '22% extra damage over 1.5 s'], ['Cutter radius', metres(shot.radius)])
