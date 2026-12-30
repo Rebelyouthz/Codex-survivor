@@ -14,7 +14,7 @@ export function giftWorth(
   tuning: Tuning,
 ) {
   const { card, quality = 0, pathId } = gift
-  if (gift.id === 'overdrive') return '<b>+10</b> max HP'
+  if (gift.id === 'overdrive') return '<b>+8%</b> damage · <b>+10</b> max HP'
   if (gift.token) return '<b>+1</b> spin'
   if (gift.egg) return PETS[gift.id.slice(4) as PetSpecies].strike.text
   if (gift.gear || gift.part || gift.gun) {

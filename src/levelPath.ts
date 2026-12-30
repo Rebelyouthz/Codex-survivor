@@ -17,11 +17,11 @@ const unlocks: Record<number, LevelGift[]> = {
   3: [{ icon: 'katana', label: 'Special attacks', detail: 'Three charged tiers for every weapon', unlock: true }],
 }
 unlocks[artifactGate] = [
-  { icon: 'artifact-0', label: 'Artifacts', detail: 'Bind two at the Hearth, and get a sealed chest', unlock: true },
+  { icon: 'relic-case', label: 'Artifacts', detail: 'Bind two at the Hearth, and get a sealed chest', unlock: true },
 ]
 artifactPlaces.slice(2).forEach((level, i) => {
   ;(unlocks[level] ??= []).push({
-    icon: 'artifact-' + (10 + i),
+    icon: 'artifact-place-' + (3 + i),
     label: ['Third', 'Fourth'][i] + ' artifact place',
     detail: i ? 'Room for a full family and one more' : 'Three of a family wake a power',
     unlock: true,

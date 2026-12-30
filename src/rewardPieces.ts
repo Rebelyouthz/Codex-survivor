@@ -454,9 +454,42 @@ export const kitArt = {
   seal: pendant(true),
 }
 
+// The sockets unlocked at levels 8 and 14 are places for any relic, not
+// particular items. A bright open socket marks the additional place.
+function sockets(n: 3 | 4) {
+  const seat = (x: number, y: number) =>
+    disc('fff0bd', 10, x, y) + disc('1c2838', 8, x, y) +
+    paint('96d6fc', `M${x} ${y - 6}l5 6-5 6-5-6Z`)
+  return paint('824026', 'M32 1 61 18V47L32 63 3 47V18Z') +
+    paint('f7b85b', 'M32 1 61 18V44L32 59 3 44V18Z') +
+    paint('142630', 'M32 5 58 20V42L32 56 6 42V20Z') +
+    (n === 3 ? seat(20, 26) + seat(32, 43) : seat(20, 24) + seat(20, 43) + seat(43, 43)) +
+    disc('73fff0', 13, 44, 21) + disc('114354', 10, 44, 21) +
+    paint('fff9da', 'M42 14H46V19H51V23H46V28H42V23H37V19H42Z') + glint(53, 12, .7)
+}
+
 // These two currencies must be legible beside skill points and Death Echoes.
 // Mastery and evenings have separate badges, distinct from skill points.
 export const returnArt = {
+  'artifact-place-3': sockets(3),
+  'artifact-place-4': sockets(4),
+  archive:
+    paint('76412e', 'M1 12 27 9 32 15 38 9 63 12V56H42L34 60H29L22 56H1Z') +
+    paint('f2ae50', 'M2 12H62V52H41L32 56 23 52H2Z') +
+    paint('c68647', 'M6 9Q22 4 32 14Q42 4 58 9V48Q44 45 32 54Q19 45 6 48Z') +
+    paint('ffe7ac', 'M6 6Q22 4 30 14V50Q19 40 6 44ZM34 14Q47 5 58 6V43Q44 41 34 50Z') +
+    paint('fff9de', 'M6 6Q22 4 30 14L9 37ZM34 14Q47 5 58 6L35 40Z') +
+    paint('ab2634', 'M48 9 55 7V57L52 52 48 59Z') +
+    stroke('75412d', 2, 'M10 15Q19 13 26 19M10 21Q19 19 24 24M10 27Q16 26 19 29M38 20 44 17M38 26 44 23') +
+    disc('754325', 11, 32, 39) + disc('1c776f', 9, 32, 39) + glint(32, 39, 1.16),
+  overdrive:
+    paint('e09b39', 'M1 17 20 20 25 44 7 36 14 35 4 28 13 28 1 22ZM63 17 44 20 39 44 57 36 50 35 60 28 51 28 63 22Z') +
+    paint('691730', 'M32 61 9 33Q4 6 31 16Q57 3 55 30L50 40Z') +
+    paint('f83b45', 'M32 56 12 31Q9 11 31 20Q49 8 52 25Q53 36 32 56Z') +
+    paint('ffaaa4', 'M15 29Q14 15 26 21L18 24ZM15 32 29 46 27 49Z') +
+    paint('54172e', 'M33 8H49L39 26H50L23 57 28 37H18Z') +
+    paint('ffc424', 'M35 3H49L35 28H46L22 55 31 34H21Z') +
+    paint('fff9ae', 'M35 3H45L29 31H39L27 45 31 34H21Z') + glint(38, 6, .84),
   'school-point':
     paint('432623', 'M32 1 63 32 32 63 1 32Z') +
     paint('d8752e', 'M32 2 62 32 32 61 2 32Z') +
@@ -490,3 +523,134 @@ export const returnArt = {
     paint('0f3841', 'M4 57 7 50 12 53 21 57 32 58 43 55 51 50 61 52 56 58 26 62Z') +
     paint('66af95', 'M4 57 7 50 12 53 9 55ZM42 56 51 50 59 52 51 53Z') + glint(34, 33, .72),
 }
+
+// An artifact and the effect it grants are different finds. Keep the
+// inscription colour round both, give the object itself the whole die.
+export function relicMount(family: number, motif: string) {
+  const edge = ['ff815e', '55ffdf', '8eb7ff', 'f9e1a9', 'df94ff'][family]
+  return paint(edge, 'M32 1 60 17V47L32 63 4 47V17Z') +
+    paint('fff5cc', 'M4 17 32 1 60 17 32 6ZM6 44 31 58 57 45 32 61Z') +
+    paint('112534', 'M32 6 56 19V45L32 58 8 45V19Z') + motif
+}
+
+const gilt = 'efac49', sunlit = 'fff4bd', snow = 'f7ffff', ink = '142434'
+const glass = '68ffff', sea = '0cafbd', flame = 'fa5326', lilac = 'ca85ff'
+
+// In the order of the relic collection. Strong negative space and broad
+// facets survive both the little slot reels and the large inspection plaque.
+export const relicPortraits = [
+  // Ash compass
+  disc(gilt, 21) + disc('4a2432', 17) +
+    paint(sunlit, 'M13 30Q17 14 33 12L27 15ZM12 32 23 29V35ZM52 32 41 35V29ZM32 12 35 23H29ZM32 52 29 41H35Z') +
+    paint(flame, 'M47 16 37 37 26 26Z') +
+    paint(snow, 'M47 16 32 32 26 26ZM16 48 26 26 37 37Z') +
+    paint('7ca1c9', 'M16 48 32 32 37 37Z') + disc(gilt, 4) + disc(ink, 2),
+  // Sera’s match
+  paint(gilt, 'M13 44 34 25 39 30 18 49Z') +
+    paint(sunlit, 'M13 44 30 29 16 46Z') +
+    paint(flame, 'M26 32Q21 27 26 17L29 23Q39 19 39 10Q47 15 45 24L51 20Q51 42 32 38Z') +
+    paint('ffb01c', 'M29 32Q31 22 39 20L40 29 46 25Q43 40 31 36Z') +
+    paint(sunlit, 'M31 34Q31 30 36 26L39 35 44 31Q39 40 31 34ZM14 27 20 30 15 31ZM46 41 51 39 49 43Z') +
+    disc('651925', 5, 29, 34) + disc('ff3a22', 3, 29, 34),
+  // Tide glass
+  paint(gilt, 'M22 14H42V19H22ZM27 10H37V15H27Z') +
+    paint(glass, 'M24 19H40L48 43 40 51H24L16 43Z') +
+    paint('165486', 'M27 19H37L42 33Q26 28 20 40Z') +
+    paint(sea, 'M20 40Q29 23 43 36L45 42 39 48H25Z') +
+    paint(snow, 'M17 42Q22 25 37 30Q29 29 31 36L26 32ZM25 20H29L25 28H23ZM37 47 44 41 40 47Z') +
+    disc(snow, 2, 36, 25) + glint(39, 39, .6),
+  // Drowned bell
+  disc(gilt, 6, 32, 17) + disc(ink, 3, 32, 17) +
+    paint(gilt, 'M12 41Q19 37 19 30Q19 18 32 18T45 30Q45 37 52 41V44H12Z') +
+    paint('aa4e26', 'M22 36 35 31 34 20Q43 22 42 32L46 37H20Z') +
+    paint(sunlit, 'M14 40H49L42 42H14ZM21 34Q20 21 32 21Q26 24 26 30Z') +
+    disc(gilt, 4, 32, 45) +
+    stroke(glass, 3, 'M11 45Q17 41 23 45M23 51Q29 47 35 50T49 46'),
+  // Broken gnomon
+  paint(gilt, 'M11 34Q31 24 53 34V43Q33 57 11 43Z') +
+    paint('364f72', 'M13 36Q32 26 51 36V40Q34 52 13 40Z') +
+    paint('74bfff', 'M15 38 29 24 36 26 34 31 39 29V41ZM30 19 39 10V24Z') +
+    paint(snow, 'M13 39 29 23 36 26 29 27ZM30 19 39 10 36 18ZM14 43 24 45 20 47ZM28 48H31V51H28ZM38 47 44 45 45 47Z') +
+    paint(ink, 'M16 40 48 37 39 44Z') + glint(16, 23, .79),
+  // Parallax lens
+  paint(gilt, 'M14 43 28 31 35 38 21 50Z') +
+    paint(sunlit, 'M14 43 26 33 28 36 16 46Z') +
+    disc(gilt, 17, 37, 28) + disc('3540a4', 14, 37, 28) + disc('9982ff', 11, 37, 28) +
+    paint('52ddeb', 'M25 25Q40 30 48 19Q55 34 36 41Z') +
+    paint(snow, 'M24 27Q26 13 42 16L35 18 27 32ZM38 38 48 29 46 36Z') + glint(41, 22, .82),
+  // Ivory seal
+  paint('bb233c', 'M12 41 20 36 36 37 48 40 50 45 44 46 42 52 34 50 29 55 21 49 14 49Z') +
+    paint('fc5249', 'M14 47 19 41 46 41 38 48 29 51 23 46Z') +
+    paint('d6a06d', 'M17 41V34Q34 31 24 25A10 10 0 1 1 40 25Q30 32 47 34V41Z') +
+    paint(sunlit, 'M17 34H43V39H17ZM24 19Q25 9 37 13L32 19 30 27Q25 25 24 19Z') +
+    paint(snow, 'M19 34H44L31 36 19 38ZM25 19 30 12 33 13 28 18Z') +
+    paint(gilt, 'M26 26H38V30H26Z') + glint(40, 37, .82),
+  // White flint
+  paint('8ba9ca', 'M14 39 21 28 21 24 41 14 49 38 36 49 29 47 25 51Z') +
+    paint(snow, 'M14 39 23 25 41 14 38 24 43 30 31 42 25 51Z') +
+    paint('bddcef', 'M14 39 31 30 25 51 23 41ZM21 32 23 25 41 14ZM38 24 41 14 48 36Z') +
+    paint('546d8a', 'M28 34 37 24 36 30ZM31 44 44 32 37 40 39 42ZM19 37 27 34 19 40Z') +
+    glint(17, 24) + glint(47, 42, .65),
+  // Needle of Nine
+  stroke(lilac, 4, 'M18 45Q0 23 29 26T47 44Q31 54 28 41T32 19') +
+    paint('a3bad7', 'M12 49 37 15Q44 10 47 20Z') +
+    paint(snow, 'M12 49 37 15Q43 10 45 15Z') +
+    stroke(ink, 2.4, 'M37 24 43 17') + stroke(lilac, 2.5, 'M39 21Q56 24 50 36') + glint(25, 34, .68),
+  // Echo reel
+  stroke(lilac, 4, 'M14 29Q10 51 43 48L52 43') +
+    disc('8454b1', 18, 30, 30) + disc('f5c5ff', 16, 30, 29) +
+    paint('583483', 'M13 27 44 16Q51 43 25 46Z') +
+    disc(lilac, 14, 30, 29) + disc(ink, 5, 21, 29) + disc(ink, 5, 39, 29) +
+    disc(ink, 5, 30, 20) + disc(ink, 5, 30, 38) + disc(sunlit, 3, 30, 29) +
+    paint(snow, 'M13 28Q14 13 32 12Q18 16 17 24ZM43 47 47 45V47L43 49Z'),
+  // Cinder thread
+  paint(gilt, 'M12 20H39V26H12ZM12 41H39V47H12Z') + paint(flame, 'M16 26H35V41H16Z') +
+    paint(sunlit, 'M12 20H37L12 23ZM12 41H38L12 44ZM22 16H28V20H22ZM22 47H28V50H22Z') +
+    stroke('ffb631', 2, 'M16 29 35 33M16 34 35 38M17 39 34 27') +
+    stroke(flame, 3, 'M30 38Q39 46 47 33') +
+    paint('ff7725', 'M48 38Q39 36 42 23L45 26 48 16Q57 32 48 38Z') +
+    paint(sunlit, 'M48 34Q45 33 48 26L51 31Z'),
+  // Harbour lantern
+  disc(gilt, 7, 32, 17) + disc(ink, 4, 32, 17) +
+    paint(sea, 'M14 25 24 18H40L50 25V28H46L43 44 47 49H17L21 44 18 28H14Z') +
+    paint(glass, 'M14 25 24 18H36L28 21 21 26ZM20 46H45V48H20Z') +
+    paint('fd8c27', 'M21 27H43L40 44H24Z') +
+    paint(sunlit, 'M26 27H38L35 42H29Z') +
+    paint('81432c', 'M21 27 27 28 24 42ZM43 27 36 28 40 42ZM24 44V42H40V44Z') +
+    glint(32, 35, .98),
+  // Copper vane
+  paint('d97138', 'M30 52V32H19L15 26Q25 23 25 33Q26 26 22 24Q28 23 30 28L36 17 42 16 48 21 41 22Q43 30 35 32V52Z') +
+    paint('ffc16c', 'M30 29Q30 34 21 29L27 32 37 22 37 28ZM27 52V48H39V52Z') +
+    paint(sunlit, 'M10 31 19 35H42V30L55 37 42 43V39H19L10 43 14 37ZM33 45H40V48H33Z') +
+    paint(flame, 'M35 17 34 12 38 14 40 11 44 14 42 18Z') +
+    disc(ink, 1.5, 40, 19) + disc('bb6521', 4, 32, 37),
+  // Quarry tooth
+  paint('e2a563', 'M15 24Q17 14 30 17Q48 7 50 24Q50 44 24 54Q31 36 16 30Z') +
+    paint(sunlit, 'M17 22 26 17 30 20 41 15Q52 36 24 54Q34 34 17 28Z') +
+    paint(snow, 'M18 22 26 17 29 20 22 26 27 32ZM31 44 39 28 37 40 26 51Z') +
+    paint('a26939', 'M12 26 21 30 41 24 50 20 49 27 26 35 14 31Z') +
+    paint(gilt, 'M12 26 21 30 49 21 43 26 21 33 14 30Z') + glint(36, 27, .7),
+  // Tenth minute
+  paint(gilt, 'M26 10H38V18H26ZM41 20 46 16 50 20 45 24Z') +
+    disc(gilt, 20, 32, 35) + disc('512967', 16, 32, 35) +
+    paint(lilac, 'M32 20Q49 21 47 35H32ZM18 33H21V37H18ZM30 46H34V50H30Z') +
+    stroke(snow, 3, 'M32 22V35L42 28') + disc(gilt, 3.5, 32, 35) + glint(19, 20, .87),
+  // Brass Plummet
+  stroke(gilt, 2.5, 'M31 28V18Q29 11 36 11Q43 12 42 18Q41 22 34 21L21 20') +
+    paint('c16b2d', 'M15 32 24 23H40L49 32 32 54Z') +
+    paint(gilt, 'M16 32 24 23H37L42 32 32 54Z') +
+    paint(sunlit, 'M16 32 24 23H30L26 32ZM26 32H35L32 54Z') +
+    paint('81432c', 'M16 32H49L46 36H19Z') + glint(24, 28, .81),
+  // Blank Wristband
+  paint(sea, 'M12 23Q29 8 52 21V42Q38 56 12 44Z') +
+    paint(glass, 'M12 23 32 22 52 21V40Q41 51 24 47Z') +
+    paint('22304d', 'M12 23Q27 8 52 21Q41 34 12 23Z') +
+    paint(sunlit, 'M21 31 41 30V42L21 43Z') +
+    paint(snow, 'M21 31 41 30 29 42H21ZM12 23Q23 13 39 17L25 20 18 24Z') +
+    disc(ink, 2, 16, 36) + disc(ink, 2, 46, 34),
+  // Nadir’s Needle
+  paint(lilac, 'M25 14 34 26 47 11 40 29 54 32 38 36 23 52 25 37 11 34 26 28Z') +
+    paint(snow, 'M12 34 27 29 25 14 31 34 47 11 35 32 54 32 36 34 23 52 30 34Z') +
+    paint('8059c3', 'M25 37 30 35 23 52ZM35 30 45 16 40 29 48 32Z') +
+    disc(ink, 6, 32, 32) + disc(gilt, 4) + glint(31, 31, .75),
+]

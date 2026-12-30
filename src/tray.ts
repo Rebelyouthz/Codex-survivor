@@ -147,7 +147,7 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
   if (sim.attuned) {
     const family = attuned.findIndex((a) => a.id === sim.attuned)
     add('attuned', 'passive', {
-      icon: 'artifact-' + (10 + family),
+      icon: 'attunement-' + family,
       title: attuned[family].name,
       tint: [FIRE, ICE, VOLT, STONE, '#df94ff'][family],
     })

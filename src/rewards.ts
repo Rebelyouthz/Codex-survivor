@@ -3,7 +3,7 @@ import { isManual } from './discipline.ts'
 import { weaponSeal } from './weaponSeal.ts'
 import { afterArt } from './afterArt.ts'
 import { crewArt } from './crewArt.ts'
-import { disc, group, paint, pair, radial, stockArt, kitArt, returnArt } from './rewardPieces.ts'
+import { disc, group, paint, pair, radial, relicMount, relicPortraits, stockArt, kitArt, returnArt } from './rewardPieces.ts'
 import { crest as relicCrests, relief } from './relicInsignia.ts'
 import { MODEL, MAKERS, modelIds, type ModelId } from './makers.ts'
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
@@ -2579,32 +2579,22 @@ art.cards =
   '<g transform="rotate(-16 32 60)"><path d="M17 12H43V50H17Z" fill="#25506b"/><path d="M19 14H41V48H19Z" fill="#3f83a6"/></g><g transform="rotate(15 32 60)"><path d="M21 10H47V48H21Z" fill="#4a2d6e"/><path d="M23 12H45V46H23Z" fill="#8a56c4"/></g><path d="M18 9H46V53H18Z" fill="#6d3f1b"/><path d="M20 11H44V51H20Z" fill="#ffd27a"/><path d="M23 14H41V48H23Z" fill="#1b2430"/><path d="M32 18 35 28 41 31 35 34 32 44 29 34 23 31 29 28Z" fill="#ffe9b0"/><path d="M32 18 35 28 41 31 32 31Z" fill="#fff"/>'
 art.reliquary =
   '<path d="M8 58V24Q12 8 32 5 52 8 56 24V58Z" fill="#4a2f1b"/><path d="M8 24Q12 8 32 5 52 8 56 24L52 25Q48 12 32 9 16 12 12 25Z" fill="#f0c677"/><path d="M8 24H12V58H8ZM52 24H56V58H52Z" fill="#a87436"/><path d="M32 11 38 16 32 21 26 16Z" fill="#8df6e4"/><path d="M14 26H26V44H14ZM26 26H38V44H26ZM38 26H50V44H38Z" fill="#131b21" stroke="#c98f45" stroke-width="2"/><path d="M20 30 24 35 20 40 16 35Z" fill="#ff815e"/><path d="M32 30 36 35 32 40 28 35Z" fill="#8eb7ff"/><path d="M44 30 48 35 44 40 40 35Z" fill="#df94ff"/><path d="M14 49H50V54H14Z" fill="#160e09"/><path d="M18 50.500H46V52H18Z" fill="#ffcf72"/><path d="M58 26H61V40H58Z" fill="#c3ced2"/><circle cx="59.500" cy="24" r="4" fill="#e2473a"/>'
-art.plummet =
-  paint('bd8552', 'M31 3H34V25L49 37 32 61 15 37 31 25Z') +
-  paint('ffe29c', 'M31 25L32 60 15 37Z') +
-  paint('795236', 'M31 25L49 37 32 42Z') +
-  shine
-art['blank-band'] =
-  paint('157f89', 'M7 17Q35 1 57 17V46Q31 62 7 46Z') +
-  paint('8ef5f7', 'M7 19Q28 34 57 18V44Q31 60 7 44Z') +
-  paint('122939', 'M11 17Q32 5 53 17Q32 28 11 17Z') +
-  paint('ffefca', 'M13 29Q27 35 42 32V44Q27 46 13 40Z') +
-  shine
-art['survey-needle'] =
-  paint('9567bd', 'M4 54L26 25 58 8 36 38Z') +
-  paint('fff1a7', 'M4 54L26 25 58 8 31 32Z') +
-  paint('e2b9ff', 'M4 54L31 32 36 38Z') +
-  shine
 // The closed reliquary gives away neither a particular family nor its first prize.
 art['relic-case'] = '<path fill="#142b30" stroke="#dcaf66" stroke-width="3" d="M32 3 57 17v30L32 61 7 47V17Z"/>' +
   '<path fill="#26545b" stroke="#fae1a3" stroke-width="2" d="M32 9 51 20v24L32 55 13 44V20Z"/>' +
   '<path fill="#78e6d3" stroke="#10252e" stroke-width="2" d="m32 10 5 17 13 5-13 5-5 17-5-17-13-5 13-5Z"/>' +
   '<circle cx="32" cy="32" r="5" fill="#ffefbd"/>'
-artifacts.forEach((a, i) => {
-  const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][familyOf(i)]
-  art['artifact-' + i] =
-    `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>${i < 10 ? '' : '<circle cx="32" cy="59" r="3" fill="#fff3cd"/><circle cx="32" cy="5" r="3" fill="#fff3cd"/>'}`
+artifacts.forEach((artifact, i) => {
+  const motif = relicPortraits[i]
+  art['artifact-' + i] = relicMount(familyOf(i), motif)
+  // Survey clues also have their own unmounted field glyphs.
+  if (!Object.hasOwn(art, artifact[2])) art[artifact[2]] = motif
 })
+// A full family grants a power. Its badge must not suggest Liv has
+// equipped a particular piece, or use its picture for a different effect.
+for (const [family, key] of ['pyre', 'waterfall', 'lightning', 'quake', 'second-look'].entries()) {
+  art['attunement-' + family] = relicMount(family, group('translate(9 9) scale(.72)', art[key]))
+}
 export function lootIcon(key: string): string {
   if (key.startsWith('plate-') && /^plate-[0-5]$/.test(key)) return housePlate(Number(key[6]))
   if (key.startsWith('gilt-') || key.startsWith('silver-')) {
