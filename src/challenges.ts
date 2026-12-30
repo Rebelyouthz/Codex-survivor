@@ -164,7 +164,7 @@ export function catalogue(buildings: Buildings): Goal[] {
   add('gloves','Steady Grip','Claim 5 camp contracts',5,s=>s.claimed.length,coins(12))
   add('steel','Full Workshop','Craft 20 different patterns',20,s=>s.workshop.crafted.length,couplings(3))
   add('book','First Words','Learn 2 different spells',2,knownMagic,essence(5))
-  add('paw','Full House','Raise a roster of 3 pets',3,s=>s.pets.length,weave(3))
+  add('paw','Full House','Raise a roster of 3 pets',3,s=>s.pets.length + Object.keys(s.guests).length,weave(3))
   add('tree','New Growth','Reach profile level 10',10,s=>s.hero.level,tokens(2))
   add('mask','Behind the Counter','Open the Black Market',1,s=>s.ledger.market,coins(4))
   add('compass','A Name in Every Port','Trade on the Black Market 8 times',8,s=>s.ledger.trades,item('night-shards','Legendary'))

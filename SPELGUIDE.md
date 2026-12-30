@@ -717,6 +717,14 @@ Finish a side trail to choose a stone. Clear the Chalk Archive for a second page
 
 Select a piece at the Forge. Drill socket I for three fragments. Silent Station unlocks socket II for six more. Fit up to three different stone families across your inventory. Only worn gear and the weapon in use grant their effects. Swap or remove for free. Combine three identical loose stones for one of the next grade. A drilled piece is protected from salvage.
 
+## A bed by the window
+
+Build the Cabin and Hatchery and furnish a room. From **Cabin → Home**, choose that room and **Invite a companion**. Or open **Cabin guests** at the Hatchery. Hatch an egg first or bring a companion home from patrol or expedition duty. Open **Go inside** to see where each one sleeps.
+
+Every furnished room has one bed. A visitor keeps its name, gear, training and breeding cooldown. It frees a place in the pen and earns no expedition XP while resting. Choose **To pen** to bring it back. When all 24 places are taken, pick a companion at home and swap the two in one step. Neither is consumed.
+
+After a campaign trip that counts towards the workshop, every sleeping guest can leave a page in **Liv’s night book**. Open it at Home or in the Hatchery. A defeat counts too. Each species has its own story in each room. Invite a different visitor or swap beds to discover the next page. All 20 notes together unlock a final entry.
+
 ## Whistling in Chalk Quarry
 
 Once you install the incubator, a Corbie or Sparkwing on Roam can fly up to the leather perch at the gate. One rests at a time. Whistle during the approach and it will touch down before returning to the path.

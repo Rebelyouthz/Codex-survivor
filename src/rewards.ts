@@ -2493,6 +2493,7 @@ const colors: Record<string, string> = {
   ...Object.fromEntries(Object.entries(relicCrests).map(([id,[tint]]) => [id,tint])),
   'school-point': '#ffbd71',
   'home-evening': '#ffc98a',
+  'night-pages': '#c7b5ff',
   wood: '#fabb76',
   stone: '#c4e0ea',
   ore: '#a4ceee',

@@ -1,3 +1,4 @@
+import { lightsOut, restoreWatch } from './nightWatch.ts'
 import { canServe, dishes, restoreTable, shareBreakfast, type BreakfastTable } from './breakfast.ts'
 import type { Building, Progression, ProgressionState, Resource, RunResult } from './progression.ts'
 
@@ -7,6 +8,8 @@ export const rooms = ['oven', 'garden', 'loft', 'beacon'] as const
 export type Room = typeof rooms[number]
 export type Homestead = {
   nights: number
+  /** Four independent bedside discoveries per species. */
+  watch?: number
   /** One freely chosen crew pattern. Absence preserves Liv's original cedar. */
   pattern?: number
   table?: BreakfastTable
@@ -104,6 +107,7 @@ export function restoreHomestead(raw: unknown, sorties: number, complete: boolea
   if (eveningsLeft(home) < 0) home.ranks = empty()
   if (isRoom(saved?.active) && home.ranks[saved.active]) home.active = saved.active
   restoreTable(home, saved?.table)
+  restoreWatch(home, saved?.watch, validCount(sorties))
   return home
 }
 
@@ -112,6 +116,7 @@ export function restoreHomestead(raw: unknown, sorties: number, complete: boolea
  * chapter. A lost prerequisite leaves all earlier, earned projects in place. */
 export function validateHome(state: ProgressionState, finished: Finished) {
   const { ranks } = state.homestead
+  if (!finished(state, 'hatchery')) delete state.homestead.watch
   for (const id of rooms) {
     const plan = homePlans[id]
     if (ranks[id] >= 2 && !finished(state, plan.station)) ranks[id] = 1
@@ -126,6 +131,7 @@ export function returnHome(state: ProgressionState, result: RunResult, settled: 
   if (!id || !activity || !run || !stage || run.mode !== 'map' + stage) return
   const h = state.homestead
   if (settled && h.nights < Math.min(homeCapacity, state.workshop.sorties)) h.nights++
+  if (settled) lightsOut(state)
   shareBreakfast(h, result, settled)
 }
 

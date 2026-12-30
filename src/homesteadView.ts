@@ -1,3 +1,5 @@
+import { nightBook } from './nightBook.ts'
+import { cabinGuests } from './bedtime.ts'
 import { emblem } from './cabinMarks.ts'
 import { canServe, dishes } from './breakfast.ts'
 import { invite, sitDown } from './breakfastView.ts'
@@ -679,7 +681,7 @@ function paintCabin(home: Homestead, room: Room, panel: HomePanel, state: Progre
   const draw = () => {
     const inside = panel.inside && insideCabin
     frame.querySelector(':scope > svg')?.remove()
-    frame.insertAdjacentHTML('afterbegin', inside ? inside(home, room, state.campaign.log?.stations) : cabin(home, room))
+    frame.insertAdjacentHTML('afterbegin', inside ? inside(home, room, state.campaign.log?.stations, state.guests) : cabin(home, room))
     frame.classList.toggle('lh-interior', !!inside)
     shelf?.querySelector('.folio-link')?.remove()
     if (inside && shelf && home.active && state.campaign.cleared.liv) {
@@ -692,13 +694,14 @@ function paintCabin(home: Homestead, room: Room, panel: HomePanel, state: Progre
     door.textContent = inside ? 'Outside' : 'Go inside'
     door.setAttribute('aria-label', inside ? 'View the cabin from outside' : 'Go inside the cabin')
   }
-  door.onclick = async () => {
+  const open = async (click: boolean) => {
     if (!insideCabin) {
       door.disabled = true
       door.setAttribute('aria-busy', 'true')
       try {
         insideCabin = (await import('./cabinInterior.ts')).cabinInterior
       } catch {
+        panel.inside = false
         door.textContent = 'Try again'
         door.setAttribute('aria-label', 'Retry opening the cabin')
         return
@@ -708,11 +711,13 @@ function paintCabin(home: Homestead, room: Room, panel: HomePanel, state: Progre
       }
     }
     if (!door.isConnected) return
-    panel.inside = !panel.inside
+    if (click) panel.inside = !panel.inside
     draw()
-    door.focus({ preventScroll: true })
+    if (click) door.focus({ preventScroll: true })
   }
   draw()
+  door.onclick = () => void open(true)
+  if (panel.inside && !insideCabin) void open(false)
   frame.append(door)
   return frame
 }
@@ -971,6 +976,10 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
   work.append(shelf, detail, pack)
   view.append(illustration, tabs, work)
+  const guests = cabinGuests(game, action, room, () => { panel.inside = true; panel.selected = room })
+  if (guests) view.append(guests)
+  const nightPages = nightBook(game.state.homestead, room)
+  if (nightPages) view.append(nightPages)
   if (owned) view.append(caseButton(view, panel, look, owned, packed, packed !== undefined && taught(state.campaign, packed)))
   invite(home,view,panel,look,shelf)
   if (earned.length) view.append(swatchBook(view, panel, look, home.pattern ?? earned[0], earned))

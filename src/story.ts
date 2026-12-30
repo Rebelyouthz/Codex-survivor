@@ -1,3 +1,4 @@
+import { smallCount, fullWatch } from './nightWatch.ts'
 import { PHAROS, stations, stationPrefix, giftAt, type Station } from './farStations.ts'
 import { afterStories } from './afterStory.ts'
 import { crewLessons, crewNames } from './crewLessons.ts'
@@ -588,6 +589,12 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
           ? progress : progress + ' (+' + gain + (gain === 1 ? ' point)' : ' points)'),
       ).concat(practising).join(' · '),
   })
+  const pages = smallCount((after.homestead.watch ?? 0) & ~(before.homestead.watch ?? 0))
+  if (pages) result.push({
+    key:'night-pages', label: pages === 1 ? 'New night note' : 'New night notes', amount:pages,
+    detail:home+' → Liv’s night book · '+(after.homestead.watch === fullWatch ? 'Open The third place.' : smallCount(after.homestead.watch)+' / 20'),
+    rarity:after.homestead.watch === fullWatch ? 'Epic' : 'Uncommon',
+  })
   const evenings = after.homestead.nights - before.homestead.nights
   if (evenings > 0) result.push({
     key: 'home-evening', label: 'Cabin evening', amount: evenings,
@@ -755,7 +762,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
         rarity: 'Epic',
       })
   for (const pet of after.pets)
-    if (!before.pets.some((p) => p.id === pet.id))
+    if (!before.pets.some((p) => p.id === pet.id) && !Object.values(before.guests).some(p => p.id === pet.id))
       find(pet, {
         key: (pet.stage === 'egg' ? 'egg-' : '') + pet.species,
         label: PETS[pet.species].name + (pet.stage === 'egg' ? ' egg' : ''),

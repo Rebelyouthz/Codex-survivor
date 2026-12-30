@@ -1,5 +1,7 @@
 import { ARECIBO, PHAROS, earnedStationGift, shipLamps } from './farStations.ts'
 import type { ShipsLog } from './voyage.ts'
+import type { ProgressionState } from './progression.ts'
+import { visitors } from './bedtimeArt.ts'
 import { madePlate, dishes } from './breakfast.ts'
 import { pottery } from './housePlate.ts'
 import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
@@ -506,7 +508,7 @@ function starChart() {
   </g>`
 }
 
-export function cabinInterior(home: Homestead, selected: Room, stations?: ShipsLog['stations']): string {
+export function cabinInterior(home: Homestead, selected: Room, stations?: ShipsLog['stations'], guests?: ProgressionState['guests']): string {
   const { oven, garden, loft: bed, beacon } = home.ranks
   const pattern = cabinPattern(home.pattern)
   const lantern = earnedStationGift(stations?.[PHAROS]?.time) ? seaGlass() : ''
@@ -524,6 +526,7 @@ export function cabinInterior(home: Homestead, selected: Room, stations?: ShipsL
     ${ladder()}
     ${kitchen(oven)}
     ${deck(garden)}\n    ${gleam(selected, home.ranks[selected])}${lantern}${chart}
+    ${guests ? visitors(guests) : ''}
     <g fill="transparent" cursor="pointer">
       <path data-room="beacon" d="M0 0H170V158H0Z"/>
       <path data-room="loft" d="M170 0H436V158H170Z"/>

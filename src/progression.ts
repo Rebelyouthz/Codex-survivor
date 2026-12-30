@@ -5,7 +5,7 @@ import { knowsManual } from './manualLoadout.ts'
 import { canAnswer, lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
 import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyagePrefix, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { setTable, type TableOrder } from './breakfast.ts'
-import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
+import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, rooms, type Room, type HomeOrder, type Homestead } from './homestead.ts'
 import { changeSchool, mountWeapon, type MountOrder, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder, type SealBook } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
 import { campaignFrom, chapterLimit, isHero, winChapter, type Campaign, type CampaignHero } from './campaign.ts'
@@ -995,6 +995,8 @@ export type ProgressionState = {
     equipped: Partial<Record<EquipmentSlot, string>>
   }
   pets: Pet[]
+  /** These four places are part of the Cabin, not additional expedition slots. */
+  guests: Partial<Record<Room, Pet>>
   broodPins: number
   milestones: number[]
   records: Record<RecordMode, RunRecord>
@@ -1236,10 +1238,15 @@ export function normalizeSave(raw: unknown): ProgressionState {
   }
 
   const pets = new Map<string, Pet>()
-  let hasExpeditionPet = false
-  for (const candidate of list(saved.pets)) {
+  const beds = new Map<string, Room>()
+  const roster = list(saved.pets)
+  const guests = record(saved.guests)
+  // Hydrate both groups through the same validator. Resolve duplicates in
+  // favour of the pen. A missing room must never strand a saved animal.
+  function restorePet(candidate: unknown, room?: Room) {
     const pet = record(candidate)
-    if (typeof pet.id !== 'string' || !pet.id || pets.has(pet.id) || !isOneOf(PET_SPECIES, pet.species)) continue
+    if (typeof pet.id !== 'string' || !pet.id || pets.has(pet.id) || !isOneOf(PET_SPECIES, pet.species)) return
+    if (room) beds.set(pet.id, room)
     const stage = isOneOf(PET_STAGES, pet.stage) ? pet.stage : 'egg'
     const rarity = isOneOf(RARITIES, pet.rarity) ? pet.rarity : 'Common'
     const level = Math.min(
@@ -1250,6 +1257,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     // Companions from before they had natures get one of their own, the same at every start.
     if (!traits.length) traits.push(TRAIT_IDS[[...pet.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TRAIT_IDS.length]!)
     let assignment = isOneOf(PET_ASSIGNMENTS, pet.assignment) && stage !== 'egg' ? pet.assignment : 'home'
+    if (room) assignment = 'home'
     if (assignment === 'expedition') {
       if (hasExpeditionPet) assignment = 'home'
       hasExpeditionPet = true
@@ -1272,6 +1280,10 @@ export function normalizeSave(raw: unknown): ProgressionState {
       ...(pet.spent === true && { spent: true }),
     })
   }
+
+  let hasExpeditionPet = false
+  for (const candidate of roster) restorePet(candidate)
+  for (const room of rooms) restorePet(guests[room], room)
 
   const implants = [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))]
   const clinic = record(saved.clinic)
@@ -1474,6 +1486,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     },
     inventory: { items: [...items.values()], equipped, ...readStands(inventory.stands), ...(Object.keys(holsters).length && { holsters }) },
     pets: [...pets.values()],
+    guests: {},
     broodPins: Math.min(3, count(saved.broodPins)),
     milestones: [...new Set(list(saved.milestones).filter(isMilestone))].sort((a, b) => a - b),
     records: keyed(RECORD_MODES, (mode) => {
@@ -1507,6 +1520,14 @@ export function normalizeSave(raw: unknown): ProgressionState {
   state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
   archiveRescues(state)
   validateHome(state, isComplete)
+  if (beds.size && isComplete(state, 'hatchery') && isComplete(state, 'home')) {
+    state.pets = state.pets.filter(pet => {
+      const room = beds.get(pet.id)
+      if (!room || pet.stage === 'egg' || !state.homestead.ranks[room]) return true
+      state.guests[room] = pet
+      return false
+    })
+  }
   // The crew log is authoritative. An old, damaged or partial save cannot
   // equip a gift from someone who never reached the jetty.
   const pattern = record(saved.homestead).pattern
@@ -1577,7 +1598,8 @@ function nextId(state: ProgressionState, prefix: string, busy?: ReadonlySet<stri
   let id: string
   do {
     id = prefix + state.nextId++
-  } while (busy ? busy.has(id) : state.inventory.items.some((item) => item.id === id) || state.pets.some((pet) => pet.id === id))
+  } while (busy ? busy.has(id) : state.inventory.items.some((item) => item.id === id) ||
+    state.pets.some((pet) => pet.id === id) || rooms.some(room => state.guests[room]?.id === id))
   return id
 }
 
@@ -2101,7 +2123,8 @@ export class Progression {
         // advances even on collision, so the pre-batch set never needs updating.
         const finds = Array.isArray(result.spoils.finds) ? result.spoils.finds : []
         const busy = finds.length > 4
-          ? new Set([...state.inventory.items.map(item => item.id), ...state.pets.map(pet => pet.id)])
+          ? new Set([...state.inventory.items.map(item => item.id), ...state.pets.map(pet => pet.id),
+            ...Object.values(state.guests).map(pet => pet.id)])
           : undefined
         for (const find of finds)
           if (
@@ -3178,6 +3201,29 @@ export class Progression {
       if (base.patterns && recipe(base.kind, slot)) delete base.patterns[slot as PatternSlot]
       base.mods[slot] = modId
       state.workshop.calibrated = true
+      return true
+    })
+  }
+
+  /** Swap in one save, even when the pen is full. A visitor keeps its
+   * name, XP, equipment and breeding cooldown. It can't train or patrol. */
+  visitCabin(room: Room, id: string | undefined, expected: ProgressionState) {
+    if (expected !== this.#state || !rooms.includes(room)) return false
+    return this.#change(state => {
+      if (!isComplete(state, 'home') || !isComplete(state, 'hatchery') || !state.homestead.ranks[room]) return false
+      const old = state.guests[room]
+      if (id === undefined) {
+        if (!old || state.pets.length >= MOST_PETS) return false
+        state.pets.push(old)
+        delete state.guests[room]
+        return true
+      }
+      const at = state.pets.findIndex(p => p.id === id)
+      const visitor = state.pets[at]
+      if (!visitor || visitor.stage === 'egg' || visitor.assignment !== 'home') return false
+      if (old) state.pets[at] = old
+      else state.pets.splice(at, 1)
+      state.guests[room] = visitor
       return true
     })
   }

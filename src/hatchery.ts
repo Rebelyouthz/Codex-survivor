@@ -1,3 +1,5 @@
+import { nightBook } from './nightBook.ts'
+import { cabinGuests, petFace, petName } from './bedtime.ts'
 import { openPen } from './penView.ts'
 import { stationStats, callRate } from './stationRanks.ts'
 import { FEATS } from './feats.ts'
@@ -25,7 +27,6 @@ import {
   petWait,
   TRAITS,
 } from './pets.ts'
-import type { PetSpecies } from './pets.ts'
 import type { Price } from './purse.ts'
 import {
   MOST_PETS,
@@ -59,16 +60,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, style = '', text = 
   if (text) node.textContent = text
   return node
 }
-/** Its portrait, cut from one sheet of all ten. */
-export function petFace(species: PetSpecies, egg = false) {
-  const face = make('span', 'pet-face')
-  face.setAttribute('aria-hidden', 'true')
-  face.style.setProperty('--at', PET_SPECIES.indexOf(species) * 25 + '% ' + (egg ? 100 : 0) + '%')
-  face.style.setProperty('--tint', PETS[species].tint)
-  return face
-}
-export const petName = (pet: Pick<Pet, 'species' | 'stage' | 'nickname'>) =>
-  (pet.nickname || PETS[pet.species].name) + (pet.stage === 'egg' ? ' egg' : '')
+export { petFace, petName }
 const rounded = (n: number) => (Math.round(n * 10) / 10).toString()
 const giftIcon = { luck: 'luck', rate: 'tempo', damage: 'edge', evasion: 'dodge', health: 'heart' }
 const forage = { wood: 'wood', stone: 'stone', ore: 'ore', scrap: 'scrap', essence: 'essence', goldOre: 'gold ore' }
@@ -630,9 +622,13 @@ export function renderHatchery(desk: Desk) {
     make(
       'p',
       'hideout-muted',
-      'Your companion bites, lends you its gift and answers your call. Everyone grows with your runs.',
+      'Bring one companion into battle for its attack, gift and call. Those in the pen grow with each expedition.',
     ),
   )
+  const visitors = cabinGuests(game, desk.action)
+  if (visitors) view.append(visitors)
+  const nightPages = nightBook(game.state.homestead)
+  if (nightPages) view.append(nightPages)
   if (shown) view.append(stage(desk, shown), herd(desk, pets, shown.id))
   const nests = make('div', 'pet-nests')
   nests.append(

@@ -441,3 +441,119 @@
 .pet-stage > .hideout-actions + p {
   margin: 8px 0 12px;
 }
+
+/* The Cabin and Hatchery use the same fitting for a resting animal. */
+.bed-stays {
+  grid-column:1/-1;
+  min-width:0;
+  background:linear-gradient(115deg,#273934,#09242a 68%);
+  border:1px solid #aa8155;
+  border-radius:5px;
+  margin:9px 0;
+  overflow-wrap:anywhere;
+}
+.bed-stays summary, .bed-stays .bed-row {
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:6px 10px;
+  min-height:46px;
+}
+.bed-stays summary::-webkit-details-marker { display:none }
+.bed-stays summary::after { content:'+'; color:#f8ce90; font-size:22px; line-height:1 }
+.bed-stays[open] > summary::after, .bed-stays details[open] > summary::after { content:'−' }
+.bed-stays summary > strong { flex:1; font-size:16px; color:#ffe1a8; line-height:1.16 }
+.bed-stays small { display:block; font-size:13px; font-weight:500; line-height:1.26; color:#bcddd4 }
+.bed-stays summary > small { text-align:right; max-width:42% }
+.bed-stays .pet-face { flex:0 0 42px; width:42px }
+.bed-stays .bed-inside { padding:2px 10px 10px }
+.bed-stays .bed-row { cursor:default; padding:6px 0 0; gap:7px }
+.bed-stays .bed-row > div:first-child, .bed-stays .bed-row .pet-face + div { flex:1; min-width:0 }
+.bed-stays .bed-row .hideout-action { flex:none; width:auto; min-width:68px; min-height:44px; margin:0; padding:6px 10px }
+.bed-stays .bed-row select { flex:1; min-width:0; min-height:44px; border:1px solid #699188; color:#e4fffa; background:#0b1c21; font:inherit; font-size:16px; border-radius:5px }
+.bed-stays .bed-tracks { display:flex; gap:4px; padding:4px 0 9px }
+.bed-stays .bed-tracks button { flex:1; min-height:46px; padding:2px; border:1px solid #537878; border-radius:5px; background:radial-gradient(ellipse at 50% 35%,#34535b,#10232a 75%); color:#ddf0e2; font-size:14px; font-weight:550 }
+.bed-stays .bed-tracks button[aria-pressed=true] { border-color:#ffd287; color:#ffdf9a; background:radial-gradient(ellipse at 50% 35%,#936034,#522f1d 75%) }
+.bed-stays .bed-tracks .pet-face { margin:2px auto }
+.bed-stays p { color:#e0eae4; margin:3px 0 6px; font-size:14px; line-height:1.32 }
+@media (prefers-reduced-motion:no-preference) {
+  .lh-interior g[data-guest] > g {
+    transform-origin:0 0;
+    animation:bed-breath 5.2s ease-in-out infinite;
+  }
+  .lh-interior g[data-guest] .lh-sleep-loft { animation-delay:-2.7s }
+  .lh-interior g[data-guest] .lh-sleep-beacon { animation-delay:-1.6s }
+  .lh-interior g[data-guest] .lh-sleep-garden { animation-delay:-3.4s }
+}
+@keyframes bed-breath { 0%,72%,100% { transform:scaleY(1) } 33% { transform:scaleY(1.055) } }
+
+.night-book {
+  background:linear-gradient(115deg,#203548,#201f37 80%);
+  border-color:#997e62;
+}
+.night-book .night-friends, .night-book .night-rooms { display:flex; gap:4px }
+.night-book button {
+  position:relative;
+  border:1px solid #536a7c;
+  box-shadow:inset 0 0 10px #050d25a1;
+  background:linear-gradient(#2c3851,#0e1828);
+  color:#e4eeff;
+  font:inherit;
+  font-size:clamp(12px,3.55vw,15px);
+  font-weight:600;
+  min-height:42px;
+  min-width:0;
+  flex:1;
+  border-radius:4px;
+  padding:0;
+}
+.night-book .night-friends button {
+  max-width:110px;
+  min-height:58px;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.night-book svg { display:block; margin:auto; width:100%; max-height:49px; overflow:visible }
+.night-book .night-rooms { margin:8px 0 }
+.night-book button[aria-pressed=true] {
+  border-color:#ffd88c;
+  color:#ffdf9a;
+  background:radial-gradient(ellipse at 50% 20%,#745448,#30202a);
+}
+.night-book button:disabled { color:#b5c3cb; opacity:.6; box-shadow:none }
+.night-book .night-paper {
+  border-radius:7px 3px 4px 12px;
+  padding:12px 12px 12px 17px;
+  background:
+    linear-gradient(90deg,#603d23aa,transparent 11px),
+    radial-gradient(ellipse at 35% 45%,#fff5cf,#e0c995 90%);
+  color:#352223;
+  border:1px solid #eed39b;
+  box-shadow:0 3px 5px #03020e66;
+}
+.night-book .night-paper .night-key {
+  font-size:12px;
+  color:#74372a;
+  font-weight:700;
+  letter-spacing:.075em;
+  text-transform:uppercase;
+}
+.night-book .night-paper strong { display:block; margin:4px 0; font:700 21px/1.16 Georgia,serif; color:#301820 }
+.night-book .night-paper p { margin:0; color:#311f22; font:normal 16px/1.42 Georgia,serif; text-align:left }
+.night-book .bed-inside > p { margin:10px 0 0 }
+.night-book .night-end { margin-top:10px; background:#0a1c26; padding:4px }
+.night-book .night-end summary { justify-content:space-between; color:#ffe1a8 }
+.night-book .night-end p { color:#fff1dc; font:normal 16px/1.45 Georgia,serif; padding:0 10px 6px }
+
+.night-book .night-paper::after { content:''; display:table; clear:both }
+.night-book .night-paper .night-seal {
+  float:right;
+  color:#733018;
+  opacity:.86;
+  width:38px;
+  height:38px;
+  margin:-1px 0 4px 8px;
+  transform:rotate(12deg);
+}
+.night-book .night-paper svg { display:block; height:100% }
