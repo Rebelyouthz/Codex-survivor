@@ -6,7 +6,7 @@ import { isTrialManual } from './trialArms.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
 import { selectMeshyAction, type MeshyTrack } from './meshyAction.ts'
-import { cavityScale, fluidTrace } from './impactMotion.ts'
+import { cavityScale, fluidTrace, impactTransfer } from './impactMotion.ts'
 import { channelRadius, intensity, pressureAt, transfer, widening } from './woundTrack.ts'
 import { Recoil, frozenTilt, releaseAccent } from './characterMotion.ts'
 import * as THREE from 'three'
@@ -14,7 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { fieldSpec, RAIDERS } from './raiders.ts'
 import { BREEDS, due, guises, SPECIES, type Breed, type Species, type Strike } from './bestiary.ts'
-import { ContactMotion, contract } from './contactMotion.ts'
+import { ContactMotion, JointCarry, contactSide, contract } from './contactMotion.ts'
 import { Conduction, roundStatus } from './electric.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import {
@@ -29,7 +29,7 @@ import {
 } from './creatureShader.ts'
 import { LIMB, planDemise, stream, type Demise } from './demise.ts'
 import { bodyFile } from './media.ts'
-import { blend, layer, CORE_JOINTS, MAX_JOINTS, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
+import { blend, carryHit, layer, CORE_JOINTS, MAX_JOINTS, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
 import { Ragdoll, WHOLE } from './ragdoll.ts'
 import { reaction } from './reaction.ts'
 import { DevilBats } from './devilBat.ts'
@@ -590,6 +590,7 @@ class Mover {
   hitLength = 0.5
   readonly recoil = new Recoil()
   readonly contactMotion = new ContactMotion()
+  readonly followUps = new JointCarry()
   hitWeight = 0
   hitForce = 0
   hitMirror = false
@@ -604,7 +605,11 @@ class Mover {
   readonly wounds = new Float32Array(16)
   // Reuse the last rendered palette for the few vertices that spray.
   // No second pose evaluation and no GPU readback, even for a whole volley.
+  // Only the matrix rows beyond HEADER are uploaded from this cache.
+  // Its spare first 24 texels retain the displayed local hit rotations.
   readonly palette = new Float32Array(ROW)
+  hitFrame = -Infinity
+  yielding = false
   posed = false
   leakTime = 0
   leakAt = 0
@@ -685,9 +690,12 @@ class Mover {
     this.charge.clear()
     this.frost = this.shock = this.venom = this.char = 0
     this.hitAt = 9
+    this.hitFrame = -Infinity
+    this.yielding = false
     this.contact = -1
     this.lostArm = this.lostLeg = this.bleed = this.nextWound = 0
     this.spring.fill(0)
+    this.followUps.clear()
     this.posed = false
     this.leakTime = 0
     this.wounds.fill(0)
@@ -1181,6 +1189,7 @@ export class Creatures {
     // The eyes find the hero first, then the shoulders, then the feet.
     m.look = damp(m.look, clamp(delta, -1.3, 1.3), 13, dt)
     this.balance(m, enemy, dt)
+    if (m.followUps.active) m.followUps.step(dt)
 
     const s = m.spring
     // Lean into turns, then settle.
@@ -1444,7 +1453,9 @@ export class Creatures {
       blend(pose, take, w, 1, 16, m.strikeHistory)
       blend(pose, take, w * whole, 16, CORE_JOINTS, m.strikeHistory)
     }
-    if (m.hitAt < m.hitLength && m.hitWeight > 0) {
+    const struck = m.hitAt < m.hitLength && m.hitWeight > 0
+    if (struck) {
+      poseD.copy(pose)
       const u = m.hitAt / m.hitLength
       const contact = m.contactMotion
       const w = m.hitWeight * contact.base * smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.45, 1))
@@ -1455,7 +1466,6 @@ export class Creatures {
           bank.sample(m.hitTake, 0, poseC, m.hitMirror), w)
       }
       m.recoil.pose(pose, u, w)
-      contact.pose(pose, u, m.hitWeight, m.to, false)
       bodyReaction(pose, rig.breed, false, u, m.recoil.side,
         w * Math.min(1, .34 + .52 * m.recoil.jolt) * (1 - .75 * m.frost), contact, skeleton, m.to)
     }
@@ -1474,6 +1484,16 @@ export class Creatures {
     this.behold(pose, m, enemy)
     this.give(pose, m)
     if (m.shock > 0.05) contract(pose, m.clock, m.shock * .8, m.to)
+    // Fold around the moving elbow/knee only after the take and support
+    // springs have established the angle. Never force a second full bend.
+    if (struck) {
+      // The first impulse travels down the limb over 30 ms, including
+      // between the first two samples on a high-refresh display.
+      const engage = 1-Math.max(0,1-m.hitAt/.03)**2
+      m.contactMotion.pose(pose, m.hitAt / m.hitLength, m.hitWeight * engage, m.to, false, skeleton, m.followUps)
+      m.yielding = carryHit(pose, poseD, m.palette, m.yielding ? m.clock-m.hitFrame : Infinity)
+      m.hitFrame = m.clock
+    }
     if (keeper) m.yaw = this.stand.pose(pose, skeleton, m.yaw, keeper)
     else if (enemy.warden) this.stand.remember(pose, m.yaw, enemy)
     if (rig.tail > 0) {
@@ -1528,7 +1548,11 @@ export class Creatures {
     const rise = Math.asin(clamp(2 * (q[o] * q[o + 1] + q[o + 2] * q[o + 3]), -1, 1))
     const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
     const wish = clamp(Math.atan2(1.5 - m.size * 0.9 - enemy.z, Math.max(1.4, distance)), -0.3, 0.3) + 0.1
-    const busy = Math.min(1, m.strikeWeight * 0.45 + (m.hitAt < m.hitLength ? m.hitWeight * 0.8 : 0) + m.tumble)
+    // Keep eye contact until the impact reaches the neck. Spreading the
+    // release as well avoids a one-frame head snap at the end of the take.
+    const recoil = m.hitAt >= m.hitLength ? 0 : m.hitWeight * .8 *
+      smoothstep(m.hitAt, 0, .07) * (1-smoothstep(m.hitAt / m.hitLength, .6, 1))
+    const busy = Math.min(1, m.strikeWeight * 0.45 + recoil + m.tumble)
     const lift = clamp(wish - rise, -0.5, 1.1) * 0.85 * (1 - busy) * (1 - m.crawl * 0.4)
     swing(pose, 4, 5, 0, 0, 1, lift * 0.55)
     swing(pose, 5, 5, 0, 0, 1, lift * 0.45)
@@ -1688,7 +1712,8 @@ export class Creatures {
     // Keep pellet wounds and impulses independent. Compare incident forces
     // before applying the creature's weight so a volley can't freeze a boss
     // at frame zero. A much stronger blow can interrupt a glancing strike.
-    if (m.hitAt >= .13 || force > m.hitForce * 1.35) {
+    const start = m.hitAt >= .13 || force > m.hitForce * 1.35
+    if (start) {
       const side = event.zone === 'arm' || Math.abs(across) > Math.abs(along)*1.6
       m.hitClip = head ? 'hitHead' : leg || force > .92 ? 'stagger' : side ? 'hitSide' : force > .75 ? 'stagger' : 'hitGut'
       if (bank) m.hitTake = selectMeshyAction(bank.takes, {
@@ -1696,6 +1721,7 @@ export class Creatures {
       })
       m.hitMirror = event.edge && leg ? (event.eccentricity ?? 0) < 0 : Math.abs(across) > .42 && m.hitClip === 'hitSide'
         ? across < 0 : (event.eccentricity ?? 0) < 0 !== fract(seed) > .82
+      m.yielding = m.hitAt < m.hitLength
       m.hitAt = 0
       m.hitForce = force
       m.recoil.read(event, m.breed!)
@@ -1713,12 +1739,15 @@ export class Creatures {
       m.contactMotion.cluster = Math.max(m.contactMotion.cluster, Math.min(1, ((event.grouping ?? 1) - 1) * .25))
     // A round exiting the far side carries some of the impulse away.
     force *= transfer(event) * (event.element === 'ice' ? .48 : 1)
-    const trace = m.contactMotion.trace
-    const kick = force * (head ? 5 : 7.5) * (charged ? 1.24 : 1) * (.58 + .42 * trace.drive)
+    const trace = start ? m.contactMotion.trace : impactTransfer(event)
+    const flank = start ? m.contactMotion.side : contactSide(event,across,seed)
+    const energy = force * (charged ? 1.24 : 1) * (.58 + .42 * trace.drive)
+    if (!start && (event.zone === 'arm' || leg)) m.followUps.kick(event, flank, energy)
+    const kick = energy * (head ? 5 : 7.5)
     const snap = force * (head ? 15 : 5)
     const v = m.spring
     v[1] = clamp(v[1] - along*kick, -11, 11)
-    v[3] = clamp(v[3] + (across + .23 * m.contactMotion.side * trace.turn)*kick, -11, 11)
+    v[3] = clamp(v[3] + (across + .23 * flank * trace.turn)*kick, -11, 11)
     v[5] = clamp(v[5] - along*snap, -14, 14)
     v[7] = clamp(v[7] + across*snap, -14, 14)
     v[9] = clamp(v[9] + across*force*4, -8, 8)
@@ -2334,7 +2363,7 @@ export class Creatures {
       const phase = smoothstep(t, 0, Math.max(.15, plan.stand + plan.hold))
       bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, .8, contact, skeleton, part.to)
       const span = clamp(plan.stand + plan.hold + .08, .24, .81)
-      contact.pose(pose, t / span, Math.min(1, 1.1 / part.rig.species.bulk), part.to, true)
+      contact.pose(pose, t / span, Math.min(1, 1.1 / part.rig.species.bulk), part.to, true, skeleton)
     }
     if (part.shock > 0 && plan.frost < .5) contract(pose, t, Math.min(1, part.shock * 2.4), part.to)
     skeleton.solve(pose, localTurns, localPoints)

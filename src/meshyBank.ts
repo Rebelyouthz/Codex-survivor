@@ -78,6 +78,7 @@ export class MeshyMotionBank {
     const add = (action: MeshyAction, clip: string, tags?: string[], source = library): Track => {
       const info = source.clips[clip as ClipName]
       if (!info || info.count < 3) throw new Error('Missing Meshy take ' + body + '/' + clip)
+      if (action === 'hit') source.alignHit(clip as ClipName)
       const track = {body,action,clip,source,tags,seconds:info.seconds,contact:info.contact,stride:info.stride}
       this.takes.push(track)
       return track

@@ -854,7 +854,7 @@ export interface CombatEvent {
   strike?: Strike['shape']
   strikeReach?: number
   source?: string
-  /** A burn or poison tick killed the foe after the original contact. */
+  /** A delayed burn, poison or bleed finished the foe without a new contact. */
   lingering?: boolean
   eccentricity?: number
   spiderLeg?: number
@@ -6775,6 +6775,7 @@ export class CombatSim {
     const radius = (2.05 + 0.2 * this.pathRank('span', 'p4') + 0.5 * this.pathRank('mortar', 'signature')) * this.area
     const { x, y } = shell
     this.emit('explosion', x, y, 0.1, radius, 0, 0, 'mortar', shell.element)
+    const contact = { rank: shell.launchRank, primed: shell.primed }
     this.arsenal.pour(
       x,
       y,
@@ -6805,7 +6806,7 @@ export class CombatSim {
         ny,
         d < 0.7 ? 'core' : 'leg',
         'explosion',
-        shell.primed ? { primed: true } : undefined,
+        contact,
       )
       if (this.status !== 'active') return
     }
@@ -8190,6 +8191,7 @@ export class CombatSim {
       if (urn.phase === this.phase && urn.brokenAt < 0 && Math.hypot(urn.x - x, urn.y - y) <= radius) this.breakUrn(urn)
     if (this.traps.length) this.strikeTraps(x, y, radius)
     this.emit('explosion', x, y, 0.25, radius, 0, 0, 'rocket', element)
+    const contact = { rank: projectile.launchRank, primed: projectile.primed }
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       if (!enemy?.active) continue
@@ -8213,7 +8215,7 @@ export class CombatSim {
         directionY,
         distance < 1 ? 'core' : 'leg',
         'explosion',
-        projectile.primed ? { primed: true } : undefined,
+        contact,
       )
     }
     this.sweepScenery?.(x, y, radius, 0, 0, -1, 3 * this.woodcraft)
@@ -9841,6 +9843,7 @@ export class CombatSim {
     const seen = this.jumped
     seen[0] = first.id
     const contact = this.jumpContact
+    contact.rank = shot.launchRank
     for (let hop = 1; hop <= shot.jumps! && this.status === 'active' && !this.finale; hop++) {
       let best = JUMP_METRES * JUMP_METRES
       let target: Enemy | undefined
@@ -9893,12 +9896,15 @@ export class CombatSim {
     const { x, y } = enemy
     const scale = this.damageScale * this.weaponScale(id)
     const bearing = Math.atan2(dy, dx)
-    this.defer(1, () => this.studyEcho(id, effect, x, y, scale, bearing))
+    // A borrowed visual has no authority over an echo's rank. The hand can
+    // change between this hit and either delayed impact.
+    const rank = this.cardLevel(id)
+    this.defer(1, () => this.studyEcho(id, effect, x, y, scale, bearing, rank))
     if (skill.fuse && fusionReady(id, this.cardLevels))
-      this.defer(13, () => this.studyEcho(id, union, x, y, scale, bearing))
+      this.defer(13, () => this.studyEcho(id, union, x, y, scale, bearing, rank))
   }
 
-  private studyEcho(id: WeaponId, kind: Echo, x: number, y: number, scale: number, bearing = 0) {
+  private studyEcho(id: WeaponId, kind: Echo, x: number, y: number, scale: number, bearing = 0, rank = this.cardLevel(id)) {
     if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
     const damage = echoes[kind].force * scale
     const schoolHit = kind === schools[id].union ? 2 : 1
@@ -9920,7 +9926,7 @@ export class CombatSim {
           flash.bearing = bearing
           flash.roundSpan = d
         }
-        this.hit(foe, damage, id, 'electric', dx, dy, 'core', 'school', { powerId: 'shock', schoolHit })
+        this.hit(foe, damage, id, 'electric', dx, dy, 'core', 'school', { powerId: 'shock', schoolHit, rank })
         if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
       }
       return
@@ -9946,7 +9952,7 @@ export class CombatSim {
           foe.knockY += dy * force
         }
       }
-      this.hit(foe, damage, id, element, dx, dy, kind === 'steel' ? 'leg' : 'core', 'school', { powerId: visual, schoolHit })
+      this.hit(foe, damage, id, element, dx, dy, kind === 'steel' ? 'leg' : 'core', 'school', { powerId: visual, schoolHit, rank })
       if (this.status !== 'active' || this.finale || this.guardian?.finishing) break
     }
   }
@@ -10079,9 +10085,11 @@ export class CombatSim {
     const eligible = !enemy.practiceDummy && !enemy.gilded && (manual || !!contact?.powerId)
     // A shell burst or a tether can be the weapon's only damaging contact.
     // Use the same delivery test for the first-clear recovery and weapon practice.
+    // Capture the initial blast before ice can relabel it as a shatter.
+    // The lasting poison pool and borrowed power visuals never count as a shell.
+    const shell = !contact?.powerId && source === 'explosion' && (weapon === 'rocket' || weapon === 'mortar')
     const directWeapon = (this.study || this.hitBack) && !enemy.practiceDummy && !enemy.gilded &&
-      weapon !== 'enemy' && !contact?.powerId && (manual || (source === 'explosion' &&
-        (weapon === 'rocket' || weapon === 'mortar')) || (source === 'wire' && weapon === 'foldbow')) ? weapon : undefined
+      weapon !== 'enemy' && (manual || shell || (!contact?.powerId && source === 'wire' && weapon === 'foldbow')) ? weapon : undefined
     const trainingWeapon = this.study ? directWeapon : undefined
     if (this.keepsake === 3 && manual && zone === 'head') impact *= 1.1
     if (manual && this.crewLesson !== undefined) {
@@ -10387,7 +10395,9 @@ export class CombatSim {
     const cut =
       contact?.powerId === 'blades'
         ? 0.4 * this.pathRank('blades', 'echo') + (fused(this.cardLevels, 'blades') ? 0.35 : 0)
-        : !contact?.powerId && weapon !== 'enemy' && (source === weapon || source === 'air' || source === 'launch')
+        // A normal strike that only shatters the ice already pays its
+        // shatter bonus. Shrapnel still makes a separate physical wound.
+        : weapon !== 'enemy' && (shell || (manual && source !== 'shatter'))
           ? 0.3 * this.pathRank(weapon, 'bleed') + 0.1 * this.weight('linger') + 0.05 * this.pathRank('linger', 'p1')
           : 0
     if (cut && enemy.health > 0) {
@@ -10449,7 +10459,7 @@ export class CombatSim {
       event.pelletTravel = contact?.pelletTravel
       event.priorPasses = contact?.priorPasses
       event.grouping = grouping
-      event.rank = contact?.powerId ? this.cardLevel(contact.powerId) : contact?.rank ?? (weapon === 'enemy' ? 0 : this.cardLevel(weapon))
+      event.rank = contact?.rank ?? (contact?.powerId ? this.cardLevel(contact.powerId) : weapon === 'enemy' ? 0 : this.cardLevel(weapon))
       event.trauma = impact / Math.max(1, enemy.maxHealth)
       event.primed = contact?.primed ?? false
       event.opening = opening
@@ -10532,7 +10542,7 @@ export class CombatSim {
       if (zone === 'arm' && !enemy.torn) enemy.torn = eccentricity < 0 ? -1 : 1
       if (enemy.torn || enemy.limping) enemy.returnPounce = false
     }
-    if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy)
+    if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy, weapon)
     if (enemy.bug && enemy.health > 0 && this.flies.airborne(enemy)) {
       const breakWing = clipWing || (weapon === 'pistol' && source === 'pistol' && this.skills.includes('backlash'))
       this.flies.struck(enemy, breakWing, dx, dy, eccentricity)
@@ -10669,7 +10679,7 @@ export class CombatSim {
    * Tear a wing off a flyer. It spirals to the ground and keeps coming on foot.
    * The side is in the flyer's own frame, which faces the hero.
    */
-  private cripple(enemy: Enemy, contact: HitContact | undefined, dx: number, dy: number) {
+  private cripple(enemy: Enemy, contact: HitContact | undefined, dx: number, dy: number, weapon: CombatEvent['weapon'] = this.currentWeapon) {
     const fx = this.player.x - enemy.x,
       fy = this.player.y - enemy.y
     const length = Math.hypot(fx, fy) || 1
@@ -10682,7 +10692,7 @@ export class CombatSim {
     enemy.chargeTime = 0
     enemy.telegraph = 0
     enemy.attackTimer = Math.max(enemy.attackTimer, 1.1)
-    const event = this.emit('sever', enemy.x, enemy.y, height, enemy.crippled, dx, dy, this.currentWeapon)
+    const event = this.emit('sever', enemy.x, enemy.y, height, enemy.crippled, dx, dy, weapon)
     if (event) {
       event.message = 'wing'
       event.enemyKind = enemy.kind
@@ -10867,6 +10877,7 @@ export class CombatSim {
       event.round = strike?.round
       event.scatter = strike?.scatter
       event.woundId = strike?.woundId
+      event.primed = !!strike?.primed
       event.tissue = strike?.tissue
       event.strikeCount = strike?.strikeCount
       event.edge = strike?.edge
@@ -10889,7 +10900,7 @@ export class CombatSim {
         event.diveY = enemy.chargeY
       }
       event.source = source
-      if (typeof cause === 'object') event.lingering = true
+      if (typeof cause === 'object' || source === 'bleed') event.lingering = true
       event.eccentricity = eccentricity
       event.bladeCut = bladeCut
       event.bladeStep = bladeStep
@@ -10903,6 +10914,7 @@ export class CombatSim {
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       if (enemy.bug) event.lostWing = this.flies.lostWing[enemy.id]
+      else if ((enemy.breed ?? enemy.guise) === 'mothman') event.lostWing = enemy.crippled || enemy.lostArm
       event.powerId = powerId
       if (!strike) this.responses.stamp(event,true)
     }

@@ -85,6 +85,7 @@ export type ClipName =
 
 export interface Clip {
   name: ClipName
+  aligned?: true
   first: number
   count: number
   loop: boolean
@@ -139,6 +140,21 @@ export class MotionLibrary {
     this.turns = new Int16Array(data, 8 + length + this.roots.byteLength, head.frames * CORE_JOINTS * 4)
     for (const clip of head.clips)
       this.clips[clip.name] = { ...clip, seconds: (clip.loop ? clip.count : clip.count - 1) / head.hz }
+  }
+
+  /** Loop-free hits are mixed relative to frame zero. Choose the sign of
+   * each decoded quaternion once using its predecessor, never its distance
+   * to the first frame. q and -q represent the same authored orientation. */
+  alignHit(name: ClipName) {
+    const clip = this.clips[name]
+    if (clip.aligned) return
+    const q = this.turns, stride = CORE_JOINTS*4
+    for (let j=(clip.first+1)*stride; j<(clip.first+clip.count)*stride; j+=4) {
+      const i = j-stride
+      if (q[i]*q[j] + q[i+1]*q[j+1] + q[i+2]*q[j+2] + q[i+3]*q[j+3] >= 0) continue
+      for (let k=j;k<j+4;k++) q[k] = Math.min(32767,-q[k])
+    }
+    clip.aligned = true
   }
 
   /** Read a clip at a time in seconds. Mirroring swaps the sides of the body. */
@@ -250,22 +266,65 @@ export function layer(out: Pose, take: Pose, start: Pose, weight: number) {
     let y = tw * sy - tx * sz + ty * sw + tz * sx
     let z = tw * sz + tx * sy - ty * sx + tz * sw
     let w = tw * sw - tx * sx - ty * sy - tz * sz
-    if (w < 0) {
-      x = -x
-      y = -y
-      z = -z
-      w = -w
-    }
+    // alignHit preserves the recorded arc through a half-turn. Flipping
+    // this delta at w=0 would reverse a partly blended wrist or face.
     x *= weight
     y *= weight
     z *= weight
     w = 1 - weight + w * weight
-    const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w)
+    const n = x*x + y*y + z*z + w*w
+    if (n < 1e-10) continue
+    const l = 1 / Math.sqrt(n)
     turn(a, o, x * l, y * l, z * l, w * l)
   }
   out.y += (take.y - start.y) * weight
   out.low += (take.low - start.low) * weight
   return out
+}
+
+/** Hand off only the previous hit displacement. A new shot may arrive
+ * halfway through a 170-degree wrist turn. Limit the return angular
+ * speed, leaving the underlying step and attacking hand on their clocks.
+ * No second take, idle cost, per-joint acos or frame-dependent easing. */
+export function carryHit(pose: Pose, base: Pose, last: Float32Array, dt: number) {
+  const q = pose.q, b = base.q
+  const catchUp = dt >= 0 && dt < .1
+  const ceiling = catchUp ? Math.cos(12*dt) : 0
+  const sine = catchUp ? Math.sin(12*dt) : 0
+  let moving = false
+  for (let o=0;o<CORE_JOINTS*4;o+=4) {
+    const ax=q[o], ay=q[o+1], az=q[o+2], aw=q[o+3]
+    const bx=b[o], by=b[o+1], bz=b[o+2], bw=b[o+3]
+    // Express the displayed offset in model space: reaction * inverse(base).
+    let x = ax*bw - aw*bx - ay*bz + az*by
+    let y = ay*bw - aw*by - az*bx + ax*bz
+    let z = az*bw - aw*bz - ax*by + ay*bx
+    let w = aw*bw + ax*bx + ay*by + az*bz
+    if (catchUp) {
+      const dot = last[o]*x + last[o+1]*y + last[o+2]*z + last[o+3]*w
+      if (Math.abs(dot) < ceiling) {
+        // Spherical interpolation by a fixed angle on the shortest arc.
+        const mix = sine / Math.sqrt(1-dot*dot)
+        const delay = ceiling - Math.abs(dot)*mix
+        const reach = dot < 0 ? -mix : mix
+        x = last[o]*delay + x*reach
+        y = last[o+1]*delay + y*reach
+        z = last[o+2]*delay + z*reach
+        w = last[o+3]*delay + w*reach
+        q[o]=bx
+        q[o+1]=by
+        q[o+2]=bz
+        q[o+3]=bw
+        turn(q,o,x,y,z,w)
+        moving = true
+      }
+    }
+    last[o]=x
+    last[o+1]=y
+    last[o+2]=z
+    last[o+3]=w
+  }
+  return moving
 }
 
 /** Premultiply one quaternion in place. */

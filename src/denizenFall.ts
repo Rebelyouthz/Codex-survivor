@@ -22,6 +22,7 @@ function edged(e: CombatEvent) {
     (!e.powerId && (e.weapon === 'katana' || e.weapon === 'sun' || e.weapon === 'chakram'))
 }
 function kick(e: CombatEvent) {
+  if (e.lingering) return 0
   if (e.source === 'pool' || e.source === 'flame' || e.source === 'bleed') return .04
   if (e.powerId) return e.powerId === 'meteor' || e.powerId === 'avalanche' ? .98 : edged(e) ? .47 : .28
   switch (e.weapon) {
@@ -58,7 +59,7 @@ class Scuffs {
    * the posed surface at the painted wound for particles. Keep the original
    * simulation event intact for XP, positional audio and replay. */
   contact(body: Skin, type: Denizen, e: CombatEvent, blood: number, paired: boolean, rendered: boolean) {
-    const tick = e.source === 'pool' || e.source === 'flame' || e.source === 'bleed'
+    const tick = e.lingering || e.source === 'pool' || e.source === 'flame' || e.source === 'bleed'
     const reuse = this.last >= 0 && (paired || tick)
     this.direction.set(e.dx,0,e.dy).normalize()
     if (rendered) this.direction.applyQuaternion(this.inverse.copy(body.quaternion).invert())
@@ -179,7 +180,7 @@ export class DenizenFall {
     const dist = Math.hypot(rx,rz) || 1
     const grazing = e.eccentricity ?? 0
     this.element = e.source === 'shatter' ? 'ice' : e.element
-    this.cut = edged(e)
+    this.cut = !e.lingering && edged(e)
     const swap = e.bladeStep ?? ((e.targetGeneration ?? 0) + (e.targetId ?? 0))
     this.side = Math.sign(Math.abs(rx)>.14 ? rx : grazing || (swap & 1 ? -1 : 1))
     this.forward = rz/dist

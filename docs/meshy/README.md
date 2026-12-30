@@ -16,3 +16,9 @@ Work from the repository root with the project's Node dependencies, meshoptimize
 2. Run `python3 scripts/mesh_performance.py "$work"`. This transfers the service weights to the existing cut surfaces, keeps attached props and cloth, checks both distances, remaps the bone palette, and packs quantised animation data. Corrections for mirrored surfaces, the two winged bipeds and timing of weapon contact live in this script. It does not create character geometry or a replacement rig.
 3. Run `node scripts/pack-hunter.mjs "$work/raw"`, `python3 scripts/pack-ring-rig.py "$work/raw" public/media/ringbreaker.rig` and `python3 scripts/pack-sun-reactions.py "$work/raw"`. The game loads only compact outputs from public/media. Retain the original sources privately because the service may expire motion tasks.
 4. Run `npm test`, `npx tsc --noEmit` and `npm run build`. Check attacks at wind-up, contact and recovery in both orientations. Inspect the weapon grip, feet, wings and the transition from a hit into a fall. A 60 Hz simulation is not an on-device frame-rate measurement.
+
+### Temple cast
+
+`temple.json` ties all nine animated figures in the court to their source rig jobs. The fingerprints cover the first triangle list, followed by its attribute buffers sorted by glTF semantic, excluding positions changed by the local fitting pass. SHA-256 is over the concatenated buffer views. Both the original and the phone files must pass the same geometry checks. This is a match for the retained mesh data. Textures, local joint offsets and the final attack choreography are checked separately.
+
+The ground Acolyte and Cantor also draw on the court's cult and priest rigs. Lamassu uses a separate creature controller recorded in the auto-rig checks. No external service is contacted by gameplay or the test.

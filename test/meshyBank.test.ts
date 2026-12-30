@@ -7,7 +7,9 @@ import { BREEDS, SPECIES, type Breed } from '../src/bestiary.ts'
 import { type CombatEvent } from '../src/combat.ts'
 import { MeshyMotionBank } from '../src/meshyBank.ts'
 import { selectMeshyAction } from '../src/meshyAction.ts'
-import { MotionLibrary, Pose } from '../src/motion.ts'
+import { MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
+import { ContactMotion } from '../src/contactMotion.ts'
+import { sectionOf } from '../src/anatomy.ts'
 
 await MeshoptDecoder.ready
 const file = (name:string) => readFileSync(new URL('../public/media/' + name, import.meta.url))
@@ -121,4 +123,80 @@ test('the actual banks preserve the ammunition and the delivery on subsequent co
   assert.notEqual(round,arc)
   assert.notEqual(round,bolt)
   assert.equal(bolt,'electric')
+})
+
+const impact: CombatEvent = {
+  weapon:'pistol',source:'pistol',type:'hit',x:2,y:0,z:1,dx:-.8,dy:.6,power:14,element:'physical',
+  zone:'arm',rank:1,eccentricity:.26,responseVariant:0,grouping:1,trauma:.08,tissue:.08,
+}
+const intact = new Float32Array(6).fill(1)
+function anatomy(id: Breed) {
+  const b = bank(id), glb = file(id+'.glb')
+  const {parents} = JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString()).scenes[0].extras
+  const rig = new Skeleton(b.joints,parents,b.joints)
+  const hit = new ContactMotion(), p = new Pose()
+  const turns = new Float32Array(96), points = new Float32Array(72)
+  return (e: CombatEvent, t: number, fall = false, limits = intact) => {
+    hit.read(e,e.dx,e.dy,5)
+    b.sample(b.walk,.14,p)
+    hit.pose(p,t,.88,limits,fall,rig)
+    rig.solve(p,turns,points)
+    for (let j=1; j<24; j++) {
+      const o=3*j, a=3*parents[j]
+      const length=(v: Float32Array)=>Math.hypot(v[o]-v[a],v[o+1]-v[a+1],v[o+2]-v[a+2])
+      if (!(Math.abs(length(points)-length(rig.rest))<.00005)) assert.fail(id+' joint '+j)
+    }
+    if (e.section === 'knee') {
+      const knee = 3*((e.eccentricity ?? 0)>0 ? 21 : 17)
+      const shin = points.slice(knee+3,knee+6).map((v,j)=>v-points[knee+j])
+      const thigh = points.slice(knee,knee+3).map((v,j)=>v-points[knee-3+j])
+      const cosine = shin.reduce((sum,v,j)=>sum+v*thigh[j],0)/(Math.hypot(...thigh)*Math.hypot(...shin))
+      assert.ok(cosine>-.87, id+' knee folded beyond 150 degrees')
+    }
+    return p.q.slice()
+  }
+}
+
+test('loaded scatter and a collapsing knee share the remaining bend of the same leg',()=>{
+  const sample = anatomy('rake')
+  for (const eccentricity of [-.4,.4]) for (let i=0;i<=30;i++) {
+    sample({...impact,weapon:'saltshot',source:'saltshot',primed:true,zone:'leg',section:'knee',
+      responseVariant:2,limbPoint:.5,tissue:.39,rank:8,strikeCount:5,eccentricity},i/30,true)
+  }
+})
+
+test('the same take folds around the actual section, on a moving body and as the fall begins',()=>{
+  for (const id of ['skeleton','devil','mantid','king'] as const) {
+    const sample = anatomy(id)
+    for (const zone of ['head','arm','leg','core'] as const) for (const fall of [false,true]) {
+      const moves = new Set<string>(), sites = new Set<string>()
+      for (const limbPoint of [.1,.3,.5,.7,.9]) {
+        const section = sectionOf(zone,limbPoint,id)
+        if (sites.has(section)) continue
+        sites.add(section)
+        const e = {...impact,zone,section,limbPoint}
+        moves.add([.13,.37,.69].map(t=>Array.from(sample(e,t,fall),n=>Math.round(n*200)).join()).join())
+      }
+      assert.equal(moves.size,sites.size,id+' '+zone)
+    }
+  }
+})
+
+test('the locked shot carries more local force, without inventing motion beyond a lost wrist',()=>{
+  const sample = anatomy('skeleton')
+  const hand: CombatEvent = {...impact,section:'hand',limbPoint:.91}
+  const shot = {...hand,primed:true}
+  const base = sample(hand,.14), strong = sample(shot,.14)
+  const dot = (a: Float32Array, b: Float32Array, i: number, j: number) =>
+    Math.abs(a[i]*b[j]+a[i+1]*b[j+1]+a[i+2]*b[j+2]+a[i+3]*b[j+3])
+  const atRest = sample(shot,0)
+  assert.ok(dot(strong,atRest,56,56)<dot(base,atRest,56,56))
+  const cut = intact.slice()
+  cut[3] = .57
+  const noHand = sample(shot,.14,false,cut)
+  // Child follows forearm only. No independent wrist rotation beyond a cut.
+  const wrist = (q: Float32Array) => dot(q,q,52,56)
+  assert.ok(Math.abs(wrist(noHand)-wrist(atRest))<1e-5)
+  assert.ok(Math.abs(wrist(strong)-wrist(atRest))>.01)
+  assert.deepEqual(atRest,sample(shot,1))
 })

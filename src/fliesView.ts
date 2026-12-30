@@ -473,7 +473,8 @@ export class FliesView {
       p.turn.copy(turn)
       p.at.copy(p.middle).multiplyScalar(size).applyQuaternion(turn).add(base)
       const side = (Math.random() - .5) * .94 + trace.turn * 1.12
-      p.speed.set(event.dx * push - event.dy * side, up * trace.lift + Math.random() * .8, event.dy * push + event.dx * side)
+      p.speed.set(event.dx * push - event.dy * side, event.lingering ? 0 : up * trace.lift + Math.random() * .8,
+        event.dy * push + event.dx * side)
       p.spin.set((Math.random() - .5) * spin * trace.pitch, (Math.random() - .5) * spin, trace.turn * spin * .48)
       p.curl = this.curl[id]!
       p.rest = rest
@@ -489,7 +490,9 @@ export class FliesView {
     }
     const body = bug === 'gorefly' ? 0.1 : 0.17
     const whole = ALL
-    if (blade && !frozen && !heavy && cut === 1) {
+    if (event.lingering) {
+      shed(whole, 15, m.front, false, 0, 0, 2.4, body)
+    } else if (blade && !frozen && !heavy && cut === 1) {
       shed(whole & ~HEAD, 15, m.front, false, throwBy, 1.2, 9, body, -.65)
       shed(HEAD,0,m.front,false,throwBy*1.6,3.8,25,body*.55)
     } else if (blade && !frozen && !heavy && cut === 2) {

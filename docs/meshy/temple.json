@@ -1,0 +1,38 @@
+{
+  "bast": {
+    "mesh": "31cc6ed6df13f6c4ccc3bbad8937674dc9b5d9723a878b5325a9f551c8dd0ca6",
+    "rig": "01a2b634-a995-7105-8f7d-3842d48e3d94"
+  },
+  "cult": {
+    "mesh": "7f76b93b0ab076cbe5a875527ad48a15969b79325c2d2494ebceb78638aa324d",
+    "rig": "01a2aafb-6f34-766a-901e-03520aac440e"
+  },
+  "falcon": {
+    "mesh": "e0aa029fbc85df5e6855908e8c1df3585a4a8139b9b90f004f71e491df8f9b3d",
+    "rig": "01a2b632-b278-728e-a7a9-06d3017e2d47"
+  },
+  "ibis": {
+    "mesh": "3c02fdb6d8e29266ef05263d78c5d2b77d7978656ab7a6ff0473387269d62c19",
+    "rig": "01a2b66c-426e-77de-9321-2ec7cf6b322f"
+  },
+  "king": {
+    "mesh": "3ec6fc55618d012b332ab968a57048f7d10aacc84e42e6d44867aec5f7b9cdb2",
+    "rig": "01a2aaf8-d9bc-7706-9a64-d87e1a19f13e"
+  },
+  "priest": {
+    "mesh": "ec0ef48099bdb907fda19da04a29a604a79cf01bb2a8876d8cb655f78c78e984",
+    "rig": "01a2aafb-699e-73b1-b27d-328f2713ed36"
+  },
+  "scribe": {
+    "mesh": "7fa16fbaf60513813b359c9d008709be07bedd5f38bd431480d4dbd8390cbe40",
+    "rig": "01a2b66b-fc04-7761-b8a5-878a4e578d51"
+  },
+  "sobek": {
+    "mesh": "68456625391c0e283410541f88db6c45effba00929143bdf80803c7b1ee5c693",
+    "rig": "01a2b66c-49b1-76bf-b67f-a7304e431612"
+  },
+  "warden": {
+    "mesh": "a75830d00cad56bcbb7614bfc72a78269fb60a82741a2690fb5253c3be4d60d6",
+    "rig": "01a2b66c-3dc7-7438-9a83-d05490321b29"
+  }
+}

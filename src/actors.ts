@@ -2332,7 +2332,7 @@ export class Actors {
             : body.pose === 'flip'
               ? Math.sign(style.velocity) * Math.max(4.2, Math.abs(style.velocity) * close)
               : style.velocity * close
-    body.lift = (event.source === 'launch' ? 5.2 : style.lift) * Math.sqrt(mass) * close
+    body.lift = (!event.lingering && event.source === 'launch' ? 5.2 : style.lift) * Math.sqrt(mass) * close
     const lever = event.eccentricity ?? 0
     const torque = Math.abs(lever) > 0.04 ? lever * 1.8 : (seed % 2 ? 1 : -1) * (0.84 + 0.09 * (seed % 5))
     body.turn = style.turn * mass * torque * (collapse ? 0.23 : 1)
@@ -2875,8 +2875,8 @@ export class Actors {
       }
     }
 
-    // Arcs are not new gunshots. Show a reaction but no second puncture or spray.
-    if (arc) return
+    // A conducted arc or delayed collapse owns a reaction, never another impact.
+    if (arc || event.lingering) return
     if (this.effects.blood > 0) {
       const tone = event.bug ? FLY_ICHOR : this.sap(event.enemyKind, this.creatures.bodyIn(event), event.hunter)
       if (tone) {

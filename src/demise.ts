@@ -116,7 +116,7 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
   const span = (a: number, b: number) => a + (b - a) * r()
   // The original weapon and power still own the kill. Skip all contact
   // modifiers, including the shot's wound geometry and momentum.
-  if (e.lingering) {
+  if (e.lingering && e.source !== 'bleed') {
     const collapse = { mirror: r() < .5, forward: 0, up: 0, hold: span(.78, 1.08) }
     return e.element === 'fire'
       ? base('burned down', { ...collapse, clip: 'stagger', char: 1, finish: 'seared' })

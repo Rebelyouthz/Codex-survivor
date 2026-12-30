@@ -61,6 +61,30 @@ test('a timed reload speeds up only the finish and charges exactly one trigger p
   )
 })
 
+test('a lethal hit carries its own charge through the fall, never into the next enemy', () => {
+  const s = start()
+  gold(s)
+  finish(s)
+  for (const charged of [true, false]) {
+    assert.ok(s['spawnEnemy']('grunt', 2, 0))
+    const target = s['activeEnemies'].at(-1)!
+    target.health = 1
+    s.step(shoot)
+    assert.equal(s.primed, false)
+    let observed = false
+    for (let i = 0; i < 18; i++) {
+      const events = s.events.filter(e => e.targetId === target.id && e.targetGeneration === target.generation)
+      if (events.some(e => e.type === 'kill')) {
+        assert.equal(events.find(e => e.type === 'hit')?.primed, charged)
+        assert.equal(events.find(e => e.type === 'kill')?.primed, charged)
+        observed = true
+      }
+      s.step(idle)
+    }
+    assert.ok(observed)
+  }
+})
+
 test('early taps cannot be spammed, holding reload and late input have no penalty', () => {
   const baseline = start(),
     held = start(),

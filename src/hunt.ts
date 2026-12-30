@@ -8,6 +8,7 @@ export function inClaw(dx: number, dy: number, x: number, y: number) {
 }
 
 export function hunterFall(e: CombatEvent) {
+  if (e.lingering) return e.source === 'bleed' ? 'kneel' : 'wither'
   if (e.powerId === 'meteor') return 'crush'
   if (e.element === 'electric') return 'shock'
   if (e.element === 'ice' || e.source === 'shatter') return 'freeze'
@@ -53,7 +54,9 @@ const recoil = {
   viper: [0.23, 0.75, 1.11, 1.6, 1.9],
 } as const satisfies Record<Exclude<CombatEvent['weapon'], 'enemy'>, Response>
 const indirect: Response = [0.24, 0.94, 1, 2.7, 2]
+const collapse: Response = [.3, 0, 0, 0, 0]
 export function hunterImpulse(e: CombatEvent): Response {
+  if (e.lingering) return collapse
   return e.powerId || e.weapon === 'enemy' || e.source === 'level' || e.source === 'pet' || e.source === 'pool'
     ? indirect
     : recoil[e.weapon]

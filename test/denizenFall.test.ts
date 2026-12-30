@@ -201,3 +201,17 @@ test('all burrowers carry five distinct responses through their live joints and 
     assert.equal(fallen.size,5,id)
   }
 })
+
+test('a late poison collapse retains the real mark without repainting a shot in the centre', () => {
+  for (const id of forms) {
+    const {rig, body, hit}=scene(id)
+    const mark={...hit, element:'poison' as const, weapon:'viper' as const, source:'viper'}
+    rig.hit(mark,false,1)
+    rig.begin(.13)
+    const ink=body.geometry.getAttribute('color')
+    const before=ink.array.slice()
+    rig.hit({...mark,type:'kill',lingering:true,zone:'core',dx:0},true,1)
+    assert.ok(ink.array.every((n,i)=>n===before[i]),id)
+    rig.dispose()
+  }
+})

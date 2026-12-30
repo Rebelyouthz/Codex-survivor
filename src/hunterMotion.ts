@@ -1,6 +1,6 @@
 import { impactTransfer, transfers, type Transfer } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
-import { AnimationAction, AnimationClip, AnimationMixer, Group, MathUtils } from 'three'
+import { AnimationAction, AnimationClip, AnimationMixer, Group, MathUtils, Vector3 } from 'three'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { claw, type hunterFall } from './hunt.ts'
 import { swipeWarning, rushWarning } from './lessonAttack.ts'
@@ -67,17 +67,35 @@ export class HunterMotion {
   private hit: 'back' | 'flinch' = 'flinch'
   private trace: Transfer = transfers[0]
   private brace = 0
+  private shoulder = 0
+  private catchAt = 0
+  private plantAt = 0
+  private yield = 0
   private catchBack = 0
   private releaseTime = 0
+  private delayed = false
   private settle = false
   private settled = false
   private landing = 0
   private chargeFrame = 0
+  private readonly pads
+  private readonly foot = new Vector3()
+  clearance = 0
 
   constructor(model: Group, clips: AnimationClip[]) {
     model.rotation.y = Math.PI / 4 // the exported muzzle points diagonally along -X,+Z
     model.scale.setScalar(2.4)
     this.mixer = new AnimationMixer(model)
+    // Local contact points on the exported pads. A mix between two
+    // individually planted clips can push a bent paw into the floor.
+    const pad = (name:string, x:number, y:number, z:number) =>
+      ({ joint:model.getObjectByName(name)!, x,y,z })
+    this.pads = [
+      pad('frontLegL_11',-.00965,-.02617,.02611), pad('frontLegL_13',-.01104,-.02617,.02471),
+      pad('frontLegR_11',-.02197,-.02206,.02426), pad('frontLegR_15',-.01513,-.01766,.01190),
+      pad('frontLegR_09',-.00794,-.02478,.029), pad('rearToeL',-.0231,-.0236,.04),
+      pad('rearLegL_09',.011,-.029,.009), pad('rearLegR_09',-.00529,-.03273,-.00226),
+    ]
     for (const name of names) {
       const clip = AnimationClip.findByName(clips,name)
       if (!clip) throw Error('Missing Meshy hunter take '+name)
@@ -90,18 +108,50 @@ export class HunterMotion {
     this.mixer.update(0)
   }
 
+  private support(torn: number | undefined) {
+    // All four feet in model space, before the one world matrix update.
+    // No reskin, extra skeletal solve, or work on an uninjured stride.
+    const model = this.mixer.getRoot(), p = this.foot
+    let low = 0
+    for (let i=0;i<this.pads.length;i++) {
+      if (torn && (i<2 ? torn<0 : i<5 && torn>0)) continue
+      const {joint,x,y,z} = this.pads[i]
+      p.set(x,y,z)
+      for (let q=joint; q!==model; q=q.parent!) {
+        p.multiply(q.scale).applyQuaternion(q.quaternion).add(q.position)
+      }
+      low = Math.min(low,p.y)
+    }
+    return Math.min(.18,-2.4*low)
+  }
+
   private at(name: Take, time: number, weight: number) {
     const action = this.actions[name]
     action.weight = weight
     action.time = clamp(time,0,action.getClip().duration)
   }
 
-  react(e: CombatEvent) {
+  react(e: CombatEvent, yaw = 0) {
     const family = deliveryOf(e)
     const blunt = family === 'scatter' || family === 'explosion' || family === 'blunt' ||
       e.weapon === 'machineGun' || e.affinity === 'water'
     this.hit = e.zone==='leg' || (blunt && e.zone!=='head') ? 'back' : 'flinch'
     this.trace = impactTransfer(e)
+    // In the actual 'back' take the right rear paw rises at 0 s, the
+    // left at .31 s. The front paws exchange support in reverse order.
+    // Move the catch along the recorded arc instead of rotating a joint.
+    const tip = clamp(e.limbPoint ?? .5,0,1)
+    const right = (e.eccentricity ?? 0) >= 0
+    const cross = (e.dx*Math.cos(yaw)-e.dy*Math.sin(yaw)) * (right ? 1 : -1)
+    const paw = e.zone === 'leg' || e.zone === 'arm'
+    const side = right ? 1 : -1
+    this.plantAt = e.zone === 'leg' ? right ? .085-.08*tip : .16+.19*tip :
+      e.zone === 'arm' ? right ? .17+.19*tip : .105-.09*tip : .055+.11*tip
+    this.catchAt = (e.zone === 'head' ? .018+.17*tip : .06+.091*tip) +
+      .023*side+.014*cross + (e.primed ? .034 : 0)
+    this.shoulder = paw ? .24+.34*tip : e.zone === 'core' ? .22*(1-tip) : -.12*tip
+    this.yield = e.lingering ? 0 : (tip-.5)*(paw ? -.32 : .28) + .048*cross +
+      .037*side + (e.primed ? .22 : 0) + (e.perforated ? -.07 : 0)
     this.brace = e.element === 'ice' ? .6 : e.element === 'fire' ? .42 : e.affinity === 'water' ? .28 : 0
     this.catchBack = e.element === 'electric' ? e.round === 'electric' ? .19 : .37 : 0
   }
@@ -121,6 +171,8 @@ export class HunterMotion {
     const direction = dx*Math.sin(yaw) + dz*Math.cos(yaw) < 0 ? -1 : 1
     this.phase = (1 + this.phase + direction*distance/stride)%1
     this.clock += dt
+    const braced = fresh ? 0 : this.actions.back.weight
+    const load = fresh ? 0 : this.actions.flinch.weight+braced
     for (const key of names) this.actions[key].weight = 0
     let attack: Take = 'pounce', frame = 0, amount = 0
     if (swipe) {
@@ -165,7 +217,10 @@ export class HunterMotion {
       amount = smooth(this.landing,0,.22)
     }
     // A hit can colour the wind-up but never replace the contact frame.
-    const recoil = Math.min(.82,kick*.61) * (1-amount)
+    const requested = Math.min(.82,kick*.61)*(1-amount)
+    // Bursts keep the paws already in the air. Bound transfer in seconds,
+    // surrendering immediately to a committed swipe or pounce.
+    const recoil = Math.min(1-amount,clamp(requested,load-dt*7,load+dt*9))
     const gait = 1-amount-recoil
     this.at('idle',this.clock%this.actions.idle.getClip().duration,gait*(1-move))
     this.at('walk',this.phase*this.actions.walk.getClip().duration,gait*move*(1-run))
@@ -177,22 +232,32 @@ export class HunterMotion {
       const t = this.trace
       const follow = smooth(recovery,t.delay,.76)
       const brake = .5 * (1 - t.drive) + t.recoil * follow + this.brace * (1-follow)
-      const second = recoil * clamp(brake,0,.72)
-      const time = .025 + (.39 + .06 * t.pitch) * recovery
-      this.at(this.hit,time,recoil-second)
-      this.at(this.hit==='back' ? 'flinch' : 'back',.04+.31*follow,second)
+      const back = this.hit==='back' ? 1-brake : brake
+      const share = this.shoulder > 0 ? lerp(back,.91,this.shoulder) : back+this.shoulder
+      const support = Math.min(recoil,clamp(recoil*clamp(share,0,.91),braced-7*dt,braced+9*dt))
+      // If the next round asks for the other paw, the first one has
+      // to come down. Limit travel while the outgoing take bears weight.
+      const plant = this.plantAt + .18*recovery + .047*follow
+      const catchAt = this.catchAt + (.24+.06*t.pitch)*recovery
+      const backStep = dt*.65/Math.max(.001,braced)
+      const headStep = dt*.65/Math.max(.001,load-braced)
+      const { back:b, flinch:f } = this.actions
+      this.at('back',clamp(plant,b.time-backStep,b.time+backStep),support)
+      this.at('flinch',clamp(catchAt,f.time-headStep,f.time+headStep),recoil-support)
     }
     this.mixer.update(0)
+    this.clearance = recoil ? this.support(e.torn)*smooth(recoil,0,.08) : 0
     return amount
   }
 
-  capture(e: CombatEvent, fall: Fall) {
+  capture(e: CombatEvent, fall: Fall, yaw = 0) {
     // Freeze the exact mix that took the blow until the fall has taken its weight.
     names.forEach((key,i) => { this.previous[i] = this.actions[key].weight })
-    this.react(e)
+    this.react(e,yaw)
     this.releaseTime = this.actions[this.hit].weight > 0 ? this.actions[this.hit].time : .02
     this.ending = fall==='blast' || fall==='shock' || fall==='crush' || fall==='slice' ? 'fall' : 'death'
-    this.settle = this.ending==='death' && !e.powerId && (e.zone==='head' || e.weapon==='rifle' || e.weapon==='pistol')
+    this.delayed = !!e.lingering
+    this.settle = !this.delayed && this.ending==='death' && !e.powerId && (e.zone==='head' || e.weapon==='rifle' || e.weapon==='pistol')
     this.finishAt = fall==='crush' ? .6 : fall==='blast' ? .89 : fall==='snap' ? 1.05 :
       fall==='kneel' ? 1.33 : fall==='wither' ? 1.87 : this.ending==='fall' ? 1.16 : 1.59
     this.finishAt = Math.min(1.84,this.finishAt * this.trace.duration)
@@ -208,12 +273,12 @@ export class HunterMotion {
     const rest = this.settle ? smooth(u,.82,1) : 0
     // Use the hunter's own recoil take to catch its weight before it
     // rolls or folds. A charged contact briefly holds the supporting paw.
-    const recoil = blend * (1-smooth(seconds,.045,.157)) * (.11 + .66 * t.recoil + this.catchBack)
+    const recoil = this.delayed ? 0 : blend * (1-smooth(seconds,.045,.157)) * (.11 + .66 * t.recoil + this.catchBack)
     if (recoil) {
       const action = this.actions[this.hit]
       this.at(this.hit,this.releaseTime + seconds * (1 + t.lift),action.weight + recoil)
     }
-    const progress = u + (t.drive - .78 - this.brace * .28) * u * (1-u)
+    const progress = u + clamp(t.drive - .78 - this.brace * .28 + this.yield,-.78,.78)*u*(1-u)
     this.at(this.ending,progress*this.actions[this.ending].getClip().duration,(blend-recoil)*(1-rest))
     this.at('shot',0,rest)
     this.mixer.update(0)

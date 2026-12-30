@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,6 +8,8 @@ import { loadSceneBody } from '../src/media.ts'
 const names = ['ringbreaker', ...[...roles, ...guardians, 'lamassu'].map(name => 'sun-' + name)]
 
 type Model = {
+  meshes: { primitives: { indices: number; attributes: Record<string,number> }[] }[]
+  accessors: { bufferView: number }[]
   bufferViews: { byteOffset?: number; byteLength: number }[]
   images: { bufferView: number; mimeType: string }[]
   textures: { source?: number; extensions?: { EXT_texture_webp?: { source: number } } }[]
@@ -26,6 +29,23 @@ function read(name: string) {
   }
   return { gltf, view, size: file.length }
 }
+
+test('all nine temple performers keep the Meshy source topology, skin weights and surface mapping', () => {
+  const sources: Record<string, { mesh:string; rig:string }> = JSON.parse(readFileSync('docs/meshy/temple.json','utf8'))
+  assert.deepEqual(Object.keys(sources).sort(), [...roles,...guardians].sort())
+  assert.equal(new Set(Object.values(sources).map(entry => entry.rig)).size, roles.length + guardians.length)
+  for (const role of [...roles, ...guardians]) {
+    const { gltf, view } = read('sun-' + role)
+    const p = gltf.meshes[0].primitives[0]
+    assert.ok('JOINTS_0' in p.attributes && 'WEIGHTS_0' in p.attributes)
+    // Position changes include deliberate local corrections to stance and proportions.
+    const source = createHash('sha256')
+    const keys = Object.keys(p.attributes).filter(key => key !== 'POSITION').sort()
+    for (const i of [p.indices, ...keys.map(key => p.attributes[key])])
+      source.update(view(gltf.accessors[i].bufferView))
+    assert.equal(source.digest('hex'), sources[role].mesh, role)
+  }
+})
 
 test('the mobile ring, court and statue change texture payloads only', () => {
   for (const name of names) {

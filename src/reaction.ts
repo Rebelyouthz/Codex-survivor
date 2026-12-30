@@ -231,9 +231,10 @@ function bladeFall(e: CombatEvent, seed: number): Fall {
 }
 
 export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
-  if (e.lingering) return e.element === 'fire' ? 'burn' : 'wither'
   // The first option of each list is the signature of the weapon.
   const pick = (...options: Fall[]) => options[seed % options.length]
+  if (e.source === 'bleed') return pick('kneel', 'fall', 'kneel', 'stumble')
+  if (e.lingering) return e.element === 'fire' ? 'burn' : 'wither'
   if (e.powerId === 'emberkite') return pick('flail','burn','spiral')
   if (e.powerId === 'hailwheel') return pick('freeze','sweep','spin')
   if (e.powerId === 'thornshot') return pick('wither','riddle','stumble')
@@ -282,7 +283,6 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
   if (e.source === 'shatter' || e.source === 'timber' || e.source === 'rockfall') return 'crush'
   if (e.powerId === 'quake') return pick('flip', 'crush', 'flip', 'slam')
-  if (e.source === 'bleed') return pick('kneel', 'fall', 'kneel', 'stumble')
   if (e.source === 'teeth') return pick('kneel', 'wither', 'crush')
   if (e.source === 'bloom') return e.element === 'ice' ? pick('freeze', 'flip') : pick('flip', 'burn', 'flail', 'flip')
   if (e.powerId === 'scythe') return pick('split', 'sweep', 'split', 'behead')

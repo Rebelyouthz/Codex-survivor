@@ -65,7 +65,7 @@ const heavy = row(['stagger','thrown','back','gut','hurt'], ['thump','trip','fal
 const plain = row(['hurt','stagger','gut','neck','head'], ['collapse','headfall','fallFront','thump','spine'])
 
 function impacts(e: Partial<CombatEvent>, family: string | undefined, collection: Collection) {
-  if (e.lingering) return e.element === 'fire' ? burnout : venom
+  if (e.lingering) return e.source === 'bleed' ? bleed : e.element === 'fire' ? burnout : venom
   const power = e.powerId
   // The secondary elemental reflex is layered on the contacted joint by ContactMotion.
   if (e.edge) return e.zone === 'leg' ? leg : e.zone === 'head' ? headStrike(e) : e.zone === 'arm' ? arm : cut
@@ -95,7 +95,7 @@ function impacts(e: Partial<CombatEvent>, family: string | undefined, collection
     if (family === 'scatter') return (e.pelletTravel ?? 0) < (e.weapon === 'shotgun' ? 4.75 : 3.75) ? scatter : distant
     if (family === 'shaft') return shaft
     if (e.zone === 'arm') return arm
-    return (e.strikeCount ?? e.grouping ?? 1) > 1 ? cluster : bullet
+    return (e.strikeCount ?? 1) > 1 || (e.grouping ?? 1) > 1 ? cluster : bullet
   }
   if (e.zone === 'arm') return arm
   if (family === 'beam') return curse

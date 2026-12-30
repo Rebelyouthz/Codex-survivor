@@ -353,3 +353,102 @@ test('the quadruped mixes only its own Meshy takes across five recoveries and co
   assert.equal(live.size,5)
   assert.equal(fallen.size,5)
 })
+
+test('the hunter answers the loaded support, not only the weapon, even on a delayed redraw', async t=>{
+  const {view,scene} = await rig(t,true)
+  const {s,e} = hunt()
+  s['hit'](e,1,'pistol','physical',1,0,'core','pistol')
+  const hit=s.events.find(v=>v.type==='hit')!
+  const joints=['head','chest','frontFootR','frontFootL','rearFootR','rearFootL'].map(id=>scene.getObjectByName(id)!)
+  const sample=()=>joints.map(j=>new Vector3().setFromMatrixPosition(j.matrixWorld))
+  const delta=(a:Vector3[],b:Vector3[])=>Math.max(...a.map((p,i)=>p.distanceTo(b[i])))
+  const shot={...hit,power:25,responseVariant:0}
+  const land=(zone:typeof shot.zone, limbPoint:number, eccentricity=.49, primed=false)=>{
+    view.clear()
+    view.draw(e,0,1/60,0)
+    const blow={...shot,zone,limbPoint,eccentricity,primed}
+    assert.ok(view.hit(blow,0))
+    const live:Vector3[]=[]
+    for(let i=0;i<8;i++){
+      view.draw(e,0,1/60,0)
+      if(i===2 || i===5)live.push(...sample())
+    }
+    const before=sample()
+    view.hit({...blow,zone:zone==='head'?'leg':'head'},0)
+    view.draw(e,0,0,0)
+    assert.ok(delta(before,sample())<.0001,'pause holds the displayed load')
+    assert.ok(view.down({...blow,type:'kill'},0))
+    view.begin(.62,0,0,()=>{})
+    return {live,fall:sample()}
+  }
+  for(const zone of ['head','arm','leg','core'] as const){
+    const base=land(zone,.1)
+    for(const other of [land(zone,.9),land(zone,.1,-.49),land(zone,.1,.49,true)]){
+      assert.ok(delta(base.live,other.live)>.01,zone+' in stride')
+      assert.ok(delta(base.fall,other.fall)>.01,zone+' fall')
+    }
+  }
+})
+
+test('the hunter falls the same distance at 30, 60 and 120 Hz, with momentum lost down range', async t=>{
+  const {view}=await rig(t,true)
+  const {s,e}=hunt()
+  s['hit'](e,e.health*2,'shotgun','physical',1,0,'core','shotgun')
+  const shot=s.events.find(v=>v.type==='kill')!
+  const drift=(hz:number,pelletTravel:number,lingering=false)=>{
+    view.clear()
+    view.draw(e,0,1/hz,0)
+    assert.ok(view.down({...shot,pelletTravel,lingering},0))
+    for(let i=0;i<hz/2;i++)view.begin(1/hz,0,0,()=>{})
+    return view.root.position.x-shot.x
+  }
+  const near=drift(60,1)
+  assert.ok(Math.abs(near-drift(30,1))<.00001 && Math.abs(near-drift(120,1))<.00001)
+  assert.ok(near>drift(60,9)*1.25)
+  assert.equal(drift(60,1,true),0)
+})
+
+test('mixed quadruped takes keep the real pads above the ground on both detail meshes', async t=>{
+  for(const small of [true,false]){
+    const {view,scene}=await rig(t,small)
+    const {s,e}=hunt()
+    s['hit'](e,1,'pistol','physical',1,0,'leg','pistol')
+    const hit=s.events.find(v=>v.type==='hit')!
+    view.draw(e,0,1/60,0)
+    view.hit({...hit,rank:4,power:25,limbPoint:.97,eccentricity:.7,responseVariant:0},0)
+    for(let i=0;i<4;i++)view.draw(e,0,1/60,0)
+    let low=Infinity
+    const vertex=new Vector3()
+    scene.traverse(o=>{
+      if(o instanceof SkinnedMesh)for(let i=0;i<o.geometry.attributes.position.count;i++)
+        low=Math.min(low,o.getVertexPosition(i,vertex).applyMatrix4(o.matrixWorld).y)
+    })
+    assert.ok(low>-.035 && low<.035,'lowest support is '+low+' m')
+  }
+})
+
+test('a through shot marks one moving limb on the simulation side, including on the phone',async t=>{
+  for(const small of [true,false]){
+    const {view,scene}=await rig(t,small)
+    const damage=view['damage']!
+    const {s,e}=hunt()
+    for(const zone of ['leg','arm'] as const)for(const side of [-.6,.6])for(const point of [.1,.9]) {
+      view.clear()
+      view.draw(e,.92,1/60,1)
+      s.events.length=0
+      s['hit'](e,1,'pistol','physical',1,0,zone,'pistol',{point,side,exitDistance:e.radius*1.6})
+      const hit=s.events.find(v=>v.type==='hit')!
+      assert.ok(hit.perforated && view.hit(hit,1))
+      const [entry,exit]=damage['scars']
+      const segment=zone==='arm'?side<0?2:4:side<0?8:16
+      const part=zone==='arm'?point>.5?'frontFoot':'clavicle':point>.5?'rearFoot':'rearUpr'
+      const joint=scene.getObjectByName(part+(side<0?'L':'R'))!.getWorldPosition(new Vector3())
+      for(const scar of [entry,exit]) {
+        assert.ok(scar.vertex>=0 && (scar.tag & segment),zone+' on side '+side)
+        assert.ok(damage['vertex'](scar.vertex).distanceTo(joint)<.48,'wound follows the chosen end')
+      }
+      const x=damage['vertex'](entry.vertex).x
+      assert.ok(damage['vertex'](exit.vertex).x>x+.02,'through the limb, never back towards the shooter')
+    }
+  }
+})

@@ -169,3 +169,28 @@ test('katana directions survive event reuse and a fatal stab loses the far leg l
   assert.equal(contact.cut,undefined)
   assert.equal(contact.pace,1)
 })
+
+test('a stream of pellets cannot keep the first reaction alive or turn a later salvo into another pellet', t => {
+  const sim = new CombatSim({ seed: 414 })
+  sim['spawnEnemy']('wing',2,0,'mothman')
+  const e = sim.enemies.find(enemy => enemy.active)!
+  const bats = new DevilBats()
+  t.after(() => bats.dispose())
+  const event = {...hit, targetId:e.id, targetGeneration:e.generation}
+  for (const hz of [30,60,120]) {
+    const dt = 1/hz
+    bats.clear()
+    bats.live(e,0,dt,true,0)
+    bats.hit(event)
+    const b = bats['bats'][e.id]
+    const first = b.hitTime
+    assert.ok(first > .10)
+    for (let frame=1; frame<=hz/10; frame++) {
+      bats.begin()
+      bats.live(e,0,dt,frame%2===0,0)
+      for(let j=0;j<4;j++) bats.hit(event)
+      if (frame === hz/10) assert.ok(b.hitTime > first*.8, 'a new shot opens after 100ms')
+      else assert.ok(Math.abs(b.hitTime-(first-frame*dt))<1e-8, 'pellet extends recovery')
+    }
+  }
+})

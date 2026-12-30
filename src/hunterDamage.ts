@@ -16,6 +16,7 @@ const HEAD = 1,
 export const arm = (side: number) => (side < 0 ? LEFT : RIGHT)
 export function breakMask(e: CombatEvent, side: number) {
   if (
+    e.lingering ||
     e.powerId ||
     e.source === 'level' ||
     e.source === 'pet' ||
@@ -54,6 +55,7 @@ export class HunterDamage {
   private source: Uint16Array
   private live: T.BufferAttribute
   private mask: Uint8Array
+  private readonly limbs: T.Bone[][]
   private gone = 0
   private next = 0
   private scratch = new T.Vector3()
@@ -74,6 +76,14 @@ export class HunterDamage {
     this.mask = new Uint8Array(index.count / 3)
     this.placed = new Uint32Array(g.attributes.position.count)
     const boneTags = mesh.skeleton.bones.map((b) => tag(b.name))
+    // The exported left foreleg has a different hierarchy from the right.
+    // These are the four stations with matching heights on both detail rigs.
+    this.limbs = [
+      ['clavicleL','frontUprL','frontHorselinkL','frontFootL'],
+      ['frontUprR','frontLwrR','frontHorselinkR','frontFootR'],
+      ['rearUprL','rearLwrL','rearHorselinkL','rearFootL'],
+      ['rearUprR','rearLwrR','rearHorselinkR','rearFootR'],
+    ].map(chain=>chain.map(name=>mesh.skeleton.getBoneByName(name)!))
     const { skinIndex: joints, skinWeight: weights, position } = g.attributes
     for (let i = 0; i < index.count; i += 3) {
       let best = -1
@@ -143,17 +153,42 @@ export class HunterDamage {
   }
   // Pin each mark to a sampled skinned vertex instead of a generic ram hitbox.
   mark(e: CombatEvent, exit = false) {
-    const x = exit ? e.exitX! : e.x,
-      z = exit ? e.exitY! : e.y
-    const area = e.zone === 'head' ? HEAD : e.zone === 'arm' ? LEFT | RIGHT : e.zone === 'leg' ? LEG_L | LEG_R : 0
+    let x = exit ? e.exitX! : e.x, y = e.z, z = exit ? e.exitY! : e.y
+    const right = (e.eccentricity ?? 0) >= 0
+    const limb = e.zone === 'arm' || e.zone === 'leg'
+    const area = e.zone === 'head' ? HEAD : e.zone === 'arm' ? right ? RIGHT : LEFT :
+      e.zone === 'leg' ? right ? LEG_R : LEG_L : 0
+    if (limb) {
+      // Combat owns side, station and trajectory. Project the chord
+      // through that limb instead of through the general body radius.
+      const chain = this.limbs[(e.zone==='arm'?0:2)+(right?1:0)]
+      const t = Math.max(0, Math.min(3, ((e.limbPoint ?? .5)-.1)*3.75))
+      const i = Math.min(2,Math.floor(t)), u = t-i
+      const a = chain[i].matrixWorld.elements, b = chain[i+1].matrixWorld.elements
+      const r = exit ? .21 : -.21
+      x = a[12]+(b[12]-a[12])*u+r*e.dx
+      y = a[13]+(b[13]-a[13])*u
+      z = a[14]+(b[14]-a[14])*u+r*e.dy
+    }
     const scar = this.scars[this.cursor++ % this.scars.length]
     let best = Infinity
     scar.vertex = -1
-    for (let i = (this.cursor % 13) * 3; i < this.source.length; i += 3 * 43) {
+    const offset = this.cursor - (limb && exit ? 1 : 0)
+    let front = -Infinity
+    if (limb && exit) {
+      const entry = this.scars[(this.cursor-2+this.scars.length)%this.scars.length]
+      if (entry.vertex>=0) {
+        const p = this.vertex(entry.vertex)
+        front = p.x*e.dx+p.z*e.dy+.02
+      }
+    }
+    const stride = limb ? 23 : 43
+    for (let i = (offset % 13) * 3; i < this.source.length; i += 3 * stride) {
       const region = this.mask[i / 3]
       if (region & this.gone || (area ? !(region & area) : region !== 0 && region !== TORSO)) continue
       const p = this.vertex(this.source[i])
-      const cost = (p.x - x) ** 2 + (p.y - e.z) ** 2 + (p.z - z) ** 2
+      if (limb && exit && p.x*e.dx+p.z*e.dy < front) continue
+      const cost = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2
       if (cost < best) {
         best = cost
         scar.vertex = this.source[i]

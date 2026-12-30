@@ -6,8 +6,10 @@ import { characterPose, strikeClock, strikePose } from '../src/characterMotion.t
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { MeshyMotionBank } from '../src/meshyBank.ts'
 import { Creatures } from '../src/creatures.ts'
-import type { Enemy } from '../src/combat.ts'
-import { blend, CORE_JOINTS, MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
+import { CombatSim, type Enemy, type CombatEvent } from '../src/combat.ts'
+import { intensity } from '../src/woundTrack.ts'
+import { HEADER } from '../src/creatureShader.ts'
+import { blend, carryHit, CORE_JOINTS, MotionLibrary, Pose, Skeleton, swing } from '../src/motion.ts'
 
 const raw = readFileSync(new URL('../public/media/bestiary.bin', import.meta.url))
 const library = new MotionLibrary(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
@@ -228,4 +230,64 @@ test('the legionary reaches past the elbow on the damage frame with two distinct
     return points[43]
   }
   assert.ok(Math.abs(land(false) - land(true)) > .035)
+})
+
+test('returning from recoil never delays the weapon stroke, even across a pause',()=>{
+  const base = new Pose(), frozen = new Pose()
+  const history = new Float32Array(HEADER*4)
+  swing(frozen,12,15,0,1,0,1.3)
+  carryHit(frozen,base,history,Infinity)
+  // The target can begin its own authored swing while another shot lands.
+  swing(base,12,15,0,0,1,1.9)
+  const pose = new Pose().copy(base)
+  const expected = new Pose().copy(base)
+  swing(expected,12,15,0,1,0,1.3)
+  assert.ok(carryHit(pose,base,history,0))
+  const closeTo = (p: Pose) => assert.ok(pose.q.every((v,i)=>Math.abs(v-p.q[i])<.00001))
+  closeTo(expected)
+  for (let i=0;i<8;i++) carryHit(pose.copy(base),base,history,1/120)
+  closeTo(base)
+})
+
+test('a fresh round interrupts the glacerifle link without snapping a half-turned wrist back to guard', t => {
+  const view = new Creatures()
+  t.after(() => view.dispose())
+  const {sim,targets:[post]} = CombatSim.masteryLane('glacerifle', {weapons:{
+    glacerifle:{practice:460,learned:['grip','craft','sight','link','evolve','fuse']},
+  }},8,true,2.7)
+  const shots: CombatEvent[][] = []
+  for (let i=0;i<60;i++) {
+    sim.step({aimX:1,aimY:0,moveX:0,moveY:0,attack:true})
+    shots.push(sim.events.filter(e=>e.type==='hit' && e.targetId===post.id).map(e=>({...e})))
+  }
+  assert.ok(shots.flat().some(e=>e.source==='school'))
+  const mover = view['movers'][0], rig = sentryRig('rake')
+  const glb = readFileSync(new URL('../public/media/rake.glb', import.meta.url))
+  const {parents} = JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString()).scenes[0].extras
+  const actual = new Skeleton(rig.motion.joints,parents,rig.motion.joints)
+  const q = new Pose(), last = new Pose(), solve = actual.solve.bind(actual)
+  actual.solve = (...args) => { q.copy(args[0]); solve(...args) }
+  Object.assign(rig,{skeleton:actual,count:actual.count})
+  const e = {id:0,generation:1,x:2,y:0,z:0,breed:'rake',knockX:0,knockY:0,statusTime:0} as Enemy
+  for (const hz of [30,60,120]) {
+    mover.reset(e,'rake')
+    // Unused CPU header only. Never spend the first bone texel.
+    mover.palette[HEADER*4] = 123
+    for (let i=0;i<hz;i++) {
+      view['recentHits'].length = 0
+      for (let j=Math.ceil(i*60/hz);j<Math.ceil((i+1)*60/hz);j++) for (const hit of shots[j]) {
+        view['flinch'](mover,hit,view['force'](hit)*intensity(hit),false,mover.clock*7.3,rig.species.height,rig.motion)
+      }
+      view['advance'](mover,rig,e,Math.PI/2,1/hz)
+      view['compose'](mover,rig,e)
+      if (i) for (let o=0;o<96;o+=4) {
+        const a = q.q, b = last.q
+        const dot = Math.abs(a[o]*b[o]+a[o+1]*b[o+1]+a[o+2]*b[o+2]+a[o+3]*b[o+3])
+        if (!(dot>Math.cos(22/hz))) assert.fail(hz+' Hz, frame '+i+' joint '+o/4+' dot '+dot)
+      }
+      last.copy(q)
+    }
+    assert.ok(mover.hitCount>=3)
+    assert.equal(mover.palette[HEADER*4],123)
+  }
 })

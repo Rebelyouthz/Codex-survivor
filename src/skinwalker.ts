@@ -1,5 +1,5 @@
 import { impactTransfer, impactWeight } from './impactMotion.ts'
-import { intensity, pressureAt } from './woundTrack.ts'
+import { intensity, pressureAt, transfer } from './woundTrack.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CombatEvent, Enemy } from './combat.ts'
@@ -34,7 +34,9 @@ export class SkinwalkerView {
   private recovery = 0.24
   private spin = 2
   private fall: ReturnType<typeof hunterFall> = 'fold'
+  private initialX = 0
   private initialY = 0
+  private initialZ = 0
   private initialTurn = 0
   private yaw = 0
   private torn = 0
@@ -130,35 +132,40 @@ export class SkinwalkerView {
     if (this.id !== e.targetId || this.generation !== e.targetGeneration) return false
     const [duration, impulse] = hunterImpulse(e)
     this.woundTime = this.recovery = duration * impactTransfer(e).duration
-    this.motion?.react(e)
-    this.side = Math.sign(e.eccentricity || e.dy) || 1
-    this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse * intensity(e) * impactWeight(e))
+    this.motion?.react(e,this.yaw)
+    this.side = Math.sign(e.eccentricity ?? e.dy) || 1
+    this.force = Math.min(1.3, (.33 + e.power / 70) * impulse * this.contact(e))
     if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
       this.damage?.mark(e)
       if (e.exitX !== undefined) this.damage?.mark(e, true)
     }
     return true
   }
+  /** The deposited impulse affects both the living take and the fall.
+   * Keep the ballistic contribution small on top of the actual damage. */
+  private contact(e: CombatEvent) {
+    return intensity(e)*impactWeight(e)*Math.sqrt(transfer(e))*(e.primed ? 1.15 : 1)
+  }
   down(e: CombatEvent, blood: number) {
     if (!this.motion || this.id !== e.targetId || this.generation !== e.targetGeneration) return false
     this.duration = 7
     this.age = this.lastTrail = this.lastPulse = 0
-    this.side = Math.sign(e.eccentricity || e.dy) || 1
+    this.side = Math.sign(e.eccentricity ?? e.dy) || 1
     this.fall = hunterFall(e)
     this.initialY = this.root.position.y
     this.initialTurn = this.root.rotation.y
     const [, , , travel, spin] = hunterImpulse(e)
     const pinned = this.fall === 'crush' || this.fall === 'freeze'
     const trace = impactTransfer(e)
-    this.spin = pinned ? .22 * trace.turn : spin * (0.65 + Math.min(0.69, Math.abs(e.eccentricity || 0))) + .9 * trace.turn
-    const force = pinned ? 0 : travel * intensity(e) * impactWeight(e) * (e.zone === 'leg' ? 0.61 : 1)
+    this.spin = pinned || e.lingering ? .22 * trace.turn : spin * (0.65 + Math.min(0.69, Math.abs(e.eccentricity || 0))) + .9 * trace.turn
+    const force = pinned ? 0 : travel * this.contact(e) * (e.zone === 'leg' ? .61 : 1)
     const lateral = .13 * this.side * trace.turn
     this.dx = (e.dx * trace.drive + e.dy * lateral) * force
     this.dy = (e.dy * trace.drive - e.dx * lateral) * force
-    this.root.position.x = e.x
-    this.root.position.z = e.y
+    this.root.position.x = this.initialX = e.x
+    this.root.position.z = this.initialZ = e.y
     this.root.updateMatrixWorld(true)
-    this.motion.capture(e,this.fall)
+    this.motion.capture(e,this.fall,this.yaw)
     const mask = blood > 0 ? breakMask(e, this.side) : 0
     this.pulseJoint = !mask
       ? undefined
@@ -202,8 +209,8 @@ export class SkinwalkerView {
     const flight = blast ? Math.sin(f * Math.PI) * Math.min(0.67, Math.hypot(this.dx, this.dy) * 0.069) : 0
     const sliding = (1 - Math.exp(-a * 3.6)) / 3.6
     this.root.visible = true
-    this.root.position.x += this.dx * dt * Math.exp(-a * 3.6)
-    this.root.position.z += this.dy * dt * Math.exp(-a * 3.6)
+    this.root.position.x = this.initialX + this.dx * sliding
+    this.root.position.z = this.initialZ + this.dy * sliding
     this.root.position.y = this.initialY * (1 - f) + flight - Math.max(0, a - this.duration + 0.4) * 3
     this.root.rotation.set(0, this.initialTurn + this.side * sliding * this.spin, 0, 'YXZ')
     this.root.scale.y = crush ? 1 - 0.68 * smooth(a, 0, 0.16) : 1
@@ -249,6 +256,7 @@ export class SkinwalkerView {
     this.root.rotation.set(0, this.yaw, 0, 'YXZ')
     this.root.scale.y = 1
     const load = this.motion.live(e, this.yaw, dt, fresh, kick, 1-this.woundTime/this.recovery)
+    this.root.position.y += this.motion.clearance
     this.material.emissive.setHex(e.statusTime > 0 && e.statusElement === 'electric' ? 0x6daaff : 0xff4924)
     this.material.emissiveIntensity = 0.016 + kick * 0.49 + load * 0.045 + e.flash * 0.8
     this.root.updateMatrixWorld(true)

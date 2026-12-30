@@ -16,11 +16,32 @@ import { impactWeight, responseIndex } from '../src/impactMotion.ts'
 import { recordings, reactionClip } from '../src/meshImpacts.ts'
 import { deliveryOf, selectMeshyAction } from '../src/meshyAction.ts'
 import { MeshyMotionBank } from '../src/meshyBank.ts'
-import { MotionLibrary, Pose } from '../src/motion.ts'
+import { layer, MotionLibrary, Pose } from '../src/motion.ts'
 
 await MeshoptDecoder.ready
 const packed = (name:string) => Uint8Array.from(readFileSync('public/media/meshy/'+name+'.bin')).buffer
 const bank = new MeshyMotionBank('bones',new MotionLibrary(packed('reactions')),packed('bones'))
+test('partial hit captures preserve the recorded arc through a wrist or head half-turn',()=>{
+  const take = new Pose(), neutral = new Pose(), a = new Pose(), b = new Pose()
+  for (const clip of bank.takes) {
+    if (clip.action !== 'hit') continue
+    for (const mirror of [false,true]) for (const hz of [30,60,120]) {
+      const first = bank.sample(clip,0,new Pose(),mirror)
+      a.copy(neutral)
+      for (let frame=1;frame<hz*.46;frame++) {
+        const u = frame/(hz*.46)
+        const weight = .54*Math.min(1,u/.08,(1-u)/.55)
+        layer(b.copy(neutral),bank.sample(clip,u*clip.seconds,take,mirror),first,weight)
+        for(let j=0;j<96;j+=4) {
+          const dot = a.q[j]*b.q[j]+a.q[j+1]*b.q[j+1]+a.q[j+2]*b.q[j+2]+a.q[j+3]*b.q[j+3]
+          if (!(Math.abs(dot)>Math.cos(6*Math.PI/hz))) assert.fail(clip.clip+' '+hz+' Hz, joint '+j/4+' frame '+frame)
+        }
+        a.copy(b)
+      }
+    }
+  }
+})
+
 const variants = [0,1,2,3,4]
 const hit: CombatEvent = {
   weapon:'rifle', source:'rifle', element:'physical', zone:'core', targetId:8, targetGeneration:2,
