@@ -797,6 +797,9 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  /** Forged hits borrow a card's damage type but carry their own motion. */
+  imprint?: Echo
+  bearing?: number
   /** Direct cutting contact, independent of the held weapon or a borrowed effect ID. */
   edge?: Edge
   responseVariant?: number
@@ -5183,6 +5186,7 @@ export class CombatSim {
     if (index >= 512 && type !== 'hit') return
     const event = this.eventPool[index] ?? { type, x, y, z, dx, dy, power, weapon, element, zone }
     event.type = type
+    event.imprint = event.bearing = undefined
     event.x = x
     event.y = y
     event.z = z
@@ -9746,12 +9750,13 @@ export class CombatSim {
     // a mutable attack, or the player's weapon on the later impact frame.
     const { x, y } = enemy
     const scale = this.damageScale * this.weaponScale(id)
-    this.defer(1, () => this.studyEcho(id, effect, x, y, scale))
+    const bearing = Math.atan2(dy, dx)
+    this.defer(1, () => this.studyEcho(id, effect, x, y, scale, bearing))
     if (skill.fuse && fusionReady(id, this.cardLevels))
-      this.defer(13, () => this.studyEcho(id, union, x, y, scale))
+      this.defer(13, () => this.studyEcho(id, union, x, y, scale, bearing))
   }
 
-  private studyEcho(id: WeaponId, kind: Echo, x: number, y: number, scale: number) {
+  private studyEcho(id: WeaponId, kind: Echo, x: number, y: number, scale: number, bearing = 0) {
     if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
     const damage = echoes[kind].force * scale
     const schoolHit = kind === schools[id].union ? 2 : 1
@@ -9767,7 +9772,12 @@ export class CombatSim {
         x = foe.x
         y = foe.y
         const flash = this.emitPower('shock', x, y, foe.z + .7, Math.max(.8, d), dx, dy, 'electric')
-        if (flash) flash.weapon = id
+        if (flash) {
+          flash.weapon = id
+          flash.imprint = kind
+          flash.bearing = bearing
+          flash.roundSpan = d
+        }
         this.hit(foe, damage, id, 'electric', dx, dy, 'core', 'school', { powerId: 'shock', schoolHit })
         if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
       }
@@ -9775,7 +9785,11 @@ export class CombatSim {
     }
     const { radius, visual, element } = echoes[kind]
     const effect = this.emitPower(visual, x, y, .15, radius, 0, 0, element)
-    if (effect) effect.weapon = id
+    if (effect) {
+      effect.weapon = id
+      effect.imprint = kind
+      effect.bearing = bearing
+    }
     for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
       const foe = this.activeEnemies[i]
       if (!foe?.active || foe.practiceDummy || foe.gilded) continue

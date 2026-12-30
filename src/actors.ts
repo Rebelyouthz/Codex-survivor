@@ -18,6 +18,7 @@ import { upload, uploadBatch } from './instanceUpload.ts'
 import { LiveSlots } from './liveSlots.ts'
 import { rites, wardenRite, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
+import { SchoolStrokes } from './schoolStrokes.ts'
 import { SteelView } from './steelView.ts'
 import { RiteView } from './riteView.ts'
 import { FEATS, type FeatId } from './feats.ts'
@@ -842,6 +843,7 @@ export class Actors {
   readonly effects = { blood: 1, density: coarsePointer ? 0.63 : 1 }
 
   private readonly root = new THREE.Group()
+  private readonly strokes = new SchoolStrokes()
   private image?: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   private readonly hero = buildHero()
   readonly pets = new PetsView()
@@ -1224,7 +1226,7 @@ export class Actors {
     this.root.add(this.creatures.root, this.bestiary.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
     this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
-    this.root.add(this.terrainView.root)
+    this.root.add(this.terrainView.root, this.strokes.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1380,6 +1382,7 @@ export class Actors {
       mesh.visible = false
     }
     for (const mesh of this.runes.meshes) mesh.count = 0
+    this.strokes.clear()
     this.visibleFx.clear()
     for (const effect of this.fx) effect.active = false
     for (const mark of this.marks) mark.life = 0
@@ -1416,6 +1419,7 @@ export class Actors {
     this.hunter.dispose()
     this.creatures.dispose()
     this.gore.dispose()
+    this.strokes.dispose()
     this.flare.dispose()
     this.steel.dispose()
     this.rites.dispose()
@@ -3268,6 +3272,10 @@ export class Actors {
   }
 
   private power(event: CombatEvent) {
+    if (event.imprint && event.weapon !== 'enemy') {
+      this.strokes.strike(event, event.imprint, event.weapon)
+      return
+    }
     const radius = Math.max(0.8, event.power)
     const cast = event.powerPhase === 'cast'
     if (event.powerId && isTrialPower(event.powerId)) {
@@ -5062,6 +5070,7 @@ export class Actors {
     this.shelf.finish()
     this.dripTick = sim.tick
     this.gore.step(dt, this.daylight)
+    this.strokes.step(dt, this.effects.density)
     this.flare.step(dt)
     this.blaze.step(dt)
     this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
