@@ -129,3 +129,50 @@
   #main-menu[data-voyage] .hero-copy > p { margin:6px 0; font-size:12px }
   #main-menu[data-voyage] .hero-copy .text-button { min-height:32px }
 }
+
+/* The number, name and completed destination share the old sector button. */
+#main-menu .sector:has(i[data-arrival]) { gap:5px; padding-inline:6px }
+#main-menu .sector i[data-arrival] {
+  flex:none; width:24px; height:24px; background:none; box-shadow:none; transform:none
+}
+[data-arrival] svg { display:block; width:100%; height:100%; pointer-events:none }
+[data-deploy-stage] small[data-arrival] { display:flex; align-items:center; gap:5px }
+[data-deploy-stage] small[data-arrival] svg { flex:none; width:24px; height:24px; margin-block:-4px }
+@media (max-width:370px), (max-height:440px) {
+  #main-menu .sector:has(i[data-arrival]) { gap:3px; padding-inline:3px }
+  #main-menu .sector i[data-arrival] { width:20px; height:20px }
+}
+
+/* With Giza and all return actions open, the old two-row footer could
+   cover the prologue/controls and push the title behind the masthead. */
+@media (orientation:portrait) and (max-height:690px),
+       (orientation:landscape) and (max-height:380px) {
+  #main-menu:not([data-voyage]) .hero { padding-block:6px; gap:8px }
+  #main-menu:not([data-voyage]) .eyebrow { margin-bottom:6px; text-shadow:0 1px 3px #000 }
+  #main-menu:not([data-voyage]) .hero-copy > p {
+    margin:6px 0; font-size:13px; line-height:1.28; max-width:none
+  }
+  #main-menu:not([data-voyage]) .hero-actions :is(.action-arrow,.secondary span) { display:none }
+  #main-menu:not([data-voyage]) .hero-copy > .text-button { margin:3px 4px 0 0; gap:4px }
+}
+@media (orientation:portrait) and (max-height:690px) {
+  #main-menu:not([data-voyage]) .hero h1 { font-size:min(14vw,47px); margin-bottom:8px }
+  #main-menu:not([data-voyage]) .hero-copy > .text-button { font:600 14px var(--display) }
+}
+@media (orientation:landscape) and (max-height:380px) {
+  #main-menu:not([data-voyage]) .hero h1 { font-size:11dvh; margin-bottom:8px }
+  #main-menu:not([data-voyage]) .hero h1 em {
+    display:inline; letter-spacing:.25em; font-size:.32em; margin-left:.9em
+  }
+  #main-menu:not([data-voyage]) .region-meta { gap:4px; letter-spacing:.08em }
+  #main-menu:not([data-voyage]) .region-meta span:first-child { white-space:nowrap }
+}
+@media (orientation:landscape) and (max-height:550px) and (max-width:760px) {
+  #main-menu:not([data-voyage]) .menu-footer .sectors {
+    grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-columns:46px; display:grid
+  }
+  #main-menu .menu-footer .sectors .sector[data-action=pyramid] { grid-area:1 / 5; padding:2px; gap:1px; flex-direction:column; justify-content:center }
+  #main-menu .menu-footer .sectors .sector[data-action=pyramid] i { display:none }
+  #main-menu:not([data-voyage]) .sector { padding:3px; gap:3px }
+  #main-menu:not([data-voyage]) .hero-copy > p { font-size:12px }
+}

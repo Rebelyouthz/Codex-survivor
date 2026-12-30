@@ -11,6 +11,8 @@ export interface RecallReport {
   outcome: 'death' | 'victory' | 'extract'
   title: string
   place: string
+  /** Index of an earned destination in the current campaign. */
+  destination?: number
   line: string
   impact?: GuardTrace
   before: { xp: number; level: number }
@@ -81,6 +83,22 @@ const number = new Intl.NumberFormat('en-US')
 export function recallMarkup(report: RecallReport) {
   const impact = report.outcome === 'death' && report.impact && guardSummary(report.impact)
   const gauge = xpGauge(report.before.xp, report.before.level)
+  const { destination } = report
+  // Size the result once from its final printed value. Animated digits must
+  // never move the next counter or force a layout read on each frame.
+  const figures = report.stats.map(({ text, value }) =>
+    Math.max(5, (text ? text(value) : number.format(value)).length)
+  )
+  // Only settled chapter victories earn a stamp. A failed or offline import
+  // leaves the normal compass and never interrupts the XP sequence.
+  const earned = report.outcome === 'victory' && destination !== undefined &&
+    Number.isInteger(destination) && destination >= 0 && destination < 12
+  const scene = !earned ? '' : destination < 4
+    ? ' data-place="' + (destination + 1) + '"'
+    : ' data-log-plate="' + (destination - 4) + '"'
+  const stamp = earned
+    ? '<i class="return-stamp" data-arrival="' + destination + '"></i>'
+    : compassLogo
   const bar = (id: string, name: string, icon: string) =>
     `<div class="recall-meter" data-meter="${id}">
       <span class="recall-meter-icon">${lootIcon(icon)}</span>
@@ -88,10 +106,10 @@ export function recallMarkup(report: RecallReport) {
       <div class="recall-track" role="progressbar" aria-label="${name}" aria-valuemin="0" aria-valuemax="100"><i data-ghost="${id}"></i><i data-fill="${id}"></i><u></u></div>
     </div>`
   return `<section class="regal-card recall-frame" data-tone="${report.outcome === 'death' ? 'ember' : 'gold'}" data-outcome="${report.outcome}">
-    <i class="regal-art ${report.outcome === 'death' ? 'zero' : 'salisbury'}" aria-hidden="true"></i>
+    <i class="regal-art"${scene} aria-hidden="true"></i>
     <canvas class="recall-aura" aria-hidden="true"></canvas>
     ${crestMarkup(
-      compassLogo,
+      stamp,
       '',
       'recall-crest',
       `<svg class="crest-gauge" viewBox="0 0 200 200"><circle class="crest-rail" cx="100" cy="100" r="90"/><circle class="crest-ring" cx="100" cy="100" r="90" pathLength="100"/></svg><b class="crest-level">${gauge.level}</b>`,
@@ -103,13 +121,15 @@ export function recallMarkup(report: RecallReport) {
     ${impact
       ? `<span class="recall-impact"><b>${escape(impact.contact)}</b>${escape(impact.guard)}</span>`
       : ''}
-    ${bar('life', 'Life', 'heart')}
-    ${bar('xp', 'Profile level', 'xp')}
+    <div class="recall-vitals">
+      ${bar('life', 'Life', 'heart')}
+      ${bar('xp', 'Profile level', 'xp')}
+    </div>
     ${report.deed ? bar('deed', 'Sealed card · ' + escape(report.deed.title), report.deed.icon) : ''}
-    <dl class="recall-stats">${report.stats
+    <dl class="recall-stats"${figures[2] > 7 ? ' data-wide-score' : ''}>${report.stats
       .map(
         (stat, i) =>
-          `<div style="--i:${i}"${stat.best ? ' class="best"' : ''}><dt>${escape(stat.label)}</dt><dd data-stat="${i}"></dd>${stat.best ? '<small>New best</small>' : ''}</div>`,
+          `<div style="--i:${i};--figures:${figures[i]}"${stat.best ? ' class="best"' : ''}><dt>${escape(stat.label)}</dt><dd data-stat="${i}"></dd>${stat.best ? '<small>New best</small>' : ''}</div>`,
       )
       .join('')}</dl>
     ${

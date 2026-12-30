@@ -7,6 +7,25 @@
   background-size: auto 430px;
   opacity: 0.85;
 }
+/* Fade the existing artwork through the copy, including the pale skies
+   over Petra and the North Sea. No extra backdrop or blur pass. */
+.recall-frame .regal-art:is([data-place], [data-log-plate]) {
+  mask-image: linear-gradient(#000c 0, #0007 24%, #0005 56%, transparent);
+}
+.recall-frame .regal-art[data-place] {
+  background: var(--scene) 50% var(--strip) / auto 400% no-repeat;
+}
+.recall-frame .regal-art[data-log-plate] {
+  background-size: cover;
+  background-position: center;
+}
+.return-stamp {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: translateY(-7%) scale(1.09);
+}
+.return-stamp:empty { background: url('/meridian.png') center / contain no-repeat }
 /* The light spills past the card, so the medal seems to burn. */
 .recall-aura {
   position: absolute;
@@ -88,6 +107,7 @@
 }
 
 /* Meters. The fill scales, so the bar never relayouts while it climbs. */
+.recall-vitals { width: 100%; min-width: 0 }
 .recall-meter {
   width: 100%;
   display: grid;
@@ -115,7 +135,9 @@
 .recall-meter-head {
   display: flex;
   align-items: baseline;
-  gap: 9px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  column-gap: 9px;
   margin-bottom: 4px;
 }
 .recall-meter-head b {
@@ -126,6 +148,7 @@
   font: 600 11px var(--mono);
   letter-spacing: 0.06em;
   color: #ffd88f;
+  overflow-wrap: anywhere;
 }
 .recall-meter-head output {
   margin-left: auto;
@@ -180,7 +203,12 @@
   width: 100%;
   margin: 4px 0 14px;
 }
+.recall-stats[data-wide-score] {
+  grid-template-columns: minmax(0, .87fr) minmax(0, 1fr) minmax(0, 1.53fr) minmax(0, 1fr) !important;
+}
 .recall-stats div {
+  container-type: inline-size;
+  min-width: 0;
   position: relative;
   padding: 8px 4px 7px;
   text-align: center;
@@ -195,7 +223,8 @@
 }
 .recall-stats dd {
   margin-top: 3px !important;
-  font: 700 25px/1 var(--display);
+  font: 700 var(--number-size, 25px)/1 var(--display);
+  font-size: min(var(--number-size, 25px), 194cqw / var(--figures, 5));
   color: #fff4d8;
   font-variant-numeric: tabular-nums;
 }
@@ -356,7 +385,7 @@
     letter-spacing: 0;
   }
   .recall-stats dd {
-    font-size: 20px;
+    --number-size: 20px;
   }
   .recall-stats small {
     padding-inline: 4px;
@@ -381,13 +410,15 @@
     display: none;
   }
 }
-@media (orientation: portrait) {
-  .recall-frame .regal-actions {
-    position: sticky;
-    bottom: env(safe-area-inset-bottom, 0px);
-    background: #051218;
-    box-shadow: 0 0 10px 4px #051218;
+@media (orientation: portrait) and (max-height: 700px),
+       (orientation: landscape) and (max-height: 550px) {
+  .recall-frame .crest-level {
+    font-size: 16px;
+    min-width: 32px;
+    padding: 1px 5px 2px;
+    translate: 0 -7%;
   }
+  .return-stamp { transform: translateY(-12%) }
 }
 /* Reserve a single row for the exits on short phones. Leave the notes
    and numbers in the scroll flow instead of pinning buttons on top. */
@@ -399,17 +430,20 @@
   #modal-content .recall-frame .recall-line { font-size: 13px; margin: 2px 0 8px }
   .recall-frame .recall-meter { grid-template-columns: 30px 1fr; column-gap: 6px; margin-bottom: 5px }
   .recall-frame .recall-meter-icon { width: 30px; height: 30px; padding: 3px }
-  .recall-meter-head { gap: 5px }
+  .recall-meter-head { gap: 2px 5px }
   .recall-meter-head b { font-size: 15px; letter-spacing: 0 }
   .recall-meter-head span { font-size: 10px; letter-spacing: 0 }
   .recall-meter-head output { font-size: 11px }
   .recall-track { height: 12px }
   .recall-frame .recall-stats { margin: 2px 0 6px }
-  .recall-stats div { padding: 4px 1px }
+  .recall-stats div { padding: 6px 1px 3px }
+  .recall-stats small { top: -9px; padding: 0 3px 1px }
   .recall-frame .recall-build { margin: 0 0 7px }
+  .recall-build ul { gap: 7px 5px }
+  .recall-build li { width: 25px; height: 25px; padding: 3px }
   .recall-notes { gap: 4px }
   .recall-notes span { font-size: 12px; padding: 2px 5px }
-  .recall-frame .regal-actions { position: static; gap: 7px }
+  .recall-frame .regal-actions { gap: 7px }
   #modal .recall-frame.regal-card .regal-actions:has([data-action="practice"]) button {
     flex-basis: 110px;
     min-height: 44px;
@@ -483,7 +517,7 @@
   .recall-frame > :is(.recall-crest, .kicker, h2, .recall-line, .recall-notes, .regal-actions) {
     grid-column: 1;
   }
-  .recall-frame > :is(.recall-meter, .recall-stats, .recall-build) {
+  .recall-frame > :is(.recall-vitals, .recall-meter, .recall-stats, .recall-build) {
     grid-column: 2;
   }
   .recall-aura {
@@ -536,12 +570,10 @@
   .recall-frame .primary {
     min-height: 42px;
   }
-  .recall-frame [data-meter='life'] {
+  /* Variable lengths, one column. The row now grows with both meters. */
+  .recall-vitals {
     grid-row: 1;
-  }
-  .recall-frame [data-meter='xp'] {
-    grid-row: 1;
-    align-self: end;
+    align-self: center;
   }
   .recall-meter {
     margin-bottom: 4px;
@@ -558,6 +590,26 @@
     width: 31px;
     height: 31px;
   }
+}
+
+@media (orientation: landscape) and (max-height: 550px) and (max-width: 715px) {
+  .recall-frame.regal-card { padding: 7px 17px 10px; column-gap: 14px }
+  .regal-card.recall-frame .kicker { font-size: 10px; letter-spacing: .04em }
+  #modal-content .regal-card.recall-frame h2 { font-size: clamp(22px, 4.65vw, 31px) }
+  .recall-meter { grid-template-columns: 29px minmax(0, 1fr); column-gap: 6px; margin-bottom: 5px }
+  .recall-meter-icon { width: 29px; height: 29px; padding: 3px }
+  .recall-meter-head { column-gap: 5px }
+  .recall-meter-head b { font-size: 15px; letter-spacing: 0 }
+  .recall-meter-head span { font-size: 10px; letter-spacing: 0 }
+  .recall-meter-head output { font-size: 11px }
+  .recall-track { height: 12px }
+  .recall-stats { gap: 4px !important }
+  .recall-stats div { padding: 8px 2px 4px }
+  .recall-stats small { padding-inline: 3px; font-size: 9px }
+  .recall-stats dt { font-size: 9px; letter-spacing: 0 }
+  .recall-stats dd { --number-size: 19px }
+  .recall-build li { width: 27px; height: 27px }
+  .recall-frame .regal-actions button { min-height: 44px; padding: 5px; font-size: 14px }
 }
 
 /* The fall itself: the instruments go dark and the signal drops, before the capsule answers. */

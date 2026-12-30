@@ -21,6 +21,8 @@ A crossing has three signals, two gates and one Keeper. Clear each crossing in o
 - **Answer the radio** with your feet. Stay close for three calls, then step back three metres for two replies. Both halves wait if you move too soon. The lights mark every beat with sound off.
 - At **5%** health a Keeper offers a timed finisher. After the last one, follow the marker to the white step of Rescue Nine. The combat clock no longer limits that walk.
 
+Each of the twelve campaign destinations has a small enamel stamp. Win the chapter to see it on your profile ring at the end of the run and beside the destination on the title screen and in Deploy. The rescue books share a log across heroes. The original chapters track each hero and difficulty separately.
+
 Every first rescue earns a permanent keepsake, a workshop part and an extra relic token on Hard or two on Eclipse. A replay still pays the normal victory rewards. The first compass is packed for you. Open **Cabin → Home → Keepsake case** to choose one keepsake or leave it at home. It works on original campaign maps too. Revisit the radio messages in **Memory Archive**.
 
 ### Lessons at the jetty

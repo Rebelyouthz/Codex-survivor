@@ -1,13 +1,14 @@
 // Both sides of the loading screen use the same validated profile, sound context and gamepad.
-import { Progression, type RecordMode } from './progression.ts'
-import { connectProfile, type SaveTrouble, readPreferences, formatTime, missions } from './session.ts'
+import { Progression } from './progression.ts'
+import { connectProfile, type SaveTrouble, readPreferences, missions } from './session.ts'
 import { canReturn } from './return.ts'
 import { GameSound } from './sound.ts'
 import { PadMenus } from './pad.ts'
 import { buildLabel } from './update.ts'
-import { campaignLabel, chapterCount, chapterLimit, heroNames } from './campaign.ts'
+import { campaignLabel, chapterLimit, heroNames } from './campaign.ts'
 import { pageRecord, voyageIndex } from './voyage.ts'
 import { crossingLead, voyageSites } from './voyageSites.ts'
+import { missionRecord } from './missionRecord.ts'
 import './chronicle.css'
 import './voyageTitle.css'
 
@@ -61,6 +62,19 @@ function showPlate(host: HTMLElement, index?: number) {
     delete host.dataset.plate
     host.hidden = true
   })
+}
+
+// The old diamond doubles as the place for a completed destination. Read
+// the current slot after import so a late arrival cannot paint a past route.
+export function paintArrivals(host: HTMLElement) {
+  const slots = [...host.querySelectorAll<HTMLElement>('[data-arrival]')].filter(slot => !slot.firstElementChild)
+  if (!slots.length) return
+  void import('./logStamps.ts').then(({ logStamp }) => {
+    for (const slot of slots) {
+      if (slot.isConnected && slot.dataset.arrival && !slot.firstElementChild)
+        slot.insertAdjacentHTML('afterbegin', logStamp(Number(slot.dataset.arrival)))
+    }
+  }).catch(() => undefined)
 }
 
 export function campaignSwitch(host: HTMLElement, progression: Progression, changed: (stage: number) => void) {
@@ -177,17 +191,9 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
       ? 'Wake in the capsule'
       : site && pageRecord(campaign, selectedStage)?.time ? 'Replay crossing' : 'Start expedition'
     : 'Expedition locked'
-  const fastest = site ? pageRecord(campaign, selectedStage)?.time
-    : progression.state.records[('map' + selectedStage) as RecordMode].time
-  element('region-duration').textContent = !allowed
-    ? 'CLEAR THE PREVIOUS MAP'
-    : site
-      ? fastest ? 'BEST ' + formatTime(fastest) : 'NEXT CROSSING'
-    : alternate
-      ? selectedStage <= chapterCount(campaign) ? 'CHAPTER COMPLETE' : 'NEXT CHAPTER'
-    : fastest
-      ? 'BEST ' + formatTime(fastest)
-      : '8 MIN'
+  const { status } = missionRecord(progression.state, selectedStage)
+  element('region-duration').textContent = !allowed ? 'CLEAR THE PREVIOUS MAP'
+    : status === 'COMPLETE' ? 'CHAPTER COMPLETE' : status
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const stage = Number(button.dataset.stage)
     const active = stage === selectedStage
@@ -198,5 +204,16 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
     button.classList.toggle('chosen', active)
     button.classList.toggle('sealed', stage > limit)
     button.setAttribute('aria-pressed', String(active))
+    const { stamp, status } = missionRecord(progression.state, stage)
+    const slot = button.querySelector('i')!
+    if (slot.dataset.arrival !== stamp?.toString()) slot.replaceChildren()
+    if (stamp === undefined) {
+      delete slot.dataset.arrival
+      button.removeAttribute('aria-description')
+    } else {
+      slot.dataset.arrival = String(stamp)
+      button.setAttribute('aria-description', status === 'COMPLETE' ? 'Completed' : 'Completed · ' + status)
+    }
   })
+  paintArrivals(menu)
 }

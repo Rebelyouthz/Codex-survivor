@@ -158,8 +158,9 @@ import {
   type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
-import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild, campaignSwitch } from './title.ts'
-import { campaignScene, chapterCount, chapterLimit, heroNames } from './campaign.ts'
+import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild, campaignSwitch, paintArrivals } from './title.ts'
+import { crossingReturn, missionRecord } from './missionRecord.ts'
+import { campaignScene, chapterLimit, heroNames } from './campaign.ts'
 import {
   type SaveTrouble,
   formatTime,
@@ -3415,12 +3416,15 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       progression.state.vault.some((c) => c.id === id),
     )
     const sketch = newSketch(previousState.studies, progression.state.studies)
+    const win = journey && finalOutcome === 'victory'
+    const homecoming = win ? crossingReturn(previousState.campaign, progression.state.campaign, stage) : undefined
     const report: RecallReport = {
       outcome: finalOutcome,
       title,
       place,
+      destination: win ? missionRecord(progression.state, stage).stamp : undefined,
       line:
-        recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills, ringHit) +
+        (homecoming ?? recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills, ringHit)) +
         (move ? ' ' + describeAttack(move).tell : ''),
       impact,
       drill: ringHit ? 'sera' : move ? 'attack' : 'guard',
@@ -3481,6 +3485,10 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
               : 'Continue',
     }
     showModal('recall', recallMarkup(report))
+    if (report.destination !== undefined) {
+      paintArrivals(modalContent)
+      if (report.destination >= 4) paintLog()
+    }
     playRecall(modalContent, report, (step) => audio.rewardCue(step))
     storyNext = () => {
       if (after.level <= before.level) return showGate()
@@ -4307,14 +4315,12 @@ function showProvisions(): void {
 }
 
 function titleRunSelector(): void {
-  const records = progression.state.records
   const campaign = progression.state.campaign
-  const alternate = campaign.hard || campaign.hero !== 'liv'
   const list =
     (voyageSites(campaign) ?? missions)
       .map((mission, index) => {
         const locked = index + 1 > chapterLimit(campaign)
-        const fastest = records[('map' + (index + 1)) as RecordMode].time
+        const { stamp, status } = missionRecord(progression.state, index + 1)
         return (
           '<div class="mission"><button class="upgrade-card" data-place="' +
           (index + 1) +
@@ -4323,9 +4329,7 @@ function titleRunSelector(): void {
           '" ' +
           (campaign.voyage ? 'data-log-plate="' + (locked ? '' : voyageIndex(campaign, index + 1)) + '" ' : '') +
           (locked ? 'disabled' : '') +
-          '><small>' +
-          (locked ? 'LOCKED' : alternate ? index < chapterCount(campaign) ? 'COMPLETE' : 'NEXT CHAPTER'
-            : fastest ? 'BEST ' + formatTime(fastest) : '8 MIN') +
+          '><small' + (stamp === undefined ? '' : ' data-arrival="' + stamp + '"') + '>' + status +
           '</small><strong>' +
           (locked && campaign.voyage ? 'Crossing ' + (index + 1) : mission.title) +
           '</strong><span>' +
@@ -4356,6 +4360,7 @@ function titleRunSelector(): void {
     true,
   )
   if (campaign.voyage) paintLog()
+  paintArrivals(modalContent)
   showProvisions()
   campaignSwitch(modalContent.querySelector<HTMLElement>('[data-campaign]')!, progression, stage => {
     selectedStage = stage
