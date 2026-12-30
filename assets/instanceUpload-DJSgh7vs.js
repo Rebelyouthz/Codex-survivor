@@ -1,0 +1,1 @@
+function e(t,i,o){if(o<=i)return;const a=i*t.itemSize,c=o*t.itemSize,n=t.updateRanges[0];if(n){const u=Math.max(c,n.start+n.count);n.start=Math.min(a,n.start),n.count=u-n.start}else t.addUpdateRange(a,c-a);t.needsUpdate=!0}function s(t){t.count&&(e(t.instanceMatrix,0,t.count),t.instanceColor&&e(t.instanceColor,0,t.count))}export{s as a,e as u};
