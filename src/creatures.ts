@@ -1268,8 +1268,21 @@ export class Creatures {
     const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
     const close = distance < (far ? 10.4 : enemy.radius + 0.95)
     if (m.after < FOLLOW && !warned) {
-      if (m.strikeTake) m.strikeAt = lerp(m.strikeTake.contact, m.strikeTake.seconds, m.after / FOLLOW)
-      m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
+      const recovery = enemy.warden?.gestureRecovery
+      if (recovery && m.strikeTake) {
+        // Linked casts may switch hands before the full recovery plays.
+        // Follow through at recorded speed, then ease the wrist to rest
+        // before binding a different take. No second skeleton or pose layer.
+        const end = Math.min(FOLLOW, recovery - 1 / 60)
+        const u = Math.min(1, m.after / end)
+        // Carry the recorded impact through two more samples. Replaying a
+        // whole long axe sweep here can turn the elbow 180° mid-release.
+        m.strikeAt = Math.min(m.strikeTake.seconds, m.strikeTake.contact + Math.min(m.after, 1 / 30))
+        m.strikeWeight = 1 - smoothstep(u, 0, 1)
+      } else {
+        if (m.strikeTake) m.strikeAt = lerp(m.strikeTake.contact, m.strikeTake.seconds, m.after / FOLLOW)
+        m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
+      }
     } else if (warned || (close && enemy.attackTimer < lead && !enemy.warden)) {
       if (!m.striking) {
         m.striking = true
@@ -1279,10 +1292,10 @@ export class Creatures {
         // A one-armed legionary needs its remaining hand for the sword.
         m.alternate = m.nextAlternate && !(m.lostArm && rig.breed === 'skeleton')
         const clip = enemy.volley
-          ? enemy.volley.slam ? 'slam'
+          ? enemy.volley.motion ?? (enemy.volley.slam ? 'slam'
             : enemy.guise === 'king' ? 'swing'
             : enemy.guise === 'jotun' ? (enemy.volley.inward ? 'swing' : 'chop')
-            : enemy.volley.flank ? 'cast' : 'cut'
+            : enemy.volley.flank ? 'cast' : 'cut')
           : m.alternate ? rig.species.counter ?? COUNTER[rig.breed] ?? strike.clip : strike.clip
         m.startStrike(rig, clip, enemy.volley ? undefined : strike.shape)
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
@@ -1302,7 +1315,9 @@ export class Creatures {
         const u = clamp(1 - enemy.telegraph / duration, 0, 1)
         m.strikeAt = contact * lerp(m.prepared, 1, u)
       }
-      m.strikeWeight = damp(m.strikeWeight, 1, warned ? 15 : 10, dt)
+      m.strikeWeight = enemy.volley?.motion
+        ? smoothstep(enemy.volley.windup - enemy.telegraph, 0, .19)
+        : damp(m.strikeWeight, 1, warned ? 15 : 10, dt)
       return
     } else m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
     m.striking = false

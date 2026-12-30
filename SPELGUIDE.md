@@ -2,6 +2,25 @@
 
 You promised to be gone for nine minutes. Follow Sera's signal beneath Stonehenge and find out why a lifetime passed while you were away.
 
+## Rescue Nine
+
+Finish **The Fourth Knock** as Liv. Choose **The Lost Hours** in the story selector on the title screen or at Expedition. You can play as Liv, Sera or Inez. The three travellers share the rescue log and the things they bring home. Their original Story and Hard chapter records remain independent.
+
+| Book | Difficulty | Route | What you earn |
+| --- | --- | --- | --- |
+| The Lost Hours | Hard | Callanish → Derinkuyu → Surtsey → Visby | Compass, lamp, coil and lens |
+| Nine Lives | Eclipse | Venice → Petra → Svalbard → Doggerland | Mask, flask, seed canister and lifebuoy |
+
+A crossing has three signals, two gates and one Keeper. Clear each crossing in order. **Nine Lives** opens when all four Hard crossings are complete. Eclipse enemies hit 32% harder and move 15% faster than the base game, compared with 20% and 10% on Hard. Each crossing has its own best time, score and Threat. A failed trip preserves your best signal count. The next attempt starts in the first sector.
+
+- **Align, trace and follow** the moving sight. Step to each mark. The machinery stays fixed even when the point you need moves.
+- **Vent** by charging halfway, backing out of the expanded ring and returning. At a **listening post**, stop walking. You can keep aiming.
+- **Hold** a defensive signal and make kills inside to speed it up. At a **transmitter**, stay for three pulses. A break in the transmission is a chance to dodge.
+- **Pull a line** by holding the handle, following the sight and returning to the winch.
+- At **5%** health a Keeper offers a timed finisher. After the last one, follow the marker to the white step of Rescue Nine. The combat clock no longer limits that walk.
+
+Every first rescue earns a permanent keepsake, a workshop part and an extra relic token on Hard or two on Eclipse. A replay still pays the normal victory rewards. The first compass is packed for you. Open **Cabin → Home → Keepsake case** to choose one keepsake or leave it at home. It works on original campaign maps too. Revisit the radio messages in **Memory Archive**.
+
 ## Building your deck
 
 Unlocking a card puts it in the pool for future level-ups. It does not fill a slot until you choose it. A card earned during an expedition stays unlocked even if you die.

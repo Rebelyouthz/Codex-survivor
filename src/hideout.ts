@@ -613,6 +613,7 @@ export class HideoutPanel {
 
   select(tab: Tab, message = '') {
     if (!this.tabs().includes(tab) || !this.progression.buildInfo(this.station).completed) return
+    if (tab === 'homestead') this.cabin.keepsake = undefined
     if (this.activeTab !== tab) {
       if (tab === 'mods' && (this.activeTab === 'guns' || this.activeTab === 'arsenal')) {
         const { items, equipped } = this.progression.state.inventory

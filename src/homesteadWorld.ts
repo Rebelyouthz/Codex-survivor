@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { cutAway } from './visibility.ts'
+import { isVoyage } from './voyage.ts'
+import { Surface } from './fittings.ts'
 import type { Homestead } from './homestead.ts'
 
 // Local to the original Cabin. No changes to the surveyed plot, walkways,
@@ -8,66 +9,10 @@ import type { Homestead } from './homestead.ts'
 const fittings = 'cabin-furnishings'
 const oak = 0x895134, beam = 0x432722, pine = 0xd89554, bronze = 0xc36a3c, gold = 0xffc767
 const iron = 0x31343b, cream = 0xffe6af, fir = 0x264f49, tile = 0x51857a, red = 0xb03733
-const cube = new T.BoxGeometry()
 const post = new T.CylinderGeometry(.5, .5, 1, 10)
 const cone = new T.CylinderGeometry(.09, .5, 1, 10)
 const bud = new T.IcosahedronGeometry(.5)
 const diamond = new T.OctahedronGeometry(.5)
-
-// Bake the small fittings directly into a single indexed surface and a
-// separate unlit batch for the coals and glass. No per-piece scene nodes.
-class Surface {
-  private positions: number[] = []
-  private normals: number[] = []
-  private colors: number[] = []
-  private indices: number[] = []
-  private matrix = new T.Matrix4()
-  private rotation = new T.Euler()
-  private normal = new T.Matrix3()
-  private p = new T.Vector3()
-  private color = new T.Color()
-
-  piece(shape: T.BufferGeometry, color: number, x: number, y: number, z: number,
-    w: number, h: number, d: number, rx = 0, rz = 0) {
-    const { position, normal } = shape.attributes
-    const base = this.positions.length / 3
-    this.matrix.makeRotationFromEuler(this.rotation.set(rx, 0, rz)).scale(this.p.set(w, h, d)).setPosition(x, y, z)
-    this.normal.getNormalMatrix(this.matrix)
-    const { p } = this
-    const { r, g, b } = this.color.setHex(color)
-    for (let i = 0; i < position.count; i++) {
-      p.fromBufferAttribute(position, i).applyMatrix4(this.matrix)
-      this.positions.push(p.x, p.y, p.z)
-      const light = 1 + .21 * position.getY(i)
-      this.colors.push(r * light, g * light, b * light)
-      p.fromBufferAttribute(normal, i).applyNormalMatrix(this.normal)
-      this.normals.push(p.x, p.y, p.z)
-    }
-    const index = shape.index
-    if (index) {
-      for (let i = 0; i < index.count; i++) this.indices.push(base + index.getX(i))
-    } else for (let i = 0; i < position.count; i++) this.indices.push(base + i)
-  }
-
-  box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, rx = 0, rz = 0) {
-    this.piece(cube, color, x, y, z, w, h, d, rx, rz)
-  }
-
-  attach(group: T.Group, glow = false) {
-    if (!this.indices.length) return
-    const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
-    geometry.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3))
-    geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
-    geometry.setIndex(this.indices)
-    const material = glow ? new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) :
-      new T.MeshStandardMaterial({ vertexColors: true, metalness: .12, roughness: .71 })
-    cutAway(material)
-    const mesh = new T.Mesh(geometry, material)
-    mesh.receiveShadow = mesh.castShadow = !glow
-    group.add(mesh)
-  }
-}
 
 function oven(s: Surface, light: Surface, rank: number) {
   // A kneading board on two brackets. Bake the oven into the rear wall.
@@ -194,11 +139,69 @@ function beacon(s: Surface, light: Surface, rank: number) {
   }
 }
 
-export function syncHomestead(cabin?: T.Object3D, home?: Homestead) {
+// A signal pennant over the west window. Liv takes the original out
+// with her and leaves a little enamel copy pinned to the sailcloth.
+function pennant(s: Surface, id: number) {
+  const x = -2.072, y = 2.245
+  const cloth = id < 4 ? 0x184256 : 0x562b40
+  const pin = (colour: number, radius: number, layer: number) =>
+    s.piece(post, colour, x - layer * .018, y, 0, radius * 2, .024, radius * 2, 0, Math.PI / 2)
+  const bar = (colour: number, dy: number, dz: number, h: number, w: number, roll = 0) =>
+    s.box(colour, x - .078, y + dy, dz, .025, h, w, roll)
+  const mark = (colour: number, dy: number, dz: number, h: number, w: number, roll = 0) =>
+    s.piece(diamond, colour, x - .091, y + dy, dz, .063, h, w, roll)
+  for (const side of [-1, 1]) s.box(oak, x + .08, y + .34, side * .238, .21, .075, .081)
+  s.box(bronze, x, y + .332, 0, .068, .068, .812)
+  s.box(cloth, x, y + .013, 0, .033, .58, .569)
+  s.piece(diamond, cloth, x, y - .242, 0, .039, .402, .556)
+  for (const side of [-1, 1]) {
+    s.box(gold, x - .017, y + .31, side * .201, .056, .112, .046)
+    s.box(gold, x - .021, y + .023, side * .273, .011, .534, .023)
+  }
+  pin(gold, .233, 1)
+  pin(0x102126, .209, 2)
+  if (id === 0) {
+    mark(cream, .064, .052, .238, .104, .68)
+    mark(0xeb4535, -.064, -.052, .238, .104, .68)
+    pin(gold, .038, 7)
+  } else if (id === 1) {
+    bar(0x25cf91, 0, 0, .19, .16)
+    for (const side of [-1, 1]) bar(gold, side * .11, 0, .047, .217)
+    mark(cream, -.016, 0, .128, .093)
+  } else if (id === 2) {
+    pin(0x40b8d7, .125, 3)
+    for (const i of [-1, 0, 1]) bar(0xffa456, .072 * i, .044 * i, .04, .274, .52)
+  } else if (id === 3) {
+    pin(0x348e9f, .162, 3)
+    mark(cream, 0, 0, .361, .126)
+    mark(cream, 0, 0, .139, .358)
+  } else if (id === 4) {
+    for (const side of [-1, 1]) {
+      bar(0xc3ebee, 0, .08 * side, .129, .142, side * .38)
+      mark(iron, 0, .065 * side, .073, .101, side * .28)
+    }
+  } else if (id === 5) {
+    pin(0x68cde0, .12, 3)
+    bar(gold, .123, 0, .085, .087)
+    mark(cream, -.02, 0, .141, .091)
+  } else if (id === 6) {
+    bar(gold, 0, 0, .29, .15)
+    mark(fir, -.036, -.036, .168, .091, -.71)
+    mark(0x5ca435, .038, .046, .178, .099, .63)
+  } else {
+    pin(0xf14926, .168, 3)
+    bar(cream, 0, 0, .341, .06)
+    bar(cream, 0, 0, .06, .341)
+    pin(0x102126, .078, 6)
+  }
+}
+
+export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: number) {
   if (!cabin) return
   const old = cabin.children.find(child => child.name === fittings)
   const ranks = home?.ranks
-  const key = ranks ? ranks.oven + 10 * ranks.garden + 100 * ranks.loft + 1000 * ranks.beacon : 0
+  const badge = isVoyage(souvenir) ? souvenir + 1 : 0
+  const key = ranks ? ranks.oven + 10 * ranks.garden + 100 * ranks.loft + 1000 * ranks.beacon + 10000 * badge : 0
   if (old?.userData.stamp === key) return
   if (old) {
     old.removeFromParent()
@@ -216,6 +219,7 @@ export function syncHomestead(cabin?: T.Object3D, home?: Homestead) {
   if (ranks.garden) garden(s, light, ranks.garden)
   if (ranks.loft) loft(s, light, ranks.loft)
   if (ranks.beacon) beacon(s, light, ranks.beacon)
+  if (badge) pennant(s, badge - 1)
   s.attach(group)
   light.attach(group, true)
   cabin.add(group)

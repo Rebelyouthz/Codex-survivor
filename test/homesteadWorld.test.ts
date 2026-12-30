@@ -78,3 +78,39 @@ test('switches and unchanged visits reuse fittings. A rebuild and a profile rese
   assert.equal(disposed, 8)
   assert.equal(cabin.children.length, 0)
 })
+
+test('the west pennant changes with the carried keepsake, clears without a trace and adds no new draw', () => {
+  const cabin = new T.Group()
+  const base = restoreHomestead({ nights: 0 }, 0, true)
+  const home = restoreHomestead({ nights: 20, ranks: { oven: 4, garden: 4, beacon: 4, loft: 4 } }, 20, true)
+  syncHomestead(cabin, base, 0)
+  assert.equal(cabin.children[0].children.length, 1)
+  syncHomestead(cabin, base)
+  assert.equal(cabin.children.length, 0)
+  syncHomestead(cabin, home)
+  const before = cabin.children[0]
+  const size = (obj: T.Object3D) => obj.children.reduce((sum, m) => sum + (m as T.Mesh).geometry.index!.count / 3, 0)
+  const original = size(before)
+  const shapes = new Set<string>()
+  for (let i = 0; i < 8; i++) {
+    syncHomestead(cabin, home, i)
+    assert.equal(cabin.children.length, 1)
+    const fittings = cabin.children[0]
+    assert.equal(fittings.children.length, 2)
+    assert.ok(size(fittings) > original && size(fittings) < 2500, String(size(fittings)))
+    const { position, color } = (fittings.children[0] as T.Mesh).geometry.attributes
+    shapes.add(Array.from(position.array.slice(-36)).join() + Array.from(color.array.slice(-36)).join())
+    syncHomestead(cabin, home, i)
+    assert.equal(cabin.children[0], fittings)
+  }
+  assert.equal(shapes.size, 8)
+  syncHomestead(cabin, home)
+  assert.equal(size(cabin.children[0]), original)
+  const unadorned = cabin.children[0]
+  for (const invalid of [-1, 8, 2.5, NaN, Infinity]) {
+    syncHomestead(cabin, home, invalid)
+    assert.equal(cabin.children[0], unadorned)
+  }
+  syncHomestead(cabin, undefined, 7)
+  assert.equal(cabin.children.length, 0)
+})

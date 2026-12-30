@@ -1,9 +1,10 @@
+import { bookDifficulty, bookOpen, bookTitle, isBook, offsetFor, rescued, restoreLog, type Book, type ShipsLog } from './voyage.ts'
 // The camp, loadout and loot are shared. Each route keeps its own last
 // consecutive victory, so visiting a cleared map never skips a chapter.
 export const HEROES = ['liv', 'sera', 'inez'] as const
 export type CampaignHero = (typeof HEROES)[number]
 type Progress = Record<CampaignHero, number>
-export type Campaign = { hero: CampaignHero; hard: boolean; cleared: Progress; hardCleared: Progress }
+export type Campaign = { hero: CampaignHero; hard: boolean; cleared: Progress; hardCleared: Progress; voyage?: Book; log?: ShipsLog }
 export const heroNames = { liv: 'Liv', sera: 'Sera', inez: 'Inez' } as const
 export const storyNames = { liv: 'The Red Thread', sera: 'The Empty Chair', inez: 'The Last Receipt' } as const
 
@@ -26,7 +27,7 @@ export function campaignFrom(raw: unknown, liv: number): Campaign {
   const normal = record(saved.cleared)
   const hard = record(saved.hardCleared)
   const hardCleared = { liv: cleared(hard.liv), sera: cleared(hard.sera), inez: cleared(hard.inez) }
-  return {
+  const campaign: Campaign = {
     hero: isHero(saved.hero) ? saved.hero : 'liv',
     hard: saved.hard === true,
     cleared: {
@@ -36,10 +37,18 @@ export function campaignFrom(raw: unknown, liv: number): Campaign {
     },
     hardCleared,
   }
+  const log = restoreLog(saved.log)
+  if (log) campaign.log = log
+  if (isBook(saved.voyage) && bookOpen(campaign, saved.voyage)) {
+    campaign.hard = true
+    campaign.voyage = saved.voyage
+  }
+  return campaign
 }
 
-export function chapterCount(c: Campaign, hero = c.hero, hard = c.hard) {
-  return (hard ? c.hardCleared : c.cleared)[hero]
+export function chapterCount(c: Campaign, hero?: CampaignHero, hard = c.hard) {
+  if (!hero && c.voyage) return Math.max(0, Math.min(4, rescued(c) - offsetFor(c.voyage)))
+  return (hard ? c.hardCleared : c.cleared)[hero ?? c.hero]
 }
 
 export function chapterLimit(c: Campaign) {
@@ -47,16 +56,18 @@ export function chapterLimit(c: Campaign) {
 }
 
 export function winChapter(c: Campaign, stage: number) {
-  if (stage !== chapterCount(c) + 1) return
+  if (c.voyage || stage !== chapterCount(c) + 1) return
   c.cleared[c.hero] = Math.max(c.cleared[c.hero], stage)
   if (c.hard) c.hardCleared[c.hero] = stage
 }
 
 export function campaignLabel(c: Campaign) {
+  if (c.voyage) return bookTitle[c.voyage] + ' · ' + bookDifficulty[c.voyage]
   return heroNames[c.hero] + (c.hard ? ' · Hard' : ' · Story')
 }
 
 export function campaignScene(c: Campaign, key: string) {
+  if (c.voyage) return c.voyage + '-' + key
   return c.hero === 'liv' ? key : c.hero + '-' + key
 }
 
@@ -66,3 +77,6 @@ export const pulseDamage = (marks: number) => 20 + 4 * marks
 export const chamberPercent = (marks: number) => 24 + 4 * marks
 export const hardDamage = 1.2
 export const hardPace = 1.1
+
+export const eclipseDamage = 1.32
+export const eclipsePace = 1.15

@@ -1,0 +1,131 @@
+/* One plate in place of the old location strip. Leave the launch controls
+   in the same order, even while the illustrated log is still loading. */
+.voyage-plate {
+  display:block;
+  width:100%;
+  aspect-ratio:2;
+  overflow:hidden;
+  background:#10252d;
+}
+.voyage-plate svg { display:block; width:100%; height:100% }
+#main-menu[data-voyage] {
+  --ink-edge:#d6ad70;
+  --accent:#f4c783;
+  background:radial-gradient(ellipse at 75% 37%,#253b40,#091923 62%,#061116);
+}
+#main-menu[data-voyage=eclipse] {
+  --ink-edge:#8dcac1;
+  --accent:#a3ebdf;
+  background:radial-gradient(ellipse at 75% 37%,#213453,#0f192a 62%,#061117);
+}
+#main-menu[data-voyage]::after,
+#main-menu[data-voyage] .menu-air,
+#main-menu[data-voyage] .region::before,
+#main-menu[data-voyage] .region-heading { display:none }
+#main-menu[data-voyage] .hero {
+  grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+  align-content:center;
+  gap:clamp(16px,3vw,60px);
+}
+#main-menu[data-voyage] .hero h1 { font-size:clamp(48px,min(8.7vw,16vh),144px) }
+#main-menu[data-voyage] .hero-copy > p { color:#e4e6d9; text-shadow:none }
+#main-menu[data-voyage] .region {
+  --frame:clamp(9px,1.1vw,18px);
+  align-self:center;
+  justify-self:end;
+  max-width:680px;
+  min-width:0;
+  width:100%;
+  padding:0 var(--frame) var(--frame);
+  border:1px solid var(--ink-edge);
+  border-radius:5px;
+  overflow:hidden;
+  background:#07171d;
+  backdrop-filter:none;
+}
+#main-menu[data-voyage] .region .voyage-plate {
+  width:calc(100% + 2 * var(--frame));
+  margin-inline:calc(-1 * var(--frame));
+  margin-bottom:var(--frame);
+  border-bottom:1px solid var(--ink-edge);
+}
+#main-menu[data-voyage] .region h2 {
+  margin:0;
+  color:#fff1d2;
+  font-size:clamp(24px,2.4vw,36px);
+}
+#main-menu[data-voyage] .region p { color:#bbd6d2; margin:.42em 0 .76em; font-size:14px }
+#main-menu[data-voyage] .region-meta { color:var(--accent); font-size:11px; justify-content:space-between }
+#main-menu[data-voyage] .sectors .sector.chosen { background:#143037; border-color:var(--ink-edge); color:#ffedc9 }
+#main-menu[data-voyage] .sectors .sector.chosen span { color:var(--accent) }
+#main-menu[data-voyage] .sectors .sector:disabled { opacity:1; color:#8ca6aa; background:#0b1c22 }
+#main-menu[data-voyage] .sector:disabled i {
+  transform:none; position:relative; border:1px solid; background:none; border-radius:1px; width:9px; height:7px;
+}
+#main-menu[data-voyage] .sector:disabled i::before {
+  content:''; position:absolute; width:5px; height:4px; top:-5px; left:0; border:1px solid;
+  border-bottom:0; border-radius:4px 4px 0 0;
+}
+/* Long book titles keep a real tappable target alongside the switch. */
+@media(max-width:415px) {
+  #main-menu .masthead:has(.chronicle-switch) .watch-opening { font-size:0; width:44px; padding:0; gap:0 }
+  #main-menu .masthead:has(.chronicle-switch) { margin-inline:10px }
+  #main-menu .masthead:has(.chronicle-switch) .chronicle-switch { font-size:16px; gap:5px }
+}
+@media(max-width:362px) {
+  #main-menu[data-voyage] .masthead .brand,
+  #main-menu[data-voyage] .hero-actions :is(.action-arrow,.secondary span) { display:none }
+  #main-menu[data-voyage] .masthead { min-height:53px }
+  #main-menu[data-voyage] .masthead .header-actions { width:100%; gap:5px }
+  #main-menu[data-voyage] .chronicle-switch { margin-right:auto }
+}
+@media(orientation:portrait) {
+  #main-menu[data-voyage] .hero {
+    grid-template-columns:minmax(0,1.44fr) minmax(0,1fr);
+    grid-template-areas:'chapter chapter' 'name name' 'plate plate' 'lead lead' 'act act' 'quick controls';
+    gap:clamp(6px,1.3dvh,16px) 6px;
+    justify-items:start;
+    padding:clamp(5px,1.3dvh,20px) 16px;
+  }
+  #main-menu[data-voyage] .hero-copy { display:contents }
+  #main-menu[data-voyage] .eyebrow { grid-area:chapter; margin:0 }
+  #main-menu[data-voyage] .hero h1 { grid-area:name; font-size:clamp(34px,10.5vw,71px); margin:0 }
+  #main-menu[data-voyage] .hero h1 em { display:inline; letter-spacing:.34em; font-size:.32em; margin-left:.9em }
+  #main-menu[data-voyage] .region { grid-area:plate; justify-self:center; max-width:none }
+  #main-menu[data-voyage] .hero-copy > p { grid-area:lead; display:block; margin:0; font-size:14px; line-height:1.42; max-width:none }
+  #main-menu[data-voyage] .hero-actions { grid-area:act; width:100% }
+  #main-menu[data-voyage] .hero-copy .text-button { margin:0; font-size:13px }
+  #main-menu[data-voyage] [data-action=trial] { grid-area:quick }
+  #main-menu[data-voyage] [data-action=controls] { grid-area:controls; justify-self:end }
+  #main-menu[data-voyage] .region-meta { font-size:10px }
+  #main-menu[data-voyage] .region .voyage-plate { max-height:27dvh }
+}
+@media(orientation:portrait) and (max-height:730px) {
+  #main-menu[data-voyage] .hero { gap:6px; padding-block:5px }
+  #main-menu[data-voyage] .region .voyage-plate { max-height:20dvh; margin-bottom:6px }
+  #main-menu[data-voyage] .region-meta { display:none }
+  #main-menu[data-voyage] .region p { margin:4px 0 0; font-size:12px }
+  #main-menu[data-voyage] .region h2 { font-size:22px }
+  #main-menu[data-voyage] .hero-copy > p { font-size:13px; line-height:1.3 }
+  #main-menu[data-voyage] .hero-copy .text-button { min-height:32px }
+}
+@media(orientation:landscape) and (max-height:550px) {
+  #main-menu[data-voyage] .hero { padding-block:3px; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:15px }
+  #main-menu[data-voyage] .hero h1 { font-size:min(7vw,12vh) }
+  #main-menu[data-voyage] .hero h1 em { margin:.23em 0; font-size:.23em }
+  #main-menu[data-voyage] .eyebrow { margin-bottom:6px }
+  #main-menu[data-voyage] .hero-copy > p { font-size:13px; line-height:1.28 }
+  #main-menu[data-voyage] .region .voyage-plate { max-height:40dvh; margin-bottom:6px }
+  #main-menu[data-voyage] .region h2 { font-size:22px }
+  #main-menu[data-voyage] .region p { margin:4px 0 5px; font-size:12px }
+  #main-menu[data-voyage] .region-meta { padding-top:5px; font-size:9px; gap:2px }
+}
+@media(orientation:landscape) and (max-height:550px) and (max-width:760px) {
+  #main-menu[data-voyage] .sectors { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+  #main-menu[data-voyage] .hero-actions { flex-wrap:nowrap }
+  #main-menu[data-voyage] .hero-actions :is(.action-arrow,.secondary span) { display:none }
+  #main-menu[data-voyage] .hero-actions button { padding:5px; font-size:12px }
+  #main-menu[data-voyage] .hero h1 em { display:inline; letter-spacing:.24em; font-size:.31em; margin-left:.9em }
+  #main-menu[data-voyage] .hero-copy > p { margin:6px 0; font-size:12px }
+  #main-menu[data-voyage] .hero-copy .text-button { min-height:32px }
+}

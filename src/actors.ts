@@ -16,7 +16,7 @@ import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
 export { gunProfiles } from './gunProfiles.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 import { LiveSlots } from './liveSlots.ts'
-import { rites, type WardenFinale } from './wardenFinale.ts'
+import { rites, wardenRite, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
 import { SteelView } from './steelView.ts'
 import { RiteView } from './riteView.ts'
@@ -4610,7 +4610,7 @@ export class Actors {
       void this.bestiary.prepare(sim.burrow.species(sim.stage), this.creatures.crew)
     }
     const stage = sim.realm
-    if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(rites[stage - 1].body)
+    if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(wardenRite(stage, sim.afterIndex).body)
     if (sim.endless && sim.elapsed >= 30 && sim.tick % 60 === 0)
       this.creatures.prepare(rites[Math.min(STAGES, sim.depth + 1) - 1].body)
     const all = this.creatures.rehearse(stage)
@@ -4898,7 +4898,7 @@ export class Actors {
     }
     if (sim.route || sim.endless) this.scout(sim)
     else if (!sim.perimeter && !sim.pursuit && !sim.passage && (sim.tick <= 1 || sim.tick % 60 === 0))
-      this.creatures.prepare(rites[sim.realm - 1].body)
+      this.creatures.prepare(wardenRite(sim.realm, sim.afterIndex).body)
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
@@ -5612,7 +5612,7 @@ export class Actors {
         }
       }
       const tint = goal.complete ? BLUE : GOLD
-      const radius = sim.route || goal.kind === 'rune' ? 1.75 : goal.kind === 'ore' ? 0.93 : 1.4
+      const radius = sim.sounding?.steppingOut ? 2.6 : sim.route || goal.kind === 'rune' ? 1.75 : goal.kind === 'ore' ? 0.93 : 1.4
       this.color.copy(tint).multiplyScalar(goal.complete ? 0.72 : 0.36)
       this.draw(this.objectives, goal.x, goal.y, 0.06, radius, 1, radius, sim.elapsed * 0.2, this.color)
       if (!sim.route) {

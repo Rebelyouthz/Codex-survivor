@@ -5,8 +5,11 @@ import { canReturn } from './return.ts'
 import { GameSound } from './sound.ts'
 import { PadMenus } from './pad.ts'
 import { buildLabel } from './update.ts'
-import { campaignLabel, chapterCount, chapterLimit } from './campaign.ts'
+import { campaignLabel, chapterCount, chapterLimit, heroNames } from './campaign.ts'
+import { pageRecord, voyageIndex } from './voyage.ts'
+import { voyageSites } from './voyageSites.ts'
 import './chronicle.css'
+import './voyageTitle.css'
 
 export const title = { stage: 1 }
 export const settings = readPreferences()
@@ -41,6 +44,25 @@ export function showBuild(menu: HTMLElement) {
   menu.append(tag)
 }
 
+// A single drawing is used by both the picker and the selected expedition.
+// Ship's log art is optional and never delays a launch. A slow import must
+// not paint the last selection over a newly chosen chapter.
+function showPlate(host: HTMLElement, index?: number) {
+  const page = index === undefined ? '' : String(index)
+  if (host.dataset.plate === page) return
+  host.dataset.plate = page
+  host.hidden = index === undefined
+  host.replaceChildren()
+  if (index === undefined) return
+  void import('./afterVistas.ts').then(({ afterVista }) => {
+    if (host.isConnected && host.dataset.plate === page) host.innerHTML = afterVista(index)
+  }).catch(() => {
+    if (host.dataset.plate !== page) return
+    delete host.dataset.plate
+    host.hidden = true
+  })
+}
+
 export function campaignSwitch(host: HTMLElement, progression: Progression, changed: (stage: number) => void) {
   const c = progression.state.campaign
   host.querySelector('.chronicle-switch')?.remove()
@@ -60,7 +82,7 @@ export function campaignSwitch(host: HTMLElement, progression: Progression, chan
       if (b.isConnected && !b.closest('[hidden],[inert]')) openCampaign(progression, () => {
         title.stage = chapterLimit(progression.state.campaign)
         changed(title.stage)
-      })
+      }, showPlate)
     } catch {
       b.disabled = false
       b.textContent = 'Retry stories'
@@ -79,10 +101,32 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
     paintMission(menu, progression, stage, picked)
     menu.querySelector<HTMLButtonElement>('.chronicle-switch')?.focus()
   })
-  menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!.hidden=!progression.gizaUnlocked
-  const mission = missions[selectedStage - 1]
+  const sites = voyageSites(campaign)
+  // The main game can hand back a stage number from a different route.
+  if (!Number.isInteger(selectedStage) || selectedStage < 1 || selectedStage > 4 || (sites && selectedStage > limit)) {
+    title.stage = selectedStage = limit
+    picked?.(selectedStage)
+  }
+  menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!.hidden = !!sites || !progression.gizaUnlocked
+  const site = sites?.[selectedStage - 1]
+  const mission = site ?? missions[selectedStage - 1]
   menu.dataset.stage = String(selectedStage)
-  menu.querySelector<HTMLElement>('.region')!.dataset.place = String(selectedStage)
+  const region = menu.querySelector<HTMLElement>('.region')!
+  let plate = region.querySelector<HTMLElement>('.voyage-plate')
+  if (site) {
+    menu.dataset.voyage = campaign.voyage
+    delete region.dataset.place
+    if (!plate) {
+      plate = document.createElement('div')
+      plate.className = 'voyage-plate'
+      region.prepend(plate)
+    }
+    showPlate(plate, voyageIndex(campaign, selectedStage))
+  } else {
+    delete menu.dataset.voyage
+    region.dataset.place = String(selectedStage)
+    plate?.remove()
+  }
   element('region-title').textContent = mission.title
   element('region-location').textContent = mission.location
   element('region-coordinate').textContent = mission.coordinate
@@ -94,12 +138,18 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
     menu.querySelector<HTMLButtonElement>('[data-action="' + name + '"]')!.hidden = !unlocked
   menu.querySelector<HTMLButtonElement>('[data-action="prologue"]')!.hidden =
     alternate || !progression.state.memories.includes('flash')
-  element('menu-chapter').textContent = alternate
+  const trial = menu.querySelector<HTMLButtonElement>('[data-action="trial"]')!
+  const trialName = site ? ' Quick · Salisbury · 2m' : ' Quick Run · 2 min'
+  if (trial.lastChild?.nodeType === Node.TEXT_NODE) trial.lastChild.textContent = trialName
+  trial.setAttribute('aria-label', site ? 'Quick Run · Salisbury · 2 min' : 'Quick Run · 2 min')
+  element('menu-chapter').textContent = site
+    ? heroNames[campaign.hero].toUpperCase() + ' · CROSSING 0' + selectedStage + ' / 04'
+    : alternate
     ? campaignLabel(campaign).toUpperCase() + ' · EXPEDITION 0' + selectedStage
     : unlocked
     ? 'EXPEDITION 0' + selectedStage + ' · PROFILE ' + progression.state.hero.level
     : 'PROLOGUE · SALISBURY'
-  menu.querySelector('.hero-copy > p')!.textContent = campaign.hero === 'sera'
+  menu.querySelector('.hero-copy > p')!.textContent = site ? site.lead : campaign.hero === 'sera'
     ? [
         'Sera finds a trail of chalk in the kitchen. Follow it back to the stones and find out who moved the empty chair.',
         'A brass fox, a child’s game. Read the shadows of the pillars at Göbekli Tepe.',
@@ -127,18 +177,26 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
       ? 'Wake in the capsule'
       : 'Start expedition'
     : 'Expedition locked'
-  const fastest = progression.state.records[('map' + selectedStage) as RecordMode].time
+  const fastest = site ? pageRecord(campaign, selectedStage)?.time
+    : progression.state.records[('map' + selectedStage) as RecordMode].time
   element('region-duration').textContent = !allowed
     ? 'CLEAR THE PREVIOUS MAP'
+    : site
+      ? fastest ? 'BEST ' + formatTime(fastest) : 'NEXT CROSSING'
     : alternate
       ? selectedStage <= chapterCount(campaign) ? 'CHAPTER COMPLETE' : 'NEXT CHAPTER'
     : fastest
       ? 'BEST ' + formatTime(fastest)
       : '8 MIN'
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
-    const active = Number(button.dataset.stage) === selectedStage
+    const stage = Number(button.dataset.stage)
+    const active = stage === selectedStage
+    const label = button.querySelector('strong')!
+    button.dataset.original ??= label.textContent!
+    button.disabled = !!sites && stage > limit
+    label.textContent = !sites ? button.dataset.original : button.disabled ? 'Locked' : sites[stage - 1].location.split(' · ')[0]
     button.classList.toggle('chosen', active)
-    button.classList.toggle('sealed', Number(button.dataset.stage) > limit)
+    button.classList.toggle('sealed', stage > limit)
     button.setAttribute('aria-pressed', String(active))
   })
 }

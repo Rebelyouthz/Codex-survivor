@@ -12,11 +12,64 @@ import { missions } from './session.ts'
 import { wardenNames } from './wardens.ts'
 import { campaignLabel, chapterCount, storyNames } from './campaign.ts'
 import { lootIcon } from './rewards.ts'
+import { sites } from './voyageSites.ts'
+import { afterWardens } from './afterWardens.ts'
+import { carried, keepsakes, offsetFor } from './voyage.ts'
+import { chartSign, voyageAction } from './afterworldChart.ts'
 
 export const pages = ['Map', 'Storyline', 'Quests', 'Challenges', 'Achievements', 'Codex'] as const
 export type JournalPage = (typeof pages)[number]
 const row = (title: string, line: string, badge = '', art = '') =>
   `<article>${art ? '<i>' + art + '</i>' : ''}<div><b>${title}</b><p>${line}</p></div><small>${badge}</small></article>`
+/** A voyage reuses the four chapter numbers. Only consecutive pages in the
+ * selected book decide what can appear, never the main campaign's unlocks. */
+function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boolean) {
+  const c = profile.state.campaign
+  if (!c.voyage || (sim?.route && sim.afterIndex === undefined)) return
+  const offset = offsetFor(c.voyage)
+  const count = chapterCount(c)
+  const current = sim?.sounding && sim.status !== 'dead' && sim.status !== 'victory' ? sim : undefined
+  const index = current?.afterIndex ?? offset + Math.min(count, 3)
+  const site = sites[index]
+  const action = current && voyageAction(current)
+  const receiver = current?.sounding
+  const n = receiver?.signals ?? c.log?.pages[index]?.signals ?? 0
+  const recovered = index < offset + count
+  let text = '<h3>' + campaignLabel(c) + ' · ' + count + '/4</h3>'
+  if (action) text += row(action.title, action.hint, current?.onBoard ? 'Boarding' : 'Now')
+  if (quests) {
+    text += '<h3>' + site.location + '</h3>'
+    text += site.signals.map(([title], i) => {
+      const completed = n > i
+      const step = completed ? '✓' : i === n ? 'Next' : 'Later'
+      const status = current?.phase === i + 1 && !completed ? 'Here' : step
+      return row(site.places[i], title + ' · ' + chartSign(index, i + 1), status)
+    }).join('')
+    const last = index === 7
+    const keeper = current?.wardenName ?? afterWardens[index].name
+    const won = current ? current.onBoard : recovered
+    text += row(keeper, won ? 'Keeper defeated.' : 'Answer all three signals, then defeat the Keeper.',
+      won ? '✓' : n + '/3')
+    if (last) text += row('Rescue Nine', 'After the fight, stand on the white step below the orange hull.',
+      current?.onBoard ? 'Here' : !current && recovered ? '✓' : 'Final task')
+    if (!current && !recovered && n) text += '<p>Best signal count shown. Each crossing starts at the first signal.</p>'
+  } else {
+    text += row(site.title, site.lead, site.coordinate)
+    if (current) text += row(site.location, site.places[current.phase - 1], recovered ? 'Replay' : 'Here')
+    const souvenir = current ? current.keepsake : carried(c)
+    if (souvenir !== undefined) text += row(keepsakes[souvenir][0], keepsakes[souvenir][1], 'Carried')
+  }
+  if (count === 4) {
+    text += row('Log complete', c.voyage === 'soundings'
+      ? 'Nine Lives is open at Expedition. You can also replay these four crossings.'
+      : 'The crew is home. Replay any crossing at Expedition.', '4/4')
+  } else if (!current || recovered) {
+    const next = sites[offset + count]
+    text += row(next.location, next.title + ' · ' + next.signals[0][0], current ? 'Next voyage' : 'Next')
+  }
+  return text
+}
+
 /** Keep a replay's local objective separate from the next campaign destination. */
 function itinerary(profile: Progression, sim?: CombatSim) {
   const s = profile.state
@@ -158,7 +211,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     case 'Storyline': {
       const known = s.memories.filter((k) => Object.hasOwn(scenes, k))
       return (
-        itinerary(profile, sim) +
+        (voyageLog(profile, sim, false) ?? itinerary(profile, sim)) +
         '<h3>Memory archive · ' +
         known.length +
         '</h3>' +
@@ -177,22 +230,26 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
             : !has('elias-repair')
               ? 'Give Elias the signal at the hearth in the Hideout.'
               : 'Elias reinforces your suit before every expedition. +5 max HP.'
+      const voyage = voyageLog(profile, sim, true)
       const keys = Object.keys(contracts) as Contract[]
       const rank = (k: Contract) => (s.claimed.includes(k) ? 2 : profile.questReady(k) ? 0 : 1)
       return (
-        itinerary(profile, sim) +
+        (voyage ?? (itinerary(profile, sim) +
         '<h3>Field signals</h3>' +
         (s.unlockedStage >= 2 || rescued ? row('A second heartbeat', task, has('elias-repair') ? 'Complete' : 'Optional') : '') +
         missions
           .map((m, i) =>
             row(m.title, m.location, (i < 3 ? s.unlockedStage > i + 1 : profile.gizaUnlocked) || has('a' + (i + 1) + '-won') ? 'Cleared' : s.unlockedStage > i ? 'Open' : 'Locked'),
           )
-          .join('') +
+          .join(''))) +
+        (voyage ? '<details class="seal-group"><summary>Camp contracts<small>All campaigns</small></summary>' : '') +
         '<h3>Contracts · Claim at the hearth</h3>' +
         keys
           .sort((a, b) => rank(a) - rank(b))
-          .map((k) => row(contracts[k].title, contracts[k].goal, ['Ready', 'Open', 'Claimed'][rank(k)]))
-          .join('')
+          .map((k) => row(contracts[k].title, voyage && k === 'echoes'
+            ? 'Original campaign · Recover the notes in sector two.'
+            : contracts[k].goal, ['Ready', 'Open', 'Claimed'][rank(k)]))
+          .join('') + (voyage ? '</details>' : '')
       )
     }
     case 'Challenges': {
@@ -259,13 +316,16 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
           })
           .join('') +
         '<h3>Signals</h3>' +
+        (sim?.sounding ? row('Receiver', 'Follow the gold marker and watch its instruction. The receiver can move as you work.') +
+          row('Crossing', 'Answer the signal, then reach the arch. Kills break its seal early. Stand on the crossing once it opens.') +
+          row(sim.wardenName, sim.keeper!.hints[0], 'Keeper') :
         row('Echo Shard', 'Break a purple shard in sector two to recover a missing memory.') +
         row(
           'Ringbreaker',
           'The giant guards the first stairs. Evade the six stones. At 5% health click the right stick, press F or tap the ring for each of four strikes.',
         ) +
         row('Passage', 'Complete the active task, then stand inside the gold marker until it fills.') +
-        row('Sealed capsule', 'A cyan marker signals a rescue. Stay by the hatch until it opens.')
+        row('Sealed capsule', 'A cyan marker signals a rescue. Stay by the hatch until it opens.'))
       )
     }
     default:

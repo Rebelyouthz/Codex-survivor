@@ -376,3 +376,43 @@
     top: 34%;
   }
 }
+
+#modal-content [data-log-plate] {
+  background: linear-gradient(170deg, #193349, #477976 60%, #162536) 50% 50% / cover;
+}
+#modal-content.story-box .scene-art[data-log-plate] {
+  aspect-ratio: 2;
+  background-size: cover;
+  background-position: center;
+  max-height: 36dvh;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #modal-content.story-box .scene-art[data-log-plate] {
+    aspect-ratio: auto;
+    max-height: none;
+  }
+}
+.archive-shelves {
+  display: flex;
+  gap: 5px;
+  margin: 8px 0;
+}
+.archive-shelves button {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 3px;
+  min-height: 44px;
+  font: 600 clamp(13px, 3.8vw, 17px)/1.15 var(--display);
+}
+.archive-shelves [aria-pressed=true] {
+  background: linear-gradient(#514025, #342916);
+  color: #ffdf97;
+  border-color: #e8ba6e;
+}
+/* The first radio message can play while the GPU prepares the shoreline.
+   Keep the actual words and Continue button above the sector cover. */
+#crossing.opening:not(.open, [hidden]) ~ #modal:has(.story-box) {
+  z-index: 21;
+  background: radial-gradient(ellipse at center, #193134, #060f15 75%);
+  backdrop-filter: none;
+}

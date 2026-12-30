@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { CombatSim } from './combat.ts'
 import { fitShot, promptHeight, type Mark } from './ringCamera.ts'
 import { sight } from './visibility.ts'
-import { rites, WardenFinale } from './wardenFinale.ts'
+import { WardenFinale } from './wardenFinale.ts'
 
 // Sample an independent clock once per shot, never mutate the live prompt or
 // advance the battle. Heading and arena translation are applied only after fit.
@@ -15,7 +15,16 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
     [0, h * 0.87, 0],
     [0, 1.1, 0],
   ]
-  const probe = new WardenFinale(f.stage, f.foe, { x: f.foe.x, y: f.foe.y + f.distance }, f.blow)
+  if (f.afterIndex !== undefined) {
+    // The swept outline includes the creature's shoulders, lifted weapons
+    // and the brass fixtures before release. Leave room for the bottom cue.
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.PI * i / 5
+      const x = Math.sin(angle) * 1.74, z = Math.cos(angle) * 1.74
+      marks.push([x, .08, z], [x, h + .14, z])
+    }
+  }
+  const probe = new WardenFinale(f.stage, f.foe, { x: f.foe.x, y: f.foe.y + f.distance }, f.blow, false, f.afterIndex)
   probe.phase = close ? 3 : 1
   const end = close ? f.rite.hit * 2 + 44 : f.rite.wind
   for (let i = 0; i <= end; i++) {
@@ -47,12 +56,23 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
         grip(1.23, high, 0)
       }
     }
-    if (f.stage === 2) marks.push([sn * 1.57, 2.19, c * 1.57])
+    if (f.stage === 2) {
+      const glass = probe.prism
+      marks.push([glass.x - probe.x, glass.z, glass.y - probe.y])
+    }
   }
   const orbit = probe.pose().orbit
   const axis = close ? orbit : orbit * 0.5
-  const angles = (close ? [1.55, 1.31, 1.79, 1.08] : [1.33, 1.62, 1.04, 0.86]).map((a) => axis + f.rite.side * a)
-  const elevation = f.stage === 3 && close ? [-0.12, 0, 0.13] : f.stage === 4 ? [0.39, 0.24, 0.5] : [0.12, 0.29, 0.45]
+  // Most of these rigs carry a weapon across their bodies. Look down the
+  // open shoulder so neither the second prompt nor contact disappears
+  // behind the haft or a raised wing.
+  const profile = f.afterIndex === undefined ? undefined : fixtures[f.afterIndex]
+  const angles = profile
+    ? (close ? [profile.close, profile.close * .92] : [profile.wide, profile.wide * .84]).map(a => a + axis)
+    : (close ? [1.55, 1.31, 1.79, 1.08] : [1.33, 1.62, 1.04, 0.86]).map((a) => axis + f.rite.side * a)
+  const elevation = profile && close
+    ? f.stage === 3 ? [-.08, .08, .18] : f.stage === 4 ? [.26, .37, .16] : [.14, .26, .04]
+    : f.stage === 3 && close ? [-0.12, 0, 0.13] : f.stage === 4 ? [0.39, 0.24, 0.5] : [0.12, 0.29, 0.45]
   fitShot(camera, marks, angles, elevation, f.angle, f.x, f.y, eye, target)
 }
 
@@ -96,6 +116,89 @@ function relief(stage: number) {
   return geom
 }
 
+// The same two batches carry a chased metal housing and its luminous
+// centre. Each transverse section is radius, elevation and metal brightness.
+// Raised rims, flutes and the lit sections are geometry, not separate draws.
+type Fixture = {
+  count: number
+  facets: number
+  wide: number
+  close: number
+  profile: [number, number, number][]
+  light: [number, number][]
+  flute?: number
+}
+
+const fixtures: readonly Fixture[] = [
+  { // Nine pins from the copper dial, with a window for the lost minute.
+    wide: -1.06, close: -1.34, count: 9, facets: 8,
+    profile: [[0,-.31,.1],[.062,-.14,.32],[.09,-.12,1],[.09,-.09,.5],[.053,-.08,.12],
+      [.053,.08,.28],[.09,.09,1],[.09,.11,.44],[.064,.13,.2],[0,.24,.98]],
+    light: [[0,-.058],[.057,-.054],[.057,.05],[0,.055]],
+  },
+  { // Riveted air-shaft hubs. The centre of the hub directs Liv’s shot.
+    wide: .88, close: 1.12, count: 5, facets: 16, flute: .14,
+    profile: [[0,-.072,.72],[.124,-.07,.14],[.175,-.06,.71],[.19,-.1,.95],[.21,-.098,.55],
+      [.252,-.06,.3],[.252,.06,.12],[.21,.098,.78],[.19,.1,.97],[.165,.046,.09],
+      [.096,.047,.31],[.091,.081,.72],[0,.081,.1]],
+    light: [[0,-.12],[.068,-.081],[.068,.086],[0,.12]],
+  },
+  { // Dark columnar basalt with a molten fault just under the cap.
+    wide: -1.12, close: -1.21, count: 7, facets: 6, flute: .28,
+    profile: [[0,-.38,.04],[.128,-.21,.08],[.135,.018,.23],[.121,.04,.56],
+      [.096,.06,.19],[.128,.074,.21],[.129,.149,.046],[.06,.26,.12],[0,.31,.06]],
+    light: [[0,.028],[.12,.044],[.139,.058],[.124,.077],[0,.083]],
+  },
+  { // Faceted prisms with a polished edge from the lighthouse lens.
+    wide: -1.14, close: -1.25, count: 6, facets: 8,
+    profile: [[0,-.3,.04],[.086,-.14,.81],[.14,-.111,1],[.14,-.092,.33],
+      [.08,-.075,.12],[.08,.08,.08],[.14,.117,.9],[.137,.144,.19],[0,.28,.7]],
+    light: [[0,-.093],[.096,-.07],[.13,.027],[.09,.082],[0,.114]],
+  },
+  { // Lead plumb weights hung from the tidal clock.
+    wide: -1.27, close: -1.17, count: 4, facets: 12, flute: .18,
+    profile: [[0,-.36,1],[.17,-.16,.19],[.167,-.13,.7],[.19,-.128,1],[.19,-.08,.04],
+      [.152,-.063,.06],[.102,.098,.26],[.062,.137,.88],[.053,.174,.25],
+      [.07,.188,1],[.048,.25,.48],[0,.26,.26]],
+    light: [[0,-.05],[.158,-.047],[.15,-.021],[0,-.017]],
+  },
+  { // The Tollkeeper’s old fare, pressed into a fluted edge.
+    wide: -.95, close: -1.24, count: 5, facets: 24, flute: .086,
+    profile: [[0,-.046,.23],[.17,-.054,.72],[.2,-.043,.18],[.218,-.067,.97],
+      [.245,-.03,.12],[.245,.03,.24],[.218,.067,1],[.2,.043,.19],
+      [.168,.052,.7],[.13,.047,.1],[.055,.052,.87],[0,.07,.07]],
+    light: [[0,-.082],[.094,-.054],[.094,.055],[0,.093]],
+  },
+  { // Insulators and two brass coils at the foot of each radio aerial.
+    wide: -1.09, close: -1.28, count: 8, facets: 8,
+    profile: [[0,-.394,.7],[.071,-.31,.45],[.079,-.26,.08],[.081,-.23,.9],
+      [.05,-.21,.14],[.092,-.198,.61],[.091,-.17,.92],[.05,-.156,.12],
+      [.018,.208,.87],[.047,.241,.91],[.046,.261,.2],[0,.275,.7]],
+    light: [[0,.25],[.047,.296],[.043,.323],[0,.36]],
+  },
+  { // Cabin lamps from Nine. Let a narrow band of light escape the shutter.
+    wide: -1.18, close: -1.27, count: 7, facets: 10,
+    profile: [[0,-.22,.16],[.09,-.184,.36],[.131,-.139,.9],[.106,-.087,.07],
+      [.089,.082,.14],[.158,.085,.96],[.149,.116,.13],[.066,.165,.31],
+      [.052,.196,.83],[.027,.239,.11],[0,.241,.23]],
+    light: [[0,-.116],[.097,-.086],[.115,-.04],[.106,.084],[0,.09]],
+  },
+]
+
+function fixtureBody(spec: Fixture) {
+  const geo = new T.LatheGeometry(spec.profile.map(([r, h]) => new T.Vector2(r, h)), spec.facets)
+  const p = geo.getAttribute('position')
+  const colour = []
+  for (let i = 0; i < p.count; i++) {
+    const [, , light] = spec.profile[i % spec.profile.length]
+    const flute = Math.floor(i / spec.profile.length) % 2 ? spec.flute ?? 0 : 0
+    if (flute) p.setXYZ(i, p.getX(i) * (1 - flute), p.getY(i), p.getZ(i) * (1 - flute))
+    colour.push(light, light, light)
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colour, 3))
+  return geo
+}
+
 const ease = T.MathUtils.smoothstep
 export class WardenView {
   readonly root = new T.Group()
@@ -111,6 +214,7 @@ export class WardenView {
   private parts: T.Object3D[] = []
   private batches: T.InstancedMesh[] = []
   private stage = 0
+  private afterIndex?: number
   private eye = new T.Vector3()
   private target = new T.Vector3()
   private refraction = this.beam.clone()
@@ -129,13 +233,14 @@ export class WardenView {
     this.root.visible = false
     this.root.add(this.frame, this.pulse, this.beam, this.refraction)
   }
-  private build(stage: number) {
+  private build(f: WardenFinale) {
+    const { stage, rite, afterIndex } = f
     this.stage = stage
-    const rite = rites[stage - 1]
+    this.afterIndex = afterIndex
     this.light.color.set(rite.colour).multiplyScalar(2.2)
     this.pulse.material.color.set(rite.colour)
     this.jewel.color.set(rite.colour)
-    this.jewel.emissive.set(rite.colour).multiplyScalar(0.24)
+    this.jewel.emissive.set(rite.colour).multiplyScalar(afterIndex === undefined ? .24 : .028)
     for (const mesh of this.batches) {
       mesh.geometry.dispose()
       mesh.dispose()
@@ -143,11 +248,15 @@ export class WardenView {
     this.frame.clear()
     this.parts.length = this.batches.length = 0
     // The Ossuary King has a modelled crown and mace. Keep the silhouette clear.
-    if (stage === 1) return
-    const count = stage === 2 ? 5 : stage === 3 ? 12 : 4
-    const inset = new T.OctahedronGeometry(0.05).translate(stage === 3 ? 0.06 : 0, stage === 2 ? 0.46 : stage === 3 ? 0.43 : -0.17, 0)
+    const spec = afterIndex === undefined ? undefined : fixtures[afterIndex]
+    if (stage === 1 && !spec) return
+    const count = spec?.count ?? (stage === 2 ? 5 : stage === 3 ? 12 : 4)
+    const tip = stage === 2 ? .46 : stage === 3 ? .43 : -.17
+    const inset = spec
+      ? new T.LatheGeometry(spec.light.map(([r, y]) => new T.Vector2(r, y)), spec.facets)
+      : new T.OctahedronGeometry(.05).translate(stage === 3 ? .06 : 0, tip, 0)
     this.batches.push(
-      new T.InstancedMesh(relief(stage), stage === 4 ? this.gold : this.jewel, count),
+      new T.InstancedMesh(spec ? fixtureBody(spec) : relief(stage), !spec && stage === 4 ? this.gold : this.jewel, count),
       new T.InstancedMesh(inset, this.light, count),
     )
     for (const mesh of this.batches) {
@@ -168,10 +277,18 @@ export class WardenView {
       const a = (2 * Math.PI * i) / this.parts.length
       const r = 1.02 + 0.06 * Math.sin(t * 3 + i)
       const spin = a + t * 0.65
+      const route = this.afterIndex
       if (this.stage === 2) {
         const u = (i - 2) * 0.59
         o.position.set(Math.sin(u) * r, h * 0.8 + Math.cos(u) * 1.12, -0.94)
         o.rotation.set(0, spin, -u)
+        if (route === 1) {
+          o.position.set((i - 2) * .68, 1.98 + (i % 2) * beat * .49, -.83)
+          o.rotation.set(Math.PI / 2, .5 + u * .57, spin, 'YXZ')
+        } else if (route === 5) {
+          o.position.set(Math.sin(u) * 1.55, 2.64 + .68 * Math.cos(u + beat), -.89)
+          o.rotation.set(1.17 + beat * .21, -.46 + u * .45, spin, 'YXZ')
+        }
         if (i === 2) {
           // Carry the central facet around the head, then hold it on the sightline.
           const turn = f.prep
@@ -181,8 +298,34 @@ export class WardenView {
           this.glass.set(0, prism.z, Math.hypot(dx, dz))
           o.position.lerp(this.glass, turn)
           o.position.x -= 1.28 * Math.sin(Math.PI * turn)
-          o.rotation.y = T.MathUtils.lerp((a + this.clock * 0.65) % (2 * Math.PI), Math.PI + 0.32, turn)
+          if (route !== undefined) o.rotation.y += (f.rite.side * .68 - o.rotation.y) * turn
+          else o.rotation.y = T.MathUtils.lerp((a + this.clock * 0.65) % (2 * Math.PI), Math.PI + 0.32, turn)
         }
+      } else if (route === 0) {
+        const mark = (i + 1) * Math.PI / 5 + .32 * (1 - f.prep)
+        o.position.set(Math.sin(mark) * 1.32, .36 + .43 * f.prep + .13 * Math.sin(mark * 2), Math.cos(mark) * 1.32)
+        o.rotation.set(0, mark, (1 - f.prep) * .84)
+      } else if (route === 2) {
+        const vent = .5 * (1 + Math.cos(a - beat * 3.1))
+        const face = (i + 1) * Math.PI / 4 + .25 * (1 - f.prep)
+        o.position.set(Math.sin(face) * 1.38, .44 + vent * (.43 + beat * .33), Math.cos(face) * 1.38)
+        o.rotation.set(.31, face, .2 - .45 * vent)
+      } else if (route === 3) {
+        const lens = (i - 2.5) * (.28 + .095 * beat)
+        o.position.set(Math.sin(lens) * 1.61, h * .64 + Math.cos(lens) * 1.15, -.88)
+        o.rotation.set(.1, lens, -lens)
+      } else if (route === 4) {
+        const side = i % 2 ? -1 : 1
+        o.position.set(side * (1.45 - .3 * f.prep), 1.64 + side * Math.cos(beat * 2.51) * .83, i < 2 ? .49 : -.84)
+        o.rotation.set(.1, a, .65 * side * Math.sin(beat * 2.51))
+      } else if (route === 6) {
+        const mast = (i - 3.5) / 3.5
+        o.position.set(mast * 1.49, 1.46 + 1.08 * Math.abs(mast) + .32 * Math.sin(i - beat * 4), -.86 - .52 * Math.cos(mast * 2))
+        o.rotation.set(.14, a, -mast * .38)
+      } else if (route === 7) {
+        const lamp = (i - 3) * .53
+        o.position.set(Math.sin(lamp) * 1.56, 1.61 + .9 * Math.cos(lamp + beat), -Math.cos(lamp) * 1.36)
+        o.rotation.set(.13, lamp, .35 * Math.sin(i + beat * 2.6))
       } else if (this.stage === 3) {
         o.position.set(
           Math.cos(spin) * r,
@@ -229,7 +372,7 @@ export class WardenView {
       this.previous = undefined
       return
     }
-    if (this.stage !== f.stage) this.build(f.stage)
+    if (this.stage !== f.stage || this.afterIndex !== f.afterIndex) this.build(f)
     if (this.previous !== f) {
       this.fired = false
       this.shot = -1

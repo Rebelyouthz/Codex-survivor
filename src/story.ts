@@ -1,3 +1,5 @@
+import { afterStories } from './afterStory.ts'
+import { keepsakes, rescued } from './voyage.ts'
 import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
 import { etchEffect } from './etching.ts'
@@ -21,12 +23,13 @@ export const introSteps = [
 ] as const
 export { canReturn } from './return.ts'
 type Line = readonly [speaker: 'Sera' | 'Liv' | 'Inez' | 'Elias', text: string]
-export type Scene = { title: string; picture: number; action: string; lines: Line[] }
+export type Scene = { title: string; picture: number; action: string; lines: Line[]; vista?: number }
 function page(title: string, picture: number, action: string, ...lines: Line[]): Scene {
   return { title, picture, action, lines }
 }
 export const scenes: Record<string, Scene> = {
   ...campaignStories(),
+  ...afterStories(),
   'elias-call': page('FIELD SIGNAL / A second heartbeat', 5, 'Reach the hatch', [
     'Elias',
     'Wait. I can hear you through the glass. Stay by the hatch. The seal needs a second heartbeat.',
@@ -453,6 +456,11 @@ export function endingOptions(memories: readonly string[]) {
 }
 export function rewardsSince(before: ProgressionState, after: ProgressionState): Reward[] {
   const result: Reward[] = []
+  for (let index = rescued(before.campaign); index < rescued(after.campaign); index++) {
+    const [label, gain] = keepsakes[index]
+    result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythic',
+      detail: gain + (index === 0 ? ' Packed now.' : '') + ' Change keepsakes at Cabin → Home.' })
+  }
   const add = (key: string, label: string, amount: number, rarity?: string) => {
     if (amount > 0) result.push({ key, label, amount, rarity })
   }

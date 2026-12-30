@@ -349,7 +349,7 @@ function groundSpot(geometry: THREE.PlaneGeometry, x: number, z: number, reach: 
   }
 }
 
-function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>> {
+function* groundMesh(theme: Theme, random: () => number, grainType = groundOf(theme)): Work<THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>> {
   const camp = theme === themes.hideout
   const trail = theme === themes.salisbury
   const outside = trail || camp
@@ -435,7 +435,7 @@ function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.
   yield
   slopes(geometry)
   yield
-  const grain = detail(groundOf(theme))
+  const grain = detail(grainType)
   // A little over five metres to a picture, whatever the size of the place.
   grain.repeat.set(geometry.parameters.width / 5.3, geometry.parameters.height / 5.3)
   const mesh = new THREE.Mesh(
@@ -453,7 +453,8 @@ function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.
   return mesh
 }
 
-export type SurveyCover = Readonly<Pick<Scenery, 'x' | 'z' | 'kind' | 'radius'>>
+export type SurveyCover = Readonly<Pick<Scenery, 'x' | 'z' | 'kind' | 'radius'>> |
+  Readonly<{ kind: 'site'; x: number; z: number; radius: number; outline: number[]; crest: number[]; landmark: boolean }>
 type Scenery = {
   x: number
   z: number
@@ -524,6 +525,10 @@ function sceneryKey(x: number, z: number) {
 }
 
 type House = keyof typeof PLOTS | 'hearth'
+
+type Beacon = ReturnType<typeof routeBeacon> & {
+  place?: (x: number, z: number, progress: number, vent: boolean) => void
+}
 
 export class World {
   private root = new THREE.Group()
@@ -642,8 +647,9 @@ export class World {
   private motes?: THREE.ShaderMaterial
   private biome?: Biome
   private landmark?: ReturnType<typeof landmarks>
-  private beacon?: ReturnType<typeof routeBeacon>
-  private beacons = new Map<string, ReturnType<typeof routeBeacon>>()
+  private instrument?: typeof import('./afterSignals.ts').instrument
+  private beacon?: Beacon
+  private beacons = new Map<string, Beacon>()
   private readonly scenery = new Map<number, Scenery[]>()
   private readonly shakenTrees = new Set<Scenery>()
   private trunkMesh?: Grove
@@ -725,20 +731,29 @@ export class World {
     }
     return !this.work
   }
-  private *raise(name: Biome, seed = 1933, phase = 1, radius = CAMPAIGN_RADIUS, side = false): Work {
+  private *raise(
+    name: Biome, seed = 1933, phase = 1, radius = CAMPAIGN_RADIUS, side = false,
+    after?: { index: number; build: typeof import('./afterworld.ts').afterworld },
+  ): Work {
     const site = name === 'antarctica' && phase === 2 ? 'shaft' : name === 'desert' && phase === 3 ? 'pyramid' : name
     const settings = this.root.userData
-    if (site === settings.site && seed === settings.seed && radius === settings.radius) return
+    const voyage = after?.index, sector = after ? phase : undefined
+    if (site === settings.site && seed === settings.seed && radius === settings.radius &&
+        voyage === settings.voyage && sector === settings.sector && side === settings.side) return
     this.clear()
     yield
     this.biome = name
-    Object.assign(settings, { seed, site, radius })
-    const theme = themes[site]
-    const { cap, cover } = settledOn(theme)
+    Object.assign(settings, { seed, site, radius, voyage, sector, side })
+    // The following journey borrows physical surfaces, never the older
+    // floor plans, landmarks or lighting. The builder is lazy-loaded on entry.
+    const climate = after?.build.climate(after.index, phase)
+    const theme = climate ?? themes[site]
+    const { cap, cover } = climate ?? settledOn(theme)
     settled.tint.value.setHex(cap)
     settled.cover.value = cover
     settled.leaves = theme === themes.witchwood ? [0xb33a1c, 0xd2661f, 0xe09a34, 0x9a2a22] : undefined
     settled.living =
+      !!climate?.living ||
       theme === themes.witchwood ||
       theme === themes.salisbury ||
       theme === themes.hideout ||
@@ -769,16 +784,23 @@ export class World {
     this.rim = rim
     rim.position.set(13, 14, 17)
     yield
-    const ground = yield* groundMesh(theme, random)
+    const ground = yield* groundMesh(theme, random, groundOf(themes[site]))
     this.visibleGround = new GroundWindow(ground.geometry)
     const surface = surfaceFor(name)
-    weatherGround(ground.material, surface, this.wind, site)
+    weatherGround(ground.material, surface, this.wind, after ? undefined : site)
     if (site === 'hideout') this.lightLanes(ground)
     this.prints = new Footfalls(surface, this.wind)
     this.root.add(sunlight, sunlight.target, rim, ground, this.prints.mesh)
 
     yield
-    if (site === 'hideout') this.hideout(theme, random)
+    if (after) {
+      this.instrument = after.build.instrument
+      this.landmark = yield* after.build.assemble(after.index, phase, radius, seed, ground.geometry)
+      yield
+      this.clipStructures(this.landmark.group)
+      this.root.add(this.landmark.group)
+      this.visibleGround.registerLandmarks(this.landmark.group)
+    } else if (site === 'hideout') this.hideout(theme, random)
     else {
       if (!side) {
         this.landmark = landmarks(site, theme.glow, radius)
@@ -797,17 +819,19 @@ export class World {
       if (site !== 'salisbury' && site !== 'hollow' && site !== 'quarry' && !isle(site))
         yield* this.rockClusters(theme, random, site === 'antarctica' || site === 'shaft')
     }
-    const green = name === 'salisbury' || name === 'hideout' || name === 'witchwood'
-    if (green) yield* this.forest(theme, random, name === 'hideout')
-    if (green || !isle(name)) yield* this.groundCover(theme, random, green, ground.geometry)
+    if (!after) {
+      const green = name === 'salisbury' || name === 'hideout' || name === 'witchwood'
+      if (green) yield* this.forest(theme, random, name === 'hideout')
+      if (green || !isle(name)) yield* this.groundCover(theme, random, green, ground.geometry)
+    }
     yield
-    this.air(theme, random)
+    this.air(theme, random, themes[site])
     if (site === 'salisbury') this.rain(random)
     yield
     this.setupDebris()
     this.settleStones()
     yield
-    if (site !== 'hideout') this.dress(site, seed)
+    if (!after && site !== 'hideout') this.dress(site, seed)
     this.gatherLamps(this.root)
   }
 
@@ -823,34 +847,43 @@ export class World {
   private clipStructures(group: THREE.Group) {
     group.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return
+      if (object.material.userData.rushes) return bowing(object.material, this.wind)
       this.cutAway(object.material)
       if (object.material.userData.wears) weathered(object.material, object.material.userData.wears)
     })
   }
 
-  setRouteTarget(x: number, y: number, kind: string) {
-    const current = this.beacon?.group
-    if (current && this.beacons.get(kind) === this.beacon && current.position.x === x && current.position.z === y)
+  setRouteTarget(x: number, y: number, kind: string, progress = 0, retreat = false) {
+    const valid = this.biome !== 'hideout' && Number.isFinite(x) && Number.isFinite(y)
+    if (valid && this.beacon && this.beacons.get(kind) === this.beacon) {
+      // A tracking sight changes continuously while the instrument
+      // itself stays bolted to its surveyed point.
+      if (this.beacon.place) this.beacon.place(x, y, progress, retreat)
+      else this.beacon.group.position.set(x, 0, y)
       return
+    }
     if (this.beacon) this.beacon.group.visible = false
     this.beacon = undefined
-    if (this.biome === 'hideout' || !Number.isFinite(x) || !Number.isFinite(y)) return
-    if (kind !== 'rune' && kind !== 'ore' && kind !== 'relay' && kind !== 'passage') return
+    if (!valid) return
+    const { voyage, sector } = this.root.userData
+    if (kind !== 'rune' && kind !== 'ore' && kind !== 'relay' && kind !== 'passage' &&
+        !(this.instrument && voyage === 7 && sector === 3 && kind === 'nine')) return
     let beacon = this.beacons.get(kind)
     if (!beacon) {
-      beacon = routeBeacon(kind)
-      this.clipStructures(beacon.group)
+      beacon = this.instrument ? this.instrument(voyage, sector, kind) : routeBeacon(kind)
+      if (!beacon.place) this.clipStructures(beacon.group)
       this.beacons.set(kind, beacon)
       this.root.add(beacon.group)
       this.gatherLamps(beacon.group)
     }
     beacon.group.visible = true
-    beacon.group.position.set(x, 0, y)
+    if (beacon.place) beacon.place(x, y, progress, retreat)
+    else beacon.group.position.set(x, 0, y)
     this.beacon = beacon
   }
 
   setTrail(beat: TrailBeat) {
-    if (this.biome !== 'salisbury' || this.trail?.beat === beat) return
+    if (this.biome !== 'salisbury' || this.root.userData.voyage !== undefined || this.trail?.beat === beat) return
     if (!this.trail) {
       if (beat === 'off') return
       this.trail = new TrailView(randomStream(this.root.userData.seed + 19))
@@ -1086,6 +1119,8 @@ export class World {
       for (let cx = sceneryCell(x - room - 2); cx <= sceneryCell(x + room + 2); cx++)
         for (const prop of this.scenery.get(sceneryKey(cx, cz)) ?? [])
           if ((prop.x - x) ** 2 + (prop.z - z) ** 2 < (prop.radius + room) ** 2) return false
+    const surveyed = this.landmark?.group.userData.afterworldOpen
+    if (surveyed) return surveyed(x, z, room) as boolean
     // Use the court plan even offscreen, avoiding a ray through every masonry course.
     if (this.biome === 'gobekli' && this.landmark) return tepeSpace(x,z,room)
     // Gates, towers and other landmarks keep no list of their own: look down on the spot instead.
@@ -1268,6 +1303,7 @@ export class World {
     page: '' | 'names' | 'map' = '',
     letters = 0,
     homestead?: Homestead,
+    souvenir?: number,
   ) {
     if (this.biome !== 'hideout') return
     const stamp = page && page + (page === 'names' ? Number(surveyor) : letters)
@@ -1333,7 +1369,7 @@ export class World {
         this.construction.push(group)
       }
     }
-    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined)
+    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined, souvenir)
     // A reset or a different profile may omit buildings that used to stand.
     this.storedHouses.clear()
   }
@@ -1410,6 +1446,7 @@ export class World {
     this.pond = undefined
     this.landmark = this.beacon = undefined
     this.beacons.clear()
+    this.instrument = undefined
     this.sunlight = undefined
     this.construction = []
     this.buildingProgress = {}
@@ -1431,7 +1468,10 @@ export class World {
 
   /** Snapshot only for the paused map. A tree can occupy several collision cells. */
   surveyCover(radius: number): SurveyCover[] {
-    const entries: SurveyCover[] = []
+    const plans: readonly SurveyCover[] | undefined = this.landmark?.group.userData.afterworldSites?.(
+      (child: THREE.Object3D) => this.visibleGround?.landmarkSource(child) ?? child,
+    )
+    const entries: SurveyCover[] = plans?.filter(p => p.x ** 2 + p.z ** 2 <= radius ** 2) ?? []
     for (const [cell, bucket] of this.scenery) {
       for (const prop of bucket) {
         if (prop.health <= 0 || prop.x ** 2 + prop.z ** 2 > radius ** 2) continue
@@ -2612,11 +2652,11 @@ export class World {
     this.root.add(lines)
   }
 
-  private air(theme: Theme, random: () => number) {
-    const snow = theme === themes.antarctica || theme === themes.shaft
-    const sand = theme === themes.desert || theme === themes.gobekli
+  private air(theme: Theme, random: () => number, weather: Theme) {
+    const snow = weather === themes.antarctica || weather === themes.shaft
+    const sand = weather === themes.desert || weather === themes.gobekli
     // Bubbles in the church, sparks in the hall.
-    const rising = theme === themes.abbey || theme === themes.blakulla
+    const rising = weather === themes.abbey || weather === themes.blakulla
     const count = theme === themes.hideout ? 126 : snow ? 1560 : sand ? 890 : 544
     const parameters = new Float32Array(count * 3)
     const points = new Float32Array(count * 3)

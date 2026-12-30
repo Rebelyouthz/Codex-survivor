@@ -1,3 +1,5 @@
+import { bookTitle, carried, crossingThreat, keepsakes, page as blankPage, pageRecord, rescued, voyageIndex } from './voyage.ts'
+import { sites, voyageSites } from './voyageSites.ts'
 import { activeHome } from './homestead.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
@@ -65,7 +67,7 @@ import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
 import { type CardChoice } from './combat.ts'
-import { wardenHints, wardenNames } from './wardens.ts'
+import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { Crossing, RESERVE } from './crossing.ts'
 import {
@@ -379,7 +381,9 @@ async function prepareChapter(run: CombatSim, move: number) {
     ringView ??= new RingView(scene, false, finishCue)
     ringView.prepare()
   }
-  if (run.route && run.stage === HOST_STAGE) await actors.prepareHost()
+  if (run.keeper) {
+    if (run.phase > 1) actors.creatures.prepare(run.keeper.body)
+  } else if (run.route && run.stage === HOST_STAGE) await actors.prepareHost()
 }
 
 function warmScene() {
@@ -1021,7 +1025,7 @@ function updateMission() {
 function refreshBuildings(): void {
   const state = progression.state
   campBearing.layout(state.buildings, state.hero.level >= artifactGate)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead)
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign))
 }
 
 function refreshCamp(): void {
@@ -1159,7 +1163,23 @@ function campChest(title: string, goods: Reward[], scene: Scene, done: () => voi
 
 /** Three sheets of four paintings each. */
 const SHEETS = ['early', 'later', 'fourth']
-function panelArt(picture: number) {
+// A log page and its five thumbnails reuse one decoded landscape. A
+// missing illustration must never hold up a scene or the return to camp.
+const chartPlates: string[] = []
+function paintLog() {
+  const targets = modalContent.querySelectorAll<HTMLElement>('[data-log-plate]')
+  if (!targets.length) return
+  void import('./afterVistas.ts').then(({afterVista}) => {
+    for (const target of targets) {
+      if (!target.isConnected) continue
+      const index = Number(target.dataset.logPlate)
+      const image = chartPlates[index] ??= 'url("data:image/svg+xml,' + encodeURIComponent(afterVista(index)) + '")'
+      target.style.backgroundImage = image
+    }
+  }).catch(() => undefined)
+}
+function panelArt(picture: number, vista?: number) {
+  if (vista !== undefined) return '<div class="scene-art" aria-hidden="true" data-log-plate="' + vista + '"></div>'
   return (
     '<div aria-hidden="true" class="scene-art ' + SHEETS[picture >> 2] + '" style="--row:' + (picture % 4) + '"></div>'
   )
@@ -1186,7 +1206,7 @@ function playScene(key: string, done: () => void = closeModal, replay = false) {
     }
     showModal(
       'story',
-      panelArt(scene.picture) +
+      panelArt(scene.picture, scene.vista) +
         '<article><div class="scene-name"><div class="talker ' +
         speaker.toLowerCase() +
         (key.endsWith('-boss') ? ' danger' : key.endsWith('-entry') ? ' resolve' : '') +
@@ -1202,6 +1222,7 @@ function playScene(key: string, done: () => void = closeModal, replay = false) {
         (last ? (replay ? 'Back' : scene.action) : 'Continue') +
         ' <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="2"><path d="M2 14 13 3M4 3h9v9"/></svg></button></div></article>',
     )
+    if (scene.vista !== undefined) paintLog()
     audio.voice(speaker, text)
     const next = scene.lines[current + 1]
     if (next) audio.warmVoice(...next)
@@ -1213,30 +1234,37 @@ function sceneName(key: string) {
   const [chapter, ...name] = scenes[key].title.split(' / ')
   return name.length ? `<small>${chapter}</small><b>${name.join(' / ')}</b>` : `<b>${chapter}</b>`
 }
-function memoryBook() {
-  const keys = progression.state.memories.filter((key) => Object.hasOwn(scenes, key))
-  const clues = keys.filter((k) => k.endsWith('-shard')).length
+type Shelf = 'original' | 'soundings' | 'eclipse'
+let lastShelf: Shelf = 'original'
+function memoryBook(shelf?: Shelf) {
+  const entries = progression.state.memories.filter((key) => Object.hasOwn(scenes, key))
+  const shelfFor = (key: string) => key.startsWith('eclipse-') ? 'eclipse' : key.startsWith('soundings-') ? 'soundings' : 'original'
+  const chosen = shelf ?? shelfFor(entries[entries.length-1] ?? '')
+  lastShelf = chosen
+  const keys = entries.filter(key => shelfFor(key) === chosen)
+  const clues = entries.filter((k) => k.endsWith('-shard')).length
+  const shelves = (['original','soundings','eclipse'] as const).filter(book => entries.some(key => shelfFor(key) === book))
+  const tabs = shelves.length > 1 ? '<nav class="archive-shelves" aria-label="Story collections">' +
+    shelves.map(book => '<button data-shelf="' + book + '" aria-pressed="' + (book === chosen) + '">' +
+      (book === 'original' ? 'Meridian' : bookTitle[book]) + '</button>').join('') + '</nav>' : ''
+  const note = chosen === 'original' ? clues + ' of 4 notes · Break the purple Echo Shard in sector two of each map.'
+    : keys.length + ' / 20 recordings · Five memories per crossing.'
   showModal(
     'archive',
-    '<span class="kicker">MERIDIAN / ANCHOR ARCHIVE</span><h2 id="modal-heading">Memory Archive</h2><p>' +
-      clues +
-      ' of 4 notes · Break the purple Echo Shard in sector two of each map.</p><div class="memory-list">' +
-      keys
-        .map(
-          (key) =>
-            '<button data-memory="' +
-            key +
-            '"><i class="memory-shot ' +
-            SHEETS[scenes[key].picture >> 2] +
-            '" style="--row:' +
-            (scenes[key].picture % 4) +
-            '" aria-hidden="true"></i><span>' +
+    '<span class="kicker">MERIDIAN / ANCHOR ARCHIVE</span><h2 id="modal-heading">Memory Archive</h2>' + tabs +
+    '<p>' + note + '</p><div class="memory-list">' +
+      keys.map(key => {
+        const { picture, vista } = scenes[key]
+        const art = vista === undefined
+          ? SHEETS[picture >> 2] + '" style="--row:' + picture % 4
+          : 'route" data-log-plate="' + vista
+        return '<button data-memory="' + key + '"><i class="memory-shot ' + art + '" aria-hidden="true"></i><span>' +
             sceneName(key) +
-            '</span><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="#ffd28c" stroke-width="2" aria-hidden="true"><path d="M5 15 15 5M5 5H15V15"/></svg></button>',
-        )
-        .join('') +
+            '</span><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="#ffd28c" stroke-width="2" aria-hidden="true"><path d="M5 15 15 5M4 3h9v9"/></svg></button>'
+      }).join('') +
       '</div><div class="modal-actions"><button class="primary" data-action="close">Back</button></div>',
   )
+  if (chosen !== 'original') paintLog()
 }
 function trader() {
   const gold = progression.state.coins
@@ -2219,9 +2247,45 @@ function pathControls(target: HTMLButtonElement) {
   }
 }
 
+let voyageBuilder: typeof import('./afterworld.ts').afterworld | undefined
+const missionFor = (run: CombatSim) => run.afterIndex === undefined ? missions[run.stage - 1] : sites[run.afterIndex]
+function settingFor(run: CombatSim) {
+  if (run.afterIndex === undefined) return
+  if (!voyageBuilder) throw Error('Missing voyage scenery')
+  return { index: run.afterIndex, build: voyageBuilder }
+}
+
+// The scenery pack should never burden a new game. No provisions, run
+// receipt or save changes until the pack is ready and the trip is current.
+async function prepareVoyage(stage: number) {
+  const { voyage, hero } = progression.state.campaign
+  if (!voyage) return
+  const screenAtStart = screen
+  showModal('voyage-prepare', '<span class="kicker">' + bookTitle[voyage] +
+    '</span><h2 id="modal-heading">Charting the route…</h2><p role="status">Preparing ' +
+    voyageSites(progression.state.campaign)![stage - 1].location + '</p><div class="modal-actions"><button data-action="close">Cancel</button></div>')
+  const heading = modalContent.querySelector('#modal-heading')
+  const current = () => heading?.isConnected && modalKind === 'voyage-prepare' && screenAtStart === screen &&
+    stage === selectedStage && progression.state.campaign.voyage === voyage && progression.state.campaign.hero === hero
+  try {
+    voyageBuilder = (await import('./afterworld.ts')).afterworld
+  } catch {
+    if (current()) {
+      showModal('voyage-prepare', '<h2 id="modal-heading">Could not load this route</h2><p>Check your connection. Your pack is still full.</p><div class="modal-actions"><button data-action="close">Back</button><button class="primary" data-action="start">Try again</button></div>')
+    }
+    return
+  }
+  if (current()) startRun()
+}
+
 function startRun(endless = false, short = false, perimeter = false, trail = false, trailTier = 0): void {
   const route = !trail && !perimeter && !short && !endless
-  if (route && selectedStage > chapterLimit(progression.state.campaign)) return
+  if (route && (!Number.isInteger(selectedStage) || selectedStage < 1 || selectedStage > chapterLimit(progression.state.campaign))) return
+  if (route && progression.state.campaign.voyage && !voyageBuilder) {
+    audio.start()
+    void prepareVoyage(selectedStage)
+    return
+  }
   if (trail && (!progression.pathOpen(selectedStage) || progression.state.paths.pending)) return
   const attempt = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random()
   if (trail && !progression.beginPath(selectedStage, attempt, trailTier)) return
@@ -2293,9 +2357,9 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
     wardenFinales: route && !trial,
-    preparationBlocked: !prepared(profile),
+    preparationBlocked: !profile.campaign.voyage && !prepared(profile),
     ringbreaker: route && !trial && selectedStage === 1,
-    stage: perimeter ? 1 : selectedStage,
+    stage: perimeter || short ? 1 : selectedStage,
     threat: route ? threatOf(selectedStage) : 0,
     seed,
     endless,
@@ -2334,7 +2398,9 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   document.body.classList.toggle('special-locked', !sim.canSpecial)
   // Freeze the personal best this run chases, so the HUD can celebrate passing it.
   const mode = recordMode(sim)
-  chase = mode ? { ...progression.state.records[mode] } : undefined
+  chase = mode
+    ? { ...(sim.sounding ? pageRecord(profile.campaign, sim.stage) ?? blankPage() : profile.records[mode]) }
+    : undefined
   chased = { time: false, score: false }
   element('score').classList.remove('record')
   element('phase').classList.remove('record')
@@ -2360,7 +2426,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   renderedPhase = 0
   changePhase()
   // The stairs of the first map are a scene of their own. Have it ready long before the first descent.
-  if (sim.route && sim.stage === 1 && !descent && !calmMotion.matches) {
+  if (sim.route && !sim.sounding && sim.stage === 1 && !descent && !calmMotion.matches) {
     descent = new Descent()
     void buildShaders(renderer, descent.scene, descent.camera, descent.scene).catch(() => undefined)
   }
@@ -2419,7 +2485,7 @@ function furnishSector(active: CombatSim) {
   rescuePod = undefined
   if (active.inEnclosures) tepeDeposits(field.nodes)
   trackRescue = false
-  if (active.stage === 2 && active.phase === 1 && active.route && !progression.state.memories.includes('elias-free')) {
+  if (!active.sounding && active.stage === 2 && active.phase === 1 && active.route && !progression.state.memories.includes('elias-free')) {
     for (let i = 0; i < 36; i++) {
       const angle = i * 2.4
       const x = Math.cos(angle) * (9 + (i % 7)),
@@ -2450,7 +2516,7 @@ function changePhase(): void {
   surveyBook.focus = undefined
   if (renderedPhase > 0) gauge.checkpoint({ ...gaugeScene(), phase: renderedPhase })
   renderedPhase = sim.phase
-  const mission = missions[sim.stage - 1]
+  const mission = missionFor(sim)
   const biome = mission.biomes[renderedPhase - 1]
   if (sim.passage) {
     const place = sim.passage.archive ? 'Hidden vault' : paths[sim.stage - 1].title
@@ -2475,7 +2541,7 @@ function changePhase(): void {
     return
   }
   if (sim.route && renderedPhase > 1) {
-    way.begin(sim.stage === 1 && !calmMotion.matches ? descentDuration : 0)
+    way.begin(!sim.sounding && sim.stage === 1 && !calmMotion.matches ? descentDuration : 0)
     element('crossing').className = way.stairs ? 'shaft' : ''
     if (way.stairs) {
       descent ??= new Descent()
@@ -2493,7 +2559,7 @@ function changePhase(): void {
       (renderedPhase - 1) +
       '  /  02</small><h2>' +
       mission.places[renderedPhase - 1] +
-      '</h2><p>+16 HP up to max · +1 essence · ammo</p><p class="crossing-wait" hidden></p></div>'
+      '</h2><p>+' + sim.arrivalHeal + ' HP up to max · +1 essence · ammo</p><p class="crossing-wait" hidden></p></div>'
     if (way.stairs) {
       const skip = document.createElement('button')
       skip.type = 'button'
@@ -2511,7 +2577,7 @@ function changePhase(): void {
     audio.reward()
     audio.impact('fall')
   } else if (biome) {
-    travelTo(biome, seed, renderedPhase, sim.arenaRadius)
+    travelTo(biome, seed, renderedPhase, sim.arenaRadius, false, settingFor(sim))
     coverPlace(sim.endless ? 'ENDLESS' : 'SECTOR 01', mission.places[renderedPhase - 1]!)
     furnishSector(sim)
   }
@@ -2541,7 +2607,7 @@ function advancePassage(active: CombatSim, dt: number) {
       actors.clear()
       moves++
       settling = 'raising'
-      world.approach(missions[active.stage - 1].biomes[renderedPhase - 1], seed, renderedPhase, active.arenaRadius)
+      world.approach(missionFor(active).biomes[renderedPhase - 1], seed, renderedPhase, active.arenaRadius, false, settingFor(active))
     }
     // A few milliseconds in every picture. Behind the shut cover there is nothing else to draw.
     const from = performance.now()
@@ -2743,7 +2809,9 @@ function updateHud(): void {
     world.setRouteTarget(
       objective?.x ?? 0,
       objective?.y ?? 0,
-      sim.guardian?.foe ? 'off' : (objective?.kind ?? 'off'),
+      sim.guardian?.foe ? 'off' : sim.onBoard ? 'nine' : (objective?.kind ?? 'off'),
+      objective ? objective.progress / objective.target : 0,
+      sim.sounding?.steppingOut,
     )
   let kind =
     objective?.kind === 'ore'
@@ -2780,7 +2848,7 @@ function updateHud(): void {
       'boss-name',
       boss === sim.guardian?.foe
         ? 'Ringbreaker'
-        : wardenNames[sim.stage - 1]!,
+        : sim.wardenName,
     )
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
@@ -2796,15 +2864,15 @@ function updateHud(): void {
       ? boss.warden
         ? boss.warden.hint(boss)
         : sim.host.opportunity ? 'Strike now · Speed up special'
-        : wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
+        : (sim.keeper?.hints ?? wardenHints[sim.stage - 1])[sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
     const dy = objective.y - player.y
     const distance = Math.hypot(dx, dy)
     guide =
-      distance < 1.75
-        ? 'Stay inside the ring'
+      distance <= 1.75 || sim.sounding?.steppingOut
+        ? sim.sounding?.instruction(objective, sim.tick) ?? 'Stay inside the ring'
         : compassNames[Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8] + ' · ' + Math.ceil(distance) + ' m'
   }
   if (sim.guardian?.foe) {
@@ -2819,6 +2887,8 @@ function updateHud(): void {
     } else if (sim.guardian.mode !== 'dead') goal = 'Approach the sealed stairs'
     else guide = 'Follow the arrow · stand on the stairs'
   }
+  if (sim.sounding && objective && !boss)
+    kind = sim.onBoard ? 'RESCUE NINE' : 'SIGNALS · ' + sim.sounding.signals + ' / 3'
   if (sim.gatesCleared && !boss) {
     kind = "WARDEN'S SEAL"
     goal = 'Defeat ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal
@@ -2904,7 +2974,7 @@ function updateHud(): void {
       : (boss ?? fires?.current ?? objective)
   const side = element('echo-track')
   const echo =
-    sim.route &&
+    sim.route && !sim.sounding &&
     sim.phase === 2 &&
     !hiddenUntilReady &&
     !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
@@ -3141,7 +3211,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     level,
     depth: sim.depth,
   }
-  const broken = summary ? improvedRecords(previousState.records[summary.mode], summary, outcome === 'victory') : []
+  const previousBest = sim.sounding ? pageRecord(previousState.campaign, stage) ?? blankPage() : summary && previousState.records[summary.mode]
+  const broken = summary && previousBest ? improvedRecords(previousBest, summary, outcome === 'victory') : []
   const kills = sim.kills
   const chain = sim.bestChain
   const perimeter = sim.perimeter
@@ -3154,7 +3225,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     ? 'Chalk Quarry'
     : endless
       ? 'Depth ' + sim.depth
-      : missions[stage - 1].places[Math.min(2, sim.phase - 1)]
+      : missionFor(sim).places[Math.min(2, sim.phase - 1)]
   const build = trayEntries(sim, true).filter((entry) => entry.rank > 0 || sim!.loadout.includes(entry.id as WeaponId))
   const firstReturn = !canReturn(previousState)
   const journey = !trial && !endless && !perimeter && sim.route
@@ -3171,7 +3242,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   }
   try {
     const granted = progression.finishRun({
-      id: runId, activity, safeReturn,
+      id: runId, activity, safeReturn, passage: journey ? sim.sounding?.receipt : undefined,
       defeatMove: journey ? move : undefined,
       powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
       fieldGoal: sim.objectives.some((goal) => goal.complete),
@@ -3265,8 +3336,17 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       const card = deckCard(id)!
       gates.push([id, card.title, card.description + ' From now on it can turn up when you level up.'])
     }
-    const risen = progression.state.threat[stage - 1]! > previousState.threat[stage - 1]!
-    if (risen) threatPick[stage - 1] = undefined
+    const openThreat = availableThreat(stage)
+    const risen = openThreat > crossingThreat(previousState.campaign, stage, previousState.threat[stage - 1])
+    if (risen) threatPick[dialOf(stage)] = undefined
+    const saved = rescued(progression.state.campaign)
+    if (previousState.campaign.cleared.liv < 4 && progression.state.campaign.cleared.liv === 4)
+      gates.push(['voyage-0', 'The Lost Hours · Hard', 'A rescue boat is calling from a missing minute. In Expedition, choose The Lost Hours. All three travellers share the ship’s log.'])
+    if (rescued(previousState.campaign) < saved) {
+      if (saved === 1) gates.push(['voyage-0', 'Keepsakes', 'Your compass is packed. Bring one keepsake on a campaign. Change it in the Cabin under Home.'])
+      if (saved === 4) gates.push(['voyage-4', 'Nine Lives · Eclipse', 'The rescue signal has crossed the flood line. Choose Nine Lives in Expedition for the last four crossings.'])
+      if (saved === 8) gates.push(['voyage-7', 'Everyone accounted for', 'Nine is home. Take the lifebuoy from your Cabin or return to an earlier crossing and beat your best time.'])
+    }
     if (risen && previousState.threat.every((level) => !level))
       gates.push([
         'threat',
@@ -3344,7 +3424,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       notes: [
         ...(medals.length ? ['Challenges · ' + (medals.length === 1 ? medals[0].title : medals.length + ' new medals') + ' · Claim in Camp'] : []),
         ...(safeReturn && !previousState.blueprints.includes('pistol') ? ['Safe return · Pistol + 1 skill point'] : []),
-        ...(journey && !prepared(progression.state) ? [readinessLines()[progression.state.preparation.hero ? 1 : 0]] : []),
+        ...(journey && !previousState.campaign.voyage && !prepared(progression.state) ? [readinessLines()[progression.state.preparation.hero ? 1 : 0]] : []),
         ...(journey && progression.state.workshop.sorties === previousState.workshop.sorties
           ? [returnHint(progression.state.workshop)] : []),
         ...(!recorded && storage.status !== 'saved' ? ['Save pending · Keep this window open'] : []),
@@ -3360,7 +3440,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
                 (after.level - before.level > 1 ? 's' : ''),
             ]
           : []),
-        ...(risen ? [threatName(progression.state.threat[stage - 1]!) + ' open'] : []),
+        ...(risen ? [threatName(openThreat) + ' open'] : []),
         ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
         ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
       ],
@@ -3415,7 +3495,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   }
   if (journey && finalOutcome === 'victory')
     playScene(campaignScene(previousState.campaign, chapterKey(stage, 'won')), () => {
-      if (stage === 3 && previousState.campaign.hero === 'liv') showEnding(showLoot)
+      if (stage === 3 && !previousState.campaign.voyage && previousState.campaign.hero === 'liv') showEnding(showLoot)
       else showLoot()
     })
   else if (finalOutcome === 'death' && !progression.state.memories.includes('anchor')) playScene('anchor', showLoot)
@@ -3616,7 +3696,7 @@ function showJournal(page: JournalPage = 'Map') {
   const active = sim
   const rescue = eliasObjective(progression, active, rescuePod)
   const echo =
-    active.route && active.phase === 2 && !progression.state.memories.includes(chapterKey(active.stage, 'shard'))
+    active.route && !active.sounding && active.phase === 2 && !progression.state.memories.includes(chapterKey(active.stage, 'shard'))
       ? field.nodes.find((n) => n.kind === 'essence' && !n.cooldown)
       : undefined
   const tabs = pages.map((tab) => `<button data-log="${tab}" aria-pressed="${page === tab}">${tab}</button>`).join('')
@@ -4073,13 +4153,19 @@ function endlessCard(): string {
 
 /** The threat each map is fought at next: the highest one open, until the player picks another. */
 const threatPick: (number | undefined)[] = []
+const dialOf = (stage: number) => {
+  const index = voyageIndex(progression.state.campaign, stage)
+  return index === undefined ? stage - 1 : missions.length + index
+}
+const availableThreat = (stage: number) =>
+  crossingThreat(progression.state.campaign, stage, progression.state.threat[stage - 1] ?? 0)
 const threatOf = (stage: number) => {
-  const open = progression.state.threat[stage - 1] ?? 0
-  return Math.min(threatPick[stage - 1] ?? open, open)
+  const open = availableThreat(stage)
+  return Math.min(threatPick[dialOf(stage)] ?? open, open)
 }
 
 function threatRow(stage: number): string {
-  const open = progression.state.threat[stage - 1] ?? 0
+  const open = availableThreat(stage)
   if (!open) return ''
   const level = threatOf(stage)
   const step = (by: number, label: string, sign: string) =>
@@ -4090,7 +4176,7 @@ function threatRow(stage: number): string {
     '" aria-label="' +
     label +
     ' threat, ' +
-    missions[stage - 1].title +
+    (voyageSites(progression.state.campaign) ?? missions)[stage - 1].title +
     '"' +
     (level + by < 0 || level + by > open ? ' disabled' : '') +
     '>' +
@@ -4116,7 +4202,7 @@ function threatRow(stage: number): string {
 function stepThreat(button: HTMLButtonElement): void {
   const stage = Number(button.dataset.threatStage)
   const by = Number(button.dataset.threat)
-  threatPick[stage - 1] = Math.max(0, threatOf(stage) + by)
+  threatPick[dialOf(stage)] = Math.max(0, threatOf(stage) + by)
   const row = button.closest('.threat-row')!
   const fresh = document.createElement('div')
   fresh.innerHTML = threatRow(stage)
@@ -4135,6 +4221,7 @@ function provisionRow(): string {
   if (!progression.buildInfo('home').completed) return ''
   const packed = affordable(state.workshop.packed, state.resources)
   const home = activeHome(state.homestead)
+  const souvenir = carried(state.campaign)
   return (
     '<section class="provisions" aria-label="Pack for the trip"><header><b>Pack for the trip</b><small><span id="pack-count">' +
     packed.length +
@@ -4159,7 +4246,8 @@ function provisionRow(): string {
         '</span></button>'
       )
     }).join('') +
-    '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') + '</section>'
+    '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') +
+    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + keepsakes[souvenir][0] + ' · ' + keepsakes[souvenir][1] + '</div>') + '</section>'
   )
 }
 /** Only the marks change, so the thumb and the focus stay where they are. */
@@ -4186,7 +4274,7 @@ function titleRunSelector(): void {
   const campaign = progression.state.campaign
   const alternate = campaign.hard || campaign.hero !== 'liv'
   const list =
-    missions
+    (voyageSites(campaign) ?? missions)
       .map((mission, index) => {
         const locked = index + 1 > chapterLimit(campaign)
         const fastest = records[('map' + (index + 1)) as RecordMode].time
@@ -4201,16 +4289,16 @@ function titleRunSelector(): void {
           (locked ? 'LOCKED' : alternate ? index < chapterCount(campaign) ? 'COMPLETE' : 'NEXT CHAPTER'
             : fastest ? 'BEST ' + formatTime(fastest) : '8 MIN') +
           '</small><strong>' +
-          mission.title +
+          (locked && campaign.voyage ? 'Crossing ' + (index + 1) : mission.title) +
           '</strong><span>' +
-          mission.location +
+          (locked && campaign.voyage ? 'Finish crossing ' + index : mission.location) +
           '</span></button>' +
           (locked ? '' : threatRow(index + 1)) +
           '</div>'
         )
       })
       .join('') +
-    (progression.gizaUnlocked?'<div class="mission"><button class="upgrade-card" data-action="pyramid"><small>05 · GIZA</small><strong>The Sun Gate</strong><span>Follow the last transmission into the buried vault.</span></button></div>':'') +
+    (!campaign.voyage && progression.gizaUnlocked?'<div class="mission"><button class="upgrade-card" data-action="pyramid"><small>05 · GIZA</small><strong>The Sun Gate</strong><span>Follow the last transmission into the buried vault.</span></button></div>':'') +
     '<div class="mission">' +
     endlessCard() +
     '</div>'
@@ -4219,9 +4307,8 @@ function titleRunSelector(): void {
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div data-campaign></div>' + readinessPanel(true) + '<div class="cards">' +
       list +
       '</div>' +
-      pathLinks(progression) +
-      epilogueEntry(progression) +
-      (progression.gizaUnlocked
+      (campaign.voyage ? '' : pathLinks(progression) + epilogueEntry(progression)) +
+      (!campaign.voyage && progression.gizaUnlocked
         ? '<section class="path-choices"><button data-path="survey">Giza · Survey records · ' +
           surveyRecords.filter((id) => progression.hasFinding(id)).length +
           '/3</button></section>'
@@ -4306,8 +4393,12 @@ document.addEventListener('click', async (event) => {
     showJournal(target.dataset.log as JournalPage)
     return
   }
+  if (modalKind === 'archive' && target.dataset.shelf) {
+    memoryBook(target.dataset.shelf as Shelf)
+    return
+  }
   if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
-    playScene(target.dataset.memory, modalKind === 'logbook' ? () => showJournal('Storyline') : memoryBook, true)
+    playScene(target.dataset.memory, modalKind === 'logbook' ? () => showJournal('Storyline') : () => memoryBook(lastShelf), true)
     return
   }
   if (
@@ -4555,7 +4646,6 @@ document.addEventListener('click', async (event) => {
       break
     case 'trial':
       if (!canReturn(progression.state)) break
-      selectedStage = 1
       startRun(false, true)
       break
     case 'hideout':
@@ -4924,7 +5014,7 @@ function feltBlow(n: FieldNode, how: 'shaken' | 'broken') {
 /** The first shard of the middle sector holds a memory. It is told when the step is over. */
 function tellShard() {
   shardFound = false
-  if (!sim?.route || progression.state.memories.includes(chapterKey(sim.stage, 'shard'))) return
+  if (!sim?.route || sim.sounding || progression.state.memories.includes(chapterKey(sim.stage, 'shard'))) return
   const { stage } = sim
   trackEcho = false
   audio.reward()
@@ -5060,7 +5150,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (!modalKind && sim && updateRescue(sim, p, dt)) return true
   // The door is still the next quest during the duel, but it cannot be
   // used yet. Never prompt Liv to stand still under an incoming strike.
-  const duelling = !!(sim?.guardian?.foe || sim?.bossSpawned)
+  const duelling = !sim?.onBoard && !!(sim?.guardian?.foe || sim?.bossSpawned)
   const aim = duelling ? undefined : sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
@@ -5320,7 +5410,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     const waiting = aim.id === 'door1' && sim?.guardian && !sim.ringBodyReady
     changeText('work-title', relay ? 'Return relay' : aim.label)
     changeText('work-info', relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies'
-      : waiting ? 'Loading Ringbreaker…' : 'Stay in the ring · hands free')
+      : waiting ? 'Loading Ringbreaker…' : sim?.sounding?.instruction(aim, sim.tick) ?? 'Stay in the ring · hands free')
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
@@ -5482,7 +5572,8 @@ function pointToGoal(p: Location, seconds: number) {
   const inVillage = screen === 'camp' && sim?.perimeter
   const t = (inVillage ? surveyBook.focus?.anchor : screen === 'run' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
-  const reached = t && inVillage ? atCampGoal(p, t) : distance < 1.65
+  const reached = t && inVillage ? atCampGoal(p, t)
+    : distance < 1.65 || (!!sim?.sounding?.steppingOut && t === sim.activeObjective)
   const hidden =
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || reached || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
@@ -5617,7 +5708,7 @@ function toolPose(p: Location) {
     )
   } else if (sim) {
     const vein = sim.objectives[1]
-    if (vein && !vein.complete && vein.progress > 0 && Math.hypot(p.x - vein.x, p.y - vein.y) < 1.75 && miningVein)
+    if (!sim.sounding && vein && !vein.complete && vein.progress > 0 && Math.hypot(p.x - vein.x, p.y - vein.y) < 1.75 && miningVein)
       actors.work('pick', Math.atan2(vein.x - p.x, vein.y - p.y), vein.progress / 24)
   }
 }
@@ -6251,17 +6342,17 @@ function frame(now: number): void {
       ? 'salisbury'
       : screen === 'camp'
         ? 'hideout'
-        : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
+        : (sim ? missionFor(sim) : missions[selectedStage - 1]).biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
   if (sim && now >= nextMix) {
     nextMix = now + 250
     combatMix = pressure(awake(sim.enemies), sim.projectileCount, sim.combo)
   }
   const mapTrack =
-    sim?.route && sim.phase === 1 && sim.stage === 1
+    sim?.route && !sim.sounding && sim.phase === 1 && sim.stage === 1
       ? 'chalk-hunt'
-      : sim?.route && sim.stage === 2 && sim.phase === 2
+      : sim?.route && !sim.sounding && sim.stage === 2 && sim.phase === 2
         ? 'glass-engine'
-        : (mapThemes[selectedStage - 1] ?? mapThemes[0])
+        : (mapThemes[(sim?.stage ?? selectedStage) - 1] ?? mapThemes[0])
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'

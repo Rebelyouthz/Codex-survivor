@@ -1,7 +1,10 @@
-import { HEROES, campaignLabel, chamberPercent, chapterCount, heroNames, pulseDamage, storyNames, type CampaignHero } from './campaign.ts'
+import { HEROES, campaignLabel, chamberPercent, chapterCount, chapterLimit, eclipseDamage, eclipsePace, hardDamage, hardPace, heroNames, pulseDamage, storyNames, type Campaign, type CampaignHero } from './campaign.ts'
 import type { Progression } from './progression.ts'
+import { bookDifficulty, bookOpen, books, bookTitle, isBook, voyageIndex, type Book } from './voyage.ts'
+import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 import './campaignPicker.css'
+import './voyagePicker.css'
 
 const opening = {
   liv: 'Nine minutes away from her daughter cost Liv a lifetime. Follow Sera’s signal into the chalk.',
@@ -17,16 +20,55 @@ function gift(hero: CampaignHero, marks: number) {
   }
 }
 
-export function openCampaign(profile: Progression, changed: () => void) {
-  if (profile.state.campaign.cleared.liv !== 4 || document.querySelector('.chronicle-picker[open]')) return
+function danger(book: Book | undefined, hard: boolean) {
+  if (!book && !hard) return 'Play four chapters in order. Hard keeps its own progress.'
+  const eclipse = book === 'eclipse'
+  const speed = Math.round((eclipse ? eclipsePace : hardPace) * 100) - 100
+  const damage = Math.round((eclipse ? eclipseDamage : hardDamage) * 100) - 100
+  return (eclipse ? 'Eclipse' : 'Hard') + ' · Enemy speed +' + speed + '%, damage +' + damage + '% before Threat.'
+}
+
+// Treat previews as drafts. A hero switch changes the original chapter
+// list, but all three travellers read from the same ship's log.
+export function previewRoute(active: Campaign, hero: CampaignHero, hard: boolean, book?: Book) {
+  if (active.cleared.liv !== 4 || (book && !bookOpen(active, book))) return
+  const draft: Campaign = { ...active, hero, hard: !!book || hard, voyage: book }
+  const done = chapterCount(draft)
+  const stage = chapterLimit(draft)
+  const index = voyageIndex(draft, stage)
+  const place = index === undefined ? missions[stage - 1] : sites[index]
+  return {
+    done, stage, index,
+    current: active.hero === hero && active.hard === draft.hard && active.voyage === book,
+    label: campaignLabel(draft),
+    title: index === undefined ? storyNames[hero] : sites[index].title,
+    intro: index === undefined ? opening[hero] : sites[index].lead,
+    next: (done === 4 ? 'Complete · ' : 'Next · 0' + stage + ' / 04 · ') + place.location.split(' · ')[0],
+  }
+}
+
+export function openCampaign(
+  profile: Progression,
+  changed: () => void,
+  showPlate: (host: HTMLElement, index?: number) => void,
+) {
   const active = profile.state.campaign
-  let { hero, hard } = active
+  if (active.cleared.liv !== 4 || document.querySelector('.chronicle-picker[open]')) return
+  let { hero, voyage } = active
+  // Return to Story by default when switching back from a ship's log.
+  let hard = active.hard && !voyage
   const box = document.createElement('dialog')
   box.className = 'chronicle-picker'
   box.setAttribute('aria-labelledby', 'chronicle-heading')
   box.innerHTML = `
     <header><div><small>Expedition archive</small><h2 id="chronicle-heading">Choose your story</h2></div>
       <button type="button" aria-label="Close" data-dismiss>×</button></header>
+    <div class="chronicle-books" role="group" aria-label="Story">
+      <button type="button" data-book="original">Original<span>Story / Hard</span></button>
+      ${books.filter(book => bookOpen(active, book)).map(book =>
+        '<button type="button" data-book="' + book + '">' + bookTitle[book] + '<span>' + bookDifficulty[book] + '</span></button>',
+      ).join('')}
+    </div>
     <div class="chronicle-grid">
       <section>
         <div class="chronicle-party" role="group" aria-label="Character">${HEROES.map(id => `
@@ -35,41 +77,54 @@ export function openCampaign(profile: Progression, changed: () => void) {
             <b>${heroNames[id]}</b><span></span>
           </button>`).join('')}
         </div>
-        <div class="chronicle-modes" role="group" aria-label="Difficulty">
+        <div class="chronicle-modes" role="group" aria-label="Original difficulty">
           <button type="button" data-level="normal">Story</button>
           <button type="button" data-level="hard">Hard</button>
         </div>
+        <p data-gift></p>
         <p data-mode></p>
+        <p data-shared></p>
       </section>
       <section aria-live="polite">
+        <div class="voyage-plate" hidden></div>
         <small data-next></small>
-        <h3></h3><p data-intro></p><p data-gift></p>
-        <p data-shared>Share the camp kit. Return as Liv between expeditions.</p>
+        <h3></h3><p data-intro></p>
         <button type="button" data-choose></button>
         <p role="alert" hidden>Couldn’t save. Check storage and try again.</p>
       </section>
     </div>`
   const choose = box.querySelector<HTMLButtonElement>('[data-choose]')!
   const people = box.querySelectorAll<HTMLButtonElement>('[data-hero]')
+  const routes = box.querySelectorAll<HTMLButtonElement>('[data-book]')
   const modes = box.querySelectorAll<HTMLButtonElement>('[data-level]')
+  const alert = box.querySelector<HTMLElement>('[role=alert]')!
+  const plate = box.querySelector<HTMLElement>('.voyage-plate')!
   function draw() {
+    const view = previewRoute(active, hero, hard, voyage)
+    if (!view) return
+    alert.hidden = true
+    box.toggleAttribute('data-voyage', !!voyage)
+    for (const route of routes) route.setAttribute('aria-pressed', String(route.dataset.book === (voyage ?? 'original')))
     people.forEach((card, i) => {
       const current = HEROES[i]
       const n = chapterCount(active, current, hard)
       card.setAttribute('aria-pressed', String(current === hero))
-      card.querySelector('span')!.textContent = n === 4 ? 'Complete' : n + ' / 4'
+      const progress = card.querySelector('span')!
+      progress.hidden = !!voyage
+      progress.textContent = voyage ? '' : n === 4 ? 'Complete' : n + ' / 4'
     })
+    box.querySelector<HTMLElement>('.chronicle-modes')!.hidden = !!voyage
     for (const mode of modes) mode.setAttribute('aria-pressed', String(hard === (mode.dataset.level === 'hard')))
-    const cleared = chapterCount(active, hero, hard)
-    box.querySelector('h3')!.textContent = storyNames[hero]
-    box.querySelector('[data-intro]')!.textContent = opening[hero]
+    showPlate(plate, view.index)
+    box.querySelector('h3')!.textContent = view.title
+    box.querySelector('[data-intro]')!.textContent = view.intro
     box.querySelector('[data-gift]')!.innerHTML = gift(hero, active.cleared[hero])
-    box.querySelector('[data-next]')!.textContent = cleared === 4 ? 'All four chapters complete'
-      : 'Next · 0' + (cleared + 1) + ' · ' + missions[cleared].location.split(' · ')[0]
-    box.querySelector('[data-mode]')!.textContent = hard
-      ? 'Separate chapter progress. Foes close 10% faster. Incoming damage +20% on top of Threat.'
-      : 'Original difficulty. Clear the four chapters in order. Hard keeps separate progress.'
-    choose.textContent = (hero === active.hero && hard === active.hard ? 'Continue with ' : 'Choose ') + campaignLabel({ ...active, hero, hard })
+    box.querySelector('[data-next]')!.textContent = view.next
+    box.querySelector('[data-mode]')!.textContent = danger(voyage, hard)
+    box.querySelector('[data-shared]')!.textContent = voyage
+      ? 'All three heroes share the voyage and camp gear.'
+      : 'Share camp gear. Switch heroes between expeditions.'
+    choose.textContent = (view.current ? 'Continue with ' : 'Choose ') + (voyage ? heroNames[hero] : view.label)
   }
   box.onkeydown = event => event.stopPropagation()
   box.onclick = event => {
@@ -78,11 +133,14 @@ export function openCampaign(profile: Progression, changed: () => void) {
     if (!b) return
     if (b.hasAttribute('data-dismiss')) return box.close()
     if (b === choose) {
-      if (hero !== active.hero || hard !== active.hard) {
+      const view = previewRoute(active, hero, hard, voyage)
+      if (!view) return
+      if (!view.current) {
         try {
-          if (!profile.chooseCampaign(hero, hard)) return box.close()
+          const saved = voyage ? profile.chooseVoyage(voyage, hero) : profile.chooseCampaign(hero, hard)
+          if (!saved) return box.close()
         } catch {
-          box.querySelector<HTMLElement>('[role=alert]')!.hidden = false
+          alert.hidden = false
           return
         }
       }
@@ -92,12 +150,15 @@ export function openCampaign(profile: Progression, changed: () => void) {
     }
     const option = HEROES.find(id => id === b.dataset.hero)
     if (option) hero = option
-    if (b.dataset.level) hard = b.dataset.level === 'hard'
+    const book = b.dataset.book
+    if (book === 'original') voyage = undefined
+    else if (isBook(book) && bookOpen(active, book)) voyage = book
+    if (b.dataset.level && !voyage) hard = b.dataset.level === 'hard'
     draw()
   }
   box.onclose = () => box.remove()
-  draw()
   document.body.append(box)
   box.showModal()
-  box.querySelector<HTMLButtonElement>('[data-hero][aria-pressed=true]')!.focus({ preventScroll: true })
+  draw()
+  box.querySelector<HTMLButtonElement>('[data-book][aria-pressed=true]')!.focus({ preventScroll: true })
 }

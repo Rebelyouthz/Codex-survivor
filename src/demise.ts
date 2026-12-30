@@ -237,6 +237,48 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
   }
   if (e.enemyKind === 'boss') {
     switch (e.source) {
+      // The crossing closes on the same frame as the keeper's prop flies
+      // loose. The delayed break belongs to the fall, never a second kill.
+      case 'dial-cut':
+        return plan('the ninth hour', {
+          clip: 'dieSpin', hold: .49, spin: 3.74, shock: .74, forward: 1.24, up: .31,
+          cuts: [cut(LIMB.head, .17, .06), cut(arm, .24, .38)], finish: 'clean',
+        })
+      case 'gate-pin':
+        return plan('the wheel slips', {
+          clip: 'dieKnees', hold: .53, brittle: true, burst: .86, burstDelay: .64,
+          forward: .56, tumble: 1.81, up: .24, cuts: [cut(arm, .3, .19)],
+        })
+      case 'basalt-split':
+        return plan('crust fracture', {
+          clip: 'dieFall', hold: .32, char: 1, finish: 'seared', forward: 1.54, tumble: -1.2,
+          slice: { x: .11, y: .45, z: .89, height: .71, delay: .09, part: 2.73 },
+        })
+      case 'lens-rift':
+        return plan('lamp out', {
+          clip: 'stagger', stand: .16, hold: .41, shock: 1, lightning: true, char: .65,
+          finish: 'seared', spin: -1.46, up: .17, cuts: [cut(leg, .12, .25)],
+        })
+      case 'tide-cut':
+        return plan('the tide turns', {
+          clip: 'dieSlip', hold: .4, spin: -3.2, slide: .72, forward: 3.16, up: .38,
+          cuts: [cut(LIMB.head, .13)], frost: .72, finish: 'ice', burst: .45, burstDelay: .58,
+        })
+      case 'sluice-tap':
+        return plan('the seal blows', {
+          clip: 'dieBack', hold: .24, forward: 5.86, up: 1.95, tumble: 3.27,
+          char: .8, burst: .68, burstDelay: .22, finish: 'seared',
+        })
+      case 'carrier-break':
+        return plan('radio silence', {
+          clip: 'dieKnees', stand: .14, hold: .64, frost: 1, brittle: true, finish: 'ice',
+          burst: 1, burstDelay: .83, shock: .43, forward: .08, up: .12,
+        })
+      case 'pilot-line':
+        return plan('the last crossing', {
+          clip: 'dieSpin', hold: .39, spin: 2.66, slide: .46, forward: 1.43, finish: 'clean',
+          slice: { x: .14, y: .95, z: .29, height: .36, delay: .08, part: 1.88 },
+        })
       case 'crown':
         return plan('the crown falls', {
           clip: 'dieKnees',

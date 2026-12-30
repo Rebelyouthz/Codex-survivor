@@ -1,4 +1,5 @@
 import type { Enemy, ElementId, WeaponId, HitZone, PowerEffectId } from './combat.ts'
+import { afterWarden, type Finisher } from './afterWardens.ts'
 
 // Distances are in metres, all timings in simulation frames (60 Hz).
 export const rites = [
@@ -51,6 +52,17 @@ export const rites = [
     source: 'knock',
   },
 ] as const
+const finishers: readonly Finisher[] = [
+  { weapon: 'katana', element: 'physical', zone: 'head' },
+  { weapon: 'pistol', element: 'fire', zone: 'head' },
+  { weapon: 'katana', element: 'ice', zone: 'core' },
+  { weapon: 'katana', element: 'physical', zone: 'core' },
+]
+
+export function wardenRite(stage: number, afterIndex?: number) {
+  return afterWarden(afterIndex, stage) ?? rites[stage - 1]
+}
+
 const ease = (t: number, a: number, b: number) => {
   const x = Math.max(0, Math.min(1, (t - a) / (b - a)))
   return x * x * (3 - 2 * x)
@@ -66,7 +78,12 @@ export type LastImpact = {
   source?: string
 }
 export class WardenFinale {
-  readonly rite: (typeof rites)[number]
+  readonly rite: ReturnType<typeof wardenRite>
+  readonly afterIndex?: number
+  private readonly keeper: ReturnType<typeof afterWarden>
+  get finisher() {
+    return this.keeper?.finisher ?? finishers[this.stage - 1]
+  }
   readonly x: number
   readonly y: number
   readonly angle: number
@@ -84,11 +101,16 @@ export class WardenFinale {
   readonly stage: number
   readonly foe: Enemy
   readonly blow: LastImpact
-  constructor(stage: number, foe: Enemy, player: { x: number; y: number }, blow: LastImpact, assisted = false) {
+  constructor(
+    stage: number, foe: Enemy, player: { x: number; y: number }, blow: LastImpact,
+    assisted = false, afterIndex?: number,
+  ) {
     this.stage = stage
     this.foe = foe
     this.blow = blow
-    this.rite = rites[stage - 1]
+    this.keeper = afterWarden(afterIndex, stage)
+    this.afterIndex = this.keeper ? afterIndex : undefined
+    this.rite = this.keeper ?? rites[stage - 1]
     this.x = foe.x
     this.y = foe.y
     this.distance = Math.hypot(player.x - this.x, player.y - this.y)
@@ -112,11 +134,13 @@ export class WardenFinale {
   }
   // Shared world-space anchors. As elsewhere in the simulation, z is elevation.
   get contact() {
-    return { x: this.x, y: this.y, z: this.stage === 4 ? 1.1 : this.rite.height * 0.87 }
+    const z = this.keeper?.contact ?? (this.stage === 4 ? 1.1 : this.rite.height * 0.87)
+    return { x: this.x, y: this.y, z }
   }
   get prism() {
     const orbit = this.pose().orbit
-    return { x: this.x + Math.sin(orbit) * 1.57, y: this.y + Math.cos(orbit) * 1.57, z: 2.19 }
+    const radius = this.keeper?.prism?.radius ?? 1.57
+    return { x: this.x + Math.sin(orbit) * radius, y: this.y + Math.cos(orbit) * radius, z: this.keeper?.prism?.height ?? 2.19 }
   }
   get weight() {
     return ease(this.clock, 0, 32)
@@ -166,11 +190,11 @@ export class WardenFinale {
     const finish = this.stage === 2
     // The second prompt is held on the ground. Launch and land on opposite sides
     // of contact, so a late input cannot leave Liv hanging in the air.
-    const jump = this.stage === 1 ? 1.58 : this.stage === 3 ? 2.36 : 0
+    const jump = this.stage === 1 ? this.keeper?.leap ?? 1.58 : this.stage === 3 ? this.keeper?.leap ?? 2.36 : 0
     const flight = Math.max(0, Math.sin(Math.PI * Math.min(1, action / (this.rite.hit * 2))))
-    const height = jump * flight + (this.stage === 4 ? 0.54 * run : 0)
-    const swing = [0.6, -1.23, 0.29, -0.92][this.stage - 1]
-    const orbit = this.angle + u * swing + (this.stage === 1 ? 0.37 * w : 0)
+    const height = jump * flight + (this.stage === 4 ? (this.keeper?.leap ?? 0.54) * run : 0)
+    const swing = this.keeper?.swing ?? [0.6, -1.23, 0.29, -0.92][this.stage - 1]
+    const orbit = this.angle + u * swing + (this.keeper?.follow ?? (this.stage === 1 ? .37 : 0)) * w
     const r =
       this.distance +
       (this.rite.reach - this.distance) * u +

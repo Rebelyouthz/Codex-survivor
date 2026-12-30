@@ -5,9 +5,11 @@ import {
 import { affordable, PROVISIONS } from './provisions.ts'
 import { lootIcon } from './rewards.ts'
 import { returnHint } from './workshop.ts'
+import { carried, isVoyage, keepsakes, rescued } from './voyage.ts'
+import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { selected?: Room; built?: Room; archive?: boolean }
+export type HomePanel = { selected?: Room; built?: Room; archive?: boolean; keepsake?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -237,8 +239,109 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text
 
 const finished = (state: Progression['state'], id: Building) => state.buildings[id] === BUILDINGS[id].phases.length
 
+// Display only the returns recorded in the ship’s log. The highlighted
+// souvenir is a preview until the separate Carry action commits it.
+const inscriptions = [
+  'I left it on the sill. The needle swings towards the door each time Sera comes home.',
+  'A little soot still clings to the green glass. I kept one thumbprint.',
+  'Inez soldered the wire back on with the tip of a hot knife. The kettle sings in tune with it.',
+  'In the morning I can turn the lens just so and put a patch of sun on any bed in the house.',
+  'We tried it on by the fire. For once the face in the tin mirror made me laugh.',
+  'There’s a line of blue paint inside the neck. Two mouthfuls each if we fill it to there.',
+  'I’m saving a corner of the mint bed for the first of them. One row, close to the warm wall.',
+  'I washed the canvas twice. If you hold it to your face, the sea is still there.',
+]
+
+function caseButton(view: HTMLElement, panel: HomePanel, look: () => void, owned: number, packed?: number) {
+  const opening = panel.keepsake === undefined
+  const control = node('button', opening ? 'lh-lid' : 'lh-back')
+  control.type = 'button'
+  control.dataset.campAction = 'home-case'
+  if (opening) {
+    control.innerHTML = lootIcon('voyage-' + (packed ?? owned - 1))
+    const label = node('span', '')
+    label.append(node('b', '', 'Keepsake case'), node('small', '', packed === undefined
+      ? 'Nothing packed' : 'Carrying ' + keepsakes[packed][0]))
+    control.append(label, node('strong', '', owned + ' / ' + keepsakes.length), node('i', '', '›'))
+  } else control.textContent = '‹ Projects'
+  control.onclick = () => {
+    const scroller = view.parentElement
+    if (opening) panel.scroll = scroller?.scrollTop
+    panel.keepsake = opening ? packed ?? owned - 1 : undefined
+    look()
+    if (scroller) scroller.scrollTop = opening ? 0 : panel.scroll ?? 0
+  }
+  return control
+}
+
+function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look: () => void, view: HTMLElement,
+  index: number, owned: number, packed?: number) {
+  const [name, effect] = keepsakes[index]
+  const active = packed === index
+  const site = sites[index]
+  view.classList.add('lh-show-case')
+  view.setAttribute('aria-label', 'Keepsake case')
+  const head = node('div', 'lh-case-title')
+  head.append(caseButton(view, panel, look, owned, packed), node('h3', '', 'Keepsake case'))
+  const shelf = node('div', 'lh-case')
+  const status = node('div', 'lh-case-count')
+  status.append(node('b', '', 'Rescue Nine'), node('span', '', owned + ' / ' + keepsakes.length + ' recovered'))
+  const sockets = node('div', 'lh-sockets')
+  sockets.setAttribute('role', 'group')
+  sockets.setAttribute('aria-label', 'Inspect a recovered keepsake')
+  for (let i = 0; owned > 1 && i < owned; i++) {
+    const slot = node('button', i === packed ? 'lh-carrying' : '')
+    slot.type = 'button'
+    slot.dataset.campAction = 'home-case-' + i
+    slot.setAttribute('aria-label', keepsakes[i][0] + (i === packed ? ' · Carried' : ''))
+    slot.setAttribute('aria-pressed', String(i === index))
+    slot.innerHTML = lootIcon('voyage-' + i)
+    slot.onclick = () => {
+      if (panel.keepsake === i) return
+      panel.keepsake = i
+      look()
+    }
+    sockets.append(slot)
+  }
+  // No redundant selector when the case only contains the compass.
+  const first = 'Each new rescue adds a keepsake. The first one goes straight into your pack.'
+  shelf.append(status, owned === 1 ? node('p', 'lh-first-return', first) : sockets)
+  const detail = node('div', 'lh-work')
+  const piece = node('div', 'lh-piece')
+  piece.setAttribute('aria-live', 'polite')
+  const art = node('div', '')
+  art.innerHTML = lootIcon('voyage-' + index)
+  const title = node('div', '')
+  title.append(node('small', '', site.location), node('h3', '', name))
+  piece.append(art, title, node('p', 'lh-benefit', effect))
+  const pack = node('div', 'lh-pack')
+  const carriedNow = node('div', '')
+  carriedNow.append(node('small', '', 'Carrying'), node('strong', '', packed === undefined ? 'None' : keepsakes[packed][0]))
+  const handle = action('home-carry-' + index, active ? 'Leave here' : 'Carry', () => game.keepSouvenir(index, packed))
+  const change = packed !== undefined && !active ? ' instead of ' + keepsakes[packed][0] : ''
+  handle.setAttribute('aria-label', active ? 'Leave ' + name + ' at home' : 'Carry ' + name + change)
+  if (active) handle.classList.add('hideout-secondary')
+  pack.append(carriedNow, handle)
+  detail.append(piece, pack)
+  const hint = node('p', 'lh-earn', 'Carry one keepsake on campaigns and voyages.' +
+    (game.state.homestead.active ? ' Your cabin bonus stays active.' : ' Switch for free.'))
+  const note = node('aside', 'lh-journal')
+  const author = node('div', 'lh-author')
+  author.innerHTML = icon('note')
+  author.append('Liv’s notebook · ' + site.coordinate)
+  note.append(author, node('p', '', inscriptions[index]))
+  view.append(head, shelf, detail, hint, note)
+  return view
+}
+
 export function homesteadView(game: Progression, panel: HomePanel, action: Action, look: () => void) {
   const state = game.state
+  const view = node('section', 'homestead')
+  const owned = rescued(state.campaign)
+  const packed = carried(state.campaign)
+  if (isVoyage(panel.keepsake) && panel.keepsake < owned)
+    return keepsakeCase(game, panel, action, look, view, panel.keepsake, owned, packed)
+  panel.keepsake = undefined
   const home = state.homestead
   const { active, ranks } = home
   const room = panel.selected ?? active ?? rooms.find(id => homeQuote(state, id, finished)?.ready) ?? 'oven'
@@ -248,7 +351,6 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   const nights = eveningsLeft(home)
   const count = rooms.reduce((n, id) => n + ranks[id], 0)
   const total = rooms.length * plan.steps.length
-  const view = node('section', 'homestead')
   view.setAttribute('aria-label', 'Cabin projects')
   if (panel.built === room) view.classList.add('lh-built')
   panel.built = undefined
@@ -357,6 +459,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
   work.append(detail, pack)
   view.append(illustration, tabs, work)
+  if (owned) view.append(caseButton(view, panel, look, owned, packed))
   if (rank) {
     const journal = node('aside', 'lh-journal')
     const heading = node('div', 'lh-title')

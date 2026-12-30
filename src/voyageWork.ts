@@ -1,0 +1,144 @@
+import { afterTargets } from './afterRoutes.ts'
+import { sites, type Work } from './voyageSites.ts'
+import type { CombatObjective } from './combat.ts'
+
+const cost: Record<Work, number> = {
+  align: 135, vent: 150, defend: 420, drift: 375, pulse: 108, draw: 180, listen: 175, sweep: 160,
+}
+type Spot = { x: number; y: number }
+const seat = (id: string) => id === 'rune' ? 0 : id === 'ore' ? 1 : 2
+
+// One simulation clock, one marker. The chart, arrow, HUD and contact test
+// always read the same point. An unclaimed moving signal waits for Liv.
+export class Sounding {
+  readonly index: number
+  readonly route: ReturnType<typeof afterTargets>
+  private readonly goals: CombatObjective[]
+  private readonly pace: number
+  private last = ''
+  private lastKills = 0
+  private openAt = -1
+  private left = false
+  private quiet = true
+  private anchorX = 0
+  private anchorY = 0
+  private phase = 0
+  private readonly radius: number
+  private lastX = Infinity
+  private lastY = Infinity
+  private readonly turn: number
+  private readonly angle: number
+  private readonly moon: boolean
+  signals = 0
+  boarding = false
+  rescued = false
+  constructor(index: number, goals: CombatObjective[], compass: boolean) {
+    this.index = index
+    this.goals = goals
+    this.route = afterTargets(index)
+    this.moon = index >= 4
+    this.pace = compass ? 1.2 : 1
+    this.turn = index % 2 ? -1 : 1
+    this.angle = (index * 5 % 8) * Math.PI / 4
+    this.radius = this.moon ? 2.45 : 2.25
+    const site = sites[index]
+    for (let i = 0; i < 5; i++) {
+      const o = goals[i]
+      Object.assign(o, this.route[i])
+      o.label = i < 3 ? site.signals[i][0] : site.gates[i - 3]
+      o.target = i < 3 ? cost[site.signals[i][1]] : 66
+    }
+  }
+
+  get steppingOut() { return this.left }
+  get active() { return this.goals[this.phase] }
+  get kind() { return sites[this.index].signals[this.phase][1] }
+
+  // Clock pulses have a wide window and hold on the current beat, even
+  // if the player leaves the signal to evade an attack.
+  private pulse(tick: number) {
+    return (tick - this.openAt) % 80 < 43
+  }
+  instruction(goal: CombatObjective, tick: number) {
+    if (this.boarding) return 'Stand on the white step'
+    if (goal.kind === 'passage') return 'Hold the crossing'
+    const work = sites[this.index].signals[seat(goal.id)][1]
+    const fraction = Math.min(.999, goal.progress / goal.target)
+    switch (work) {
+      case 'align': return 'Stand on mark ' + (1 + Math.floor(3 * fraction)) + ' of 3'
+      case 'sweep': return 'Trace point ' + (1 + Math.floor(4 * fraction)) + ' of 4'
+      case 'draw': return fraction < 1 / 3 ? 'Hold the handle' : fraction < 2 / 3 ? 'Follow the line' : 'Return to the handle'
+      case 'vent': return this.left ? 'Back away 3 m' : fraction < .5 ? 'Open the valve' : 'Return to seal it'
+      case 'defend': return 'Hold ground · Kills speed it up'
+      case 'drift': return 'Stay with the moving ring'
+      case 'listen': return this.quiet ? 'Stand still and listen' : 'Stop moving to listen'
+      case 'pulse': return this.openAt >= 0 && !this.pulse(tick) ? 'Stay · Wait for the next pulse' : 'Catch three pulses'
+    }
+  }
+
+  // This only runs for the currently visible signal. No allocation or
+  // random roll occurs on the simulation tick.
+  tick(o: CombatObjective, p: Spot, tick: number, kills: number) {
+    if (o.id !== this.last) {
+      this.last = o.id
+      this.lastKills = kills
+      this.phase = seat(o.id)
+      this.anchorX = o.x
+      this.anchorY = o.y
+      this.left = false
+      this.openAt = -1
+    }
+    const gain = Math.max(0, kills - this.lastKills)
+    this.lastKills = kills
+    const d2 = (p.x - o.x) ** 2 + (p.y - o.y) ** 2
+    this.quiet = (p.x - this.lastX) ** 2 + (p.y - this.lastY) ** 2 < .00015
+    this.lastX = p.x
+    this.lastY = p.y
+    if (this.left) {
+      if (d2 >= 2.6 ** 2) this.left = false
+      return false
+    }
+    if (d2 > 1.75 ** 2) return false
+    if (this.openAt < 0) this.openAt = tick
+    const work = this.kind
+    if (work === 'listen' && !this.quiet) return true
+    if (work === 'pulse' && !this.pulse(tick)) return true
+    const before = o.progress
+    const amount = this.pace * (work === 'defend' ? 1 + Math.min(gain, 3) * 28 : 1)
+    o.progress = Math.min(o.target, o.progress + amount)
+    if (work === 'pulse') {
+      // Only a third of the transmission fits in each pulse.
+      o.progress = Math.min(o.progress, (1 + Math.floor((tick - this.openAt) / 80)) * (o.target / 3))
+    }
+    if (o.progress >= o.target) {
+      this.signals++
+      return true
+    }
+    const t = o.progress / o.target
+    if (work === 'vent' && before < o.target * .5 && t >= .5) this.left = true
+    if (work === 'drift' || work === 'align' || work === 'sweep' || work === 'draw') {
+      let theta = this.angle
+      let length = this.radius
+      if (work === 'drift') {
+        theta += this.turn * t * 2 * Math.PI
+        length *= Math.min(1, t * 8)
+      } else if (work === 'draw') {
+        length = t >= 1 / 3 && t < 2 / 3 ? this.radius + .45 : 0
+      } else {
+        const half = work === 'align'
+        const step = Math.floor(t * (half ? 3 : 4))
+        theta += this.turn * (step - 1) * (half ? Math.PI : Math.PI / 2)
+        if (!step) length = 0
+      }
+      o.x = this.anchorX + Math.cos(theta) * length
+      o.y = this.anchorY + Math.sin(theta) * length
+    }
+    return true
+  }
+
+  beginBoarding(): CombatObjective {
+    this.boarding = true
+    return { id: 'nine', kind: 'relay', label: 'Board Rescue Nine', x: 8, y: -26.5, progress: 0, target: 55, complete: false }
+  }
+  get receipt() { return { index: this.index, signals: this.signals, rescued: this.rescued } }
+}

@@ -11,6 +11,9 @@ import type { CombatSim } from './combat.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import { deposits, isResource, type FieldWork } from './field.ts'
 import { missions } from './session.ts'
+import { sites } from './voyageSites.ts'
+import { heroNames } from './campaign.ts'
+import { chartRoad, chartSign, signDrawing, voyageAction } from './afterworldChart.ts'
 import { TRIALS } from './champions.ts'
 import { GRADES } from './deal.ts'
 import { rarityColors } from './tablet.ts'
@@ -37,6 +40,12 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   const pins: Pin[] = []
   function add(p: Point, type: Pin['type'], label: string) {
     pins.push({ x: p.x, y: p.y, type, label, anchor: p })
+  }
+  // During boarding only movement and the landing step are live.
+  if (sim.onBoard) {
+    const o = sim.activeObjective
+    if (o && sim.sounding) add(o, 'objective', o.label + ' · ' + sim.sounding.instruction(o, sim.tick))
+    return pins
   }
   if (sim.needleActive) add(sim.vaultSite, 'echo', 'Nadir’s Needle · Hidden inscription')
   if (sim.passage) {
@@ -87,7 +96,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   }
   if (sim.guardian?.foe?.active && sim.guardian.mode !== 'dead') add(sim.guardian.foe, 'boss', 'Ringbreaker')
   const boss = sim.enemies.find((e) => e.active && e.kind === 'boss')
-  if (boss && boss !== sim.guardian?.foe) add(boss, 'boss', 'Warden')
+  if (boss && boss !== sim.guardian?.foe) add(boss, 'boss', sim.sounding ? sim.wardenName : 'Warden')
   else if (sim.activeObjective) {
     const o = sim.activeObjective
     const locked = sim.sealRemaining(o)
@@ -98,7 +107,8 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
         : guard
           ? ' · Ringbreaker'
           : ''
-    add(o, o.kind === 'passage' ? 'passage' : 'objective', o.label + status)
+    add(o, o.kind === 'passage' ? 'passage' : 'objective',
+      o.label + (status || (sim.sounding ? ' · ' + sim.sounding.instruction(o, sim.tick) : '')))
   }
   const fires = sim.fireWatch
   if (fires) {
@@ -111,17 +121,19 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
       })
     }
   }
-  if (echo) add(echo, 'echo', 'Echo Shard')
-  if (rescue) add(rescue, 'rescue', sim.perimeter ? 'Elias · Hearth' : 'Sealed capsule')
+  if (!sim.sounding && echo) add(echo, 'echo', 'Echo Shard')
+  if (!sim.sounding && rescue) add(rescue, 'rescue', sim.perimeter ? 'Elias · Hearth' : 'Sealed capsule')
   return pins
 }
 export function eliasObjective(p: Progression, sim: CombatSim, pod?: Point) {
+  if (sim.sounding) return
   const seen = p.state.memories
   if (!seen.includes('elias-free')) return sim.route && sim.stage === 2 && sim.phase === 1 ? pod : undefined
   if (sim.perimeter && eliasScene(seen)) return ELIAS_FIRE
 }
 export function sectorName(sim: CombatSim) {
   if (sim.passage) return sim.passage.name
+  if (sim.afterIndex !== undefined) return sites[sim.afterIndex].places[sim.phase - 1]
   return sim.perimeter ? 'Hideout & woods' : sim.endless ? 'Endless' : missions[sim.stage - 1].places[sim.phase - 1]
 }
 const layers = { chest: 'Loot', altar: 'Sites', home: 'Buildings', echo: 'Echoes' }
@@ -206,7 +218,7 @@ export class SurveyBook {
           label: known === 1 ? 'Detour · Solve inscription' : known === 2 ? 'Detour · Open vault' : 'Detour · Revisit vault' })
       }
     }
-    const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field, this.ingredient) : undefined
+    const recipe = this.recipe && !sim.onBoard ? recipeRoute(this.recipe, profile.state, sim, field, this.ingredient) : undefined
     if (!recipe) this.recipe = undefined
     const node = recipe?.node
     this.ingredient = node
@@ -229,6 +241,7 @@ export class SurveyBook {
     // Combat objectives always take precedence. Tracked supplies resume when safe.
     const urgent = !!(
       sim.finale ||
+      sim.onBoard ||
       sim.fireWatch?.heat ||
       sim.fireWatch?.lighting ||
       sim.trial ||
@@ -312,6 +325,7 @@ export function drawSurvey(
   ctx.stroke()
   if (!small) {
     for (const item of cover) {
+      if (item.kind === 'site') continue
       const a = cx + item.x * scale,
         b = cy + item.z * scale
       const r = Math.max(u * 1.35, item.radius * scale)
@@ -357,7 +371,17 @@ export function drawSurvey(
       }
     }
     for (const trap of sim.traps)
-      if (trap.phase === sim.phase) disc(x(trap), y(trap), scale * 1.1, '#d973431f', '#dc744780')
+      if (!sim.onBoard && trap.phase === sim.phase) disc(x(trap), y(trap), scale * 1.1, '#d973431f', '#dc744780')
+  }
+  if (sim.sounding) {
+    chartRoad(ctx, sim, small, cx, cy, scale, cover)
+    if (sim.onBoard || (!target && !sim.trial)) target = sim.activeObjective
+    const valve = sim.activeObjective
+    if (sim.sounding.steppingOut && valve && valve === target) {
+      // The centre of the vent is where the player needs to leave.
+      disc(x(valve), y(valve), scale * 2.6, '#e1935533', '#efbe79')
+      target = undefined
+    }
   }
   const p = sim.player
   if (target) {
@@ -372,7 +396,7 @@ export function drawSurvey(
     ctx.setLineDash([])
   }
   for (const e of sim.enemies)
-    if (e.active && e.kind !== 'boss') {
+    if (!sim.onBoard && e.active && e.kind !== 'boss') {
       disc(x(e), y(e), small ? 1.9 : 4, '#fa796b')
     }
   ctx.restore()
@@ -416,7 +440,7 @@ export function drawSurvey(
   }
   for (const pin of pins) {
     const f = factor(pin)
-    if (f < 1 && pin !== target) continue
+    if (f < 1 && pin !== target && pin.anchor !== target) continue
     const a = w / 2 + (x(pin) - w / 2) * f,
       b = w / 2 + (y(pin) - w / 2) * f,
       r = (pin.tint || pin.number ? 7 : pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' || pin.type === 'resident' ? 5 : 9) * u
@@ -458,7 +482,9 @@ export function mapView(
   guide?: CampBearing,
 ) {
   const node = document.createElement('section')
-  node.className = 'sector-map'
+  const site = sim.afterIndex === undefined ? undefined : sites[sim.afterIndex]
+  const hero = site ? heroNames[sim.fieldHero] : 'Liv'
+  node.className = site ? 'sector-map voyage-map' : 'sector-map'
   const d = (p: Point) => Math.ceil(Math.hypot(p.x - sim.player.x, p.y - sim.player.y))
   const bearing = (p: Point) =>
     ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][
@@ -472,14 +498,16 @@ export function mapView(
   }
   function paint(focus = '') {
     const { pins, recipe, pin, urgent, layers: available } = read()
-    const target = book.focus ?? goal
-    const anchor = book.focus?.anchor ?? goal
+    const action = voyageAction(sim)
+    const current = sim.onBoard ? action?.point : goal ?? (!sim.trial ? action?.point : undefined)
+    const target = book.focus ?? current
+    const anchor = book.focus?.anchor ?? current
     const route = guide && anchor ? guide.route(sim.player, anchor) : undefined
     const chart = create('div', 'survey-plot'),
       bearings = create('div', 'bearings')
     const canvas = create('canvas', '')
     canvas.width = canvas.height = 660
-    canvas.setAttribute('aria-label', 'Sector map, north up')
+    canvas.setAttribute('aria-label', (site ? sectorName(sim) : 'Sector map') + ', north up')
     const controls = create('div', 'survey-controls')
     const buttons = new Map<string, HTMLButtonElement>()
     const control = (name: string, text: string, pressed: boolean, change: () => void) => {
@@ -494,7 +522,7 @@ export function mapView(
       return b
     }
     controls.append(
-      control('zoom', book.zoom ? '2× · Liv' : '1× · Area', book.zoom, () => {
+      control('zoom', book.zoom ? '2× · ' + hero : '1× · Area', book.zoom, () => {
         book.zoom = !book.zoom
       }),
     )
@@ -507,7 +535,7 @@ export function mapView(
       )
     }
     const key = create('div', 'map-key')
-    key.append('● Liv　', create('b', '', '● Hostile'), '　Grid 10 m')
+    key.append('● ' + hero + '　', create('b', '', '● Hostile'), '　Grid 10 m')
     chart.append(canvas, key, controls)
     const floor = sim.passage
       ? sim.passage.archive
@@ -518,15 +546,49 @@ export function mapView(
         : sim.endless
           ? 'Depth ' + sim.depth
           : 'Camp'
-    bearings.append(create('div', 'survey-title', floor + '  /  ' + sectorName(sim)))
+    if (site && action && sim.sounding) {
+      const header = create('div', 'voyage-header')
+      const place = create('div', 'voyage-place')
+      place.append(create('span', '', site.location), create('span', '', site.coordinate))
+      const report = create('div', 'voyage-order')
+      const inReach = action.point && Math.hypot(action.point.x - sim.player.x, action.point.y - sim.player.y) <= 1.75
+      const range = action.point && !inReach && !sim.sounding.steppingOut
+        ? d(action.point) + ' m ' + bearing(action.point)
+        : Math.floor(100 * action.progress) + '%'
+      report.append(create('b', '', action.title), create('span', '', range))
+      header.append(place, report, create('div', 'voyage-hint', action.hint))
+      bearings.append(header)
+    } else bearings.append(create('div', 'survey-title', floor + '  /  ' + sectorName(sim)))
     if (sim.route) {
       const road = create('div', 'sector-route')
-      missions[sim.stage - 1].places.forEach((s, i) =>
-        road.append(create('span', sim.phase === i + 1 ? 'here' : '', i + 1 + ' · ' + s)),
-      )
+      const places = site?.places ?? missions[sim.stage - 1].places
+      places.forEach((s, i) => {
+        const answered = sim.sounding && i < sim.sounding.signals
+        const title = answered ? '✓ ' + s : i + 1 + ' · ' + s
+        const part = create('span', sim.phase === i + 1 ? 'here' : '', title)
+        if (site && sim.phase === i + 1) part.setAttribute('aria-current', 'step')
+        road.append(part)
+      })
       bearings.append(road)
+      if (site && sim.sounding) {
+        const n = sim.phase - 1
+        const next = sim.onBoard ? 'Return the crew to shore'
+          : n === 2 ? (sim.bossSpawned || sim.gatesCleared ? '' : 'Keeper · ' + sim.wardenName)
+          : (sim.objectives[n].complete ? 'Next signal · ' + site.signals[n + 1][0] : 'Next gate · ' + site.gates[n])
+        const legend = create('div', 'voyage-legend')
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        svg.setAttribute('viewBox', '0 0 24 24')
+        svg.setAttribute('aria-hidden', 'true')
+        const silhouette = document.createElementNS(svg.namespaceURI, 'path')
+        silhouette.setAttribute('d', signDrawing(sim.sounding.index, sim.phase))
+        svg.append(silhouette)
+        legend.append(svg, create('span', '', chartSign(sim.sounding.index, sim.phase)),
+          create('span', '', 'Signals ' + sim.sounding.signals + '/3'))
+        bearings.append(legend)
+        if (next) bearings.append(create('div', 'voyage-next', next))
+      }
       for (const shrine of sim.shrines) {
-        if (shrine?.lit === undefined) continue
+        if (sim.onBoard || shrine?.lit === undefined) continue
         const bonus = create('p', '', '✦ ' + shrine.benefit + ' · this run')
         bonus.style.color = rarityColors[GRADES[shrine.grade]!]!
         bearings.append(bonus)
@@ -557,7 +619,7 @@ export function mapView(
     // the brook, even when the destination lies in another direction.
     const directions = target ?
       (guide && anchor ? guide.range(sim.player, anchor) : d(target)) + ' m ' + bearing(route?.[0] ?? target) : ''
-    if (target) bearings.append(create('p', 'map-tracking', (book.focus?.label ?? 'Current objective') + ' · ' + directions))
+    if (target && target !== action?.point) bearings.append(create('p', 'map-tracking', (book.focus?.label ?? 'Current objective') + ' · ' + directions))
     if (pin || recipe) {
       if (urgent && pin) bearings.append(create('p', '', 'Follow the main objective first.'))
       const label = book.visiting ? (recipe ? 'Resume recipe' : 'End visit') : recipe ? 'Stop tracking recipe' : 'Clear waypoint'
@@ -572,6 +634,7 @@ export function mapView(
     const choices = new Map<Pin, HTMLButtonElement>()
     const rows = pins.slice().sort((a, b) => d(a) - d(b))
     rows.forEach((a, i) => {
+      if (a.anchor === action?.point) return // Promoted to the live order.
       const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'resident', 'harvest'].includes(a.type)
       const row = clickable
         ? control('pin' + i, '', a === pin, () => onTrack(book.follow(a)))

@@ -1,5 +1,6 @@
 import type { CombatSim, ElementId, Enemy, Player } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
+import { afterWarden, type KeeperMotion } from './afterWardens.ts'
 
 // Both ground markers and simulation read the same locked volley, even
 // when a hit changes the boss phase halfway through a wind-up.
@@ -13,6 +14,8 @@ export type Volley = {
   /** Offset from the fixed cast axis. Both rays and live bolts start here. */
   flank?: number
   slam?: boolean
+  motion?: KeeperMotion
+  cue?: string
 }
 export const BOSS_FAN = [-0.82, -0.59, -0.39, -0.17, 0, 0.17, 0.39, 0.59, 0.82] as const
 const wheel = (turn: number) => Array.from({ length: 12 }, (_, i) => ((i + turn) * Math.PI) / 6)
@@ -106,7 +109,11 @@ export class Warden {
   private inRift = false
   private answered = false
 
-  constructor(stage: number) {
+  private readonly keeper: ReturnType<typeof afterWarden>
+  private clearTick = -Infinity
+
+  constructor(stage: number, afterIndex?: number) {
+    this.keeper = afterWarden(afterIndex, stage)
     this.stage = stage
   }
 
@@ -151,8 +158,19 @@ export class Warden {
     p.y = e.y + (x || y ? y : 1) * min
   }
 
+  private phase(e: Enemy) {
+    return this.lastStand ? 2 : e.secondPhase ? 1 : 0
+  }
+
   private beat(e: Enemy) {
+    if (this.keeper) return (e.volleyIndex ?? 0) % this.keeper.phrases[this.phase(e)].forward.length
     return (e.volleyIndex ?? 0) % (this.stage === 2 && e.secondPhase && !this.lastStand ? 3 : 2)
+  }
+
+  /** A keeper can switch hands faster than the standard recovery. Let
+   * the existing rig release this take before it selects a new one. */
+  get gestureRecovery() {
+    return this.lastCast?.motion ? this.lastCast.delay : undefined
   }
 
   private recovering(e: Enemy) {
@@ -162,7 +180,7 @@ export class Warden {
   /** A stagger still lands visually, but cannot drag a painted firing lane
    * across Liv or pull apart a sweep between its individual casts. */
   planted(e: Enemy) {
-    return !!e.volley || (this.stage !== 1 && this.beat(e) !== 0)
+    return !!e.volley || ((!!this.keeper || this.stage !== 1) && this.beat(e) !== 0)
   }
 
   canCounter(e: Enemy) {
@@ -188,7 +206,8 @@ export class Warden {
     if (this.inRift) return 'Rift · Leave the circle'
     // Keep the advice on the announced attack all the way through a phase break.
     const cast = e.volley ?? ((e.volleyIndex ?? 0) && e.attackTimer > 0 ? this.lastCast : undefined)
-    if (this.canCounter(e)) return this.answered ? 'Counter landed · Keep moving' : openings[this.stage - 1]
+    if (this.canCounter(e)) return this.answered ? 'Counter landed · Keep moving' : openings[Math.min(this.stage, 3) - 1]
+    if (this.keeper) return cast?.cue ?? this.keeper.hints[this.phase(e)]
     if (this.lastStand) return lastStandHint(e, this.stage, cast)
     if (!cast) return wardenHints[this.stage - 1][Number(!!e.secondPhase)]
     if (this.stage === 1) {
@@ -207,6 +226,20 @@ export class Warden {
     return cast.inward ? 'Ice returns · Change lanes' : 'Ice out · Watch for the return'
   }
 
+  // Circle at a fixed hand, change sides on each approach, cut across a
+  // sustained orbit, or back away from it. Never read a future input.
+  private course(e: Enemy, across: number) {
+    const keeper = this.keeper!
+    const { orbit } = keeper
+    if (keeper.footwork === 'circle') return orbit
+    if (keeper.footwork === 'tack') {
+      const n = keeper.phrases[this.phase(e)].forward.length
+      return Math.floor((e.volleyIndex ?? 0) / n) % 2 ? -orbit : orbit
+    }
+    const turn = clamp(across * .23, 1)
+    return Math.abs(turn) < .14 ? orbit * .4 : Math.abs(orbit) * (keeper.footwork === 'cutoff' ? turn : -turn)
+  }
+
   /** Return control to the shared cast timer only while a shot is committed. */
   step(e: Enemy, p: Player, tick: number, slow: number, rift: CombatSim['rift']) {
     this.inRift = !!rift && Math.hypot(p.x - rift.x, p.y - rift.y) < rift.radius
@@ -218,13 +251,19 @@ export class Warden {
         const step = u * u * (3 - 2 * u)
         e.x = this.fromX + this.strideX * step
         e.y = this.fromY + this.strideY * step
-      } else if (e.volley && e.volley.delay >= 1 && e.telegraph <= 1 / 60) {
+      } else if (e.volley && (this.keeper || e.volley.delay >= 1) && e.telegraph <= 1 / 60) {
         // Do not call for a counter on the frame the bolts leave the staff.
         // In the final ice pair the returning spokes are still converging.
         const flank = e.volley.flank ?? 0
         const distance = Math.hypot(p.x - e.x + e.chargeY! * flank, p.y - e.y - e.chargeX! * flank)
         const travel = (distance + p.radius + wardenBoltRadius - e.radius) / e.volley.speed
-        this.clearAfter = Math.max(this.stage === 3 && this.lastStand ? 0.5 : 0, travel)
+        if (this.keeper) {
+          // A returning wave lives until it reaches the caster. An earlier
+          // return can still be in the lane when the outgoing follow-up fires.
+          const seconds = e.volley.inward ? (convergenceRadius - e.radius) / e.volley.speed : travel
+          this.clearTick = Math.max(this.clearTick, tick + Math.ceil(seconds * 60))
+          this.clearAfter = (this.clearTick - tick) / 60
+        } else this.clearAfter = Math.max(this.stage === 3 && this.lastStand ? 0.5 : 0, travel)
       }
       return false
     }
@@ -245,13 +284,14 @@ export class Warden {
     const beat = this.beat(e)
     const closing = this.lastStand && this.stage === 1 && !beat
     // Never break a committed pair because Liv slipped beyond the outer rim.
-    const committed = beat && (this.lastStand || this.stage !== 1)
+    const committed = beat !== 0 && (!!this.keeper || this.lastStand || this.stage !== 1)
     if (e.attackTimer > 0 || (d >= 13 && !committed)) {
-      if (committed || (this.recovering(e) && e.attackTimer > 0.27)) return true
-      const range = this.stage === 1 ? 3.8 : this.stage === 2 ? 6.4 : 5
+      if (committed || (this.recovering(e) && e.attackTimer > (this.keeper ? .57 : .27))) return true
+      const range = this.keeper?.range ?? (this.stage === 1 ? 3.8 : this.stage === 2 ? 6.4 : 5)
       const chase = clamp((d - range) * 1.4, 1)
-      const flank = this.stage === 2 ? -this.sweep * 0.76 : this.stage === 1 ? clamp(across * 0.17, 0.68) : 0
-      const pace = this.stage === 2 ? 3.15 : this.stage === 1 ? 2.85 : 2.25
+      const flank = this.keeper ? (d >= 13 ? 0 : this.course(e, across)) :
+        this.stage === 2 ? -this.sweep * 0.76 : this.stage === 1 ? clamp(across * 0.17, 0.68) : 0
+      const pace = this.keeper?.pace ?? (this.stage === 2 ? 3.15 : this.stage === 1 ? 2.85 : 2.25)
       const brake = d >= 13 ? 1 : Math.min(1, e.attackTimer * 5)
       const speed = pace * slow * brake / Math.max(1, Math.hypot(chase, flank))
       this.vx += ((x * chase - y * flank) * speed - this.vx) * 0.16
@@ -262,11 +302,26 @@ export class Warden {
     }
 
     this.vx = this.vy = 0
-    const series = stands[this.stage - 1]
-    // Beyond a safe stride, answer kiting with the aimed fan, never a teleport.
-    const plan = closing && d > 7.4 ? ring : this.lastStand ? series[index % series.length] : lockedVolley(this.stage, late, index)!
     const bearing = Math.atan2(y, x)
     let angle = bearing
+    let plan: Volley
+    if (this.keeper) {
+      const series = this.keeper.phrases[this.phase(e)]
+      // Reflect the entire figure together, including the lateral launch
+      // points. Both signs are already compiled. No arrays in the tick loop.
+      if (!beat) {
+        this.sweep = Math.abs(across) > .82 ? Math.sign(across) :
+          (index / series.forward.length % 2 ? -1 : 1) * Math.sign(this.keeper.orbit)
+        const lead = clamp(Math.atan2(across * this.keeper.lead, Math.max(4, d)), .34)
+        this.axis = bearing + (series.forward[0].slam && d <= 7.4 ? 0 : lead)
+      }
+      plan = (this.sweep < 0 ? series.reverse : series.forward)[beat]
+      if (plan.slam && d > 7.4) plan = this.keeper.distant!
+    } else {
+      const series = stands[this.stage - 1]
+      // Beyond a safe stride, answer kiting with the aimed fan, never a teleport.
+      plan = closing && d > 7.4 ? ring : this.lastStand ? series[index % series.length] : lockedVolley(this.stage, late, index)!
+    }
     if (plan.slam) {
       const travel = Math.max(0, d - 2.2)
       this.fromX = e.x
@@ -275,6 +330,8 @@ export class Warden {
       this.strideY = y * travel
       this.impactX = e.x + x * (travel + 2.2)
       this.impactY = e.y + y * (travel + 2.2)
+    } else if (this.keeper) {
+      angle = this.axis
     } else if (this.stage === 1) {
       // Lead a sustained orbit. A reversal after the flash beats the read.
       angle += clamp(Math.atan2(across * (late ? 0.7 : 0.42), Math.max(3, d)), 0.52)

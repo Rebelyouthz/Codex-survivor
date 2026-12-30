@@ -1,3 +1,4 @@
+import { afterArt } from './afterArt.ts'
 import { disc, group, paint, pair, radial, stockArt, kitArt, returnArt } from './rewardPieces.ts'
 import { crest as relicCrests, relief } from './relicInsignia.ts'
 import { MODEL, MAKERS, modelIds, type ModelId } from './makers.ts'
@@ -2182,6 +2183,7 @@ const art: Record<string, string> = {
     shine,
   ...kitArt,
   ...returnArt,
+  ...afterArt,
   ...wearArt,
 
   ...systemArt,

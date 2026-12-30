@@ -1,9 +1,12 @@
+import { afterWarden } from './afterWardens.ts'
+import { Sounding } from './voyageWork.ts'
+import { carried, voyageIndex } from './voyage.ts'
 import { echoes, fusionReady, isManual, schools, type Disciplines, type Echo } from './discipline.ts'
 import { WeaponStudy, targetBonus, type Abilities } from './disciplineBattle.ts'
 import { countHeadHit, countHunt, emptyHunt } from './huntLedger.ts'
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
-import { chamberPercent, hardDamage, hardPace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
+import { chamberPercent, hardDamage, hardPace, eclipseDamage, eclipsePace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
 import { HearthWard } from './hearthWard.ts'
 import { Shafts } from './shafts.ts'
 import { Burrow, denizens, type Denizen } from './burrow.ts'
@@ -95,7 +98,7 @@ import {
   type Allocation,
   tuneRank,
 } from './forms.ts'
-import { WardenFinale, rites } from './wardenFinale.ts'
+import { WardenFinale, wardenRite } from './wardenFinale.ts'
 import { ETCH, etchEffect, openingRank, discoveryRank } from './etching.ts'
 import { RingDuel } from './ringbreaker.ts'
 import type { Attuned } from './coffer.ts'
@@ -2104,7 +2107,7 @@ export class CombatSim {
   private attunedDue = false
   get attractRadius() {
     const scent = this.petSignal.kind === 'scent' && this.petSignal.until > this.tick
-    return (scent ? 0.25 * this.pathRank('trail-nose', 'p4') : 0) +
+    return (this.keepsake === 6 ? .65 : 0) + (scent ? 0.25 * this.pathRank('trail-nose', 'p4') : 0) +
       this.baseReach + this.strength('field') * 0.65 + this.strength('scavenger') * 0.4 +
       0.18 * this.pathRank('field', 'p1') + 0.2 * this.pathRank('huntress-oath','p5') + 0.25 * this.pathRank('singer-oath','p3') + 0.22 * this.pathRank('scavenger', 'p1') +
       (this.player.health < this.player.maxHealth / 2 ? 0.4 * this.pathRank('field', 'p5') : 0)
@@ -2221,6 +2224,15 @@ export class CombatSim {
   readonly threat: number
   readonly fieldHero: CampaignHero
   readonly hard: boolean
+  readonly eclipse: boolean
+  readonly afterIndex?: number
+  readonly sounding?: Sounding
+  readonly keepsake?: number
+  private nextFlask = 0
+  get keeper() { return afterWarden(this.afterIndex, this.stage) }
+  get wardenName() { return this.keeper?.name ?? wardenNames[this.stage - 1] }
+  get arrivalHeal() { return this.keepsake === 1 ? 24 : 16 }
+  get onBoard() { return !!this.sounding?.boarding }
   private readonly heroMarks: number
   readonly endless: boolean
   readonly duration: number
@@ -2683,10 +2695,11 @@ export class CombatSim {
     if (this.passage || !this.expedition || this.perimeter || this.pursuit || !this.profileRun || this.trainingOpening)
       return
     const keep = [
-      ...this.objectives.map((o) => ({ x: o.x, y: o.y, clear: 3.6 })),
+      ...this.objectives.map((o) => ({ x: o.x, y: o.y, clear: this.sounding ? 4.4 : 3.6 })),
+      ...(this.afterIndex === 7 && phase === 3 ? [{x: 8, y: -26.5, clear: 3.6}] : []),
       ...this.urns.filter((u) => u.phase === phase).map((u) => ({ x: u.x, y: u.y, clear: 1.6 })),
     ]
-    if (clear && this.route && phase === (this.stage % 2 ? 1 : 2)) {
+    if (clear && !this.sounding && this.route && phase === (this.stage % 2 ? 1 : 2)) {
       const preferred = vaultSites[this.stage - 1]
       // Try the same site first when returning to the surface. If a tree,
       // landmark or resource occupies it, search nearby ground in a spiral.
@@ -2711,10 +2724,10 @@ export class CombatSim {
     const approach = goal ? { x: goal.x * 0.58, y: goal.y * 0.58 } : undefined
     // A replay, a simulation or a new run may furnish before the scene is loaded.
     // Keep shrines and light trails off the wall even without a World callback.
-    if (!clear && this.route && this.stage === 2 && phase === 1)
+    if (!clear && this.route && !this.sounding && this.stage === 2 && phase === 1)
       clear = (x, y, room) => !this.inEnclosures || tepeSpace(x, y, room)
     const laid = furnish(this.pathSeed, this.stage, phase, this.arenaRadius, keep, clear, approach)
-    if (this.route && this.stage === 3 && phase === 2 && !this.objectives[1].complete) {
+    if (this.route && !this.sounding && this.stage === 3 && phase === 2 && !this.objectives[1].complete) {
       const fires = new FireWatch()
       keep.push({ ...laid.altar, clear: fires.radius }, { ...laid.cache, clear: 1.5 })
       if (laid.shrine) keep.push({ ...laid.shrine, clear: 2 })
@@ -3663,7 +3676,7 @@ export class CombatSim {
   private visitedArchive = false
   private child?: CombatSim
   /** One set of rescues per expedition, shared with the Archive while the surface is paused. */
-  private spentRescues = { lastBreath: false, secondWind: false, barrow: false }
+  private spentRescues = { lastBreath: false, secondWind: false, barrow: false, buoy: false }
   chalkFracture = false
   afterice = false
   countercall = false
@@ -3754,7 +3767,7 @@ export class CombatSim {
   private chalkReady = 0
   get canFindArchive() {
     return (
-      this.route &&
+      this.route && !this.sounding &&
       this.stage <= 4 &&
       this.phase === (this.stage % 2 ? 1 : 2) &&
       !this.visitedArchive &&
@@ -3947,7 +3960,13 @@ export class CombatSim {
       this.passage = new Passage(this.stage, options.passage === 'archive', options.trailTier)
     this.route = !this.passage && !!options.route && !this.perimeter && !this.pursuit && !options.endless
     this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
-    if (this.route && this.stage === 1 && options.ringbreaker) this.guardian = new RingDuel()
+    if (this.route && campaign && !options.trainingOpening) {
+      this.afterIndex = voyageIndex(campaign, this.stage)
+      this.keepsake = carried(campaign)
+    }
+    this.eclipse = this.afterIndex !== undefined && this.afterIndex >= 4
+    if (this.route && this.afterIndex === undefined && this.stage === 1 && options.ringbreaker)
+      this.guardian = new RingDuel()
     this.ownedKinds = options.ownedKinds ?? []
     this.fieldGuns = options.fieldGuns ?? []
     this.arenaRadius = this.passage
@@ -4014,7 +4033,7 @@ export class CombatSim {
     this.spread = Math.min(15, Math.max(0, finite(options.area ?? 0, 0))) * 0.01
     this.venom = Math.min(20, Math.max(0, finite(options.affliction ?? 0, 0))) * 0.03
     if (this.perimeter) this.automaticSlots = 0
-    this.rerolls = Number(this.skills.includes('second-look')) + (options.rerolls ?? 0)
+    this.rerolls = Number(this.skills.includes('second-look')) + (options.rerolls ?? 0) + Number(this.keepsake === 2)
     this.banishes = profile && this.expedition && !this.perimeter ? 2 : 0
     this.tuning = options.tuning ?? {}
     const cyber = cyberStats(options.implants ?? {}, options.programs)
@@ -4248,6 +4267,8 @@ export class CombatSim {
         },
       )
     }
+    if (this.afterIndex !== undefined)
+      this.sounding = new Sounding(this.afterIndex, this.objectives, this.keepsake === 0)
     this.guardian?.placeStones(this.objectives[3])
     for (let phase = this.route ? 3 : 1; phase > 0; phase--) this.furnish(phase)
   }
@@ -4301,7 +4322,7 @@ export class CombatSim {
   }
 
   get inEnclosures() {
-    return this.stage === 2 && this.phase === 1 && this.route && !this.perimeter && !this.passage
+    return !this.sounding && this.stage === 2 && this.phase === 1 && this.route && !this.perimeter && !this.passage
   }
 
   private get inDuel() {
@@ -4314,7 +4335,7 @@ export class CombatSim {
   private beginDuel(kind: 'brute' | 'boss', distance: number, bearing?: number) {
     // A completely full pool must never lock a necessary fight out.
     if (!this.enemyFree.length) {
-      if (kind === 'boss' && this.creatureReady && !this.creatureReady(rites[this.realm - 1].body)) return
+      if (kind === 'boss' && this.creatureReady && !this.creatureReady(wardenRite(this.realm, this.afterIndex).body)) return
       this.releaseEnemy(this.activeEnemies.at(-1)!)
     }
     if (!this.spawnEnemy(kind, distance, bearing, undefined, kind === 'brute' ? 'ring' : undefined)) return
@@ -4389,7 +4410,7 @@ export class CombatSim {
       e,
       this.player,
       { weapon, element, zone, dx, dy, power, source, lethal: e.health <= 0 },
-      this.oneHand,
+      this.oneHand, this.afterIndex,
     )
     if (this.status === 'surge') this.afterCards = finale
     else this.finale = finale
@@ -4405,9 +4426,7 @@ export class CombatSim {
       const { yaw } = f.pose(),
         x = Math.sin(yaw),
         y = Math.cos(yaw)
-      const weapon = f.stage === 2 ? 'pistol' : 'katana'
-      const element = f.stage === 3 ? 'ice' : f.stage === 2 ? 'fire' : 'physical'
-      const zone = f.stage === 1 || f.stage === 2 ? 'head' : 'core'
+      const { weapon, element, zone } = f.finisher
       const contact = f.contact
       this.emit(
         'attack',
@@ -4427,7 +4446,7 @@ export class CombatSim {
       if (!f.misses) this.spoils.couplings++
     } else if (action === 'done') {
       this.finale = undefined
-      this.status = 'victory'
+      this.followKeeper()
     }
   }
 
@@ -4543,6 +4562,12 @@ export class CombatSim {
     this.tick += 1
     if (this.route && (this.tick - this.contactTick <= 60 || Math.abs(input.moveX) + Math.abs(input.moveY) > 0.1))
       this.activeTicks++
+    if (this.sounding?.boarding) {
+      this.updateAim(input)
+      this.updateMovement(input, false)
+      this.interact()
+      return
+    }
     if (this.origin.needle && !this.guardsAwake) this.wakeSurveyors()
     // Evaluate the position that was on screen when the button was pressed,
     // before advancing the reload. Holding R cannot auto-hit the timing band.
@@ -4736,7 +4761,7 @@ export class CombatSim {
     if (this.pet) this.updatePet(this.pet, input)
     if (this.wicker) this.burstHusks()
     if (this.finale || this.guardian?.finishing || this.status !== 'active') return
-    if (!this.endless && this.status === 'active' && this.elapsed >= this.duration) {
+    if (!this.endless && !this.onBoard && this.status === 'active' && this.elapsed >= this.duration) {
       this.endReason = 'timeout'
       this.status = 'dead'
     }
@@ -4973,14 +4998,28 @@ export class CombatSim {
 
   interact(): boolean {
     if (this.status !== 'active' || this.lastObjectiveTick === this.tick) return false
-    const objective = this.objectives.find(
-      (item) => !item.complete && (item.x - this.player.x) ** 2 + (item.y - this.player.y) ** 2 <= 1.75 ** 2,
-    )
-    if (!objective || (this.route && this.activeObjective !== objective)) return false
+    const objective = this.route ? this.activeObjective : this.objectives.find(
+      item => !item.complete && (item.x - this.player.x) ** 2 + (item.y - this.player.y) ** 2 <= 1.75 ** 2)
+    if (!objective) return false
+    const here = (objective.x - this.player.x) ** 2 + (objective.y - this.player.y) ** 2 <= 1.75 ** 2
+    if (this.sounding?.boarding) {
+      if (!here) return false
+      this.lastObjectiveTick = this.tick
+      if (++objective.progress >= objective.target) {
+        objective.complete = true
+        this.followKeeper()
+      }
+      return true
+    }
+    if (!here && (!this.sounding || objective.kind === 'passage')) return false
     if (objective.id === 'door1' && this.guardian && this.guardian.mode !== 'dead') return false
     if (this.sealRemaining(objective) > 0) return false
     this.lastObjectiveTick = this.tick
-    objective.progress += 1
+    if (this.sounding && objective.kind !== 'passage') {
+      if (!this.sounding.tick(objective, this.player, this.tick, this.kills)) return false
+    } else {
+      objective.progress = Math.min(objective.target, objective.progress + (this.keepsake === 0 ? 1.2 : 1))
+    }
     if (objective.progress < objective.target) return true
     objective.complete = true
     if (objective.kind === 'passage') {
@@ -4990,7 +5029,7 @@ export class CombatSim {
       this.clearForms()
       this.sectorStarted = this.elapsed
       this.player.invulnerable = 2.4
-      this.player.health = Math.min(this.player.maxHealth, this.player.health + 16)
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + this.arrivalHeal)
       this.hearthWard?.landmark(this.player, this.tick)
       this.securedLoot.essence += 1
       this.refillAmmo(0.2)
@@ -5190,6 +5229,11 @@ export class CombatSim {
       }
       if (this.primed) {
         this.perfectReloads++
+        if (this.keepsake === 5 && this.tick >= this.nextFlask && player.health < player.maxHealth) {
+          this.nextFlask = this.tick + 480
+          player.health = Math.min(player.maxHealth, player.health + 3)
+          this.emit('surge', player.x, player.y, .16, 1, 0, 0, this.currentWeapon, 'ice', 'core', undefined, 'Painted flask')
+        }
         if (this.fieldHero === 'inez') player.guard = Math.min(player.maxGuard, player.guard + 12)
         this.storedHealth += 2 * this.pathRank('opener', 'p5')
         if (this.cardLevel('two-breaths')) {
@@ -5351,7 +5395,7 @@ export class CombatSim {
     this.dashVY = (y / magnitude) * velocity
     this.moveVX = 0
     this.moveVY = 0
-    if (this.stage === 4 && this.phase === 2 && this.route) this.tideImage(false)
+    if (this.stage === 4 && this.phase === 2 && this.route && !this.sounding) this.tideImage(false)
     this.dodgeWindow = player.invulnerable <= 0 && !this.pursuit ? 7 : 0
     this.dashTimer = dashDuration
     if (this.skills.includes('rush')) this.tailwind = this.tick + 60
@@ -5360,6 +5404,7 @@ export class CombatSim {
       0.37,
       (0.92 - (this.skills.includes('afterimage') ? 0.14 : 0) - 0.065 * this.weight('stride')) * (1 - 0.04 * this.pathRank('stride', 'p3')) - 0.04 * this.pathRank('herald-oath','p3'),
     )
+    if (this.keepsake === 4) player.dashCooldown /= 1.1
     this.dashWait = player.dashCooldown
     player.blocking = false
     this.attackTimer = Math.min(this.attackTimer, 0.075)
@@ -8083,7 +8128,7 @@ export class CombatSim {
       if (warden) {
         this.bossSpawned = true
         this.bossSince = this.elapsed
-        if (this.stage === HOST_STAGE && this.route) this.receive(warden)
+        if (!this.sounding && this.stage === HOST_STAGE && this.route) this.receive(warden)
       }
     }
     if (this.bossSpawned) return
@@ -8157,7 +8202,7 @@ export class CombatSim {
         : Math.max(0.24, 1.12 - 0.15 * pressure - (this.stage - 1) * 0.09)) *
       // The later maps are thick with foes from the start, so their first minute gathers more slowly.
       (1 + (1.1 + (this.route ? 0.4 * Math.max(0, this.stage - 2) : 0)) * (1 - opening)) *
-      (this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval)
+      (!this.sounding && this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval)
   }
 
   /** A reward for playing into the boss’s actual recovery, never a timer
@@ -8456,7 +8501,7 @@ export class CombatSim {
     if (breed) {
       if (this.creatureReady && !this.creatureReady(breed)) return false
     } else if (kind === 'boss') {
-      guise = rites[this.realm - 1].body
+      guise = wardenRite(this.realm, this.afterIndex).body
       if (this.creatureReady && !this.creatureReady(guise)) return false
     } else if (!form || form === 'single') {
       guise = this.dressUp(kind, runner, id * 131 + (enemy.generation + 1) * 7)
@@ -8519,7 +8564,7 @@ export class CombatSim {
     enemy.swarm = !breed && packAngle !== undefined && kind === 'grunt'
     enemy.radius = enemy.swarm ? 0.32 : spec.radius
     enemy.maxHealth = Math.round(
-      (this.route && this.stage === 1 && this.profileRun && !breed && kind === 'grunt' ? 47 : spec.health) *
+      (!this.sounding && this.route && this.stage === 1 && this.profileRun && !breed && kind === 'grunt' ? 47 : spec.health) *
         pressure *
         (1 + 0.55 * (this.stage - 1)) *
         threatHealth(this.threat) *
@@ -8556,7 +8601,7 @@ export class CombatSim {
     enemy.flash = 0
     enemy.volley = undefined
     enemy.volleyIndex = 0
-    enemy.warden = kind === 'boss' && this.route && this.stage < HOST_STAGE ? new Warden(this.stage) : undefined
+    enemy.warden = kind === 'boss' && this.route && (this.stage < HOST_STAGE || this.sounding) ? new Warden(this.stage, this.afterIndex) : undefined
     enemy.warden?.enter(enemy, this.player, this.arenaRadius, distance, angle, this.openGround)
     enemy.secondPhase = false
     enemy.chargeTime = enemy.chargeX = enemy.chargeY = 0
@@ -8587,7 +8632,7 @@ export class CombatSim {
     enemy.bulk = 1
     enemy.guise = guise
     if (kind === 'boss') {
-      const rite = rites[this.realm - 1]
+      const rite = wardenRite(this.realm, this.afterIndex)
       enemy.bulk = rite.height / SPECIES[rite.body].height
     }
     this.activeEnemies.push(enemy)
@@ -9041,7 +9086,7 @@ export class CombatSim {
       const slow = this.drag(enemy)
       const limp = enemy.crippled || enemy.limping ? 0.78 : 1
       const speed =
-        spec.move * (this.hard ? hardPace : 1) * (enemy.swarm ? 1.32 : 1) * slow * limp * legSpeed(enemy.missingLegs) * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
+        spec.move * (this.eclipse ? eclipsePace : this.hard ? hardPace : 1) * (enemy.swarm ? 1.32 : 1) * slow * limp * legSpeed(enemy.missingLegs) * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
       // Cut across the approach only between attacks. A committed pounce never steers.
       const flank = enemy.hunter && !enemy.limping && distance > claw.reach && distance < 8 &&
         enemy.health < enemy.maxHealth * 0.74 && enemy.health > enemy.maxHealth * 0.29
@@ -9132,7 +9177,7 @@ export class CombatSim {
       pace = 0.7
     }
     const speed =
-      species.move * (this.hard ? hardPace : 1) * chilled * pace * (e.lostLeg ? 0.4 : 1) * (1 + (this.phase - 1) * 0.08 + (this.stage - 1) * 0.06)
+      species.move * (this.eclipse ? eclipsePace : this.hard ? hardPace : 1) * chilled * pace * (e.lostLeg ? 0.4 : 1) * (1 + (this.phase - 1) * 0.08 + (this.stage - 1) * 0.06)
     const c = Math.cos(curve),
       n = Math.sin(curve)
     let vx = ux * c - uy * n,
@@ -9443,7 +9488,7 @@ export class CombatSim {
         if (Math.hypot(this.player.x - impactX, this.player.y - impactY) <= maceRadius) {
           const guarded = this.facing(-x, -y)
           if (guarded && this.parryTimer > 0 && this.player.invulnerable <= 0) this.parry(power)
-          else this.hurt(power, guarded, 'Ring Warden', x, y, enemy)
+          else this.hurt(power, guarded, this.wardenName, x, y, enemy)
         }
         enemy.chargeX = enemy.chargeY = 0
         return
@@ -9799,6 +9844,7 @@ export class CombatSim {
     const trainingWeapon = this.study && !enemy.practiceDummy && !enemy.gilded &&
       weapon !== 'enemy' && !contact?.powerId && (manual || (source === 'explosion' &&
         (weapon === 'rocket' || weapon === 'mortar')) || (source === 'wire' && weapon === 'foldbow')) ? weapon : undefined
+    if (this.keepsake === 3 && manual && zone === 'head') impact *= 1.1
     const technique = trainingWeapon && this.study?.skills[trainingWeapon]
     if (technique && trainingWeapon) {
       const linked = !!technique.link && this.cardLevel(schools[trainingWeapon].partner) > 0
@@ -9996,7 +10042,7 @@ export class CombatSim {
         'electric',
         'core',
         'boss',
-        wardenHints[this.stage - 1][1],
+        this.keeper?.hints[1] ?? wardenHints[this.stage - 1][1],
       )
     }
     if (rivet) {
@@ -10459,7 +10505,7 @@ export class CombatSim {
     }
     this.kills++
     const slainBreed = countHunt(this.hunt, enemy, strike?.section === 'horn' ? 'horn' : zone, element, weapon, powerId, source, directHead)
-    if (this.route && this.stage === 1 && this.profileRun && this.level === 1 && this.kills <= 30) this.xp++
+    if (!this.sounding && this.route && this.stage === 1 && this.profileRun && this.level === 1 && this.kills <= 30) this.xp++
     if (enemy.kind === 'wing') {
       if (enemy.bug !== 'gorefly') this.wingKills++
       this.count('flyers')
@@ -10722,7 +10768,25 @@ export class CombatSim {
     }
     this.securedLoot.essence += Math.round((10 + this.stage * 3) * threatPay(this.threat))
     this.securedLoot.ore += 6 + this.stage
-    if (!this.finale) this.status = 'victory'
+    if (!this.finale) this.followKeeper()
+  }
+
+  private followKeeper() {
+    // At the last anchorage the clock and the fight are over. The final
+    // crossing is earned by walking to the boat, never through a menu.
+    if (this.sounding && this.afterIndex === 7 && !this.sounding.boarding) {
+      this.objectives[2] = this.sounding.beginBoarding()
+      this.player.invulnerable = 2
+      this.player.blocking = false
+      this.dashTimer = 0
+      this.clearForms()
+      this.burrow.clear()
+      this.terrainPowers.clear()
+      this.arsenal.clear()
+      return
+    }
+    if (this.sounding) this.sounding.rescued = true
+    this.status = 'victory'
   }
 
   private parry(power: number) {
@@ -10837,9 +10901,9 @@ export class CombatSim {
     if (!origin) return ''
     if ('friendly' in origin && origin.emitter === 'grey' && origin.element === 'poison') return RAIDERS.thornbinder.name
     if ('friendly' in origin)
-      return origin.bossVolley && this.route ? wardenNames[this.stage - 1] : 'shot'
+      return origin.bossVolley && this.route ? this.wardenName : 'shot'
     if (origin.hunter) return 'hunter'
-    if (origin.kind === 'boss' && this.route) return wardenNames[this.stage - 1]
+    if (origin.kind === 'boss' && this.route) return this.wardenName
     return origin.guise ? SPECIES[origin.guise].name : origin.kind
   }
 
@@ -10872,11 +10936,11 @@ export class CombatSim {
     if (this.trial?.id === 'unscathed') this.endTrial(false)
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
-      BALANCE.incoming * (this.hard ? hardDamage : 1) * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
-    if (this.route && this.stage === 1) damage *= 0.74 + 0.26 * Math.min(1, this.elapsed / 150)
+      BALANCE.incoming * (this.eclipse ? eclipseDamage : this.hard ? hardDamage : 1) * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
+    if (!this.sounding && this.route && this.stage === 1) damage *= 0.74 + 0.26 * Math.min(1, this.elapsed / 150)
     // Give the first two cards room to land before crossfire reaches full strength.
     // Blend back into the existing map curve without a step at the 90-second mark.
-    if (this.route && this.profileRun && !this.trainingOpening && this.stage === 1 && this.elapsed < OPENING_SECONDS) {
+    if (!this.sounding && this.route && this.profileRun && !this.trainingOpening && this.stage === 1 && this.elapsed < OPENING_SECONDS) {
       const t = Math.max(0, (this.elapsed - 50) / (OPENING_SECONDS - 50))
       damage *= 0.35 + 0.65 * t * t * (3 - 2 * t)
     }
@@ -10987,6 +11051,12 @@ export class CombatSim {
       this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'fire', 'core', undefined, 'Second Wind')
     }
     if (player.health === 0 && this.barrow && !this.spentRescues.barrow) this.refuseDeath()
+    if (!player.health && this.keepsake === 7 && !this.spentRescues.buoy) {
+      this.spentRescues.buoy = true
+      player.health = Math.min(12, player.maxHealth)
+      player.invulnerable = 2
+      this.emit('surge', player.x, player.y, .1, 3, 0, 0, this.currentWeapon, 'ice', 'core', undefined, 'Rescue Nine')
+    }
     if (player.health === 0) {
       this.fallenTo = this.killingBlow(source, origin)
       this.defeatMove = origin && lastAttack(origin, this.inTrainingOpening)
@@ -13569,7 +13639,7 @@ export class CombatSim {
 
   trackedPair?: string
   private levelCost(earned: number) {
-    if (this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) return earned ? 160 : 30
+    if (!this.sounding && this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) return earned ? 160 : 30
     // Preserve the tutorial, then leave room for a focused pair before the Warden.
     if (this.profileRun && !this.perimeter && earned >= 2) {
       // Nine completed picks put Liv at level ten. The next card is the first costlier one.

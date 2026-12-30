@@ -185,10 +185,16 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       dy = (ey / reach) * toward * 3
     }
     // A chest on the ground, a trial in progress or a stone close by is worth a detour.
-    const errand = duel ? undefined : detour(s, casual)
+    const errand = duel || s.onBoard ? undefined : detour(s, casual)
     if (errand) {
       dx = errand.x - p.x
       dy = errand.y - p.y
+    }
+    if (!errand && o && s.sounding?.steppingOut) {
+      // The HUD says "Back away 3 m". Take a step towards the centre
+      // until it says "Return to seal it".
+      dx = -p.x
+      dy = -p.y
     }
     if (s.inEnclosures && (!hunt || errand)) {
       const guide = tepeApproach(p,{x:p.x+dx,y:p.y+dy})

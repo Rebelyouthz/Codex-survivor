@@ -1,3 +1,4 @@
+import { bookOpen, isVoyage, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
 import { changeSchool, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
@@ -983,6 +984,7 @@ export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
 }
 
 export type RunResult = {
+  passage?: PassageReceipt
   practice?: Practice
   /** The optional return at the first passage, distinct from the final sector's Time Relay. */
   safeReturn?: boolean
@@ -1345,7 +1347,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     ].slice(0, 128),
     memories: [
       ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
-    ].slice(0, 200),
+    ].slice(0, 280),
     claimed: [...new Set(list(saved.claimed).filter((key): key is Contract => hasKey(contracts, key)))],
     signals: count(saved.signals),
     bestChain: count(saved.bestChain),
@@ -1588,16 +1590,39 @@ export class Progression {
   chooseCampaign(hero: CampaignHero, hard: boolean) {
     const active = this.#state.campaign
     if (!isHero(hero) || typeof hard !== 'boolean' || active.cleared.liv !== 4 ||
-        (active.hero === hero && active.hard === hard)) return false
+        (!active.voyage && active.hero === hero && active.hard === hard)) return false
     return this.#change(({ campaign }) => {
       campaign.hero = hero
       campaign.hard = hard
+      delete campaign.voyage
+      return true
+    })
+  }
+
+  chooseVoyage(book: Book, hero: CampaignHero) {
+    const active = this.#state.campaign
+    if (!isHero(hero) || !bookOpen(active, book) || (active.voyage === book && active.hero === hero)) return false
+    return this.#change(({ campaign }) => {
+      campaign.voyage = book
+      campaign.hard = true
+      campaign.hero = hero
+      return true
+    })
+  }
+
+  keepSouvenir(index: number, expected?: number) {
+    return this.#change(state => {
+      const c = state.campaign
+      if (!isComplete(state, 'home') || !c.log || !isVoyage(index) ||
+          index >= rescued(c) || c.log.carrying !== expected) return false
+      if (c.log.carrying === index) delete c.log.carrying
+      else c.log.carrying = index
       return true
     })
   }
 
   remember(key: string) {
-    if (!/^[a-z0-9-]{1,48}$/.test(key) || this.#state.memories.includes(key) || this.#state.memories.length >= 200)
+    if (!/^[a-z0-9-]{1,48}$/.test(key) || this.#state.memories.includes(key) || this.#state.memories.length >= 280)
       return false
     return this.#change((state) => {
       state.memories.push(key)
@@ -1881,6 +1906,7 @@ export class Progression {
     if (result.id && this.#state.completedRuns.includes(result.id)) return false
     const stage = result.stage ?? 1
     if (!Number.isInteger(stage) || stage < 1 || stage > this.#state.unlockedStage) return false
+    if (!voyageReceipt(this.#state.campaign, stage, result)) return false
     const { run, activity, safeReturn } = result
     if (result.outcome === 'victory' &&
         (stage > chapterLimit(this.#state.campaign) || (run && run.mode !== 'map' + stage))) return false
@@ -1893,6 +1919,7 @@ export class Progression {
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
       const bonus = campaignBonus(state, result)
+      const page = result.passage ? notePassage(state.campaign, result.passage) : undefined
       // Actual campaign contact is banked even on a short failed run.
       // No practice from harvest, practice dummies, standing idle or a retried receipt.
       if (result.practice && result.id && activity && run && (activity.contact || count(run.kills) > 0))
@@ -1920,11 +1947,22 @@ export class Progression {
       if (safeReturn || defeat || result.outcome === 'victory') grantSidearm(state)
       if (result.outcome === 'victory') {
         winChapter(state.campaign, stage)
-        const threat = Math.min(state.threat[stage - 1]!, count(result.threat))
+        const open = page?.threat ?? state.threat[stage - 1]
+        const threat = Math.min(open, count(result.threat))
         state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
-        if (threat === state.threat[stage - 1]) state.threat[stage - 1] = Math.min(THREAT_MAX, threat + 1)
+        const next = threat === open ? Math.min(THREAT_MAX, threat + 1) : open
+        if (page) {
+          page.threat = next
+          // One permanent find per rescue. Later clears still award the
+          // normal Warden chest and the next local Threat setting.
+          if (!page.time && result.passage) {
+            state.coffer.tokens = count(state.coffer.tokens + (result.passage.index < 4 ? 1 : 2))
+            state.workshop.parts = count(state.workshop.parts + 1)
+            if (result.passage.index === 0 && state.campaign.log) state.campaign.log.carrying = 0
+          }
+        } else state.threat[stage - 1] = next
       }
-      if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(STAGES, stage + 1))
+      if (!page && result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(STAGES, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
       state.timberHits = count(state.timberHits + count(result.timberHits))
@@ -1949,7 +1987,7 @@ export class Progression {
         if (run.mode !== 'quick') {
           state.perfectReloads = count(state.perfectReloads + count(result.perfectReloads))
         }
-        const best = state.records[run.mode]
+        const best = page ?? state.records[run.mode]
         const won = result.outcome === 'victory'
         for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
       }

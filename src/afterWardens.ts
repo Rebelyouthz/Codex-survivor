@@ -1,0 +1,293 @@
+import type { Breed } from './bestiary.ts'
+import type { Volley } from './wardens.ts'
+
+export type KeeperMotion = 'slam' | 'swing' | 'sword' | 'chop' | 'scythe' | 'cast' | 'howl' | 'slash' | 'pounce' | 'cut'
+type Cast = Volley & { cue: string; motion: KeeperMotion }
+type Phrase = { forward: readonly Cast[]; reverse: readonly Cast[] }
+export type Finisher = {
+  weapon: 'katana' | 'pistol'
+  element: 'physical' | 'electric' | 'fire' | 'ice'
+  zone: 'core' | 'head'
+}
+
+type Keeper = {
+  stage: number
+  body: Breed
+  height: number
+  colour: number
+  name: string
+  intro: string
+  hints: readonly [string, string, string]
+  // Movement between phrases. Once the first mark appears the whole
+  // sequence uses the same bearing, even if Liv dashes through the keeper.
+  range: number
+  orbit: number
+  pace: number
+  lead: number
+  footwork: 'circle' | 'tack' | 'cutoff' | 'evade'
+  phrases: readonly [Phrase, Phrase, Phrase]
+  distant?: Cast
+  first: string
+  last: string
+  wind: number
+  hit: number
+  reach: number
+  side: -1 | 1
+  source: string
+  contact: number
+  swing: number
+  follow: number
+  leap: number
+  prism?: { radius: number; height: number }
+  finisher: Finisher
+}
+
+// Use the existing bolt budget and physical projectile shapes. A full
+// circle leaves at least two gaps. Doorways are open even at sword range.
+const fan = (n: number, step: number, centre = 0) =>
+  Array.from({ length: n }, (_, i) => centre + (i - (n - 1) / 2) * step)
+const gate = (gap: number, n: number, step: number) => {
+  const edge = Array.from({ length: n }, (_, i) => gap + step * i)
+  return [...edge.map(x => -x), ...edge]
+}
+const dial = (teeth: number, turn = 0) =>
+  Array.from({ length: teeth }, (_, i) => i * 2 * Math.PI / teeth + turn)
+    .filter((_, i) => i % (teeth / 2) !== 0)
+
+// The short interval links casts. Only a long interval at the end of a
+// phrase can invite a manual counter. Compile the other hand once here.
+const shot = (
+  motion: KeeperMotion, element: 'electric' | 'ice' | 'fire', cue: string, offsets: number[],
+  windup: number, delay: number, options?: { flank?: number; inward?: boolean; speed?: number },
+): Cast => ({ motion, element, cue, offsets, windup, delay, speed: element === 'ice' ? 8 : 9.1, ...options })
+const stepIn = (motion: KeeperMotion, cue: string, windup: number, delay: number): Cast =>
+  ({ motion, cue, element: 'electric', offsets: [], windup, delay, speed: 0, slam: true })
+const phrase = (...casts: Cast[]): Phrase => ({
+  forward: casts,
+  reverse: casts.map(c => ({ ...c, offsets: c.offsets.map(n => -n), flank: c.flank ? -c.flank : undefined })),
+})
+
+const openShaft = dial(10, 2 * Math.PI / 10)
+const foghorn = dial(12, Math.PI / 12)
+export const afterWardens: readonly Keeper[] = [
+  {
+    stage: 1, body: 'goatman', height: 3.78, colour: 0xffb761, name: 'The Daykeeper',
+    intro: 'I cut nine minutes out of the copper. You can still see the file marks between the hours.',
+    hints: ['Find the missing hour.', 'Phase II · Reverse as the hand swings.', 'Sidestep the staff. Hold the open lane.'],
+    range: 3.6, orbit: .64, pace: 3.24, lead: .4, footwork: 'circle',
+    phrases: [
+      phrase(
+        shot('swing', 'electric', 'Sun dial · Take the wide gap', dial(12), .84, .32),
+        shot('slam', 'electric', 'Hour hand · Shift one notch', dial(12, Math.PI / 6), .78, 1.65),
+      ),
+      phrase(
+        shot('swing', 'electric', 'Pendulum · Reverse at the flash', fan(5, .2, .28), .69, .28),
+        shot('chop', 'electric', 'Backswing · Slip behind', fan(4, .24, -.35), .61, .3),
+        shot('swing', 'electric', 'Equinox · Hold the centre', gate(.51, 4, .24), .74, 1.56),
+      ),
+      phrase(
+        stepIn('slam', 'Gnomon · Dodge the staff', 1.07, .35),
+        shot('swing', 'electric', 'Solstice · Two open lanes', dial(10), .73, 1.62),
+      ),
+    ],
+    distant: shot('chop', 'electric', 'Long shadow · Step aside', fan(3, .19), .76, .35, { speed: 10.1 }),
+    first: 'Catch the shadow', last: 'Cut the hour loose',
+    wind: 54, hit: 23, reach: 1.24, side: -1, source: 'dial-cut',
+    contact: 3.08, swing: -.69, follow: .53, leap: 1.36,
+    finisher: { weapon: 'katana', element: 'electric', zone: 'head' },
+  },
+  {
+    stage: 2, body: 'ashguard', height: 3.52, colour: 0xe9a062, name: 'The Doorward',
+    intro: 'I sealed the lower shaft. Then someone on the other side asked me to count the breaths.',
+    hints: ['Pass between the doors. Dodge the lock.', 'Phase II · Cross behind the third door.', 'Follow the draft back down the shaft.'],
+    range: 5.85, orbit: -.43, pace: 2.64, lead: .12, footwork: 'tack',
+    phrases: [
+      phrase(
+        shot('sword', 'fire', 'Door 1/3 · Keep to the middle', fan(4, .16, .08), .79, .29, { flank: 2.48 }),
+        shot('chop', 'fire', 'Door 2/3 · Hold that line', fan(4, .16, -.08), .68, .28, { flank: -2.48 }),
+        shot('swing', 'electric', 'Lock 3/3 · Break sideways', fan(3, .18), .68, 1.62),
+      ),
+      phrase(
+        shot('chop', 'fire', 'Stone 1/3 · Leave the crossing', fan(4, .17, -.44), .74, .26, { flank: 3.1 }),
+        shot('sword', 'fire', 'Stone 2/3 · Watch the far wall', fan(4, .17, .44), .67, .27, { flank: -3.1 }),
+        shot('swing', 'electric', 'Stone 3/3 · Pass behind', fan(5, .23), .69, 1.62),
+      ),
+      phrase(
+        shot('cast', 'ice', 'Draft in · Find an air shaft', openShaft, .94, .38, { inward: true }),
+        shot('swing', 'fire', 'Draft out · Stay in that shaft', openShaft, .8, 1.73),
+      ),
+    ],
+    first: 'Wedge the wheel', last: 'Shoot the hinge',
+    wind: 49, hit: 36, reach: 3.98, side: 1, source: 'gate-pin',
+    contact: 2.93, swing: 1.11, follow: 0, leap: 0, prism: { radius: 1.49, height: 1.86 },
+    finisher: { weapon: 'pistol', element: 'physical', zone: 'head' },
+  },
+  {
+    stage: 3, body: 'devil', height: 4.19, colour: 0xff713b, name: 'The Kilnhand',
+    intro: 'The hull was still warm when it came through the basalt. I could read the name in reverse.',
+    hints: ['Cut across the fissure.', 'Phase II · Move into the cooling seam.', 'Dodge the vent. Circle the crater.'],
+    range: 4.32, orbit: .75, pace: 3.06, lead: .52, footwork: 'cutoff',
+    phrases: [
+      phrase(
+        shot('scythe', 'fire', 'Fissure · Cross the hot seam', fan(3, .15), .68, .39, { speed: 10 }),
+        shot('slam', 'fire', 'Cooling seam · Move back in', gate(.5, 3, .21), .77, 1.57),
+      ),
+      phrase(
+        shot('scythe', 'fire', 'Rift 1/3 · Step across', fan(3, .21, -.18), .64, .25, { flank: 1.3 }),
+        shot('swing', 'fire', 'Rift 2/3 · Cross back', fan(3, .2, .22), .62, .28, { flank: -1.35 }),
+        shot('slam', 'fire', 'Rift 3/3 · Cooling seam', gate(.54, 4, .32), .81, 1.55),
+      ),
+      phrase(
+        stepIn('slam', 'Vent · Leave the blast', 1.03, .31),
+        shot('scythe', 'fire', 'Rim · Cross behind the arc', fan(7, .33), .7, .31),
+        shot('howl', 'fire', 'Aftershock · Find a gap', dial(8, .37), .69, 1.67, { speed: 7.6 }),
+      ),
+    ],
+    distant: shot('slam', 'fire', 'Vent · Move off the line', fan(3, .27), .73, .31, { speed: 10.5 }),
+    first: 'Vault the fissure', last: 'Split the furnace',
+    wind: 68, hit: 30, reach: 1.44, side: 1, source: 'basalt-split',
+    contact: 3.25, swing: .51, follow: -.24, leap: 1.82,
+    finisher: { weapon: 'katana', element: 'fire', zone: 'core' },
+  },
+  {
+    stage: 4, body: 'cantor', height: 3.65, colour: 0xffde9c, name: 'The Lamplighter',
+    intro: 'I turned the light inland just once. Every window in the abbey answered from out at sea.',
+    hints: ['Follow the beam around its back.', 'Phase II · The beam sweeps twice.', 'Cross behind before the lens shuts.'],
+    range: 6.72, orbit: -.79, pace: 2.94, lead: .2, footwork: 'evade',
+    phrases: [
+      phrase(
+        shot('cast', 'fire', 'Beacon 1/2 · Cross behind', fan(5, .26, -.43), .77, .31),
+        shot('howl', 'fire', 'Beacon 2/2 · Keep circling', fan(5, .26, .64), .65, 1.61),
+      ),
+      phrase(
+        shot('cast', 'electric', 'Lens 1/3 · Pass the first ray', fan(4, .21, -.72), .68, .25),
+        shot('swing', 'fire', 'Lens 2/3 · Cross behind', fan(5, .21), .6, .25),
+        shot('howl', 'electric', 'Lens 3/3 · Watch the last ray', fan(4, .21, .72), .62, 1.59),
+      ),
+      phrase(
+        shot('howl', 'electric', 'Rose window · Take the gap', dial(12), .78, .36),
+        shot('cast', 'fire', 'Flash · Cross behind the lens', fan(5, .27), .72, .3),
+        shot('swing', 'fire', 'Shutters · Keep to the rear', gate(.42, 3, .31), .65, 1.58),
+      ),
+    ],
+    first: 'Turn the lantern', last: 'Sever the wick',
+    wind: 59, hit: 21, reach: 1.1, side: 1, source: 'lens-rift',
+    contact: 1.31, swing: 1.03, follow: 0, leap: .4,
+    finisher: { weapon: 'katana', element: 'electric', zone: 'core' },
+  },
+  {
+    stage: 1, body: 'vampire', height: 3.46, colour: 0x6ee5e2, name: 'The Counterweight',
+    intro: 'The orchestra played for an empty house. Then I heard wet shoes climbing to the gallery.',
+    hints: ['Wait for the tide to turn.', 'Phase II · Return on the same line.', 'Watch the wake behind each wave.'],
+    range: 3.44, orbit: -.94, pace: 3.68, lead: .34, footwork: 'tack',
+    phrases: [
+      phrase(
+        shot('slash', 'ice', 'High tide · Cross the wake', fan(5, .29), .73, .27),
+        shot('cast', 'ice', 'Low tide · Back through the gap', gate(.49, 3, .29), .87, 1.88, { inward: true, speed: 8.6 }),
+      ),
+      phrase(
+        shot('cast', 'ice', 'Ebb · Find the wide gate', foghorn, .87, .31, { inward: true }),
+        shot('slash', 'electric', 'Flood · Hold that line', foghorn, .67, .29),
+        shot('swing', 'ice', 'Wake · Shift half a mark', dial(12, .53), .67, 1.61),
+      ),
+      phrase(
+        stepIn('pounce', 'Drop · Dodge the weight', .99, .28),
+        shot('slash', 'ice', 'Surge · Slip behind', fan(7, .25), .64, .26),
+        shot('cast', 'ice', 'Undertow · Stay astern', fan(6, .41), .86, 1.94, { inward: true, speed: 8.9 }),
+      ),
+    ],
+    distant: shot('slash', 'electric', 'Pendulum · Break sideways', fan(3, .23), .66, .28, { speed: 10.6 }),
+    first: 'Ride the pendulum', last: 'Cut the mooring',
+    wind: 46, hit: 19, reach: 1.12, side: 1, source: 'tide-cut',
+    contact: 2.84, swing: .9, follow: -.66, leap: 1.12,
+    finisher: { weapon: 'katana', element: 'ice', zone: 'head' },
+  },
+  {
+    stage: 2, body: 'draconian', height: 3.82, colour: 0xff9473, name: 'The Tollkeeper',
+    intro: 'For every passenger I took one coin. In the cistern there is still a small hand holding two.',
+    hints: ['Leave the mouth of the canyon.', 'Phase II · Duck through the crossing.', 'The cistern empties into two lanes.'],
+    range: 5.52, orbit: .69, pace: 3.41, lead: .53, footwork: 'evade',
+    phrases: [
+      phrase(
+        shot('howl', 'fire', 'Canyon · Break the centre line', fan(3, .22), .68, .26, { speed: 10.4 }),
+        shot('swing', 'fire', 'Echo · Pass behind the arch', fan(5, .24, -.62), .76, 1.66, { flank: 3.67 }),
+      ),
+      phrase(
+        shot('swing', 'fire', 'High gate · Leave the crossing', fan(5, .22, -.44), .66, .24, { flank: 2.8 }),
+        shot('cast', 'ice', 'Spillway · Clear the centre', fan(4, .27, .49), .73, .28, { flank: -2.9 }),
+        shot('howl', 'electric', 'Bridge · Hold the middle', gate(.58, 4, .25), .68, 1.61),
+      ),
+      phrase(
+        shot('cast', 'ice', 'Cistern · Follow the water', dial(10, .31), .9, .3, { inward: true }),
+        shot('howl', 'fire', 'Spout 1/2 · Cross behind', fan(5, .33, .71), .68, .24, { flank: -2.34 }),
+        shot('swing', 'fire', 'Spout 2/2 · Stay behind', fan(5, .33, -.71), .64, 1.63, { flank: 2.34 }),
+      ),
+    ],
+    first: 'Raise the sluice', last: 'Fire through the seal',
+    wind: 57, hit: 29, reach: 3.31, side: -1, source: 'sluice-tap',
+    contact: 2.62, swing: -1.33, follow: 0, leap: 0, prism: { radius: 1.41, height: 2.43 },
+    finisher: { weapon: 'pistol', element: 'fire', zone: 'core' },
+  },
+  {
+    stage: 3, body: 'frostseer', height: 3.87, colour: 0x9fe0ff, name: 'The Relay',
+    intro: 'Someone kept transmitting from below the ice. I had to bury the receiver to get any sleep.',
+    hints: ['The signal returns on its own tracks.', 'Phase II · Alternate the two channels.', 'Keep the gap through the static.'],
+    range: 6.8, orbit: .51, pace: 2.94, lead: .18, footwork: 'circle',
+    phrases: [
+      phrase(
+        shot('cast', 'electric', 'Call · Find a clear channel', dial(10, .63), .74, .27),
+        shot('scythe', 'ice', 'Reply · Hold that channel', dial(10, .63), .85, 1.93, { inward: true, speed: 8.35 }),
+      ),
+      phrase(
+        shot('cast', 'electric', 'One · Cross the narrow pulse', fan(3, .18), .64, .23, { speed: 10.15 }),
+        shot('scythe', 'ice', 'Two · Return to the centre', gate(.52, 3, .31), .65, .25),
+        shot('howl', 'electric', 'Three · Clear the centre', fan(3, .31), .69, 1.57, { speed: 10.75 }),
+      ),
+      phrase(
+        shot('cast', 'electric', 'Static 1/3 · Find the gap', dial(14, .45), .78, .24),
+        shot('scythe', 'ice', 'Static 2/3 · Hold that gap', dial(14, .45), .87, .33, { inward: true }),
+        shot('howl', 'electric', 'Static 3/3 · Shift one notch', dial(14, .9), .79, 1.66),
+      ),
+    ],
+    first: 'Catch the carrier', last: 'Ground the signal',
+    wind: 61, hit: 26, reach: 1.4, side: -1, source: 'carrier-break',
+    contact: 3.05, swing: -.48, follow: .38, leap: 1.49,
+    finisher: { weapon: 'katana', element: 'ice', zone: 'core' },
+  },
+  {
+    stage: 4, body: 'draugr', height: 3.62, colour: 0x89e2bd, name: 'The Last Pilot',
+    intro: 'I made the crossing nine times. On the tenth, I could hear them knocking under my deck.',
+    hints: ['Read both sides of the wake.', 'Phase II · Go astern before the return.', 'Three bells. Board through the gap.'],
+    range: 3.88, orbit: -.63, pace: 3.35, lead: .46, footwork: 'cutoff',
+    phrases: [
+      phrase(
+        shot('cut', 'ice', 'Bow · Thread the wake', fan(4, .21, .22), .73, .26, { flank: 1.94 }),
+        shot('swing', 'ice', 'Stern · Hold the middle', fan(4, .21, -.22), .64, .24, { flank: -1.94 }),
+        shot('cast', 'electric', 'Flare · Break off the line', fan(3, .3), .66, 1.61, { speed: 10.2 }),
+      ),
+      phrase(
+        shot('swing', 'fire', 'Broadside · Run astern', fan(7, .35), .69, .23),
+        shot('cut', 'electric', 'Searchlight · Watch the turn', fan(4, .24, 1.42), .68, .25),
+        shot('cast', 'ice', 'Return · Stay astern', fan(7, .37), .86, 1.95, { inward: true, speed: 8.7 }),
+      ),
+      phrase(
+        stepIn('chop', 'Bell 1/3 · Leave the drop', .98, .27),
+        shot('cast', 'ice', 'Bell 2/3 · Find the gangway', dial(12), .92, .37, { inward: true }),
+        shot('swing', 'electric', 'Bell 3/3 · Board through the gap', dial(12), .77, 1.72),
+      ),
+    ],
+    distant: shot('cut', 'electric', 'Bell 1/3 · Cross the bow', fan(4, .23), .7, .27, { speed: 10.75 }),
+    first: 'Board the ship', last: 'Cut the towing line',
+    wind: 65, hit: 24, reach: 1.07, side: -1, source: 'pilot-line',
+    contact: 1.16, swing: -.74, follow: 0, leap: .61,
+    finisher: { weapon: 'katana', element: 'physical', zone: 'core' },
+  },
+]
+
+/** No fallback across chapters. A bad or absent route cannot change a
+ * legacy encounter, its reward or its finisher. Index zero is a real map. */
+export function afterWarden(afterIndex?: number, stage?: number) {
+  if (afterIndex === undefined || !Number.isInteger(afterIndex)) return
+  const keeper = afterWardens[afterIndex]
+  return keeper && (stage === undefined || keeper.stage === stage) ? keeper : undefined
+}
