@@ -1,3 +1,5 @@
+import { madePlate, dishes } from './breakfast.ts'
+import { pottery } from './housePlate.ts'
 import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
 import { dye, weave } from './cabinTextiles.ts'
 import type { Homestead, Room } from './homestead.ts'
@@ -443,6 +445,17 @@ function gleam(room: Room, rank: number) {
   </g>`
 }
 
+// The rail hangs from the beam under the loft. Gaps follow the dish order.
+function plateRail(home: Homestead) {
+  if (!home.table?.marks.some(Boolean)) return ''
+  return '<g>' + shape('492332', 'M181 152H382V158H181Z') +
+    line('ffbc6e', 2, 'M182 153H381') +
+    dishes.map((_, i) => madePlate(home, i)
+      ? '<g data-plate="' + i + '" transform="translate(' + (200 + 33*i) + ' 138) scale(.172)">' +
+        pottery(i,true) + '</g>'
+      : '').join('') + '</g>'
+}
+
 export function cabinInterior(home: Homestead, selected: Room): string {
   const { oven, garden, loft: bed, beacon } = home.ranks
   const pattern = cabinPattern(home.pattern)
@@ -454,6 +467,7 @@ export function cabinInterior(home: Homestead, selected: Room): string {
     ${focus(selected)}
     ${lookout(beacon)}
     ${loft(bed, pattern)}
+    ${plateRail(home)}
     ${nook(oven + garden + bed + beacon === 16, pattern)}
     ${ladder()}
     ${kitchen(oven)}

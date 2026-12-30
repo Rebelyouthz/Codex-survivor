@@ -814,6 +814,7 @@ let trial = false
 let hudSignature = ''
 let seed = 0
 let runId = ''
+let packedBreakfast: number | undefined
 // The personal best this run is chasing, frozen at the start so the HUD can
 // celebrate the moment it is passed.
 let chase: RunRecord | undefined
@@ -2373,6 +2374,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   fieldView.bind(field)
   pack.clear()
   for (const id of taken) finds.show('packed-' + id, id, 'uncommon', PROVISIONS[id].gain, PROVISIONS[id].title)
+  packedBreakfast = route ? profile.homestead.table?.choice : undefined
   sim = new CombatSim({
     ...heroKit(progression, 'standard', taken),
     campaign: profile.campaign,
@@ -2510,8 +2512,10 @@ function meetField(active: CombatSim) {
 function furnishSector(active: CombatSim) {
   rescuePod = undefined
   if (active.inEnclosures) tepeDeposits(field.nodes)
-  if (active.sounding && voyageBuilder)
-    voyageBuilder.deposits(active.sounding.route, active.phase, field.nodes, (x, y, r) => world.open(x, y, r))
+  if (active.sounding && voyageBuilder) {
+    const sites = [...field.nodes, ...active.urns.filter(u => u.phase === active.phase)]
+    voyageBuilder.deposits(active.sounding.route, active.phase, sites, (x, y, r) => world.open(x, y, r))
+  }
   trackRescue = false
   if (!active.sounding && active.stage === 2 && active.phase === 1 && active.route && !progression.state.memories.includes('elias-free')) {
     for (let i = 0; i < 36; i++) {
@@ -3266,6 +3270,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     const granted = progression.finishRun({
       id: runId, activity, safeReturn, passage: journey ? sim.sounding?.receipt : undefined,
       souvenir: journey ? sim.souvenir : undefined,
+      breakfast: journey ? packedBreakfast : undefined,
       defeatMove: journey ? move : undefined,
       powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
       fieldGoal: sim.objectives.some((goal) => goal.complete),

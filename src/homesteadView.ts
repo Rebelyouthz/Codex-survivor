@@ -1,3 +1,5 @@
+import { canServe, dishes } from './breakfast.ts'
+import { invite, sitDown } from './breakfastView.ts'
 import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
 import { dye, sample, weave } from './cabinTextiles.ts'
 import type { WeaponId } from './combat.ts'
@@ -15,7 +17,7 @@ import { carried, isVoyage, keepsakes, rescued, souvenirEffect } from './voyage.
 import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { swatch?: number | null; patternTop?: number; inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
+export type HomePanel = { dish?: number; swatch?: number | null; patternTop?: number; inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -697,6 +699,9 @@ function showPattern(view: HTMLElement, game: Progression, panel: HomePanel, loo
 export function homesteadView(game: Progression, panel: HomePanel, action: Action, look: () => void) {
   const state = game.state
   const view = node('section', 'homestead')
+  if (state.homestead.active && canServe(state.homestead,panel.dish))
+    return sitDown(game,panel,look,action,view,panel.dish)
+  panel.dish = undefined
   const owned = rescued(state.campaign)
   const earned = owned ? crewNames.map((_, i) => i).filter(i => i < owned && lessonKnown(state.campaign, i)) : []
   if (panel.swatch !== undefined && earned.length && (panel.swatch === null || earned.includes(panel.swatch)))
@@ -714,6 +719,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   panel.relief = undefined
   const home = state.homestead
   const { active, ranks } = home
+  const breakfast = home.table?.choice
   const room = panel.selected ?? active ?? rooms.find(id => homeQuote(state, id, finished)?.ready) ?? 'oven'
   const rank = ranks[room]
   const plan = homePlans[room]
@@ -756,7 +762,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     button.dataset.campAction = 'home-' + id
     button.setAttribute('aria-pressed', String(room === id))
     button.setAttribute('aria-label', project.name + ', ' + ranks[id] + ' of ' + project.steps.length +
-      ' built' + (active === id ? ', active' : ''))
+      ' built' + (breakfast === undefined ? (active === id ? ', active' : '') : dishes[breakfast].rooms.some(key => key === id) ? ', half bonus' : ''))
     button.innerHTML = icon(id)
     const pips = node('span', 'lh-pips')
     pips.setAttribute('aria-hidden', 'true')
@@ -788,7 +794,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     detail.append(price)
     const label = 'Build for ' + next.nights + (next.nights === 1 ? ' evening' : ' evenings')
     const build = action('home-build-' + room, label, () => {
-      const ok = game.furnish({ kind: 'build', room, rank, active })
+      const ok = game.furnish({ kind: 'build', room, rank, active, breakfast })
       if (ok) {
         panel.selected = panel.built = room
         panel.archive = false
@@ -814,20 +820,22 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
   const pack = node('div', 'lh-pack')
   if (active) {
+    if (breakfast !== undefined) pack.classList.add('lh-two')
     const chosen = node('div', '')
-    chosen.append(node('small', '', 'Active on expeditions'), node('strong', '', activeHome(home)))
+    chosen.append(node('small', '', breakfast === undefined ? 'Active on expeditions' : 'Shared breakfast'), node('strong', '', activeHome(home)))
     pack.append(chosen)
   } else {
     pack.append(node('span', '', 'Your first build sets your expedition bonus. Use one at a time and switch for free.'))
   }
-  if (rank && active !== room) {
-    const choose = action('home-use-' + room, 'Use ' + plan.name, () => game.furnish({ kind: 'use', room, rank, active }))
+  if (rank && (active !== room || breakfast !== undefined)) {
+    const choose = action('home-use-' + room, 'Use ' + plan.name, () => game.furnish({ kind: 'use', room, rank, active, breakfast }))
     choose.setAttribute('aria-label', 'Use ' + plan.name + ' · ' + homeBenefit(room, rank) + ' · Free')
     choose.classList.add('hideout-secondary')
     pack.append(choose)
   }
   work.append(detail, pack)
   view.append(illustration, tabs, work)
+  invite(home,view,panel,look)
   if (earned.length) view.append(swatchBook(view, panel, look, home.pattern ?? earned[0], earned))
   if (plates.length) view.append(openWall(book, plates, panel, look, view))
   if (owned) view.append(caseButton(view, panel, look, owned, packed, packed !== undefined && taught(state.campaign, packed)))

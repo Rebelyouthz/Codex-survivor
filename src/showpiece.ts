@@ -233,6 +233,15 @@ const smooth = (t: number, a: number, b: number) => {
 }
 type Beat = { at: number; act: () => void; sound?: () => void }
 
+/** Inline drawings and standalone assets can both be shown in a chest.
+ * Normalise the outer SVG only. Duplicate XML attributes prevent decoding. */
+export function atlasIcon(svg: string) {
+  return svg.replace(/<svg\b([^>]*)>/, (_, attrs: string) => {
+    const rest = attrs.replace(/\s+(?:xmlns|width|height)\s*=\s*(?:"[^"]*"|'[^']*')/g,'')
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${CELL}" height="${CELL}"${rest}>`
+  })
+}
+
 export class Showpiece {
   readonly root = new THREE.Group()
   active = false
@@ -570,11 +579,7 @@ export class Showpiece {
         const image = new Image(CELL, CELL)
         image.src =
           'data:image/svg+xml;charset=utf-8,' +
-          encodeURIComponent(
-            call
-              .picture(item.icon)
-              .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${CELL}" height="${CELL}" `),
-          )
+          encodeURIComponent(atlasIcon(call.picture(item.icon)))
         await image.decode().catch(() => undefined)
         if (this.call === call && image.naturalWidth)
           pen.drawImage(image, (i % COLUMNS) * CELL + 6, Math.floor(i / COLUMNS) * CELL + 6, CELL - 12, CELL - 12)

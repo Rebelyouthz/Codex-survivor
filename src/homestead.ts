@@ -1,3 +1,4 @@
+import { canServe, dishes, restoreTable, shareBreakfast, type BreakfastTable } from './breakfast.ts'
 import type { Building, Progression, ProgressionState, Resource, RunResult } from './progression.ts'
 
 // A night is a chance to work, not a calendar day. Its only sources are
@@ -8,11 +9,13 @@ export type Homestead = {
   nights: number
   /** One freely chosen crew pattern. Absence preserves Liv's original cedar. */
   pattern?: number
+  table?: BreakfastTable
   ranks: Record<Room, number>
   active: Room | null
 }
 export type HomeOrder = {
   kind: 'build' | 'use'
+  breakfast?: number
   room: Room
   rank: number
   active: Room | null
@@ -99,6 +102,7 @@ export function restoreHomestead(raw: unknown, sorties: number, complete: boolea
   // nights and the rest of the profile intact instead of inventing a perk.
   if (eveningsLeft(home) < 0) home.ranks = empty()
   if (isRoom(saved?.active) && home.ranks[saved.active]) home.active = saved.active
+  restoreTable(home, saved?.table)
   return home
 }
 
@@ -121,6 +125,7 @@ export function returnHome(state: ProgressionState, result: RunResult) {
   if (!id || !activity || !run || !stage || run.mode !== 'map' + stage) return
   const h = state.homestead
   if (h.nights < Math.min(homeCapacity, state.workshop.sorties)) h.nights++
+  shareBreakfast(h, result)
 }
 
 export function homeQuote(state: ProgressionState, room: Room, finished: Finished) {
@@ -151,9 +156,10 @@ export function furnishHome(state: ProgressionState, order: HomeOrder, finished:
   if (!order || !isRoom(order.room) || !finished(state, 'home')) return false
   const home = state.homestead
   const { room, rank, active } = order
-  if (rank !== home.ranks[room] || active !== home.active) return false
+  if (rank !== home.ranks[room] || active !== home.active || order.breakfast !== home.table?.choice) return false
   if (order.kind === 'use') {
-    if (!rank || active === room) return false
+    if (!rank || (active === room && home.table?.choice === undefined)) return false
+    if (home.table) delete home.table.choice
     home.active = room
     return true
   }
@@ -170,7 +176,14 @@ export function homeBenefit(room: Room, rank: number) {
   return '+' + homePlans[room].perRank * rank + homePlans[room].unit
 }
 
+/** A shared breakfast divides the same room allowance equally. HP steps
+ * are even, so even the first cooked breakfast gives whole hit points. */
+export function pairText(home: Homestead, i: number) {
+  return dishes[i].rooms.map(id => homeBenefit(id,home.ranks[id]/2)).join(' · ')
+}
 export function activeHome(home: Homestead) {
+  const i = home.table?.choice
+  if (canServe(home,i)) return dishes[i].name + ' · ' + pairText(home,i)
   const id = home.active
   return id ? homePlans[id].name + ' · ' + homeBenefit(id, home.ranks[id]) : ''
 }
@@ -178,9 +191,11 @@ export function activeHome(home: Homestead) {
 export function homeBonus(state: ProgressionState) {
   const bonus = { health: 0, speed: 0, rate: 0, damage: 0 }
   const { active, ranks } = state.homestead
-  if (active) {
-    const { stat, perRank } = homePlans[active]
-    bonus[stat] = perRank * ranks[active] / (stat === 'rate' || stat === 'damage' ? 100 : 1)
+  const dish = state.homestead.table?.choice
+  const allowed = canServe(state.homestead,dish) ? dishes[dish].rooms : active ? [active] : []
+  for (const id of allowed) {
+    const { stat, perRank } = homePlans[id]
+    bonus[stat] = perRank * ranks[id] / allowed.length / (stat === 'rate' || stat === 'damage' ? 100 : 1)
   }
   return bonus
 }

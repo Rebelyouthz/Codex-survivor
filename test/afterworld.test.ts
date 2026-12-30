@@ -5,6 +5,7 @@ import { afterTargets } from '../src/afterRoutes.ts'
 import { afterworld } from '../src/afterworld.ts'
 import { CAMPAIGN_RADIUS } from '../src/combat.ts'
 import { FieldWork } from '../src/field.ts'
+import { vessels } from '../src/urns.ts'
 import { GroundWindow } from '../src/terrain.ts'
 import { World } from '../src/world.ts'
 
@@ -52,8 +53,9 @@ test('each of the 24 sites has its own moving centrepiece, clear approaches and 
       }[]
       assert.equal(plans.filter(site => site.landmark).length, 1, key)
       const open = group.userData.afterworldOpen
-      const deposits = new FieldWork(false, phase).nodes
-      const stock = () => deposits.map(n => [n.kind, n.hits])
+      const urns = vessels(120, (index % 4) + 1, true).filter(u => u.phase === phase)
+      const deposits = [...new FieldWork(false, phase).nodes, ...urns]
+      const stock = () => deposits.map(n => [n.kind, 'hits' in n ? n.hits : n.brokenAt])
       const before = stock()
       afterworld.deposits(goals, phase, deposits, open)
       assert.deepEqual(stock(), before, key)

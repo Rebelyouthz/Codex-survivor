@@ -1,5 +1,6 @@
 import { afterStories } from './afterStory.ts'
 import { crewLessons, crewNames } from './crewLessons.ts'
+import { dishes, madePlate } from './breakfast.ts'
 import { cabinPatterns } from './cabinPatterns.ts'
 import { keepsakes, rescued } from './voyage.ts'
 import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
@@ -464,6 +465,12 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     const [label, gain] = keepsakes[index]
     result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythical',
       detail: gain + (index === 0 ? ' Packed.' : '') + ' ' + home + ' → Keepsake case.' })
+  }
+  const breakfast = before.homestead.table?.choice
+  if (breakfast !== undefined && madePlate(after.homestead, breakfast) && !madePlate(before.homestead, breakfast)) {
+    const { name, design } = dishes[breakfast]
+    result.push({ key:'plate-' + breakfast, amount:1, label:design + ' plate', rarity:'Epic',
+      detail:name + ' · New note from Sera. See the plate in ' + home + ' → A place for two.' })
   }
   const trainee = before.campaign.log?.carrying
   if (trainee !== undefined) {

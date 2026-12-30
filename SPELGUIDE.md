@@ -66,6 +66,21 @@ Unlocking a card puts it in the pool for future level-ups. It does not fill a sl
 - **Track the pair** from Synergy or Fusions. From level 3, the lower eligible rank gets priority. The normal unlocks, bans and slot limits apply. A pin at the Forge replaces your Star Lens pin. Changing the pin during a run affects only that run.
 - **Cabin → Home → Weapon wall** opens after you land a damaging evolution in a campaign. The smith cuts that weapon in silver, then in gold when its fusion follow-up deals damage. The first relief hangs automatically once you have built your Cabin. You can show a different piece or take it down for free at any time. The wall remembers your hits even if you return points at the Forge or fall in battle. Displaying a piece leaves your loadout and combat stats alone.
 
+### A place for two
+
+Build the **Baker’s table** in the oven room and furnish a second room. Open **Cabin → Home → A place for two**. Tap a recipe to preview it, then **Serve** to take half of each room’s bonus in your usual Cabin slot. At rank one, the Oven and Garden give either +2 base HP, +0.04 m/s or, over soup, +1 base HP and +0.02 m/s. **Put away** returns to the previous room. Switching costs nothing.
+
+| Dish | Rooms | How to earn Sera’s plate |
+| --- | --- | --- |
+| Mint & pea soup | Oven + Garden | Open four war chests |
+| Honeycomb toast | Oven + Loft | Reach a chain of 20 kills in one run |
+| Sea-salt rolls | Oven + Beacon | Defeat three champions |
+| Strawberry oats | Garden + Loft | Defeat 15 flying enemies |
+| Winter apple tart | Garden + Beacon | Score 30 kills with powers |
+| Cardamom coffee | Loft + Beacon | Win a campaign map |
+
+Only the dish you take into the campaign makes progress. A victory, an objective or a return that earns workshop supplies counts, including a defeat. Short trips build toward 45 active seconds and 12 kills, or 90 active seconds with combat. The chain keeps your best result. The other goals add up. You can still earn all six plates after finishing the house. Read Sera’s note by selecting a painted plate, then **Go inside** to see it hanging under the loft.
+
 ### Test your weapon
 
 In **Forge → Mastery**, choose a weapon and tap **Try weapon**. Three spring targets record the total damage and the split between targets. One trial holds the trigger for three quarters of a second and lets effects resolve for the rest of a 2.8 second window. A special fires once. Tap the distance to move between lines or use **Slow** to see how each shot and its follow-up land.

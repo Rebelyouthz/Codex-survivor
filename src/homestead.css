@@ -636,3 +636,13 @@
   .lh-swatch .lh-cloth { max-width: 36px }
 }
 .lh-atelier .lh-swatch:focus-visible { outline: 2px solid #fff3bb; outline-offset: 1px }
+
+.homestead .lh-meal {
+  background: linear-gradient(110deg,#3b2115e3,#17292b 70%);
+  border-color: #b88049;
+  color: #ffe2aa;
+}
+.lh-meal > svg { width: 36px; height: 36px }
+.lh-two { flex-wrap: wrap }
+/* Keep the ingredients small if the illustrated table has not arrived yet. */
+.lh-courses svg, .lh-plate-preview svg { max-width: 61px; max-height: 61px }

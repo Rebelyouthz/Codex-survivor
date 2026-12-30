@@ -185,12 +185,16 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     trial.dataset.pair = String(!!explained && explained.status !== 'Locked' && explained.status !== 'Ready')
     headingRow.append(trial)
   }
-  descr.append(headingRow, make('p', '', detail), make('p', 'ms-require', help))
+  const firstFusion = selected === 'fuse' && known && !child && row?.seal !== 2
+  const cue = make('p', 'ms-require', firstFusion ? 'Hit with it. Land ' + last.title + ' for gold.' : help)
+  if (firstFusion) cue.title = 'Hit with ' + fusionNames[arm] + ', then damage an enemy with ' + last.title + ' to earn the gold relief.'
+  descr.append(headingRow, make('p', '', detail), cue)
   const btn = act('learn-' + arm + '-' + selected, known ? 'Return point' : 'Learn · 1 point', () => {
     const ok = game.trainWeapon({ weapon: arm, change: selected, expected })
     if (ok) panel.mark = selected
     return ok
   }, known ? !!child : !can(selected) || !unspent)
+  if (firstFusion) btn.title = help
   descr.append(btn)
   if (selected === 'link' || selected === 'fuse') {
     const link = make('p', 'ms-condition')

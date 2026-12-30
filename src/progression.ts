@@ -2,6 +2,7 @@ import type { WeaponId } from './combat.ts'
 import { knowsManual } from './manualLoadout.ts'
 import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
 import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyagePrefix, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
+import { setTable, type TableOrder } from './breakfast.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
 import { changeSchool, mountWeapon, type MountOrder, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder, type SealBook } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
@@ -1004,6 +1005,7 @@ export type RunResult = {
   passage?: PassageReceipt
   /** Item actually taken to the field, before any rescue at the end of the run. */
   souvenir?: number
+  breakfast?: number
   practice?: Practice
   seals?: SealBook
   /** The optional return at the first passage, distinct from the final sector's Time Relay. */
@@ -2211,6 +2213,10 @@ export class Progression {
       else delete state.workshop.grimoire.bound
       return true
     })
+  }
+
+  serve(order: TableOrder) {
+    return this.#change(state => isComplete(state, 'home') && setTable(state.homestead, order))
   }
 
   furnish(order: HomeOrder) {
