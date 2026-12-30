@@ -1,3 +1,4 @@
+import { disc, group, paint, pair, radial, stockArt, kitArt, returnArt } from './rewardPieces.ts'
 import { crest as relicCrests, relief } from './relicInsignia.ts'
 import { MODEL, MAKERS, modelIds, type ModelId } from './makers.ts'
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
@@ -34,31 +35,11 @@ export function playReveals(count: number, cue: (step: Cue, index: number, beat:
 }
 
 // Faceted game pieces. No SVG ids or references, so a moving copy can coexist with its original.
-function paint(color: string, d: string) {
-  return `<path fill="#${color}" d="${d}"/>`
-}
 const shine = paint(
   'fffbd6',
   'M49 3l2 7 6 2-6 2-2 7-2-7-7-2 7-2zM11 40l1.5 4.5L17 46l-4.5 1.5L11 52l-1.5-4.5L5 46l4.5-1.5Z',
 )
 const mirroredShine = group('translate(64 0) scale(-1 1)', shine)
-const gold =
-  paint('ffa52b', 'M32 2 40 22 61 24 45 38 50 59 32 48 14 59 19 38 3 24 24 22Z') +
-  paint('ffe78b', 'M32 2v29L3 24l21-2zM32 31l29-7-16 14-13 10zM32 31 14 59l5-21z') +
-  paint('b34f1d', 'M14 59 32 31l18 28-18-11zM32 31l8-9 21 2z') +
-  paint('fffbd1', 'M32 2l-4 23-25-1 21-2zM32 31l13 7 16-14z')
-
-function ingot(base: string, mid: string, top: string, gleam: string) {
-  return (
-    paint(base, 'M3 32 32 9 53 13 61 31 32 55 3 48Z') +
-    paint(mid, 'M3 32 30 39 32 55 3 48ZM30 39 53 13 61 31 38 50Z') +
-    paint(top, 'M3 32 32 9 53 13 30 39Z') +
-    paint(gleam, 'M3 32 32 9 53 13 33 12 23 23 10 34ZM15 35 41 11 46 12 22 37ZM30 39 53 13 38 33 32 55Z') +
-    paint(base, 'M3 41l11 4 2-4 3 5 11 3 2 6-29-7z') +
-    shine
-  )
-}
-
 function log(x: number, y: number) {
   return `<g transform="translate(${x} ${y}) rotate(-28)">
     <path d="M0-10H29Q40 0 29 10H0Z" fill="#723723" stroke="#43251d" stroke-width="2"/>
@@ -71,22 +52,6 @@ function log(x: number, y: number) {
 
 // Artwork stays in the same 64-unit coordinate system at HUD and card size.
 // Bake repeated details into the markup once, never during a frame.
-function group(transform: string, art: string) {
-  return `<g transform="${transform}">${art}</g>`
-}
-
-function radial(count: number, motif: string) {
-  return Array.from({ length: count }, (_, i) => group(`rotate(${(i * 360) / count} 32 32)`, motif)).join('')
-}
-
-function pair(half: string) {
-  return half + group('translate(64 0) scale(-1 1)', half)
-}
-
-function disc(color: string, radius: number, x = 32, y = 32) {
-  return `<circle fill="#${color}" cx="${x}" cy="${y}" r="${radius}"/>`
-}
-
 function gem(x: number, y: number, r: number, shade: string, face: string, light: string) {
   return group(
     `translate(${x} ${y}) scale(${r / 10})`,
@@ -810,7 +775,12 @@ const pistol =
       paint('fff3c1', 'M10 10H60V14H9L4 25ZM16 16H21L17 21H12ZM23 16H28L24 21H19Z') +
       paint('9f6237', 'M4 51 9 31H19L15 51Z') +
       paint('efb64e', 'M2 50H18V55H1ZM9 31H19L9 35ZM37 20H56L50 24H34Z') +
-      paint('68ffff', 'M35 15H53L49 18H32ZM9 41 13 37 16 40 12 45Z'),
+      paint('243342', 'M10 15H15L11 21H6ZM17 15H21L17 21H13ZM23 15H27L23 21H19ZM29 16H57V20H27Z') +
+      paint('68ffff', 'M32 15H54L51 18H29ZM9 41 13 37 16 40 12 45Z') +
+      paint('0f1b28', 'M25 29H32L30 36H22ZM57 14H61V24H57ZM5 48L7 43 9 47ZM9 48L16 43 14 48Z') +
+      paint('96bad1', 'M23 27H49L47 29H25L21 37H30L33 30H35L32 39H20ZM39 25H55L53 27H39Z') +
+      paint('ffce73', 'M26 29H29L26 33 28 35 24 34Z') +
+      paint('fff5be', 'M57 17H60V21H57ZM9 41L13 37 12 41ZM3 50H17L10 52H3Z'),
   ) + shine
 
 const rangedArt = {
@@ -823,7 +793,10 @@ const rangedArt = {
         paint('73fff6', 'M3 13H45L42 20H24L20 24H3ZM49 17H62V21H49ZM35 48H42V51H35Z') +
         paint('ffae43', 'M30 33H38L40 46H33ZM5 28H19L12 32H5ZM51 14H56V29H51Z') +
         paint('ddffff', 'M3 13H44L33 16H4ZM30 33H33L36 45H33Z') +
-        paint('232340', 'M8 16H12L10 22H6ZM15 16H19L17 22H13ZM30 23H41V26H30Z'),
+        paint('232340', 'M8 16H12L10 22H6ZM15 16H19L17 22H13ZM30 23H41V26H30ZM49 21H59V26H49ZM7 40 10 34H14L12 40Z') +
+        paint('a3d8e6', 'M19 30H28V37H17L18 35H26V32H19ZM30 28H43L40 31H30ZM49 22H60V24H49Z') +
+        paint('fece65', 'M20 31H23L21 35ZM52 15H54V28H52Z') +
+        paint('8b381f', 'M32 35H39V37H32ZM33 39H40V41H33ZM34 43H41V45H34Z'),
     ) + shine,
   rifle:
     group(
@@ -833,7 +806,11 @@ const rangedArt = {
         paint('abdc88', 'M-3 16H39L35 21H15L11 25-2 26ZM42 15H60V20H42Z') +
         paint('ffd06d', 'M15 8H38V14H15ZM26 27H38L35 30H26ZM57 16H61V26H57Z') +
         paint('4c5267', 'M19 7H33V14H19ZM44 15H47V24H44ZM51 15H54V24H51Z') +
-        paint('eeffdf', 'M-3 16H39L31 18H-3ZM17 8H35V10H17ZM26 32 31 33 32 42Z'),
+        paint('27313c', 'M0 26 10 23 8 28 0 31ZM14 20H28L25 24H11ZM29 21H38V24H29ZM27 34H36V36H28ZM29 38H38V40H30ZM45 20H59V23H45Z') +
+        paint('99beca', 'M17 29H26V36H15L16 34H24V31H17ZM36 18H43L39 26H35ZM45 21H62V23H45Z') +
+        paint('eeffdf', 'M-3 16H39L31 18H-3ZM17 8H35V10H17ZM26 32 31 33 32 42ZM2 24H7L3 25ZM49 14H52V20H49Z') +
+        paint('60eeff', 'M34 9H37V13H34ZM16 21H25L22 23H13Z') +
+        paint('eeaa49', 'M19 30H22L20 34ZM58 20H61V25H58Z'),
     ) + shine,
   shotgun:
     group(
@@ -842,8 +819,11 @@ const rangedArt = {
         paint('e44440', 'M-4 19H17L24 15H65V23H33L25 29H11L-3 37Z') +
         paint('acbdd8', 'M29 13H66V19H29ZM17 19H31V28H16Z') +
         paint('ffac49', 'M34 22H53L51 31H34ZM9 18H14V29H9ZM58 13H62V29H58Z') +
-        paint('743352', 'M37 24H40V31H37ZM44 24H47V31H44Z') +
-        paint('fff6c1', 'M-4 18H14V21H-4ZM18 18H32L24 22H18ZM29 13H66V15H29Z'),
+        paint('743352', 'M37 24H40V31H37ZM44 24H47V31H44ZM49 24H51V31H49ZM-3 28 5 25V28L-3 33ZM19 30H29L27 35H20Z') +
+        paint('352136', 'M19 30H28L26 34H20ZM20 21H31V25H20ZM31 19H66V22H31Z') +
+        paint('fee088', 'M21 21H27V23H21ZM24 30H26L23 34ZM57 13H60V29H57Z') +
+        paint('fff6c1', 'M-4 18H14V21H-4ZM18 18H32L24 22H18ZM29 13H66V15H29ZM35 22H52V24H35ZM53 23H57V25H53Z') +
+        paint('93c1cf', 'M0 22H7L5 24H0ZM14 29H29V30H15ZM19 34H27L25 36H19Z'),
     ) + shine,
   machinegun:
     group(
@@ -855,7 +835,10 @@ const rangedArt = {
         paint('fff4cd', 'M33 12H41V18H33ZM55 12H64V18H55ZM3 20H15V23H3Z') +
         gem(23, 35, 14, '343151', '878aa1', 'eaf3fa') +
         disc('793333', 10, 23, 35) +
-        gem(23, 35, 7, 'b83b25', 'ff9a1f', 'ffe552'),
+        gem(23, 35, 7, 'b83b25', 'ff9a1f', 'ffe552') +
+        paint('4e3651', 'M44 19H54V22H44ZM44 25H54V28H44ZM36 20H39V30H36ZM58 19H61V30H58ZM4 24H13L8 28H4Z') +
+        paint('ffd05a', 'M10 15H27L30 18H9ZM42 16H55V17H42ZM58 15H63V17H58Z') +
+        paint('ffeec4', 'M14 36Q13 24 27 26 17 26 14 36ZM24 46Q33 41 33 35 35 44 24 46Z'),
     ) + shine,
   launcher:
     group(
@@ -1060,6 +1043,14 @@ function makerIcon(id: ModelId) {
       disc('f3ad69',14,32,27) + disc('111929',13,36,23) +
       paint(glint,'M11 26H21V29H11ZM43 26H53V29H43ZM31 8H33V16H31ZM31 37H33V48H31Z') +
       disc(tint,3,32,27)
+    if (id === 'lind-swell') return foot +
+      paint(dark, 'M2 23 10 8H44L52 17V34L43 43H9L2 34Z') +
+      paint(steel, 'M4 23 11 11H39V39H10L4 32Z') +
+      paint(tint, 'M11 10L15 10V42H11ZM19 10H22V40H19Z') +
+      disc(rim, 21, 41, 25) + disc(dark, 19, 41, 25) + disc('24447e', 15, 41, 25) +
+      paint('417ec8', 'M26 27Q25 11 40 10L46 13 30 33Z') +
+      paint(tint, 'M27 29Q34 16 42 23Q50 29 55 18Q51 33 41 27Q35 21 27 29Z') +
+      paint(glint, 'M13 8 42 4 35 9 10 12ZM31 21 36 13 41 13ZM42 16 44 20 48 21 44 22 42 26 41 22 37 21 41 20Z')
     if (id === 'lind-prism') return foot +
       paint(dark,'M2 25L19 4H45L62 25 46 47H18Z') + paint(tint,'M6 25L21 8H43L58 25 43 43H21Z') +
       paint('10325f','M13 25L24 12H40L51 25 40 39H24Z') +
@@ -1080,6 +1071,13 @@ function makerIcon(id: ModelId) {
       paint(tint,'M25 28Q25 12 41 11L26 30ZM40 16V35H42V16ZM30 25H52V27H30Z') + disc(glint,2,41,26)
   }
   if (part.slot === 'magazine') {
+    if (id === 'mork-reef') return group('rotate(-16 32 32)',
+      paint(dark, 'M15 5H48V24L54 37 58 47 28 62 12 41 9 16Z') +
+      paint(steel, 'M14 9H43L46 31 54 46 28 57 16 40Z') +
+      paint(tint, 'M11 4H49V13H11ZM20 49 53 34 57 44 25 59Z') +
+      paint(rim, 'M14 13H20L22 30 30 45 23 48 16 32Z') +
+      paint(dark, 'M24 18 42 15 43 20 25 23ZM25 28 44 23 45 27 26 32ZM28 35 46 29 48 33 31 39Z') +
+      paint(glint, 'M13 5H40L33 8H13ZM24 48 49 37 39 44 26 51Z'))
     if (id === 'svale-twin') return group('rotate(10 32 32)',
       [5,33].map(x => group('translate('+x+' 0)',paint(dark,'M0 5H25V59H0Z') +
         paint(steel,'M2 8H18V56H2Z') + paint(tint,'M0 4H25V11H0ZM0 49H25V57H0Z') +
@@ -1100,12 +1098,21 @@ function makerIcon(id: ModelId) {
       paint(glint, fast ? 'M11 7H37V11H11ZM25 22L30 17 35 22V28L30 23 25 28ZM25 33L30 28 35 33V39L30 34 25 39Z' :
         'M13 3H37V7H13ZM25 16H32V21H25ZM25 24H32V29H25ZM25 32H32V37H25ZM25 40H32V45H25Z'))
   }
+  if (id === 'svale-echo') return group('rotate(42 32 32)',
+    paint(dark, 'M20 6H44V47L40 50V60H24V50L20 47Z') +
+    paint(steel, 'M21 7H38V47H21ZM24 49H39V56H24Z') +
+    paint(rim, 'M24 8H29V47H24ZM26 51H30V57H26Z') +
+    paint(tint, 'M18 7H46V14H18ZM18 40H46V47H18ZM25 18 42 22V25L25 22ZM25 26 42 30V33L25 30Z') +
+    paint(glint, 'M22 9H32V12H22ZM21 41H31V43H21ZM23 14H26V37H23Z') +
+    '<ellipse cx="32" cy="7" rx="12" ry="5" stroke="#adfce8" stroke-width="2.5" fill="#121e36"/>')
   if (id === 'mork-breaker' || id === 'svale-whistle') {
     const wide = id === 'mork-breaker'
     return group('rotate(37 32 32)',paint(dark,'M22 4H42L48 16V52H16V16Z') +
       paint(steel,'M24 7H40V48H19V18Z') + paint(tint,'M17 11H47V18H17ZM15 48H49V56H15Z') +
       paint(rim,'M20 18H26V48H20Z') +
       paint(dark, wide ? 'M15 22H37V29H15ZM15 35H37V42H15Z' : 'M21 21H25V44H21ZM31 26H35V44H31ZM40 32H44V44H40Z') +
+      paint(glint, 'M17 11H28V13H17ZM15 48H30V51H15Z') +
+      paint(tint, wide ? 'M38 22 45 25 38 29ZM38 35 45 38 38 42Z' : 'M29 22H36L33 24ZM39 28H46L42 30Z') +
       '<ellipse cx="32" cy="6" rx="11" ry="5" stroke="#fefcdb" stroke-width="2" fill="#121e36"/>')
   }
   const short = id === 'svale-short', width = id === 'mork-bull' ? 16 : short ? 13 : 10
@@ -1116,6 +1123,8 @@ function makerIcon(id: ModelId) {
       paint(tint,'M-2 5H26V11H-2ZM-2 40H26V46H-2Z') +
       paint(dark, short ? 'M8 16H20V20H8ZM8 24H20V28H8ZM8 32H20V36H8Z' :
         id === 'mork-bull' ? 'M0 19H24V24H0ZM0 28H24V33H0Z' : 'M7 14H10V37H7ZM13 14H16V37H13Z') +
+      paint(glint, 'M0 5H13V7H0ZM0 40H13V42H0Z') +
+      paint(steel, 'M16 11H24V13H16ZM16 37H24V40H16Z') +
       '<ellipse cx="12" cy="0" rx="11" ry="5" stroke="#e1faf9" stroke-width="2.5" fill="#121e36"/>'))
 }
 
@@ -1203,8 +1212,6 @@ const modArt = {
 }
 
 const heroArt = {
-  echoes:
-    radial(3, paint('b07aff', 'M28 0 39 15 32 22 24 11Z')) + gem(32, 32, 20, '523699', '9dcfff', 'ebfaff') + shine,
   keen: crest('9b3525', 'ffac66', 'M18 45 38 14 48 10 43 23 25 43 23 49Z'),
   reachblade: crest('ac5029', 'ffd384', 'M12 41Q17 5 51 18Q27 18 20 43ZM25 47Q28 23 46 23Q32 29 32 45Z'),
   crescendo: crest('97375f', 'ff8077', 'M16 20 26 36 23 46 13 32ZM27 10 37 29 32 42 27 30ZM48 20 38 36 41 46 51 32Z'),
@@ -1283,16 +1290,6 @@ const heroArt = {
     paint('d2ffff', 'M14 4H23L14 25H8ZM30 31 36 31 43 46 35 42Z') +
     paint('ffae31', 'M13 1H47L44 9H12ZM19 45 42 40V48L21 51Z') +
     gem(21, 26, 13, '41528c', '0383bc', '39fffd') +
-    shine,
-  wire:
-    paint('3176a5', 'M9 10 38 3 55 18 24 28ZM10 15 23 30 55 22 54 46 21 59 9 44Z') +
-    paint('87eaff', 'M8 12 23 24 56 15 56 23 23 32 8 18ZM8 39 22 51 56 39 56 46 22 60 8 46Z') +
-    paint('efa349', 'M10 22 23 35 54 26 54 30 23 40 10 28ZM10 31 22 42 54 33 54 37 22 49 10 36Z') +
-    shine,
-  core:
-    paint('d7792a', 'M32 1 60 18 60 48 32 63 4 48 4 18Z') +
-    paint('463850', 'M32 7 55 21 55 44 32 57 9 44 9 21Z') +
-    gem(32, 32, 19, 'ae402c', 'ff9931', 'fff999') +
     shine,
   'infrared-optics':
     paint('45475b', 'M2 16 32 10 62 16 58 44 44 52 32 41 20 52 6 44Z') +
@@ -1487,28 +1484,12 @@ function crest(shade: string, light: string, symbol: string) {
   )
 }
 const ammoArt = {
-  'precision-parts': crest(
-    '2864ab',
-    '8ce3ff',
-    'M12 30 25 15 34 21 41 16 49 24 42 32 48 41 34 49 25 43 20 47 12 38 18 32ZM24 31 32 39 40 31 32 23Z',
-  ),
   // A skull with a flame for a crown: how hard a map fights back.
   threat: crest(
     '8f1f16',
     'ff9a4a',
     'M32 9C31 14 36 15 35 20 39 18 39 14 38 12 43 16 45 21 45 26 47 30 47 35 44 38L43 43H38V48H26V43H21L20 38C17 35 17 30 19 26 19 21 22 17 25 14 25 17 26 19 28 20 27 16 29 12 32 9ZM25 27A4.5 4.5 0 1 0 25 36 4.5 4.5 0 1 0 25 27ZM39 27A4.5 4.5 0 1 0 39 36 4.5 4.5 0 1 0 39 27ZM32 35 29.5 40H34.5Z',
   ),
-  couplings: crest(
-    '8a5a1c',
-    'ffd98a',
-    'M29 12H35V17L41 19 45 15 49 19 45 24 47 29H52V35H47L45 40 49 44 45 48 41 45 35 47V52H29V47L23 45 19 48 15 44 19 40 17 35H12V29H17L19 24 15 19 19 15 23 19 29 17ZM32 24A8 8 0 1 0 32 40 8 8 0 1 0 32 24Z',
-  ),
-  weave: crest(
-    '824da1',
-    'faaffd',
-    'M16 17Q28 21 47 14L43 24Q30 30 19 25ZM18 28Q33 34 45 26L42 36Q32 42 20 36ZM18 39Q32 46 45 38L49 45Q32 53 15 45Z',
-  ),
-  alloy: crest('813941', 'ffca80', 'M11 39 19 23 43 14 53 30 45 43 21 49ZM19 24 25 35 48 28 41 21 25 29Z'),
   'ammo-standard': crest('50647b', 'bbd5dc', 'M32 13 43 23V39H21V23Z'),
   'ammo-hollow': crest('a36329', 'ffc679', 'M17 30 32 14 47 30 32 46ZM24 30 32 38 40 30 32 22Z'),
   'ammo-dumdum': crest('a53149', 'ff858b', 'M18 16 32 24 46 16 39 30 46 44 32 36 18 44 25 30Z'),
@@ -1592,65 +1573,6 @@ const deckArt = {
     pair(paint('ff9b3d', 'M32 47Q11 45 4 21Q19 30 30 29Z') + paint('c4471c', 'M32 50Q17 50 11 37Q22 41 30 40Z')) +
     paint('ffd76a', 'M32 52 25 36 32 17 39 36Z') +
     paint('fff6d6', 'M32 23 35 36 32 45 29 36Z'),
-}
-
-function leggings(heavy: boolean) {
-  return (
-    paint('192b43', 'M14 5H50L56 40 51 60 34 57 32 28 29 59 12 61 8 39Z') +
-    paint(heavy ? '8f6344' : '157b89', 'M14 11H49L53 40 48 54 37 54 33 20 30 19 25 55 14 56 12 42Z') +
-    paint(heavy ? 'ffe2a6' : '9fffea', 'M15 7H49V13H15ZM16 15 24 16 17 42 13 42ZM40 16 48 16 51 41 46 42Z') +
-    (heavy ? paint('adb8d1', 'M10 31 26 34 23 48 14 51 9 43ZM36 33 54 30 55 42 48 49 37 46Z') : '') +
-    gem(32, 10, 6, 'a95421', 'ffbe44', 'fffdd6') +
-    shine
-  )
-}
-function boot(heavy: boolean) {
-  return (
-    paint('1a2037', 'M10 8 40 5 38 32 58 44 61 54 51 59H10L7 47 14 34Z') +
-    paint(heavy ? '887257' : '1f8986', 'M12 11 36 7 35 32 53 45 52 51 11 51 17 35Z') +
-    paint(heavy ? 'ffc767' : '6cf6db', 'M10 7 39 5 38 14 12 17ZM12 45 51 49 56 55H10Z') +
-    paint(
-      'd0e6f4',
-      heavy
-        ? 'M24 19 40 18 37 36 29 35ZM42 40 54 42 58 51 39 48Z'
-        : 'M15 21 36 17 36 20 15 24ZM16 29 35 25 34 28 17 32Z',
-    ) +
-    gem(19, 38, 6, '743231', 'ec782c', 'ffc85e') +
-    shine
-  )
-}
-function jewels(heavy: boolean, drops: boolean) {
-  const gold = heavy ? 'ffc462' : '9cfff0'
-  return (
-    [0, 1]
-      .map((i) =>
-        group(
-          'translate(' + (i ? 18 : -6) + ' ' + (i ? 2 : -4) + ')',
-          disc('57392c', 14, 26, 38) +
-            disc(gold, 12, 26, 37) +
-            disc('132234', 8, 26, 37) +
-            (drops ? paint('ffe7b0', 'M23 15H29V31H23Z') + gem(26, 16, 7, '743122', 'ff9933', 'ffffa4') : '') +
-            gem(
-              26,
-              drops ? 45 : 24,
-              heavy ? 10 : 8,
-              '49336b',
-              heavy ? 'e96636' : '3cbdc3',
-              heavy ? 'ffdc65' : '8dfff9',
-            ),
-        ),
-      )
-      .join('') + shine
-  )
-}
-function pendant(heavy: boolean) {
-  return (
-    paint('ffd091', 'M5 5 12 5Q17 23 32 30Q48 21 53 5H59Q51 29 32 37Q12 25 5 5Z') +
-    paint('9c5e40', 'M12 33 32 19 52 33 44 52 32 62 19 52Z') +
-    paint(heavy ? 'ffcb6e' : '5ffbe8', heavy ? 'M16 32 32 24 48 32 42 50 32 58 22 50Z' : 'M17 36 32 23 47 36 32 58Z') +
-    gem(32, 39, 12, '212245', heavy ? 'ff8d32' : '23a7bf', 'ffffe3') +
-    shine
-  )
 }
 
 // The three buried families. Wicker is woven straw and rowan, Herla is oxblood, fur and bone, Barrow is
@@ -2258,22 +2180,8 @@ const art: Record<string, string> = {
     paint('ffb23b', 'M48 13 27 35 38 39 21 62 56 34 45 30 58 16Z') +
     paint('fff9dd', 'M33 5 20 24 30 29 10 45 35 28 27 24 42 9ZM46 17 31 34 42 38 25 58 52 35 41 31 54 17Z') +
     shine,
-  mantle:
-    paint('10405a', 'M17 7 28 4 32 12 38 4 49 9 61 38 48 43 43 31 51 58 33 51 14 60 19 29 15 43 2 38Z') +
-    paint('118780', 'M17 8 32 21 47 9 58 34 50 38 42 21 41 35 47 53 33 48 15 55 22 33 20 20 13 40 6 36Z') +
-    paint('70ecd6', 'M16 9 31 22 46 9 42 20 31 30 18 20ZM22 35 40 35 41 40 20 40Z') +
-    gem(31, 35, 5, '944b32', 'ffc353', 'ffffc2') +
-    shine,
-  trousers: leggings(false),
-  greaves: leggings(true),
-  boots: boot(false),
-  sabatons: boot(true),
-  rings: jewels(false, false),
-  bands: jewels(true, false),
-  earrings: jewels(false, true),
-  studs: jewels(true, true),
-  amulet: pendant(false),
-  seal: pendant(true),
+  ...kitArt,
+  ...returnArt,
   ...wearArt,
 
   ...systemArt,
@@ -2287,27 +2195,7 @@ const art: Record<string, string> = {
   ...powerArt,
   ...rangedArt,
   ...weaponArt,
-  wood:
-    log(14, 43) +
-    log(19, 28) +
-    log(27, 49) +
-    paint('313637', 'M30 11 34 9 52 47 47 50Z') +
-    paint('9bb7a1', 'M29 12 32 10 50 48 47 50Z'),
-  stone:
-    paint('424358', 'M2 42 13 18 39 7 56 21 62 44 44 57 13 55Z') +
-    paint('83899b', 'M2 42 13 18 34 26 26 46 13 55ZM34 26 56 21 48 37 26 46Z') +
-    paint('c6cfd1', 'M13 18 39 7 56 21 34 26ZM2 42 13 18 17 30Z') +
-    paint('fff3da', 'M13 18 39 7 26 19 34 26ZM28 44 33 26 56 21 36 29Z') +
-    paint('626782', 'M26 46 48 37 44 57 34 55ZM55 35 61 44 53 49Z') +
-    paint('a3b6c1', 'M6 48 16 42 24 47 19 54 11 54ZM45 55 50 43 57 39 61 46Z'),
-  ore: ingot('39475f', '75869e', 'bed6df', 'f6fffe'),
-  goldOre: ingot('b55720', 'ee9525', 'ffcf4f', 'fff6ba'),
-  scrap:
-    paint('454256', 'M4 35 19 13 44 9 60 33 50 51 24 61 9 52Z') +
-    paint('a4502e', 'M13 17 19 6 33 15 57 7 62 22 48 26 20 48 3 31Z') +
-    paint('ffb06a', 'M13 17 19 6 30 17 18 11ZM34 15 57 7 53 13Z') +
-    '<g transform="translate(30 34) rotate(12)"><circle r="20" fill="none" stroke="#8da8b9" stroke-width="11"/><circle r="21" fill="none" stroke="#bce0e7" stroke-width="12" stroke-dasharray="9 7.5"/><circle r="15" fill="#203843" stroke="#496179" stroke-width="6"/><path fill="#f3e7ad" d="M0-13 12-6 12 6 0 13-12 6-12-6Z"/><circle r="7" fill="#964826"/></g>' +
-    paint('fff1da', 'M6 25 13 15 20 14 10 24ZM25 9 34 8 34 11 25 13Z'),
+  ...stockArt,
   broth:
     paint('2b1712', 'M7 30 57 30 54 45 44 57 20 57 10 45Z') +
     paint('8a4a2a', 'M9 32 55 32 52 44 43 54 21 54 12 44Z') +
@@ -2388,66 +2276,17 @@ const art: Record<string, string> = {
     paint('eafcff', 'M38 7 44 5 57 10 51 11 42 13 36 23 35 20Z') +
     paint('142227', 'M45 38 61 38 61 42 45 42ZM45 46 61 46 61 50 45 50ZM45 54 61 54 61 58 45 58Z') +
     paint('d9e6ea', 'M46 36 60 41 60 44 46 39ZM46 44 60 49 60 52 46 47ZM46 52 60 57 60 60 46 55Z'),
-  essence:
-    paint('5e2ecc', 'M37 1Q44 14 38 27L51 17Q67 54 34 61 2 58 8 27L16 32Q12 18 37 1') +
-    paint('ac61ff', 'M37 1Q25 23 32 33L51 17Q48 31 44 35 64 44 34 61 11 57 10 34L22 42Q11 19 37 1') +
-    paint('f1aaff', 'M37 1Q15 20 28 37L43 25Q37 40 48 34 49 53 32 59 19 55 19 42L24 45Q6 21 37 1') +
-    paint('fff6ff', 'M32 25 39 45 32 56 25 45Z') +
-    shine,
-  coins:
-    [51, 42, 33]
-      .map(
-        (y) =>
-          `<g transform="translate(23 ${y})"><rect y="-8" x="-19" width="38" height="14" rx="6" fill="#a75219"/><path fill="#f8a22a" d="M-17-8H17V1Q0 9-17 1Z"/><path fill="#ffe17b" d="M-12-4H-7V4H-12Z"/><ellipse cy="-7" rx="19" ry="7" fill="#ffdc61" stroke="#fff299" stroke-width="2"/></g>`,
-      )
-      .join('') +
-    '<circle cx="41" cy="27" r="20" fill="#c66218"/><circle cx="40" cy="24" r="19" fill="#ffd34c" stroke="#fff9af" stroke-width="2"/><circle cx="40" cy="24" r="14" fill="#ea9124" stroke="#cc6a1e" stroke-width="2"/>' +
-    paint('fff3a7', 'M40 11 49 24 40 37 31 24Z') +
-    paint('ffd447', 'M40 11 40 24 49 24 40 37Z') +
-    shine,
-  xp: gold + paint('ffc040', 'M32 19 36 28 46 28 38 35 40 45 32 39 24 45 26 35 18 28 28 28Z') + shine,
   fragments:
     paint('5356c9', 'M27 1 43 11 23 56 10 22ZM48 24 60 29 55 46 27 61ZM4 42 10 35 18 57Z') +
     paint('559aff', 'M27 1 34 16 23 56 10 22ZM48 24 60 29 51 39 27 61ZM4 42 10 35 12 47Z') +
     paint('66f9ff', 'M27 1 43 11 34 16 10 22ZM16 21 24 18 23 56ZM48 24 60 29 47 34 27 61Z') +
     paint('e2ffff', 'M27 1 34 16 16 21ZM48 24 60 29 45 32Z') +
     shine,
-  attribute:
-    paint('087f6f', 'M4 29 32 3 60 29V44L32 25 4 44ZM4 49 32 30 60 49V61L32 44 4 61Z') +
-    paint('48e7ac', 'M4 26 32 1 60 26V38L32 19 4 38ZM4 46 32 26 60 46V56L32 40 4 56Z') +
-    paint('d6ffbd', 'M4 26 32 1V19L4 38ZM4 46 32 26V40L4 56Z') +
-    shine,
-  skill:
-    paint('b9541e', 'M29 4 55 5 37 26 55 26 13 63 22 38 5 38Z') +
-    paint('ffc24d', 'M29 1 55 1 32 22 50 22 13 60 22 34 5 34Z') +
-    paint('fffab1', 'M29 1 43 1 23 29H37L13 60 22 34H5Z') +
-    shine,
   heart:
     paint('8c1943', 'M32 15 42 6 55 10 62 22 59 34 32 60 4 33 2 21 10 9 23 7Z') +
     paint('f34660', 'M32 15 42 6 55 10 46 38 32 56 15 36 2 21 10 9 23 7Z') +
     paint('ff8d8a', 'M10 9 23 7 32 15 19 22 4 24ZM42 6 55 10 32 24 32 15Z') +
     paint('fff5c8', 'M28 20H36V28H44V36H36V44H28V36H20V28H28Z'),
-  bag: `<g stroke-linejoin="round" stroke="#321f1e" stroke-width="1.5">
-    <rect x="22" y="3" width="20" height="14" rx="6" fill="none" stroke="#c88845" stroke-width="4"/>
-    <rect x="11" y="12" width="42" height="48" rx="9" fill="#683626"/>
-    <rect x="3" y="32" width="13" height="22" rx="4" fill="#a75b34"/>
-    <rect x="48" y="32" width="13" height="22" rx="4" fill="#a75b34"/>
-    <path fill="#e49748" d="M3 39V34Q3 30 7 30H57Q61 30 61 34V39L49 42H15Z"/>
-    <rect x="12" y="15" width="40" height="42" rx="7" fill="#b56431"/>
-    <path fill="#783322" d="M12 30H52V42L32 48 12 42Z"/>
-    <rect x="6" y="8" width="52" height="14" rx="6" fill="#376864"/>
-    <path fill="#e59b51" d="M10 22Q32 17 54 22V31Q32 45 10 31Z"/>
-    <path fill="#c66d34" d="M19 54V45L32 42 45 45V54Z"/>
-    </g>
-    ${paint('89cfab', 'M9 10Q32 6 55 10L56 14L51 12 8 14Z')}
-    ${paint('ffd775', 'M10 22Q32 17 54 22V24Q32 20 10 25ZM11 30 29 35 53 30 32 39ZM13 51V35L15 41 15 52 20 55Z')}
-    ${paint('773921', 'M15 7H21V32L18 37 15 32ZM43 7H49V32L46 37 43 32Z')}
-    ${paint('ffd465', 'M14 16H22V22H14ZM42 16H50V22H42Z')}
-    ${paint('4d3021', 'M16 18H20V20H16ZM44 18H48V20H44ZM32 25 42 35 32 46 22 35Z')}
-    ${paint('ffca4a', 'M32 25 41 34 32 44 23 34Z')}
-    ${paint('fff9bb', 'M32 25V34L23 34Z')}
-    ${paint('256164', 'M32 29 37 34 32 39 27 34Z')}
-    ${paint('9ffed2', 'M32 29 37 34 32 35 27 34Z')}`,
   egg:
     '<path fill="#f3d683" stroke="#996346" stroke-width="2" d="M32 3C10 3-7 61 32 61S54 3 32 3Z"/>' +
     paint('fbffcd', 'M32 3C19 3 9 23 14 43L25 48 32 39 44 43C57 32 40 3 32 3Z') +
@@ -2495,12 +2334,6 @@ const art: Record<string, string> = {
     paint('7df0dc', 'M32 18 37 27 34 46 32 52 30 46 27 27Z') +
     paint('d8fff4', 'M17 34 27 36 24 42 19 40ZM47 34 37 36 40 42 45 40Z') +
     paint('082a33', 'M21 36 24 36 23 41ZM43 36 40 36 41 41ZM27 50 29 47 30 51ZM37 50 35 47 34 51Z'),
-  armor:
-    paint('26324c', 'M5 8 21 4 32 15 43 4 59 8 54 21 60 30 53 56 32 61 11 56 4 30 10 21Z') +
-    paint('6396a9', 'M6 9 20 5 32 17 44 5 58 9 50 24 32 33 14 24ZM10 30 32 39 54 30 48 51 32 56 16 51Z') +
-    paint('abdfdf', 'M20 5 32 17V33L14 24ZM10 30 32 39V56L16 51ZM44 5 58 9 47 10 32 17Z') +
-    paint('3e5371', 'M9 35 32 44 55 35 51 41 32 48 13 41Z') +
-    paint('ffd666', 'M32 20 39 28 32 37 25 28Z'),
   katana:
     paint('22334a', 'M11 45 Q37 25 61 2 Q59 16 21 51Z') +
     paint('81b7cb', 'M14 44 Q44 22 60 3 Q58 12 19 49Z') +
@@ -2509,12 +2342,22 @@ const art: Record<string, string> = {
     paint('351f21', 'M2 57 15 44 21 50 7 63Z') +
     paint('d54232', 'M4 55 6 53 12 58 10 60ZM8 51 10 49 16 54 14 56ZM12 47 14 45 20 50 18 52Z') +
     paint('ffe7a4', 'M1 57 4 55 10 61 7 63ZM14 43 18 40 23 46 20 49Z') +
+    paint('e38630', 'M11 40 13 38 25 51 24 54ZM4 57 7 61 5 62 2 58Z') +
+    paint('a0e8ff', 'M21 41Q49 18 58 7L22 44Z') +
+    paint('fff0ad', 'M10 39 13 37 15 39 11 41ZM21 49 24 48 26 51 24 53ZM5 57 8 56 8 59ZM10 52 13 51 13 54ZM15 47 18 46 18 49Z') +
     paint('ffffff', 'M48 9 50 16 56 18 50 19 49 26 47 19 41 18 47 16Z'),
   gift:
-    paint('ae3a31', 'M9 23H55V57H9Z') +
-    paint('e75836', 'M5 18H59V30H5Z') +
-    paint('ffca4e', 'M27 17H37V57H27ZM5 19H59V24H5ZM32 19Q4 19 14 6 22 0 32 19 40 0 50 6 60 19 32 19Z') +
-    shine,
+    paint('641e37', 'M5 18H59V30H56V57L52 60H12L8 57V30H5Z') +
+    paint('c2333c', 'M10 32H54V55H10Z') +
+    paint('ed6343', 'M6 19H58V27H6ZM10 35H26V54H10ZM37 35H54L38 53Z') +
+    paint('ffa658', 'M6 19H58V22H6ZM10 35H13V54H10Z') +
+    paint('b05b24', 'M25 18H38V58H25ZM8 51H55V56H8Z') +
+    paint('ffbe3e', 'M26 17H37V57H26ZM8 51H55V54H8ZM32 19Q4 19 14 6 22 0 32 19 40 0 50 6 60 19 32 19Z') +
+    paint('fff2ab', 'M26 19H30V51H26ZM8 51H55V52H8ZM13 9Q14-2 28 12L27 14Q20 5 13 9ZM35 15Q43 1 50 7Q41 5 35 15Z') +
+    paint('9f3921', 'M19 10 26 15 18 14ZM38 15 46 10 47 14Z') +
+    paint('672633', 'M32 21 41 30 32 39 23 30Z') +
+    paint('fff3a4', 'M32 23 39 30 32 37 25 30Z') +
+    paint('269f9a', 'M32 25 37 30 32 35 27 30Z') + shine,
 }
 
 const aliases: Record<string, string> = {
@@ -2551,9 +2394,15 @@ const aliases: Record<string, string> = {
   rocket: 'launcher',
   health: 'heart',
 }
-for (const [id, enamel] of Object.entries(relicCrests)) if (!id.startsWith('nacre-')) art[id] = relief(enamel)
+// The HUD has tiny versions of Nacre armour and several weapon parts.
+// Their full-size reward illustrations are already registered above.
+for (const [id, enamel] of Object.entries(relicCrests)) {
+  if (!id.startsWith('nacre-') && !Object.hasOwn(MODEL, id)) art[id] = relief(enamel)
+}
 const colors: Record<string, string> = {
   ...Object.fromEntries(Object.entries(relicCrests).map(([id,[tint]]) => [id,tint])),
+  'school-point': '#ffbd71',
+  'home-evening': '#ffc98a',
   wood: '#fabb76',
   stone: '#c4e0ea',
   ore: '#a4ceee',
@@ -2561,7 +2410,7 @@ const colors: Record<string, string> = {
   essence: '#d8a4ff',
   goldOre: '#ffcb52',
   coins: '#ffdb69',
-  xp: '#ffce76',
+  xp: '#85ceff',
   fragments: '#84d8ff',
   attribute: '#86f7c4',
   skill: '#ffc063',
@@ -2686,8 +2535,6 @@ for (const [id, [image, color, rank]] of Object.entries(insignia)) {
   art[id] =
     `<circle cx="32" cy="30" r="28" fill="#192132" stroke="${color}" stroke-width="2"/><path d="M2 32 8 20V43ZM62 32 56 20V43Z" fill="#ab7745"/><g transform="translate(9 6) scale(.72)">${art[canonical(image)]}</g>${pins}`
 }
-art['ward-key'] =
-  '<path d="M37 24l-28 29 5 6 6-7 6 6 6-7-6-5 17-17Z" fill="#d89e44" stroke="#ffeeba" stroke-width="2"/><path d="M46 2 62 19 46 36 29 19Z" fill="#ffe5aa"/><path d="M46 8 55 19 46 30 36 19Z" fill="#534163"/><path d="M46 12 51 19 46 26 41 19Z" fill="#62f3dc"/>'
 /** A closed chest for every grade. The finer it is, the more metal it wears. */
 const chests: Record<string, [wood: string, shade: string, metal: string, light: string, jewel: string]> = {
   common: ['67717d', '343d49', '8995a2', 'c1ccd5', 'e2e8ee'],
@@ -2700,7 +2547,7 @@ const chests: Record<string, [wood: string, shade: string, metal: string, light:
 Object.entries(chests).forEach(([id, [wood, shade, metal, light, jewel]], rank) => {
   art['chest-' + id] =
     (rank > 2 ? paint(light, 'M6 27 0 18 4 33ZM58 27 64 18 60 33Z') : '') +
-    (rank > 3 ? paint(light, 'M21 8 23 0 28 5 32-2 36 5 41 0 43 8Z') : '') +
+    (rank > 3 ? paint(light, 'M19 10 21 2 28 6 32 0 36 6 43 2 45 10Z') : '') +
     paint(shade, 'M4 31H60L58 59H6ZM4 29V19Q6 8 17 7H47Q58 8 60 19V29Z') +
     paint(wood, 'M7 35H57L56 44H8ZM8 46H56L55 56H9ZM7 27V20Q9 11 18 10H46Q55 11 57 20V27Z') +
     '<path fill="#fff" opacity=".18" d="M10 18Q12 12 19 12H45Q52 12 54 18 48 15 44 15H20Q16 15 10 18ZM7 35H57V37H7ZM8 46H56V48H8Z"/>' +
@@ -2710,15 +2557,19 @@ Object.entries(chests).forEach(([id, [wood, shade, metal, light, jewel]], rank) 
     paint(metal, 'M3 27H61V35H3Z') +
     paint(light, 'M3 27H61V29H3Z') +
     paint(jewel, 'M3 30.5H61V32H3Z') +
+    paint(metal, 'M4 50 13 57H51L60 50V57L57 60H7L4 57ZM6 20Q7 7 22 7H42Q57 7 58 20L54 15 45 10H19L10 15Z') +
+    pair(paint(light, 'M7 18Q10 7 23 7H32V9H21L13 11ZM5 51 10 56 6 55ZM11 38H17V40H11ZM11 53H17V55H11Z') +
+      paint(shade, 'M14 16H17V19H14ZM14 45H17V48H14ZM7 31H10V33H7ZM22 47H29L23 49Z')) +
+    paint(shade, 'M19 26 32 17 45 26 42 43 32 49 22 43Z') +
     paint(light, 'M32 19 43 25 40 40 32 46 24 40 21 25Z') +
     paint(metal, 'M32 23 40 27 37 38 32 42 27 38 24 27Z') +
     paint('140d12', 'M32 27A4 4 0 0 1 34 34L35 39H29L30 34A4 4 0 0 1 32 27Z') +
-    (rank > 1 ? paint(jewel, 'M32 27 35 31 32 35 29 31Z') : '')
+    (rank > 1 ? paint(jewel, 'M32 27 35 31 32 35 29 31Z') : '') +
+    (rank > 2 ? paint(light, 'M31 27 32 27 31 31 29 31ZM17 7 19 12 24 13 19 14 17 19 16 14 11 13 16 12Z') : '') +
+    (rank === 5 ? pair(paint(jewel, 'M4 19 10 26 4 25ZM20 41 27 48 23 48 22 52Z')) : '')
 })
 art.cards =
   '<g transform="rotate(-16 32 60)"><path d="M17 12H43V50H17Z" fill="#25506b"/><path d="M19 14H41V48H19Z" fill="#3f83a6"/></g><g transform="rotate(15 32 60)"><path d="M21 10H47V48H21Z" fill="#4a2d6e"/><path d="M23 12H45V46H23Z" fill="#8a56c4"/></g><path d="M18 9H46V53H18Z" fill="#6d3f1b"/><path d="M20 11H44V51H20Z" fill="#ffd27a"/><path d="M23 14H41V48H23Z" fill="#1b2430"/><path d="M32 18 35 28 41 31 35 34 32 44 29 34 23 31 29 28Z" fill="#ffe9b0"/><path d="M32 18 35 28 41 31 32 31Z" fill="#fff"/>'
-art.token =
-  '<path d="M32 3 57 17V47L32 61 7 47V17Z" fill="#6d3f1b"/><path d="M32 3 57 17 54 19 32 7 10 19 7 17Z" fill="#ffe6a6"/><path d="M32 8 52 20V44L32 56 12 44V20Z" fill="#d9973c"/><path d="M32 8 52 20 32 32 12 20Z" fill="#ffd27a"/><path d="M12 20 32 32V56L12 44Z" fill="#b8742a"/><path d="M32 17 49 32 32 47 15 32Z" fill="#2b1710"/><path d="M32 22 43 32 32 42 21 32Z" fill="#8df6e4"/><path d="M32 22 43 32 32 32Z" fill="#e2fffa"/><path d="M32 22 21 32 32 32Z" fill="#55c8bb"/><circle cx="32" cy="32" r="4.500" fill="#140d14"/><circle cx="33.500" cy="30.500" r="1.300" fill="#fff"/>'
 art.reliquary =
   '<path d="M8 58V24Q12 8 32 5 52 8 56 24V58Z" fill="#4a2f1b"/><path d="M8 24Q12 8 32 5 52 8 56 24L52 25Q48 12 32 9 16 12 12 25Z" fill="#f0c677"/><path d="M8 24H12V58H8ZM52 24H56V58H52Z" fill="#a87436"/><path d="M32 11 38 16 32 21 26 16Z" fill="#8df6e4"/><path d="M14 26H26V44H14ZM26 26H38V44H26ZM38 26H50V44H38Z" fill="#131b21" stroke="#c98f45" stroke-width="2"/><path d="M20 30 24 35 20 40 16 35Z" fill="#ff815e"/><path d="M32 30 36 35 32 40 28 35Z" fill="#8eb7ff"/><path d="M44 30 48 35 44 40 40 35Z" fill="#df94ff"/><path d="M14 49H50V54H14Z" fill="#160e09"/><path d="M18 50.500H46V52H18Z" fill="#ffcf72"/><path d="M58 26H61V40H58Z" fill="#c3ced2"/><circle cx="59.500" cy="24" r="4" fill="#e2473a"/>'
 art.plummet =
@@ -2890,31 +2741,35 @@ export function shareOut(goods: readonly Reward[], most: number) {
 /** The colour a reward has everywhere: that of its rarity, or that of the thing itself. */
 export function rewardTint(item: Reward) {
   const key = canonical(item.key)
-  return rarityTints[item.rarity?.toLowerCase() ?? '']?.[1] ?? (Object.hasOwn(colors, key) ? colors[key]! : '#ffe3a3')
+  const code = item.rarity?.toLowerCase() ?? ''
+  if (Object.hasOwn(rarityTints, code)) return rarityTints[code]![1]
+  return Object.hasOwn(colors, key) ? colors[key]! : '#ffe3a3'
+}
+
+/** Separate the level stamp from the actual quantity. The number in a
+ * weapon name is never a level unless the reward carries that exact suffix. */
+export function rewardFace(item: Reward) {
+  const code = item.rarity?.toLowerCase() ?? ''
+  const rank = Object.hasOwn(rarityTints, code) ? rarityTints[code]![0] : ''
+  const gear = /^(.*) · Level ([1-9]\d*)$/.exec(item.label)
+  return {
+    label: gear?.[1] ?? item.label,
+    amount: item.detail && item.amount === 1 ? '' : '+' + item.amount.toLocaleString('en-US'),
+    stamp: [rank, gear && 'Lv ' + gear[2]].filter(Boolean).join(' · '),
+  }
 }
 
 function card(item: Reward) {
   const tile = document.createElement('li')
-  const rarity = item.rarity?.toLowerCase() ?? ''
-  const rank = Object.hasOwn(rarityTints, rarity) ? rarityTints[rarity] : null
-  const key = canonical(item.key)
-  const tint = rank?.[1] ?? (Object.hasOwn(colors, key) ? colors[key] : '#ffe3a3')
-  tile.style.setProperty('--tint', tint)
+  const face = rewardFace(item)
+  tile.style.setProperty('--tint', rewardTint(item))
   tile.innerHTML = `<div class="loot-piece">
-    <span class="loot-art">${lootIcon(key)}</span>
-    <strong></strong>
+    <span class="loot-art">${lootIcon(item.key)}</span>
+    ${face.amount ? '<strong' + (item.amount >= 10000 ? ' class="loot-large"' : '') + '>' + face.amount + '</strong>' : ''}
     <span class="loot-label"></span>
-    ${rank ? `<small>${rank[0]}</small>` : ''}
-    <i>${check}</i>
+    ${face.stamp ? '<small>' + face.stamp + '</small>' : ''}
   </div>`
-  const amount = tile.querySelector('strong')!
-  amount.textContent = item.detail ? '✓' : '+' + item.amount.toLocaleString('en-US')
-  if (item.amount >= 10000) amount.classList.add('loot-large')
-  // Swedish compounds otherwise wrap mid-syllable on small phones without a hyphenation dictionary.
-  tile.querySelector('.loot-label')!.textContent = item.label.replace(
-    /(Färdighets|Attribut|Gravita|tions|Kulsprute|Automat|Hagel|Raket|Precisions|Handtags|Gnister)(?=\p{L})/gu,
-    '$1\u00ad',
-  )
+  tile.querySelector('.loot-label')!.textContent = face.label
   tile.setAttribute('aria-hidden', 'true')
   return tile
 }
@@ -3000,8 +2855,10 @@ export function revealRewards(
   const glow = rarityTints[(scene.draw?.card.rarity ?? scene.grade ?? '').toLowerCase()]?.[1]
   const sealed = scene.kind === 'chest' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   dialog.style.setProperty('--accent', sealed ? rarityTints.common![1] : glow ?? look.tint)
-  const room = scene.site ?? look.room
-  if (room) dialog.style.setProperty('--room', 'url("/art/interiors/' + room + '.webp")')
+  // Let Vite (or the one-file builder) resolve the interior in the CSS.
+  // An absolute path in an inline style loses the GitHub Pages subdirectory.
+  const room = scene.site ?? look.room ?? (scene.kind === 'pack' ? 'hearth' : undefined)
+  if (room) dialog.dataset.room = room
   // A chest or a crate throws its loot out; everything else goes into the bag.
   const outward = scene.kind === 'chest' || scene.kind === 'delivery'
   dialog.setAttribute('aria-label', title)
@@ -3024,21 +2881,14 @@ export function revealRewards(
   const layer = dialog.querySelector<HTMLElement>('.loot-effects')!
   const counter = dialog.querySelector<HTMLElement>('.loot-count')!
   const grid = dialog.querySelector('ul')!
-  if (items.length === 1 && items[0].detail) {
-    dialog.classList.add('skill-award')
-    bag.innerHTML = lootIcon(items[0].key)
-    const description = document.createElement('p')
-    description.textContent = items[0].detail
-    description.className = 'reward-explain'
-    counter.after(description)
-  }
   const tiles = items.map(card)
-  const single = items.length === 1 && scene.kind === 'pack' && items[0].detail ? items[0] : undefined
+  const single = items.length === 1 && scene.kind === 'pack' && items[0].detail && items[0].amount === 1 ? items[0] : undefined
   if (single) {
-    // Keep the illustrated seal above the name. The lower face carries the
-    // effect, not another copy of the same icon and three checkmarks.
-    dialog.classList.add('single-award')
-    const note = dialog.querySelector<HTMLElement>('.reward-explain')!
+    dialog.classList.add('single-award', 'skill-award')
+    bag.innerHTML = lootIcon(single.key)
+    const note = document.createElement('p')
+    note.className = 'reward-explain'
+    note.textContent = single.detail!
     tiles[0]!.querySelector('.loot-piece')!.append(note)
     if (single.key === 'katana') {
       note.classList.add('blade-readout')
@@ -3051,10 +2901,10 @@ export function revealRewards(
         return stat
       }))
     }
-  }
-  if (items.length > 1) {
+  } else {
     items.forEach((item, index) => {
       if (!item.detail) return
+      tiles[index]!.classList.add('loot-readout')
       const info = document.createElement('span')
       info.className = 'loot-detail'
       info.textContent = item.detail
@@ -3063,7 +2913,10 @@ export function revealRewards(
   }
   grid.append(...tiles)
   if (tiles.length < 3) grid.classList.add('loot-few')
-  if (tiles.length > 6) grid.classList.add('loot-many')
+  // A readout has its own row, even when it is the only award with detail.
+  const spaces = tiles.reduce((n, tile) => n + (tile.classList.contains('loot-readout') ? 3 : 1), 0)
+  if (spaces > 6) grid.classList.add('loot-many')
+  if (spaces > 9) grid.classList.add('loot-full')
   dialog.querySelector('h2')!.textContent = title
   dialog.querySelector('.loot-title span')!.textContent = single?.key === 'katana' ? 'MERIDIAN  /  MELEE' : look.line
   if (sealed) counter.setAttribute('aria-hidden', 'true')
@@ -3074,16 +2927,30 @@ export function revealRewards(
   const music = typeof sound === 'boolean' ? soundtrack(sound) : undefined
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let complete = false
+  let observer: ResizeObserver | undefined
+  // The trace under the title remains accurate on rotation and after fonts
+  // finish loading. Only a genuinely scrollable collection takes a tab stop.
+  const refreshCount = () => {
+    const more = grid.scrollHeight > grid.clientHeight + 1
+    grid.tabIndex = more ? 0 : -1
+    const text = more ? items.length + ' collected · Scroll' : single ? 'Acquired' : 'All loot collected'
+    if (counter.textContent !== text) counter.textContent = text
+  }
   let skip = () => {}
   function onVisibilityChange() {
     // Avoid a backlog of simultaneous blasts after resuming a throttled tab.
-    if (document.hidden) skip()
+    if (!document.hidden || complete) return
+    const opening = skip
+    opening()
+    // Finishing a chest opening starts the separate item reveals.
+    if (!complete && opening !== skip) skip()
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
   function advance() {
     if (!complete) return skip()
     if (!dialog.open) return
     document.removeEventListener('visibilitychange', onVisibilityChange)
+    observer?.disconnect()
     music?.close()
     dialog.close()
     dialog.remove()
@@ -3110,11 +2977,13 @@ export function revealRewards(
       for (const tile of tiles) tile.removeAttribute('aria-hidden')
       grid.setAttribute('aria-busy', 'false')
       grid.scrollTop = 0
-      const scrollable = grid.scrollHeight > grid.clientHeight
-      if (scrollable) grid.tabIndex = 0
       layer.replaceChildren()
       button.innerHTML = 'Continue ' + arrow
-      counter.textContent = single ? 'Acquired' : scrollable ? `Collected ${items.length} / ${items.length}` : 'All loot collected'
+      refreshCount()
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(refreshCount)
+        observer.observe(grid)
+      }
       if (!reduced && !document.hidden) burst(layer, bag, '#ffdc85', 26)
       return
     }

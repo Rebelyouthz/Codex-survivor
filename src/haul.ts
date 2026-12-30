@@ -181,7 +181,7 @@ export function openHaul(stage: Stage) {
     <ul class="haul-gifts" aria-hidden="true">${gifts
       .map((gift) => {
         const g = GRADES.indexOf(gift.grade)
-        return `<li style="--tint:${tints[g]}"><div class="haul-art" aria-hidden="true"><i></i>${runeRing}<span class="haul-dim">${icon(gift.id)}</span><span class="haul-lit">${icon(gift.id)}</span></div><div class="haul-text"><b>${gift.title}</b><div><em>${gift.grade}</em><i class="stay" data-stay="${stayOf(gift)}">${STAYS[stayOf(gift)]}</i></div><q>${worth(gift)}</q><small>${stepOf(gift)}</small></div></li>`
+        return `<li style="--tint:${tints[g]}"><div class="haul-art" aria-hidden="true"><i></i>${runeRing}<span>${icon(gift.id)}</span></div><div class="haul-text"><b>${gift.title}</b><div><em>${gift.grade}</em><i class="stay" data-stay="${stayOf(gift)}">${STAYS[stayOf(gift)]}</i></div><q>${worth(gift)}</q><small>${stepOf(gift)}</small></div></li>`
       })
       .join('')}</ul>
     <div class="haul-box" aria-hidden="true"></div>

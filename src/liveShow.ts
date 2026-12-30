@@ -1,5 +1,5 @@
 import { GRADES } from './deal.ts'
-import type { Seat, ShowItem } from './showpiece.ts'
+import type { Seat, SeatBounds, ShowItem } from './showpiece.ts'
 
 /**
  * The words for something that is shown in the world. The picture is the game itself, so all this holds is a
@@ -21,6 +21,7 @@ export type LiveSteps = {
   lit: (item: number) => void
   down: (item: number) => void
   rest: () => void
+  bounds?: () => SeatBounds
   seats: (seats: readonly Seat[]) => void
 }
 /** What the world does for it. */
@@ -101,7 +102,10 @@ export function showLive({ sealed, kicker, title, tint, tints, items, foot = '',
       stay.dataset.stay = item.stay
     }
     if (item.gain) add('q', '').innerHTML = item.gain
-    if (item.text) add('small', item.text)
+    if (item.text) {
+      const note = add('small', item.text)
+      if (!item.stay && /^\+[\d,]+$/.test(item.text)) note.className = 'live-amount'
+    }
     return line
   })
   dialog.children[1]!.append(...lines)
@@ -165,10 +169,20 @@ export function showLive({ sealed, kicker, title, tint, tints, items, foot = '',
       dialog.classList.add('opened', 'landed')
       buttons[0]!.focus({ preventScroll: true })
     },
+    bounds() {
+      // The footer can wrap to two rows and the phone may have a notch.
+      // Its final dimensions are already reserved while the lid is closed.
+      return {
+        top: Math.ceil(head.getBoundingClientRect().bottom) + 7,
+        bottom: Math.ceil(dialog.getBoundingClientRect().bottom - footer.getBoundingClientRect().top) + 8,
+        side: parseFloat(getComputedStyle(dialog).paddingLeft) || 10,
+      }
+    },
     seats(seats) {
-      for (const [i, { x, y, size, room }] of seats.entries()) {
+      for (const [i, { x, y, size, room, caption }] of seats.entries()) {
         const { style } = lines[i]!
         style.width = room + 'px'
+        style.maxHeight = caption + 'px'
         style.left = Math.round(x - room / 2) + 'px'
         style.top = Math.round(y + size * 0.56) + 'px'
       }

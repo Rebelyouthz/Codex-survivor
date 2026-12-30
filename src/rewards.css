@@ -11,7 +11,7 @@
   --rim: #d3b075;
   --space: clamp(12px, 2.4vmin, 22px);
   --diameter: clamp(92px, 24dvh, 185px);
-  --icon: clamp(39px, 7.3dvh, 63px);
+  --icon: clamp(40px, 7.4dvh, 68px);
   --gutter: clamp(6px, 1vmin, 12px);
   position: fixed;
   inset: 0;
@@ -39,8 +39,17 @@
 }
 .loot-reveal::backdrop {
   background: radial-gradient(ellipse, #021211b8, #02090aeb);
-  backdrop-filter: blur(7px);
 }
+/* URLs here work from the site subfolder and the offline archive alike. */
+.loot-reveal[data-room='hearth'] { --room: url('/art/interiors/hearth.webp') }
+.loot-reveal[data-room='home'] { --room: url('/art/interiors/home.webp') }
+.loot-reveal[data-room='forge'] { --room: url('/art/interiors/forge.webp') }
+.loot-reveal[data-room='shop'] { --room: url('/art/interiors/shop.webp') }
+.loot-reveal[data-room='stash'] { --room: url('/art/interiors/stash.webp') }
+.loot-reveal[data-room='questboard'] { --room: url('/art/interiors/questboard.webp') }
+.loot-reveal[data-room='hatchery'] { --room: url('/art/interiors/hatchery.webp') }
+.loot-reveal[data-room='ripperdoc'] { --room: url('/art/interiors/ripperdoc.webp') }
+.loot-reveal[data-room='observatory'] { --room: url('/art/interiors/observatory.webp') }
 .loot-frame {
   position: relative;
   isolation: isolate;
@@ -48,12 +57,9 @@
   max-height: 100%;
   display: grid;
   grid-template: 'title' auto 'hero' auto 'cards' minmax(0, 1fr) 'action' auto / minmax(0, 1fr);
-  row-gap: var(--gutter);
+  row-gap: calc(var(--gutter) + 2px);
   padding: calc(var(--space) + 12px) calc(var(--space) + 7px);
-  background:
-    linear-gradient(#061416d1, #0d2222a6 23%, #0a1a1b 65%, #071214),
-    url('/art/salisbury.webp') 61% top / auto max(375px, 80%) no-repeat,
-    #0b1c1c;
+  background-color: #0b1c1c;
   box-shadow:
     inset 0 0 42px #021111,
     inset 0 0 0 3px #041213d9,
@@ -93,24 +99,17 @@
 .loot-dial {
   position: relative;
   width: var(--diameter);
-  max-width: 90%;
+  max-width: 100%;
   aspect-ratio: 1;
   background: radial-gradient(closest-side, #ffdb854d 45%, #ffd67514 75%, transparent);
 }
-.loot-dial::before,
-.loot-dial::after {
+.loot-dial::before {
   content: '';
   position: absolute;
   inset: -18%;
   pointer-events: none;
   background: repeating-conic-gradient(#fdd06d36 0deg, transparent 8deg 20deg);
   mask-image: radial-gradient(closest-side, black 5%, transparent);
-  animation: loot-turn 29s linear infinite;
-}
-.loot-dial::after {
-  animation-duration: 39s;
-  animation-direction: reverse;
-  background: repeating-conic-gradient(#fff0ccaf 0deg, transparent 2deg 30deg);
 }
 .loot-compass {
   width: 100%;
@@ -124,7 +123,7 @@
   position: absolute;
   inset: 18%;
   z-index: 1;
-  filter: drop-shadow(0 4px 4px #050e0ce6) drop-shadow(0 0 10px #ffc14a83);
+  filter: drop-shadow(0 4px 4px #050e0ce6);
 }
 .loot-bag .loot-icon,
 .loot-art .loot-icon,
@@ -133,15 +132,12 @@
   height: 100%;
   display: block;
 }
-.loot-seal,
-.loot-piece i {
+.loot-seal {
   display: none;
   align-items: center;
   justify-content: center;
   aspect-ratio: 1;
   position: absolute;
-}
-.loot-seal {
   z-index: 2;
   bottom: 13%;
   right: 12%;
@@ -198,7 +194,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-content: safe center;
+  align-content: flex-start;
   gap: var(--gutter);
   list-style: none;
   padding: var(--gutter) 3px;
@@ -210,11 +206,11 @@
   touch-action: pan-y;
 }
 .loot-grid li {
-  --mist: color-mix(in srgb, var(--tint) 25%, transparent);
+  --mist: color-mix(in srgb, var(--tint) 29%, transparent);
   --line: color-mix(in srgb, var(--tint) 66%, transparent);
   position: relative;
   min-width: 0;
-  flex: 0 1 calc((100% - 2 * var(--gutter)) / 3);
+  flex: 0 0 calc((100% - 2 * var(--gutter)) / 3);
   display: grid;
   background: #05131499;
   outline: 1px solid #cde2bb1a;
@@ -239,100 +235,111 @@
   background: #ffdc9845;
 }
 .loot-piece {
-  display: flex;
+  display: grid;
   position: relative;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(1.15em, 1fr) auto;
   align-items: center;
-  justify-content: center;
-  padding: 8px 4px 10px;
-  gap: 3px;
+  justify-items: center;
+  padding: 9px 4px 8px;
+  gap: 2px;
   opacity: 0;
   background:
-    linear-gradient(110deg, #ffffff12, transparent 30%),
-    radial-gradient(ellipse at 50% 15%, var(--mist), transparent 70%), #0b191c;
+    linear-gradient(138deg, #f8ffff10, transparent 33%),
+    radial-gradient(ellipse at 50% 27%, var(--mist), transparent 66%), #091619;
   border: 1px solid var(--line);
-  box-shadow:
-    inset 0 0 0 3px #06101182,
-    inset 0 0 22px var(--mist);
+  box-shadow: inset 0 0 0 2px #071013bf, inset 0 -7px 15px #01081187;
 }
+/* The cut corners and inset glint are painted once with the card. Only
+   the seal on the pack receives a check when the last piece is inside. */
 .loot-piece::before,
 .loot-piece::after {
   content: '';
   position: absolute;
-  inset: -1px 14% auto;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--tint), transparent);
+  pointer-events: none;
+  left: -1px;
+  right: -1px;
+  top: -1px;
+  height: 8px;
+  background:
+    linear-gradient(135deg, var(--tint) 32%, transparent 36% 54%, var(--line) 58% 64%, transparent 68%) left / 8px 8px no-repeat,
+    linear-gradient(225deg, var(--tint) 32%, transparent 36% 54%, var(--line) 58% 64%, transparent 68%) right / 8px 8px no-repeat,
+    linear-gradient(90deg, transparent 5%, var(--tint), transparent 95%) center top / 100% 1px no-repeat;
 }
 .loot-piece::after {
-  top: auto;
-  bottom: -1px;
-  height: 2px;
+  inset-block: auto -1px;
+  transform: rotate(180deg);
+  opacity: .73;
 }
 .loot-art {
-  width: var(--icon);
+  width: min(100%, var(--icon));
   height: var(--icon);
-  filter: drop-shadow(0 3px 3px #0008) drop-shadow(0 0 7px var(--mist));
+  filter: drop-shadow(0 3px 2px #000b);
 }
 .loot-piece strong {
   max-width: 100%;
-  font: 700 clamp(22px, 3.5dvh, 29px)/1 var(--display);
+  font: 700 clamp(21px, 3.25dvh, 28px)/1 var(--display);
+  font-variant-numeric: tabular-nums;
   color: var(--tint);
-  text-shadow:
-    0 1px #000,
-    0 0 12px var(--mist);
+  text-shadow: 0 1px #000, 0 0 8px var(--mist);
 }
 .loot-piece .loot-large {
-  font-size: 15px;
-  white-space: normal;
+  font-size: 17px;
   overflow-wrap: anywhere;
 }
 .loot-label {
+  align-self: center;
   max-width: 100%;
-  font: 600 13px/1.2 var(--sans);
+  font: 600 clamp(15px, 2.2dvh, 18px)/1.04 var(--display);
+  color: #fff5dd;
   overflow-wrap: anywhere;
+  text-wrap: balance;
   hyphens: auto;
 }
-.loot-detail {
-  font: 12px/1.32 var(--sans);
-  color: #c9dedc;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-  padding: 1px 3px;
-}
-.loot-piece:has(.loot-detail) strong {
-  display: none;
-}
-.loot-label::first-letter {
-  text-transform: uppercase;
-}
+.loot-label::first-letter { text-transform: uppercase }
 .loot-piece small {
   color: var(--tint);
   font: 500 10px/1.2 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.045em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.loot-piece i {
-  width: 18px;
-  right: 3px;
-  top: 3px;
-  color: var(--tint);
+/* Readouts need a line of their own. An incidental ability paragraph
+   must never stretch its two neighbouring rewards to the same height. */
+.loot-reveal .loot-grid li.loot-readout {
+  flex-basis: 100%;
+}
+.loot-grid:has(.loot-readout) li:not(.loot-readout) {
+  flex-grow: 1;
+  max-width: calc((100% - var(--gutter)) / 2);
+}
+.loot-readout .loot-piece {
+  grid-template-rows: auto auto auto;
+  grid-template-columns: min(22%, var(--icon)) minmax(0, 1fr) auto;
+  grid-template-areas: 'picture grade sum' 'picture name sum' 'picture text text';
+  justify-items: start;
+  text-align: left;
+  padding: 10px;
+  gap: 4px 10px;
+}
+.loot-readout .loot-art { grid-area: picture; height: auto; aspect-ratio: 1 }
+.loot-readout strong { grid-area: sum }
+.loot-readout small { grid-area: grade }
+.loot-readout .loot-label { grid-area: name; font-size: clamp(17px, 2.8dvh, 21px) }
+.loot-detail {
+  grid-area: text;
+  font: 13px/1.32 var(--sans);
+  color: #d3e2e0;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 .arrived .loot-piece {
   opacity: 1;
   animation: loot-slam calc(var(--fall) * 2.15) ease-out both;
 }
 .arrived:not(.stored) .loot-piece::before {
-  height: 2px;
-  color: var(--tint);
-  box-shadow: 0 0 12px currentColor;
   animation: loot-gleam calc(var(--fall) * 3) var(--fall) ease-out both;
-}
-.stored .loot-piece i,
-.is-complete .loot-piece i {
-  display: flex;
-}
-.stored .loot-piece i {
-  animation: loot-stamp 0.23s ease-out both;
 }
 .is-complete .loot-piece {
   animation: none;
@@ -419,13 +426,8 @@
   }
 }
 @keyframes loot-gleam {
-  from {
-    transform: translateY(3px) scaleX(0.55);
-  }
-  to {
-    transform: translateY(calc(var(--icon) + 60px)) scaleX(1.3);
-    opacity: 0;
-  }
+  from { transform: translateY(3px) scaleX(.55) }
+  to { transform: translateY(calc(var(--icon) + 45px)) scaleX(1.1); opacity: 0 }
 }
 @keyframes loot-slam {
   0% {
@@ -435,15 +437,12 @@
   46% {
     opacity: 1;
     transform: translateY(3%) scale(0.91, 0.82);
-    filter: brightness(1.95);
   }
   67% {
     transform: translateY(-4%) scale(1.04, 1.08);
-    filter: brightness(1.24);
   }
   100% {
     transform: none;
-    filter: none;
   }
 }
 @keyframes loot-stamp {
@@ -456,50 +455,75 @@
     transform: scale(0.86) rotate(3deg);
   }
 }
-/* Many rewards: the bag steps back so more of them show at once. */
+/* The pack moves next to its heading on shorter phones and on a long
+   expedition. The scroll area ends before the Continue button. */
 .loot-reveal:has(.loot-many) {
-  --diameter: clamp(80px, 15dvh, 140px);
+  --diameter: clamp(77px, 14dvh, 136px);
+  --icon: clamp(36px, 6.8dvh, 60px);
 }
+.loot-reveal:has(.loot-full) {
+  --icon: clamp(33px, 5.85dvh, 53px);
+}
+.loot-grid.loot-full .loot-readout .loot-piece {
+  padding-block: 7px;
+  gap: 2px 8px;
+}
+.loot-grid.loot-full li:not(.loot-readout) .loot-piece { padding-block: 6px }
 @media (max-width: 380px) {
-  .loot-label {
-    font-size: 12px;
-  }
-  .loot-piece small {
-    font-size: 9px;
-    letter-spacing: 0.025em;
-  }
-  .loot-frame {
-    padding-inline: 10px;
-  }
-}
-@media (max-width: 335px), (max-width: 525px) and (orientation: landscape) {
-  .loot-label {
-    font-size: 11px;
-  }
-  .loot-piece i {
-    width: 14px;
-    right: 2px;
-    top: 2px;
-  }
+  .loot-piece small { font-size: 9px; letter-spacing: 0 }
+  .loot-frame { padding-inline: 10px }
+  .loot-label { font-size: 14.5px }
 }
 @media (min-width: 490px) {
   .loot-grid.loot-many li {
     flex-basis: calc((100% - 3 * var(--gutter)) / 4);
   }
 }
-@media (max-height: 675px) {
+@media (max-height: 710px) {
   .loot-reveal {
-    --diameter: 20dvh;
+    --diameter: 19dvh;
     --space: 12px;
     --gutter: 6px;
   }
-  .loot-piece {
-    gap: 2px;
-    padding-block: 6px 8px;
+  .loot-piece { gap: 2px; padding-block: 6px 7px }
+  .loot-frame h2 { font-size: 27px }
+}
+@media (orientation: portrait), (max-width: 464px) {
+  .loot-frame:has(.loot-many) {
+    grid-template:
+      'dial title' auto
+      'dial count' auto
+      'cards cards' minmax(0, 1fr)
+      'action action' auto / min(30%, 102px) minmax(0, 1fr);
+    column-gap: 6px;
   }
-  .loot-frame h2 {
-    font-size: 27px;
+  .loot-frame:has(.loot-many) .loot-title { align-self: end; gap: 4px }
+  .loot-frame:has(.loot-many) .loot-hero { display: contents }
+  .loot-frame:has(.loot-many) .loot-dial {
+    grid-area: dial;
+    align-self: center;
+    justify-self: center;
   }
+  .loot-frame:has(.loot-many) .loot-count {
+    grid-area: count;
+    align-self: start;
+    justify-self: center;
+    width: 100%;
+    font-size: 10px;
+    gap: 4px;
+    letter-spacing: .06em;
+  }
+}
+@media (max-height: 710px) and (orientation: portrait) {
+  .loot-reveal:has(.loot-grid:not(.loot-many) li:nth-child(4)) {
+    --diameter: clamp(66px, 12.5dvh, 90px);
+    --icon: clamp(33px, 6.9dvh, 42px);
+  }
+  .loot-reveal:has(.loot-many) { --icon: clamp(32px, 6.3dvh, 42px) }
+  .loot-reveal:has(.loot-many) .loot-frame { padding-block: 17px }
+  .loot-frame:has(.loot-many) .loot-title h2 { font-size: clamp(21px, 6.9vw, 26px) }
+  .loot-frame:has(.loot-many) .loot-title span { font-size: 10px }
+  .loot-frame:has(.loot-many) li:not(.loot-readout) .loot-label { font-size: 14px }
 }
 @media (orientation: landscape) and (max-height: 600px) and (min-width: 465px) {
   .loot-reveal {
@@ -525,9 +549,17 @@
   .loot-grid {
     align-self: stretch;
   }
-  .loot-grid.loot-many li {
-    flex-basis: calc((100% - 2 * var(--gutter)) / 3);
+  .loot-reveal:has(.loot-many) {
+    --diameter: clamp(75px, 32dvh, 154px);
+    --icon: clamp(28px, 8.6dvh, 45px);
   }
+  .loot-grid.loot-many li:not(.loot-readout) .loot-piece { padding-block: 5px; gap: 1px }
+  .loot-grid.loot-many .loot-readout .loot-piece { padding: 4px 8px; gap: 2px 8px; }
+  .loot-grid.loot-many li { flex-basis: calc((100% - 2 * var(--gutter)) / 3) }
+  .loot-reveal .loot-grid.loot-many li:not(.loot-readout) .loot-label { font-size: 14px }
+  .loot-grid.loot-many strong { font-size: 19px }
+  .loot-grid.loot-many small { font-size: 9px }
+  .loot-frame:has(.loot-many) .loot-grid { align-content: safe center }
   .loot-count {
     letter-spacing: 0.07em;
     font-size: 10px;
@@ -542,11 +574,25 @@
     font-size: clamp(20px, 6.7dvh, 31px);
   }
 }
+@media (orientation: landscape) and (max-height: 420px) and (min-width: 465px),
+       (orientation: portrait) and (max-height: 645px) {
+  /* On the shortest screens the number sits beside its badge. */
+  .loot-grid.loot-full .loot-readout .loot-piece { padding-block: 5px; gap: 2px 7px; }
+  .loot-grid.loot-many li:not(.loot-readout) .loot-piece {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(1em, 1fr) auto;
+    padding-block: 4px;
+  }
+  .loot-grid.loot-many li:not(.loot-readout) .loot-art { justify-self: end; }
+  .loot-grid.loot-many li:not(.loot-readout) strong { justify-self: start; font-size: 17px; }
+  .loot-grid.loot-many li:not(.loot-readout) .loot-large { font-size: 12px; }
+  .loot-grid.loot-many li:not(.loot-readout) :is(.loot-label, small) { grid-column: 1 / -1; }
+}
 @media (prefers-reduced-motion: reduce) {
   .loot-reveal *,
   .loot-reveal *::before,
   .loot-reveal *::after {
-    animation: none;
+    animation: none !important;
     transition: none;
   }
 }
@@ -561,8 +607,7 @@
 
 /* A single discovery uses the compass as its portrait and a single ledger. */
 .loot-reveal.single-award .loot-grid li { flex-basis: min(100%, 380px) }
-.loot-reveal.single-award .loot-piece { padding: 12px; gap: 7px; border-radius: 5px }
-.single-award .loot-piece :is(strong,i) { display: none }
+.loot-reveal.single-award .loot-piece { display: flex; flex-direction: column; padding: 12px; gap: 7px; border-radius: 5px }
 .single-award .loot-piece .loot-art { position: absolute; width: 1px; height: 1px; opacity: 0 }
 .single-award .loot-piece small { order: -1; color: var(--tint); font-size: 12px; letter-spacing: .16em }
 .single-award .loot-piece .loot-label {

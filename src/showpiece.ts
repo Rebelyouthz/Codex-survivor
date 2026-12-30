@@ -48,10 +48,13 @@ export type ShowCall = {
   lit: (item: number) => void
   down: (item: number) => void
   rest: () => void
+  /** Measured only on opening and resize, in CSS pixels. */
+  bounds?: () => SeatBounds
   /** Where each plaque comes to hang, in page pixels: its middle and its height. */
   seats: (seats: readonly Seat[]) => void
 }
-export type Seat = { x: number; y: number; size: number; room: number }
+export type SeatBounds = { top: number; bottom: number; side: number }
+export type Seat = { x: number; y: number; size: number; room: number; caption: number }
 /** The shot of a chest: low in the picture, with the sky over it for what flies up. */
 export const chestShot = (at: Spot, size: number, from: number): Shot => ({
   at,
@@ -81,30 +84,40 @@ const LENS = 54
 const ARRIVE = 0.34
 /** Seconds a chest falls. */
 const FALL = 0.42
-/** Height of the words under a plaque, in page pixels. */
-const WORDS = 66
-
-/** Rows of plaques in the upper part of the picture, never closer together than their words need. */
-export function seatsFor(count: number, width: number, height: number): Seat[] {
+/** Rows of plaques in the sky over the chest. The last row may hang lower
+ * on a short phone, but the largest find never takes space from the exit.
+ * Caption height is the space to the next plaque or the footer, whichever
+ * comes first. The overlay uses the same geometry as the 3D flight. */
+export function seatsFor(count: number, width: number, height: number, bounds?: SeatBounds): Seat[] {
   const flat = height < 620 && width > height
-  const most = flat ? 7 : width < 520 ? (count === 4 ? 2 : 3) : width < 900 ? 4 : 5
+  const across = Math.max(1, width - 2 * (bounds?.side ?? 10))
+  const most = flat ? (across >= 736 ? MOST : 7) : across < 500 ? (count === 4 ? 2 : 3) : across < 880 ? 4 : 5
   const rows = Math.max(1, Math.ceil(count / most))
-  const top = flat ? 66 : Math.min(124, height * 0.17)
-  const room = height * (flat ? 0.66 : 0.6) - top
+  const top = Math.max(bounds?.top ?? 0, flat ? Math.min(66, height * 0.19) : Math.min(124, height * 0.15))
+  const bottom = height - (bounds?.bottom ?? (flat ? 66 : 88))
+  const end = Math.min(bottom, Math.max(height * (flat ? 0.68 : 0.61), top + rows * (flat ? 104 : 130)))
+  const slot = Math.max(1, (end - top) / rows)
+  const cell = Math.min(count === 1 ? 420 : flat ? 148 : 196, across / Math.max(1, Math.ceil(count / rows)))
+  // A full war chest includes two badges and a stat comparison. Larger
+  // groups from the camp only need their grade and a quantity.
+  const text = count === 1 ? Math.min(112, height * 0.27) : count > 7 ? 64 : flat ? 90 : across < 330 ? 85 : 79
+  const words = Math.min(text, slot * 0.7)
+  const size = Math.min(cell * 0.77, (slot - words) / 1.06, count === 1 ? height * 0.27 : flat ? 118 : 138)
   const seats: Seat[] = []
   let left = count
   for (let row = 0; row < rows; row++) {
     const here = Math.ceil(left / (rows - row))
     left -= here
-    const widest = Math.ceil(count / rows)
-    const cell = count === 1 ? Math.min(420, width - 24) : Math.min(flat ? 148 : 196, (width - 20) / widest)
-    const size = Math.min(cell * 0.78, room / rows - WORDS, count === 1 ? height * 0.27 : flat ? 118 : 138)
+    const y = top + slot * (row + 0.5) - words / 2
+    const below = row + 1 < rows ? y + slot - size / 2 - 5 : bottom
+    const caption = Math.max(1, Math.floor(below - y - size * 0.56))
     for (let i = 0; i < here; i++)
       seats.push({
         x: width / 2 + (i - (here - 1) / 2) * cell,
-        y: top + (room / rows) * (row + 0.5) - WORDS / 2,
+        y,
         size,
-        room: cell - 6,
+        room: Math.max(1, cell - 5),
+        caption,
       })
   }
   return seats
@@ -637,7 +650,7 @@ export class Showpiece {
       if (width !== this.width || height !== this.height) {
         this.width = width
         this.height = height
-        this.seats = seatsFor(call.items.length, width, height)
+        this.seats = seatsFor(call.items.length, width, height, call.bounds?.())
         call.seats(this.seats)
       }
     }
