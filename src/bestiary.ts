@@ -838,9 +838,10 @@ export function guiseOf(kind: EnemyKind, runner: boolean, stage: number, turn: n
 }
 
 /** Seconds into a run at which a body is needed on this map. Never, for the faces of another map. */
-export function due(breed: Breed, stage: number) {
+export function due(breed: Breed, stage: number, voyage = false) {
   if (SPECIES[breed].weight || breed === 'king') return arrival(breed, stage)
-  if (breed === 'bockfot') return stage === HOST_STAGE ? 0 : Infinity
+  // The Host never joins ordinary packs. A crossing has its own Keeper in this slot.
+  if (breed === 'bockfot') return stage === HOST_STAGE && !voyage ? 0 : Infinity
   const { melee, pack, ranged } = castOf(stage)
   return breed === pack || melee.includes(breed) || ranged.includes(breed) ? 0 : Infinity
 }

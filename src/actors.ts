@@ -1396,6 +1396,7 @@ export class Actors {
     if (this.image) this.image.visible = false
     this.hero.rig.root.visible = false
     this.pets.clear()
+    this.pets.root.visible = this.rites.root.visible = this.steel.root.visible = true
     this.heroShadow.visible = false
     this.guard.visible = false
     this.reticle.visible = false
@@ -4678,12 +4679,13 @@ export class Actors {
     if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(wardenRite(stage, sim.afterIndex).body)
     if (sim.endless && sim.elapsed >= 30 && sim.tick % 60 === 0)
       this.creatures.prepare(rites[Math.min(STAGES, sim.depth + 1) - 1].body)
-    const all = this.creatures.rehearse(stage)
+    const voyage = !!sim.keeper
+    const all = this.creatures.rehearse(stage, voyage)
     if (all || sim.tick > 15 * 60) this.hunter.prepare()
     // Where memory is short the last of them wait until they are nearly due.
     if (sim.tick % 60 === 0)
       for (const breed of BREEDS)
-        if (sim.elapsed > due(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
+        if (sim.elapsed > due(breed, stage, voyage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
     // The next depth brings new faces. They are ready before the stairs are.
     if (all && sim.endless && sim.elapsed > 30) this.creatures.rehearse(Math.min(STAGES, sim.depth + 1))
   }
@@ -4720,7 +4722,7 @@ export class Actors {
     if (!visible) return true
     const r = enemy.radius
     this.draw(this.shadows, enemy.x, enemy.y, 0.016, r * (1.5 - Math.min(0.6, enemy.z * 0.5)), 1, r * 1.35, heading)
-    if (enemy.statusTime > 0 && enemy.statusElement === 'electric')
+    if (!sim.finale && enemy.statusTime > 0 && enemy.statusElement === 'electric')
       this.arcs(enemy, species.height * (enemy.bulk ?? 1) * 0.67, sim.tick)
     return true
   }
@@ -4966,25 +4968,32 @@ export class Actors {
       this.creatures.prepare(wardenRite(sim.realm, sim.afterIndex).body)
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood
-    this.creatures.begin(dt, sim.player.x, sim.player.y)
+    this.creatures.begin(dt, sim.player.x, sim.player.y, sim.finale?.foe)
     this.brood?.batch.begin()
     this.brood?.heavies.begin()
     this.omens.begin(dt, sim.player.x, sim.player.y)
     this.spoils.begin(sim.elapsed)
-    this.shelf.field(sim)
-    this.terrainView.field(sim.terrainPowers.active, sim.tick)
+    // The tableau has its own clock. A coin, arrow or spell suspended on
+    // the field tick would sit between the lens and Liv for both prompts.
+    // Keep ownership, timers and the physical player position untouched.
+    const closeup = !!sim.finale || !!sim.guardian?.finishing
+    if (closeup) this.terrainView.root.visible = false
+    else {
+      this.shelf.field(sim)
+      this.terrainView.field(sim.terrainPowers.active, sim.tick)
+    }
     this.flies.begin(dt)
     this.bestiary.begin(dt)
-    if (!sim.finale && (sim.route || sim.endless)) this.sweep(sim)
+    if (!closeup && (sim.route || sim.endless)) this.sweep(sim)
     if (dt > 0 && this.signTick !== sim.tick) this.kindle(sim)
-    if (!sim.finale && sim.traps.length) this.spoils.field(sim, this.omens)
+    if (!closeup && sim.traps.length) this.spoils.field(sim, this.omens)
     this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
     // Keep infrequent weapon and warning branches out of the per-enemy loop.
     const mound = sim.burrow
-    if (mound.waiting) {
+    if (!closeup && mound.waiting) {
       this.omens.add('disc', mound.x, mound.y, 0, 1, 0, .68, 1 - (mound.due - sim.tick) / 60, DANGER, .85, true)
       if (sample && sim.tick % 6 === 0)
         this.poolFx('smoke', mound.x, mound.y, .06, .16, 0, .68, .47, .38, GOLD)
@@ -4996,16 +5005,17 @@ export class Actors {
     }
     this.creatures.finish(dt, cull ? this.view : undefined)
     this.flies.finish(dt, sim)
-    if (sim.rift) {
+    if (!closeup && sim.rift) {
       const { x, y, ticks, radius } = sim.rift
       this.omens.add('disc', x, y, 0, 1, 0, radius, 1 - ticks / 52, DANGER, 1, true)
     }
     this.omens.finish()
 
-    this.drawPowers(sim, dt, sample)
-    if (!sim.finale && sim.projectileCount) this.drawProjectiles(sim, sample)
+    this.travel.begin(sim.player.x, sim.player.y, dt)
+    if (!closeup) this.drawPowers(sim, sample)
+    if (!closeup && sim.projectileCount) this.drawProjectiles(sim, sample)
     // Live shots get first claim on the existing wood and feather batches.
-    if (!sim.finale) for (const a of sim.shafts.pins) {
+    if (!closeup) for (const a of sim.shafts.pins) {
       if (a.until <= sim.tick || a.target && (!a.target.active || a.target.generation !== a.generation)) continue
       const life = Math.min(1, (a.until - sim.tick) / 18)
       const age = Math.max(0, sim.tick - sim.behind - a.born)
@@ -5027,16 +5037,20 @@ export class Actors {
       }
     }
 
-    this.drawPickups(sim, dt, sample)
-    this.drawObjectives(sim)
+    if (!closeup) {
+      this.drawPickups(sim, dt, sample)
+      this.drawObjectives(sim)
+    }
+    this.runes.finish()
 
     if (this.image?.visible) {
       const left = sim.lureUntil - sim.tick
-      this.image.visible = left > 0
+      this.image.visible = !closeup && left > 0
       this.image.material.opacity = Math.max(0, Math.min(0.48, left / 45))
     }
-    this.pets.update(sim, dt)
-    if (sim.pet) {
+    this.pets.root.visible = this.steel.root.visible = this.rites.root.visible = !closeup
+    if (!closeup) this.pets.update(sim, dt)
+    if (!closeup && sim.pet) {
       this.tend(sim.pet, dt)
       const cue = sim.petSignal
       if (cue.until > sim.tick && !sim.inCamp) {
@@ -5064,8 +5078,10 @@ export class Actors {
     this.stepFx(dt)
     // Blood turned off in the settings takes what already lies there with it.
     if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
-    this.steel.update(sim, dt)
-    this.rites.update(sim, dt)
+    if (!closeup) {
+      this.steel.update(sim, dt)
+      this.rites.update(sim, dt)
+    }
     this.spoils.finish()
     this.shelf.finish()
     this.dripTick = sim.tick
@@ -5328,15 +5344,14 @@ export class Actors {
     }
   }
 
-  private drawPowers(sim: CombatSim, dt: number, sample: boolean) {
-    if (!sim.finale && sim.autoRelics.active.length) this.drawAutoRelics(sim)
+  private drawPowers(sim: CombatSim, sample: boolean) {
+    if (sim.autoRelics.active.length) this.drawAutoRelics(sim)
     const trace = sim.returnPoint
-    if (trace && !sim.finale) {
+    if (trace) {
       this.draw(this.auras, trace.x, trace.y, 0.1, 0.46, 1, 0.46, 0, WATER)
       this.draw(this.sparks, trace.x, trace.y, 0.28, 0.09, 0.21, 0.09, sim.elapsed * 4, WHITE)
     }
-    this.travel.begin(sim.player.x, sim.player.y, dt)
-    if (!sim.finale && (sim.powerLevels.sunbee || sim.powerLevels.sandclock || sim.powerLevels.lodestar))
+    if (sim.powerLevels.sunbee || sim.powerLevels.sandclock || sim.powerLevels.lodestar)
       this.drawSky(sim)
     for (const orb of sim.fusionOrbs) {
       if (orb.remaining <= 0) continue
@@ -5352,32 +5367,30 @@ export class Actors {
         if (sample) this.poolFx('afterglow', x, y, z, 0, 0, 0, 0.24, 0.28, tint, false, phase)
       }
     }
-    if (!sim.finale) {
-      const sight = sim.bankSight
-      if (sight.active) {
-        this.drawLine(sim.player.x, sim.player.y, 0.1, sight.x, sight.y, 0.1, 0.016, WATER)
-        this.drawLine(sight.x, sight.y, 0.1, sight.x + 2.6 * sight.dx, sight.y + 2.6 * sight.dy, 0.1, 0.023, FROSTBITE)
-        this.draw(this.sparks, sight.x, sight.y, 0.12, 0.17, 0.16, 0.17, sim.elapsed * 4, WHITE)
-      }
-      const weave = sim.weaver
-      for (let i = 0; i < weave.count; i++) {
-        const a = weave.pins[i]
-        this.drawLine(a.x, a.y, 0.04, a.x, a.y, 0.76, 0.038, GOLD)
-        this.draw(this.sparks, a.x, a.y, 0.76, 0.12, 0.12, 0.12, sim.elapsed * 5, WATER)
-        if (i) this.drawLine(weave.pins[0].x, weave.pins[0].y, 0.4, a.x, a.y, 0.4, 0.013, GOLD)
-      }
-      for (const w of weave.wires) {
-        if (!w.size) continue
-        const hue = w.ends - sim.tick < 24 ? SUN : w.size === 3 ? GOLD : WATER
-        for (let i = 0; i < w.size; i++) {
-          const a = w.edge[i],
-            b = w.edge[(i + 1) % w.size]
-          this.drawLine(a.x, a.y, 0.04, a.x, a.y, 0.56, 0.052, hue)
-          if (w.size === 2 && i === 1) break
-          const t = (sim.elapsed * 1.8 + i * 0.333) % 1
-          this.drawLine(a.x, a.y, 0.4, b.x, b.y, 0.4, 0.026, hue)
-          this.draw(this.sparks, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0.4, 0.085, 0.085, 0.085, t, WHITE)
-        }
+    const sight = sim.bankSight
+    if (sight.active) {
+      this.drawLine(sim.player.x, sim.player.y, 0.1, sight.x, sight.y, 0.1, 0.016, WATER)
+      this.drawLine(sight.x, sight.y, 0.1, sight.x + 2.6 * sight.dx, sight.y + 2.6 * sight.dy, 0.1, 0.023, FROSTBITE)
+      this.draw(this.sparks, sight.x, sight.y, 0.12, 0.17, 0.16, 0.17, sim.elapsed * 4, WHITE)
+    }
+    const weave = sim.weaver
+    for (let i = 0; i < weave.count; i++) {
+      const a = weave.pins[i]
+      this.drawLine(a.x, a.y, 0.04, a.x, a.y, 0.76, 0.038, GOLD)
+      this.draw(this.sparks, a.x, a.y, 0.76, 0.12, 0.12, 0.12, sim.elapsed * 5, WATER)
+      if (i) this.drawLine(weave.pins[0].x, weave.pins[0].y, 0.4, a.x, a.y, 0.4, 0.013, GOLD)
+    }
+    for (const w of weave.wires) {
+      if (!w.size) continue
+      const hue = w.ends - sim.tick < 24 ? SUN : w.size === 3 ? GOLD : WATER
+      for (let i = 0; i < w.size; i++) {
+        const a = w.edge[i],
+          b = w.edge[(i + 1) % w.size]
+        this.drawLine(a.x, a.y, 0.04, a.x, a.y, 0.56, 0.052, hue)
+        if (w.size === 2 && i === 1) break
+        const t = (sim.elapsed * 1.8 + i * 0.333) % 1
+        this.drawLine(a.x, a.y, 0.4, b.x, b.y, 0.4, 0.026, hue)
+        this.draw(this.sparks, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0.4, 0.085, 0.085, 0.085, t, WHITE)
       }
     }
   }
@@ -5655,7 +5668,6 @@ export class Actors {
       this.loot.setColorAt(this.loot.count, tint)
       this.loot.count++
     }
-    this.runes.finish()
   }
 
   private drawObjectives(sim: CombatSim) {

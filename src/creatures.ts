@@ -705,6 +705,9 @@ class Mover {
 
 /** A body, half a body or one limb after death. */
 class Part {
+  // Pool slots are reused. Only this incarnation and its own fragments can share a close-up.
+  owner = -1
+  generation = -1
   active = false
   far = false
   rig!: Rig
@@ -835,6 +838,7 @@ export class Creatures {
   private disposed = false
   private heroX = 0
   private heroZ = 0
+  private closeup?: Enemy
 
   constructor() {
     this.root.name = 'Bestiary'
@@ -867,24 +871,36 @@ export class Creatures {
    * Fetch the next body this map will need, in the order they will be met. Called from the first moment of a run and
    * in the camp, so that no fight has to wait for one. True when there is nothing left to do for now.
    */
-  rehearse(stage: number) {
+  rehearse(stage: number, voyage = false) {
     if (this.unpacking || this.weight > this.room) return !this.unpacking
-    if (this.rehearsed === stage) return true
+    if (this.rehearsed === stage && this.rehearsedVoyage === voyage) return true
     let next: Breed | undefined
-    for (const breed of BREEDS)
-      if (!this.loading.has(breed) && due(breed, stage) < (next ? due(next, stage) : Infinity)) next = breed
+    let soonest = Infinity
+    for (const breed of BREEDS) {
+      if (this.loading.has(breed)) continue
+      const time = due(breed, stage, voyage)
+      if (time < soonest) {
+        next = breed
+        soonest = time
+      }
+    }
     if (next) this.prepare(next)
-    else this.rehearsed = stage
+    else {
+      this.rehearsed = stage
+      this.rehearsedVoyage = voyage
+    }
     return !next
   }
   private rehearsed = 0
+  private rehearsedVoyage = false
   /** Call in the plain foes of a map. Settles when the first of them can be drawn, or when `patience` is up. */
-  async muster(stage: number, patience = 2500) {
+  async muster(stage: number, patience = 2500, voyage = false) {
     const cast = guises('grunt', false, stage)
     // Plain wings can arrive at 9 s, well before the first named bat.
     this.prepare('mothman')
     // The queue serves the last one asked for first.
-    for (const breed of [...BREEDS].reverse()) if (due(breed, stage) === 0 && breed !== cast[0]) this.prepare(breed)
+    for (const breed of [...BREEDS].reverse())
+      if (due(breed, stage, voyage) === 0 && breed !== cast[0]) this.prepare(breed)
     this.prepare(cast[0]!)
     const until = performance.now() + patience
     while (!cast.some((breed) => this.rigs.has(breed)) && performance.now() < until && !this.disposed)
@@ -991,12 +1007,14 @@ export class Creatures {
   private recentHits: string[] = []
   private recentFalls: string[] = []
   /** Start a frame. Everything drawn afterwards claims its own run of the palette. */
-  begin(dt: number, heroX: number, heroZ: number) {
+  begin(dt: number, heroX: number, heroZ: number, closeup?: Enemy) {
     this.used = 0
     this.recentHits.length = this.recentFalls.length = 0
     this.frame++
     this.heroX = heroX
     this.heroZ = heroZ
+    // A finisher can start from rifle range. Keep the physical origin for movement and effects.
+    this.closeup = closeup?.kind === 'boss' ? closeup : undefined
     this.shared.clock.value = (this.shared.clock.value + dt) % 600
     for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.count = 0
     this.bats.begin()
@@ -1091,7 +1109,7 @@ export class Creatures {
       }
     }
     d.set(m.palette.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
-    rig.batches[(m.open ? 2 : 0) + (far ? 1 : 0)].push(base, enemy.kind === 'boss')
+    rig.batches[(m.open ? 2 : 0) + (far && enemy !== this.closeup ? 1 : 0)].push(base, enemy.kind === 'boss')
     return true
   }
 
@@ -1193,7 +1211,9 @@ export class Creatures {
     }
     m.hitAt += dt
     m.flash = Math.max(0, m.flash - dt * 7.5)
-    const ill = enemy.statusTime > 0 ? enemy.statusElement : undefined
+    // The combat clock pauses at the first prompt. Finish the last
+    // discharge once rather than exciting the muscles every rendered frame.
+    const ill = enemy !== this.closeup && enemy.statusTime > 0 ? enemy.statusElement : undefined
     m.frost = damp(m.frost, ill === 'ice' ? 1 : 0, 6, dt)
     m.charge.step(dt)
     const bolt = ill === 'electric' && enemy.statusPower === 'lightning'
@@ -1854,7 +1874,7 @@ export class Creatures {
   private dismember(m: Mover, rig: Rig, enemy: Enemy, limb: number, at: number) {
     if (this.gore <= 0 || m.to[limb] <= at + .015) return
     this.compose(m, rig, enemy)
-    const part = this.claimPart(rig)
+    const part = this.claimPart(rig, enemy.id, enemy.generation)
     this.dress(part, m)
     part.ragdoll.start(
       rig.skeleton,
@@ -1898,7 +1918,7 @@ export class Creatures {
     part.venom = part.venomTo = m.venom * 0.75
   }
 
-  private claimPart(rig: Rig) {
+  private claimPart(rig: Rig, owner = -1, generation = -1) {
     let part = this.parts[this.nextPart]
     for (let i = 0; i < PARTS && part.active; i++) {
       this.nextPart = (this.nextPart + 1) % PARTS
@@ -1912,6 +1932,8 @@ export class Creatures {
     if (part.shatter) part.shatter.active = false
     part.active = true
     part.far = false
+    part.owner = owner
+    part.generation = generation
     part.rig = rig
     part.shatter = undefined
     part.plan = undefined
@@ -2002,7 +2024,7 @@ export class Creatures {
     }
     // Limbs that are already gone cannot come off twice.
     plan.cuts = plan.cuts.filter((c) => m.to[c.limb] > c.at + 0.02).sort((a, b) => a.delay - b.delay)
-    const part = this.claimPart(rig)
+    const part = this.claimPart(rig, event.targetId, event.targetGeneration)
     this.dress(part, m)
     part.plan = plan
     // A solid freeze, disintegration or crushing impact goes directly to
@@ -2502,6 +2524,8 @@ export class Creatures {
   }
 
   private inherit(piece: Part, part: Part) {
+    piece.owner = part.owner
+    piece.generation = part.generation
     piece.size = part.size
     piece.seed = part.seed
     piece.tint.set(part.tint)
@@ -2902,7 +2926,8 @@ export class Creatures {
     const dx = px - this.heroX, dz = pz - this.heroZ
     part.far = remainsFar(dx*dx + dz*dz, this.detail, part.size, loose,
       !shatter && (ragdoll.asleep || (part.landed && ragdoll.speed < 1.1)), part.age, part.far)
-    rig.batches[part.far ? 3 : 2].push(base)
+    const focused = this.closeup?.id === part.owner && this.closeup.generation === part.generation
+    rig.batches[part.far && !focused ? 3 : 2].push(base, focused)
   }
 
   /** Number of bodies and loose parts on the ground, for the diagnostics. */
@@ -2913,6 +2938,7 @@ export class Creatures {
   }
 
   clear() {
+    this.closeup = undefined
     for (const m of this.movers) {
       m.generation = -1
       m.charge.clear()

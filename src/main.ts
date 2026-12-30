@@ -412,7 +412,7 @@ function warmScene() {
         // Stream the first foes alongside the chapter rigs. Both spider
         // materials must be in the scene when the shader walk starts.
         const chapter = prepareChapter(sim, move)
-        cast = actors.creatures.muster(sim.realm ?? selectedStage)
+        cast = actors.creatures.muster(sim.realm ?? selectedStage, undefined, !!sim.keeper)
         await Promise.all([chapter, actors.prepareWeavers()])
       }
     } catch (error) {
@@ -6675,7 +6675,8 @@ function frame(now: number): void {
   if (++shadowSweep % 30 === 1) {
     // The camp has time to spare. What it unpacks here never has to be unpacked in a fight.
     if (screen === 'camp' && !modalKind && !panelOpen && !claiming && settling === 'no' && shadowSweep > 240)
-      if (actors.creatures.rehearse(selectedStage)) actors.hunter.prepare()
+      if (actors.creatures.rehearse(selectedStage, voyageIndex(progression.state.campaign, selectedStage) !== undefined))
+        actors.hunter.prepare()
     if (settling === 'no') idle.gather(scene, world.window, renderer.shadowMap.enabled)
     else if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
