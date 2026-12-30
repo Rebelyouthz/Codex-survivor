@@ -13,7 +13,7 @@ import { carried, isVoyage, keepsakes, rescued, souvenirEffect } from './voyage.
 import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
+export type HomePanel = { inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -539,6 +539,48 @@ function showWall(game: Progression, panel: HomePanel, look: () => void, action:
   return view
 }
 
+// The interior is an optional painting. Keep it out of the front door bundle,
+// and discard a delayed tap if the player already changed rooms or tabs.
+let insideCabin: typeof import('./cabinInterior.ts').cabinInterior | undefined
+
+function paintCabin(home: Homestead, room: Room, panel: HomePanel) {
+  const frame = node('div', 'lh-painting')
+  const door = node('button', 'lh-door')
+  door.type = 'button'
+  door.dataset.campAction = 'home-door'
+  const draw = () => {
+    const inside = panel.inside && insideCabin
+    frame.querySelector(':scope > svg')?.remove()
+    frame.insertAdjacentHTML('afterbegin', (inside || cabin)(home, room))
+    frame.classList.toggle('lh-interior', !!inside)
+    door.textContent = inside ? 'Outside' : 'Go inside'
+    door.setAttribute('aria-label', inside ? 'View the cabin from outside' : 'Go inside the cabin')
+  }
+  door.onclick = async () => {
+    if (!insideCabin) {
+      door.disabled = true
+      door.setAttribute('aria-busy', 'true')
+      try {
+        insideCabin = (await import('./cabinInterior.ts')).cabinInterior
+      } catch {
+        door.textContent = 'Try again'
+        door.setAttribute('aria-label', 'Retry opening the cabin')
+        return
+      } finally {
+        door.disabled = false
+        door.removeAttribute('aria-busy')
+      }
+    }
+    if (!door.isConnected) return
+    panel.inside = !panel.inside
+    draw()
+    door.focus({ preventScroll: true })
+  }
+  draw()
+  frame.append(door)
+  return frame
+}
+
 export function homesteadView(game: Progression, panel: HomePanel, action: Action, look: () => void) {
   const state = game.state
   const view = node('section', 'homestead')
@@ -573,8 +615,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     look()
   }
 
-  const illustration = node('div', 'lh-painting')
-  illustration.innerHTML = cabin(home, room)
+  const illustration = paintCabin(home, room, panel)
   illustration.addEventListener('click', event => {
     const id = (event.target as SVGElement).dataset.room
     if (id && rooms.includes(id as Room)) select(id as Room)

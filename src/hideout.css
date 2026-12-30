@@ -706,3 +706,11 @@
     grid-row: span 2;
   }
 }
+
+/* Leave room for the current purchase on short phones. */
+@media (max-width: 430px) and (max-height: 705px) {
+  #camp.camp-screen:has(.mastery-forge, .homestead) .camp-title { padding-block: 4px; min-height: 49px }
+  #camp.camp-screen:has(.mastery-forge, .homestead) .camp-title :is(.kicker, small) { display:none }
+  #camp.camp-screen:has(.mastery-forge, .homestead) .camp-title h2 { font-size: 26px; margin: 0 }
+  #camp:has(.mastery-forge, .homestead) .hideout-nav .hideout-tab { min-height: 44px; padding-block: 3px; gap:0 }
+}

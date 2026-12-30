@@ -18,6 +18,20 @@
   overflow: hidden;
 }
 .lh-painting > svg { display: block; width: 100%; }
+.lh-painting .lh-door {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  min-height: 40px;
+  padding: 5px 10px;
+  border: 1px solid #dcb771bd;
+  border-radius: 4px;
+  color: #ffe4a8;
+  background: #0c2027ed;
+  font: 610 14px/1.1 var(--sans);
+}
+.lh-painting .lh-door:focus-visible { outline: 2px solid #fff3bb; outline-offset: 1px; }
+.lh-painting .lh-door[aria-busy] { color: #a3d8d1; }
 .lh-top {
   position: absolute;
   inset: auto 0 0;
