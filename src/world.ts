@@ -1,3 +1,4 @@
+import type { Course } from './voyageChoice.ts'
 import { bindCabinRoof, syncHomestead } from './homesteadWorld.ts'
 import type { ShipsLog } from './voyage.ts'
 import type { WeaponDisplay } from './discipline.ts'
@@ -529,7 +530,7 @@ function sceneryKey(x: number, z: number) {
 type House = keyof typeof PLOTS | 'hearth'
 
 type Beacon = ReturnType<typeof routeBeacon> & {
-  place?: (x: number, z: number, progress: number, vent: boolean, lit?: boolean) => void
+  place?: (x: number, z: number, progress: number, vent: boolean, lit?: boolean, course?: Course) => void
 }
 
 export class World {
@@ -857,12 +858,12 @@ export class World {
     })
   }
 
-  setRouteTarget(x: number, y: number, kind: string, progress = 0, retreat = false, lit = true) {
+  setRouteTarget(x: number, y: number, kind: string, progress = 0, retreat = false, lit = true, course?: Course) {
     const valid = this.biome !== 'hideout' && Number.isFinite(x) && Number.isFinite(y)
     if (valid && this.beacon && this.beacons.get(kind) === this.beacon) {
       // A tracking sight changes continuously while the instrument
       // itself stays bolted to its surveyed point.
-      if (this.beacon.place) this.beacon.place(x, y, progress, retreat, lit)
+      if (this.beacon.place) this.beacon.place(x, y, progress, retreat, lit, course)
       else this.beacon.group.position.set(x, 0, y)
       return
     }
@@ -881,7 +882,7 @@ export class World {
       this.gatherLamps(beacon.group)
     }
     beacon.group.visible = true
-    if (beacon.place) beacon.place(x, y, progress, retreat, lit)
+    if (beacon.place) beacon.place(x, y, progress, retreat, lit, course)
     else beacon.group.position.set(x, 0, y)
     this.beacon = beacon
   }

@@ -18,6 +18,7 @@ import { jettyGuide } from './crewGuide.ts'
 import { afterWarden } from './afterWardens.ts'
 import { carried, keepsakes, offsetFor } from './voyage.ts'
 import { crewLessons, taught } from './crewLessons.ts'
+import { bearings, fieldNote } from './signalChoice.ts'
 import { chartSign, voyageAction } from './afterworldChart.ts'
 
 export const pages = ['Map', 'Storyline', 'Quests', 'Challenges', 'Achievements', 'Codex'] as const
@@ -43,6 +44,8 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
   const recovered = !!record?.time
   let text = '<h3>' + campaignLabel(c) + ' · ' + count + '/4</h3>'
   if (action) text += row(action.title, action.hint, current?.onBoard ? 'Boarding' : 'Now')
+  if (receiver && receiver.signals < 3 && (receiver.choiceTitle || receiver.course))
+    text += row(bearings[index]!.name, fieldNote(receiver.course, index))
   if (quests) {
     text += '<h3>' + site.location + '</h3>'
     text += site.signals.map(([title], i) => {

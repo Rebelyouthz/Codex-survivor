@@ -87,7 +87,7 @@ export function voyageAction(sim: CombatSim) {
       wait > 0
         ? sim.passageGoal(o) - sim.kills + ' more kills or ' + Math.ceil(wait) + ' s to open'
         : sounding.instruction(o, sim.tick)
-    return { point: o, title: o.label, hint, progress: o.progress / o.target }
+    return { point: o, title: sounding.title(o), hint, progress: o.progress / o.target }
   }
   const boss = sim.enemies.find(e => e.active && e.kind === 'boss')
   if (boss)

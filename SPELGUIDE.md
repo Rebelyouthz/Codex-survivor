@@ -21,6 +21,21 @@ A crossing has three signals, two gates and one Keeper. Clear each crossing in o
 - **Answer the radio** with your feet. Stay close for three calls, then step back three metres for two replies. Both halves wait if you move too soon. The lights mark every beat with sound off.
 - At **5%** health a Keeper offers a timed finisher. On Doggerland, follow the marker to the white step of Rescue Nine. The combat clock no longer limits that walk.
 
+### Two ways to answer each passenger
+
+Each of the eight rescues has one choice on the ground. Follow the marked plate with your feet. On a signal with a centre option you can also stay put. Both paths lead to the same passenger and first-clear reward. Your choice changes how the task plays and which reply reaches the Memory Archive. Win a second time on the other path to keep both recordings.
+
+| Site | Signal | How to choose |
+| --- | --- | --- |
+| Callanish | Stone clock | In the last sector, step into the shadow on the moon or sun side. |
+| Derinkuyu | Cem’s call | Keep still for silence or take the brass note on the right and follow his whistle. |
+| Surtsey | Condenser | Vent towards the sea for two pistons or towards the rift for a quick double stroke. |
+| Visby | Garden | Save Cem’s button for four distinct stops. Choose Eilidh’s toggle to thread the figure eight. |
+| Venice | Renzo’s film | Hold for lip reading or step down to the handprint to follow the film in reverse. |
+| Petra | Channel | Cross the ford or take the shelf. Follow the four contacts in the order shown. |
+| Svalbard | Bo’s radio | Forecast runs in one sweep. Apology has two quiet stops for Bo to answer. At the Keeper, stay in the gap through the second flash. |
+| Doggerland | Last call | At the pause after three knocks, take the boat side or the shore side, then answer twice. |
+
 Each of the twelve campaign destinations has a small enamel stamp. Win the chapter to see it on your profile ring at the end of the run and beside the destination on the title screen and in Deploy. The rescue books share a log across heroes. The original chapters track each hero and difficulty separately.
 
 Every first rescue earns a permanent keepsake, a workshop part and an extra relic token on Hard or two on Eclipse. A replay still pays the normal victory rewards. The first compass is packed for you. Open **Cabin → Home → Keepsake case** to choose one keepsake or leave it at home. It works on original campaign maps too. Revisit the radio messages in **Memory Archive**.

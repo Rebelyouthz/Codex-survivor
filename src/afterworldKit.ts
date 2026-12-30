@@ -544,7 +544,8 @@ export class Survey {
       // Allow for the narrower stepped jetty, the polar runway marks
       // and the oblique theatre steps. All distances are in metres.
       const theatre = this.index === 4 && this.phase === 2
-      const seat = this.index === 7 ? 1.831 : this.index === 6 ? 2.162 : theatre ? 2.315 : 1.942
+      const broad = this.phase === 3 && (this.index === 7 || this.index === 3)
+      const seat = broad ? 2.98 : this.index === 7 ? 1.831 : this.index === 6 ? 2.162 : theatre ? 2.315 : 1.942
       const start = j === 1 ? 1.487 : seat
       const finish = j === 1 ? seat : quay ? -2.662 : -0.472
       const stride = (length - start - finish) / rows

@@ -108,7 +108,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
           ? ' · Ringbreaker'
           : ''
     add(o, o.kind === 'passage' ? 'passage' : 'objective',
-      o.label + (status || (sim.sounding ? ' · ' + sim.sounding.instruction(o, sim.tick) : '')))
+      (sim.sounding?.title(o) ?? o.label) + (status || (sim.sounding ? ' · ' + sim.sounding.instruction(o, sim.tick) : '')))
   }
   const fires = sim.fireWatch
   if (fires) {
@@ -382,7 +382,8 @@ export function drawSurvey(
     chartRoad(ctx, sim, small, cx, cy, scale, cover)
     if (sim.onBoard || (!target && !sim.trial)) target = sim.activeObjective
     const valve = sim.activeObjective
-    if (sim.sounding.steppingOut && valve && valve === target) {
+    if (sim.sounding.choiceTitle && valve === target) target = undefined
+    else if (sim.sounding.steppingOut && valve && valve === target) {
       // The centre of the vent is where the player needs to leave.
       disc(x(valve), y(valve), scale * 2.6, '#e1935533', '#efbe79')
       target = undefined
@@ -449,6 +450,23 @@ export function drawSurvey(
     const a = w / 2 + (x(pin) - w / 2) * f,
       b = w / 2 + (y(pin) - w / 2) * f,
       r = (pin.tint || pin.number ? 7 : pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' || pin.type === 'resident' ? 5 : 9) * u
+    if (sim.sounding?.choice && pin.anchor === sim.activeObjective) {
+      // Both bearings belong to one pin. A single plate is an optional
+      // detour, so leave a dot on the ordinary path through the centre.
+      const centre = sim.sounding.route[sim.phase-1], marks = sim.sounding.choice.marks
+      // At the triggering position, clear the hero (6), the emblem
+      // (3.5), both outlines (1) and a pixel of water between them.
+      const gap = 11.5 * u
+      onPin?.(pin, x(centre), y(centre))
+      if (marks.length === 1) disc(x(centre), y(centre), 3.5*u, '#ffeec5', '#193035')
+      for (const mark of marks) {
+        const k = Math.max(scale,gap / Math.hypot(mark.x,mark.y))
+        const mx = x(centre)+k*mark.x, my = y(centre)+k*mark.y
+        onPin?.(pin, mx, my)
+        disc(mx, my, 3.5*u, mark.cool ? '#87e7ff' : '#ffb060', '#132735')
+      }
+      continue
+    }
     onPin?.(pin, a, b)
     disc(a, b, r, pin.tint ?? ink[pin.type], '#09191c')
     if (pin.type === 'resident') {
@@ -557,7 +575,7 @@ export function mapView(
       place.append(create('span', '', site.location), create('span', '', site.coordinate))
       const report = create('div', 'voyage-order')
       const inReach = action.point && Math.hypot(action.point.x - sim.player.x, action.point.y - sim.player.y) <= 1.75
-      const range = action.point && !inReach && !sim.sounding.steppingOut
+      const range = action.point && !inReach && !sim.sounding.choiceTitle && !sim.sounding.steppingOut
         ? d(action.point) + ' m ' + bearing(action.point)
         : Math.floor(100 * action.progress) + '%'
       report.append(create('b', '', action.title), create('span', '', range))

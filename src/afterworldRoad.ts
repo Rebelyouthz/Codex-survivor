@@ -44,14 +44,18 @@ function landing(s: Survey) {
           p.add('block', 0xc98d51, 2.171 * sign, -0.058, 0, 0.386, 0.081, 2.503)
         }
         break
-      case 3:
-        p.add('column', 0x88755e, 0, -0.071, 0, 4.758, 0.095, 4.758)
+      case 3: {
+        // Keep both the four stops and the outer turns of the thread
+        // inside the Visby parapet. The same fourteen stones trace it.
+        const span = phase === 3 ? 1.35 : 1
+        p.add('column', 0x88755e, 0, -0.071, 0, 4.758 * span, 0.095, 4.758 * span)
         for (let i = 0; i < 14; i++) {
           const a = ((i + 0.5) * turn) / 14
-          p.arc('block', i % 2 ? 0xb9a892 : 0x584538, 0, 0, a, 2.088, -0.049, 0.896, 0.066, 0.328)
-          p.add('metal', brass, 1.814 * sin(a), -0.029, 1.814 * cos(a), 0.149, 0.033, 0.149, a + PI / 4)
+          p.arc('block', i % 2 ? 0xb9a892 : 0x584538, 0, 0, a, 2.088 * span, -0.049, 0.896 * span, 0.066, 0.328)
+          p.add('metal', brass, 1.814 * span * sin(a), -0.029, 1.814 * span * cos(a), 0.149, 0.033, 0.149, a + PI / 4)
         }
         break
+      }
       case 4: {
         // A terrazzo carpet with dark marble corners and brass inlay.
         const marble = phase === 1 ? 0x285751 : phase === 2 ? 0x783c45 : 0x293f5d
@@ -105,9 +109,12 @@ function landing(s: Survey) {
         break
       case 7:
         for (let k = -6; k <= 6; k++) {
-          const w = 2 * Math.sqrt(5.888 - 0.125 * k * k)
-          p.add('timber', k % 3 ? 0x6a513c : oak, 0, -0.056, k * 0.357, w, 0.082, 0.342)
-          for (const sign of sides) p.add('metal', iron, sign * (w * 0.5 - 0.158), -0.014, k * 0.357, 0.086, 0.013, 0.077)
+          // Flare Nine’s listening deck on both sides of the radio.
+          // Its north edge still meets the gangway at z = −2.26 m.
+          const z = phase === 3 ? 0.455 + k * 0.418 : k * 0.357
+          const w = 2 * Math.sqrt(phase === 3 ? 12.96 - 1.05 * z * z : 5.888 - 0.125 * k * k)
+          p.add('timber', k % 3 ? 0x6a513c : oak, 0, -0.056, z, w, 0.082, phase === 3 ? 0.404 : 0.342)
+          for (const sign of sides) p.add('metal', iron, sign * (w * 0.5 - 0.158), -0.014, z, 0.086, 0.013, 0.077)
         }
         break
     }

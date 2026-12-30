@@ -1,3 +1,4 @@
+import type { Course } from './voyageChoice.ts'
 import type { Breed } from './bestiary.ts'
 import type { EnemyKind } from './combat.ts'
 
@@ -56,6 +57,20 @@ const dish = [watch(column,'hollow',2,3), watch(starboard,'hollow',6,2), watch(d
 
 export function voyageWatch(index: number, phase: number) {
   return (index === 16 ? harbour : index === 17 ? dish : watches[index])[phase - 1]
+}
+
+/** A newly arriving rank follows the signal. Never change a living
+ * enemy, the mixed cast, spawn schedule or number of rolls. */
+export function voyageRank(index: number, phase: number, course?: Course) {
+  if (index === 1 && course === 'whistle') return column
+  if (index === 1 && course === 'hush') return door
+  if (phase === 3) {
+    if (index === 0 && course === 'sun') return sweep
+    if (index === 6 && course === 'forecast') return door
+    if (index === 6 && course === 'apology') return column
+    if (index === 7 && course === 'boat') return port
+  }
+  return voyageWatch(index,phase).rank
 }
 
 /** Plain slots only. A dedicated native, champion or runner keeps its own equipment. */

@@ -1,5 +1,6 @@
 import { doorsAt, isStation, stationFor, stationPrefix, stations, type Station } from './farStations.ts'
 import { canAnswer, crewLessons, readCrew, taught, type CrewBook } from './crewLessons.ts'
+import { isCourse, readCourses, type Course } from './voyageChoice.ts'
 import { THREAT_MAX } from './threat.ts'
 import type { Campaign } from './campaign.ts'
 import type { RunRecord, RunResult } from './progression.ts'
@@ -17,6 +18,7 @@ export const isVoyage = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < 8
 
 type RecordPage = RunRecord & {
+  courses?: Course[]
   signals: number
   threat: number
   trips: number
@@ -34,6 +36,7 @@ export type PassageReceipt = {
   signals: number
   /** Set after a successful finisher, including a final check-in on Nine. */
   rescued: boolean
+  course?: Course
 }
 
 export const keepsakes = [
@@ -76,6 +79,10 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
   for (const saved of pages.slice(0, 8)) {
     const row = readPage(saved)
     if (!row) break
+    if (row.time) {
+      const courses = readCourses(cleared, saved.courses)
+      if (courses) row.courses = courses
+    }
     log.pages.push(row)
     if (!row.time) break
     cleared++
@@ -162,6 +169,10 @@ export function notePassage(c: Campaign, data: PassageReceipt) {
   const log = c.log ??= { pages: [] }
   const row = isStation(data.index) ? ((log.stations ??= {})[data.index] ??= page())
     : (log.pages[data.index] ??= page())
+  if (data.rescued && data.signals === 3 && isCourse(data.index, data.course)) {
+    const courses = row.courses ??= []
+    if (!courses.includes(data.course)) courses.push(data.course)
+  }
   row.signals = Math.max(row.signals, data.signals)
   row.trips = Math.min(row.trips + 1, 999999999)
   return row

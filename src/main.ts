@@ -1,5 +1,6 @@
 import { isStation as isFarStation, stationFor, type Station as FarStation } from './farStations.ts'
 import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, stationAccess, souvenirEffect, souvenirName, voyageIndex } from './voyage.ts'
+import { recording, newTape, tapeLabel } from './voyageReply.ts'
 import { toggleReceiver } from './shipSignal.ts'
 import { crossingAt, voyageSites } from './voyageSites.ts'
 import { travelSlip } from './travelSlip.ts'
@@ -1222,8 +1223,9 @@ function panelArt(picture: number, vista?: number) {
     '<div aria-hidden="true" class="scene-art ' + SHEETS[picture >> 2] + '" style="--row:' + (picture % 4) + '"></div>'
   )
 }
-function playScene(key: string, done: () => void = closeModal, replay = false) {
-  const scene = scenes[key]
+function playScene(key: string, done: () => void = closeModal, replay = false, extra = false) {
+  const source = scenes[key]
+  const scene = source && key.endsWith('-won') ? recording(source, progression.state.campaign, extra) : source
   if (!scene) {
     done()
     return
@@ -1270,6 +1272,8 @@ function playScene(key: string, done: () => void = closeModal, replay = false) {
 /** "PROLOGUE · 05 / The One Who Waited" becomes a small line and a name. */
 function sceneName(key: string) {
   const [chapter, ...name] = scenes[key].title.split(' / ')
+  const take = key.endsWith('-won') && tapeLabel(scenes[key], progression.state.campaign)
+  if (take) name.push(take)
   return name.length ? `<small>${chapter}</small><b>${name.join(' / ')}</b>` : `<b>${chapter}</b>`
 }
 type Shelf = 'original' | 'soundings' | 'eclipse'
@@ -2859,6 +2863,7 @@ function updateHud(): void {
       objective ? objective.progress / objective.target : 0,
       sim.sounding?.steppingOut,
       sim.sounding?.lightAt(sim.tick),
+      sim.sounding?.course,
     )
   let kind =
     objective?.kind === 'ore'
@@ -2918,8 +2923,10 @@ function updateHud(): void {
     const dx = objective.x - player.x
     const dy = objective.y - player.y
     const distance = Math.hypot(dx, dy)
+    const choice = sim.sounding?.choiceTitle
+    if (sim.sounding) goal = sim.sounding.title(objective)
     guide =
-      distance <= 1.75 || sim.sounding?.steppingOut
+      choice || distance <= 1.75 || sim.sounding?.steppingOut
         ? sim.sounding?.instruction(objective, sim.tick) ?? 'Stay inside the ring'
         : compassNames[Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8] + ' · ' + Math.ceil(distance) + ' m'
   }
@@ -2954,7 +2961,7 @@ function updateHud(): void {
   const bar = element<HTMLProgressElement>('objective-progress')
   const shrine = sim.activeShrine
   const gap = shrine ? Math.hypot(shrine.x - player.x, shrine.y - player.y) : Infinity
-  const nearShrine = shrine && gap <= SHRINE_REACH + 0.9 && !trackEcho && !trackRescue &&
+  const nearShrine = shrine && !sim.sounding?.choiceTitle && gap <= SHRINE_REACH + 0.9 && !trackEcho && !trackRescue &&
     (!surveyBook.focus || surveyBook.focus.anchor === shrine)
   const seal = boss ? 0 : sim.sealRemaining(objective)
   const fires = seal > 0 ? sim.fireWatch : undefined
@@ -2999,6 +3006,10 @@ function updateHud(): void {
     hide(bar, false)
     // Unscathed counts up on its own, so its bar and its clock tell the same thing.
     setProgress('objective-progress', test.progress, test.goal)
+    if (objective && sim.sounding?.choiceTitle) {
+      goal = sim.sounding.choiceTitle
+      guide = sim.sounding.instruction(objective, sim.tick)
+    }
   }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
@@ -3011,7 +3022,7 @@ function updateHud(): void {
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Quarry Woods")
     guideHome(player)
   } else
-    goalPoint = test
+    goalPoint = sim.sounding?.choiceTitle ? objective : test
       ? test.id === 'marked'
         ? sim.champions.at(-1)
         : test.id === 'lights' || (test.id === 'ferry' && !test.carrying)
@@ -3543,12 +3554,14 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       }
     })
   }
-  const resolution = journey && finalOutcome === 'victory' && victoryScene(previousState.campaign, stage, station)
+  const victory = journey && finalOutcome === 'victory'
+  const extra = victory && !station && newTape(previousState.campaign, progression.state.campaign, stage)
+  const resolution = victory && (extra || victoryScene(previousState.campaign, stage, station))
   if (resolution)
     playScene(resolution, () => {
       if (stage === 3 && !previousState.campaign.voyage && previousState.campaign.hero === 'liv') showEnding(showLoot)
       else showLoot()
-    })
+    }, false, !!extra)
   else if (finalOutcome === 'death' && !progression.state.memories.includes('anchor')) playScene('anchor', showLoot)
   else showLoot()
 }
@@ -5402,7 +5415,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       }
     }
   }
-  if (aim && aim.kind === 'ore') {
+  if (!sim?.sounding && aim?.kind === 'ore') {
     const hit = aim.progress % 24 === 23
     if (hit) {
       world.workImpact(aim.x, aim.y, false)
@@ -5476,9 +5489,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
-  hide(element('work'), (duelling && !working) || (!tree && !person && !departing && !n && !aim && !machine && !altar))
+  // Mobile notifications can replace the objective title. Keep both
+  // directions on the existing work card while crossing between seals.
+  // This is a label, never an extension of the interaction radius.
+  const label = !duelling && sim?.sounding?.choiceTitle ? sim.activeObjective : aim
+  hide(element('work'), (duelling && !working) || (!tree && !person && !departing && !n && !label && !machine && !altar))
   nameLid(altar ? undefined : lid)
-  element('work').classList.toggle('blocked', !ready && !aim && !altar)
+  element('work').classList.toggle('blocked', !ready && !label && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
   hide(bar, true)
   let next = ''
@@ -5549,10 +5566,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
       const phases = site ? BUILDINGS[site].phases.length : 1
       setProgress('work-progress', laid * n.hits + n.progress, phases * n.hits)
     }
-  } else if (aim) {
+  } else if (label) {
+    const aim = label
     const relay = aim.id === 'door1' && sim?.preparationBlocked && !sim.sealRemaining(aim)
     const waiting = aim.id === 'door1' && sim?.guardian && !sim.ringBodyReady
-    changeText('work-title', relay ? 'Return relay' : aim.label)
+    changeText('work-title', relay ? 'Return relay' : sim?.sounding?.title(aim) ?? aim.label)
     changeText('work-info', relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies'
       : waiting ? 'Loading Ringbreaker…' : sim?.sounding?.instruction(aim, sim.tick) ?? 'Stay in the ring · hands free')
     bar.hidden = false
@@ -5689,7 +5707,7 @@ function pointToGoal(p: Location, seconds: number) {
   const t = (inVillage ? surveyBook.focus?.anchor : screen === 'run' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
   const reached = t && inVillage ? atCampGoal(p, t)
-    : distance < 1.65 || (!!sim?.sounding?.steppingOut && t === sim.activeObjective)
+    : distance < 1.65 || ((sim?.sounding?.steppingOut || sim?.sounding?.choiceTitle) && t === sim.activeObjective)
       || (!!sim?.sounding && !!t && 'kind' in t && t.kind === 'boss' && distance < 4.2)
   const hidden =
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || reached || !!modalKind || claiming || panelOpen

@@ -31,10 +31,10 @@ const log: Log[] = [
       sera('There’s a voice on the other end. A woman says to pull when the box goes slack.'),
     ],
     last: [
-      inez('The recorder has eight names and a blank line. The sun’s been out for an hour. Watch the ninth shadow. It moves the other way.'),
+      inez('The recorder has eight names and a blank line. At the stone clock take the moon on the left or the sun on the right. The watch follows the shadow round.'),
       liv('This box was recording the whole time I was in the capsule. I can hear myself breathing.'),
     ],
-    warning: sera('The woman is under the dial. Stay in the gap where the hour hand should be.'),
+    warning: sera('The woman is under the dial. Find the missing hour. When the hand moves, follow the gap one notch.'),
     home: [
       liv('Eilidh sits by our fire turning the brass compass over in her hands. She was on the bridge when Nine ran aground. She remembers hitting something soft.'),
       sera('She puts the compass to my ear. There’s a boy in there trying to whistle.'),
@@ -44,7 +44,7 @@ const log: Log[] = [
   },
   {
     arrival: [
-      sera('Every time the wind drops, I can hear him. Four notes, a breath, four more. Let the stones go quiet.'),
+      sera('Four notes. A breath. Wait at the bell for quiet, or stand on the brass note to answer. A whistle draws the guards into a line.'),
       inez('The shaft runs down through seven floors of the city. That boy is at the bottom with half a pocket of air.'),
     ],
     below: [
@@ -53,7 +53,7 @@ const log: Log[] = [
     ],
     last: [
       sera('He’s teaching me the tune. He left his mother a message in a tin. He thinks I’ll be the one who gets out.'),
-      liv('Keep the pump moving. He can deliver it himself.'),
+      liv('Keep the pump moving. If he whistles, follow it from side to side. He can deliver that message himself.'),
     ],
     warning: inez('The door rolls back on the third beat. Cross behind it before he gets the pin in.'),
     home: [
@@ -70,11 +70,11 @@ const log: Log[] = [
     ],
     below: [
       sera('Rúnar, the engineer. He says the pumps are lifting seawater into the engine room. I can see the water boiling through the seam.'),
-      inez('Give the steam room to escape before you close it. He’s standing on the other side.'),
+      inez('Give the steam room to escape. Back out towards the sea to work both pistons or towards the rift to fire twice in quick succession.'),
     ],
     last: [
       liv('There’s an engine turning inside the island. Each time it fires, I lose a second on my watch.'),
-      inez('Match three strokes on the condenser. I want to know where those seconds go.'),
+      inez('Match three strokes on the condenser. The steam will drive the sentries back. Watch the lever.'),
     ],
     warning: liv('See the cold strip between the cracks? Cross there. Rúnar’s keeping it cool with his last bucket.'),
     home: [
@@ -91,10 +91,10 @@ const log: Log[] = [
     ],
     below: [
       liv('Someone’s tied a shirt button to every rose. A small white one for Cem. A wooden toggle for his mother.'),
-      sera('Alva has a needle between her teeth. She says the garden is the only passenger list that still grows. Keep the roots safe.'),
+      sera('Alva calls this garden a passenger list that still grows. Keep Cem’s button safe here or take his mother’s toggle on the right.'),
     ],
     last: [
-      inez('Eight shadows on deck, even the three sitting here with me. Alva says to put the pieces of the lens back in line.'),
+      inez('Eight shadows on deck, even the three sitting here with me. Alva says to focus the lens. Four holes for a button. A figure eight for a toggle.'),
       sera('There’s another shadow at the rail. Mum, turn your head. Oh. It just turned too.'),
     ],
     warning: inez('Stay behind the lamp. The keeper swings it back twice before he sets it down.'),
@@ -112,11 +112,11 @@ const log: Log[] = [
     ],
     below: [
       sera('The people in the gallery all say my name. In the front row there’s a man with a silver mask over his good eye.'),
-      inez('Renzo is the projectionist. He can read lips. Hold still and let him see you.'),
+      inez('Renzo can read lips. Hold still for him or step down to the handprint in the water. It will lead you back through the film.'),
     ],
     last: [
       liv('There I am on the screen, reaching for an emergency handle. There’s a little hand on the glass. Cem was trying to get me out.'),
-      sera('Wind the clock past the cut. For once I want to see what happened after the picture went dark.'),
+      sera('Wind the clock. Take the lower handle if you followed the hand. For once I want to see what happened after the picture went dark.'),
     ],
     warning: inez('That weight comes back along the same line. Wait for the water to turn before crossing it.'),
     home: [
@@ -136,7 +136,7 @@ const log: Log[] = [
       liv('There’s enough here for everyone if we keep the sand out of the measure.'),
     ],
     last: [
-      inez('Four channels run to the bottom of the cistern. Join them up and I can lift her out.'),
+      inez('Four channels run to the bottom of the cistern. Take the ford to cross the current first or follow the high shelf to cross it last.'),
       liv('Nura’s still counting. She had her fingers on my wrist when the crew went missing. That’s why she can hear my heart.'),
     ],
     warning: sera('Those two channels empty together. Get clear of the mouth before he opens the sluice.'),
@@ -154,13 +154,13 @@ const log: Log[] = [
     ],
     below: [
       liv('There’s a parcel under the vault door, warm to the touch. Inside are runner beans and a radio with a loose battery.'),
-      inez('I packed that tin. Bo, our radio officer, took it aboard. Let the air out slowly. We’ll need those seeds.'),
+      inez('I packed that tin for Bo, our radio officer. The valve powers the set. Step back left to send the forecast. Or right to let me tell him I’m sorry.'),
     ],
     last: [
       inez('I could bring the capsule back or bring the boat back. I told Meridian only the capsule had answered.'),
-      liv('You can still put the call through. Point the dishes at the part of the North Sea where the land used to be.'),
+      liv('Give him time to answer. Point the dishes at the part of the North Sea where the land used to be.'),
     ],
-    warning: sera('The signal doubles back in the snow. Switch lanes when you see the second flash.'),
+    warning: sera('The signal doubles back in the snow. Find a gap and hold it through the second flash.'),
     home: [
       inez('Bo hands me the radio. I’ve rehearsed an apology for twenty-six years and all I can get out is the forecast.'),
       liv('A voice answers from the bottom of the sea. “That gives us until six. Leave the light on.”'),
@@ -178,7 +178,7 @@ const log: Log[] = [
       sera('One set turns back. Follow it. Tove is still on the boat.'),
     ],
     last: [
-      inez('The blank line on the manifest is for the person they picked up. I’ve written Liv’s name in the space. We have nine.'),
+      inez('The empty line is for the person they picked up. I’ve written Liv. Nine of us. Listen from shore or go towards the boat and stand still for the second flash.'),
       liv('Three short on the radio. Two back from the deck. Sera, how did the pilot know our knock?'),
     ],
     warning: sera('You taught her while she kept you awake. Break the thing wearing her coat, then walk to the white step on the orange boat. I’ll put the kettle on.'),

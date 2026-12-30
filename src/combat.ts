@@ -1,6 +1,6 @@
 import { loadedManuals, manualCapacity } from './manualLoadout.ts'
 import { afterWarden } from './afterWardens.ts'
-import { rankAngle, rankBearing, rankTrail, voyageBody, voyageWatch } from './voyageRanks.ts'
+import { rankAngle, rankBearing, rankTrail, voyageBody, voyageRank, voyageWatch } from './voyageRanks.ts'
 import { Sounding } from './voyageWork.ts'
 import { taught } from './crewLessons.ts'
 import { carried, voyageIndex } from './voyage.ts'
@@ -5126,7 +5126,20 @@ export class CombatSim {
     this.lastObjectiveTick = this.tick
     if (this.sounding && objective.kind !== 'passage') {
       const before = objective.progress
-      if (!this.sounding.tick(objective, this.player, this.tick, this.kills)) return false
+      const previous = this.sounding.course
+      const postX = objective.x, postY = objective.y
+      const working = this.sounding.tick(objective, this.player, this.tick, this.kills)
+      const route = this.sounding.course
+      // An outbound radio call is chosen as the player steps out. It
+      // confirms immediately, without crediting a hold outside the valve.
+      if (route && !previous && route !== 'hush' && this.sounding.kind !== 'knock') {
+        const low = route === 'moon' || route === 'forecast' || route === 'lips' ||
+          route === 'whistle' || route === 'sea' || route === 'ford' || route === 'button'
+        const cue = this.emit('telegraph', this.player.x, this.player.y, 1, low ? 1 : 3)
+        if (cue) cue.message = this.afterIndex === 0 || this.afterIndex === 6 ? route
+          : route === 'whistle' || route === 'sea' ? 'triangulate' : 'prism'
+      }
+      if (!working) return false
       const kind = this.sounding.kind
       if (kind === 'prism' || kind === 'triangulate') {
         const parts = kind === 'prism' ? 4 : 5
@@ -5134,6 +5147,23 @@ export class CombatSim {
         if (cue > Math.floor(parts * before / objective.target)) {
           const note = this.emit('telegraph', this.player.x, this.player.y, 1, cue)
           if (note) note.message = kind
+        }
+      } else if (kind === 'pulse' && (route === 'sea' || route === 'rift')) {
+        const cue = Math.floor(3 * objective.progress / objective.target)
+        if (cue > Math.floor(3 * before / objective.target)) {
+          this.sounding.release(this.activeEnemies,postX,postY)
+          const stroke = this.emit('telegraph',postX,postY,1,cue)
+          if (stroke) stroke.message = 'triangulate'
+        }
+      } else if (kind === 'listen' && route === 'whistle' && previous && this.sounding.pipeBeat(before)) {
+        const note = this.emit('telegraph', objective.x, objective.y, 1, 1)
+        if (note) note.message = 'triangulate'
+      } else if (kind === 'tune' && route === 'apology') {
+        // Bo has actually answered at the end of each quiet stop.
+        const end = before < objective.target / 4 ? objective.target / 4 : 2 * objective.target / 3
+        if (before < end && objective.progress >= end) {
+          const note = this.emit('telegraph', objective.x, objective.y, 1, end < objective.target / 2 ? 2 : 4)
+          if (note) note.message = 'reply'
         }
       } else if (kind === 'knock') {
         // Trigger at the middle of the stroke. Pauses can hold the key
@@ -8325,7 +8355,7 @@ export class CombatSim {
     ) {
       // Three small runners on one bearing replace a normal spawn.
       let bearing = this.random() * TWO_PI
-      const rank = this.afterIndex === undefined ? undefined : voyageWatch(this.afterIndex, this.phase).rank
+      const rank = this.afterIndex === undefined ? undefined : voyageRank(this.afterIndex, this.phase, this.sounding?.course)
       if (rank) bearing = rankBearing(bearing, this.player.x, this.player.y, this.arenaRadius - 1.2)
       for (let i = 0; i < 3; i++) {
         const distance = i === 1 ? 6.7 : 7.3
@@ -8462,7 +8492,7 @@ export class CombatSim {
     }
     const first = !((this.met >> BREEDS.indexOf(breed)) & 1)
     let arrived: Enemy | undefined
-    const rank = this.afterIndex === undefined || pack < 2 ? undefined : voyageWatch(this.afterIndex, this.phase).rank
+    const rank = this.afterIndex === undefined || pack < 2 ? undefined : voyageRank(this.afterIndex, this.phase, this.sounding?.course)
     if (rank) bearing = rankBearing(bearing, this.player.x, this.player.y, this.arenaRadius - 1.2)
     for (let i = 0; i < pack; i++) {
       const spread = rank ? rankAngle(rank, i, pack) : (i - (pack - 1) / 2) * 0.17
@@ -8702,7 +8732,9 @@ export class CombatSim {
       if (!guise && kind !== 'ram' && kind !== 'brute') return false
     }
     this.enemyFree.pop()
-    const angle = packAngle ?? this.random() * TWO_PI
+    let angle = packAngle ?? this.random() * TWO_PI
+    if (this.sounding && kind === 'grunt' && !form && !breed && !runner)
+      angle = this.sounding.sentry(angle)
     let x = this.player.x + Math.cos(angle) * distance
     let y = this.player.y + Math.sin(angle) * distance
     if (this.pursuit) {

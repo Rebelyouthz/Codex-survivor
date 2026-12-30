@@ -383,14 +383,14 @@ export class GameSound {
     })) this.noise('round-chain', 1290 + 300 * links, .115, .16)
     for (const event of events) {
       if (event.type === 'telegraph') {
-        if (event.message === 'prism') {
+        if (event.message === 'prism' || event.message === 'moon' || event.message === 'sun') {
           // A brass latch with a short glass overtone at the split.
           const f = 445 + 46 * event.power
           this.tone('lens', f * 1.65, f, .14, .085, 'triangle')
           this.tone('edge', f * 2, f * 1.96, .29, .039, 'sine', .032)
           continue
         }
-        if (event.message === 'triangulate') {
+        if (event.message === 'triangulate' || event.message === 'forecast' || event.message === 'apology' || event.message === 'reply') {
           const f = 590 + 27 * event.power
           this.tone('bearing', f, f, .074, .076, 'sine')
           if (event.power > 1) this.tone('return', f, f * .93, .12, .05, 'sine', .123)

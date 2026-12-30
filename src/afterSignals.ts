@@ -1,5 +1,8 @@
 import * as T from 'three'
 import { Surface } from './fittings.ts'
+import { inlay } from './voyageSeals.ts'
+import { bearings, shadowLock, shown } from './signalChoice.ts'
+import type { Course } from './voyageChoice.ts'
 import { lamp } from './lanterns.ts'
 import { afterTargets } from './afterRoutes.ts'
 import { crossingAt, type Work } from './voyageSites.ts'
@@ -140,6 +143,101 @@ function machine(mode:Work, fixed:Surface, lit:Surface, moving:Surface, sparks:S
   }
 }
 
+// An old shirt button sewn through the rose. The flower turns its
+// face towards Liv as the guard fills. The branches stay rooted.
+function rose(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group) {
+  const z = -1.53
+  stand(fixed,lit,0xe39759,0,z,1.15)
+  for(const s of two) {
+    fixed.box(0x75422d,.61*s,1.11,z,.067,1.44,.084,0,-s*.996)
+    for(let i=0;i<4;i++) {
+      const t = i*.208
+      const x = (.478+t)*s, y = 1.064+t*.685, rot = s*(i%2?-1.932:-.427)
+      fixed.piece(point,i%2?0x257255:0x67934d,x-.174*sin(rot),y+.174*cos(rot),z,.294,.614,.083,0,rot)
+      lit.box(0x9ca85a,x-.146*sin(rot),y+.146*cos(rot),z+.046,.016,.323,.016,0,rot)
+    }
+  }
+  pivot.position.set(0,1.587,z+.24)
+  for(let n=0;n<12;n++) {
+    const inner=n>=7, t = inner ? (n-6.47)*2*PI/5 : n*2*PI/7, r = inner ? .34 : .542
+    moving.piece(glass,inner ? 0xf04666 : n%2 ? 0xa72355 : 0xb5273e,
+      r*sin(t),r*cos(t),inner?.151:0,.583,inner?.64:.817,.299,0,-t+.251)
+  }
+  moving.piece(winding,copper,0,0,.254,.744,.744,.744)
+  sparks.piece(post,ivory,0,0,.261,.68,.105,.68,PI/2)
+  for(const s of two) {
+    for(const k of two) moving.piece(post,steel,s*.12,k*.12,.318,.117,.017,.117,PI/2)
+    moving.box(0x654152,0,0,s*.01+.348,.041,.332,.018,0,s*PI/4)
+  }
+}
+
+function lantern(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group) {
+  const z = -1.96
+  stand(fixed,lit,ivory,0,z,.92)
+  fixed.piece(post,steel,0,1.011,z,1.095,.187,1.095)
+  pivot.position.set(0,1.72,z)
+  pivot.rotation.order = 'YXZ'
+  pivot.rotation.x = -.52
+  moving.piece(cone,enamel,0,0,-.091,1.307,.867,1.307,PI/2)
+  moving.piece(post,steel,0,0,.346,1.362,.196,1.362,PI/2)
+  moving.piece(ring,polished,0,0,.424,1.484,1.484,1.484)
+  for(const side of two) moving.piece(post,copper,.706*side,0,.313,.288,.331,.288,0,PI/2)
+  // Concentric Fresnel prisms face the moving apertures.
+  for(let n=0;n<4;n++) {
+    const d = 1.157-n*.238
+    sparks.piece(winding,n%2 ? 0xffe6b5 : 0xffffff,0,0,.461+n*.026,d,d,.869)
+  }
+  sparks.piece(glass,ivory,0,0,.547,.294,.294,.237)
+}
+
+// Four ceramic scoops. The mouths follow tangents to the rim, so
+// the upper one spills into the trough as the next cup comes round.
+function cisternWheel(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group, tone: number) {
+  const z = -1.61
+  pivot.position.set(0,1.35,z+.28)
+  for(const s of two) {
+    fixed.box(0x9d6943,s*.43,.71,z,.14,1.66,.25,0,.57*s)
+    fixed.box(steel,s*.81,.162,z,.43,.324,.52)
+    moving.piece(winding,polished,0,0,.147*s,1.635,1.635,1.88)
+  }
+  fixed.box(0x814732,0,.19,z+.34,2.2,.35,.68)
+  lit.box(enamel,0,.363,z+.34,1.92,.025,.5)
+  fixed.piece(post,steel,0,1.35,z+.21,.38,.84,.38,PI/2)
+  moving.piece(post,copper,0,0,.208,.49,.136,.49,PI/2)
+  sparks.piece(point,ivory,0,0,.283,.28,.28,.23)
+  for(let n=0;n<4;n++) {
+    const angle=n*PI/2
+    const x=cos(angle), y=sin(angle)
+    moving.box(copper,.42*x,.42*y,0,.848,.15,.13,0,angle)
+    moving.piece(cone,n%2?0x2d6879:0xcf6429,.822*x,.822*y,0,.494,.556,.44,0,angle)
+    moving.piece(post,ivory,.822*x-.278*y,.822*y+.278*x,0,.548,.073,.486,0,angle)
+    sparks.piece(post,n%2?tone:0x389eaa,.822*x-.318*y,.822*y+.318*x,0,.407,.022,.354,0,angle)
+  }
+}
+
+// Renzo's brass projector. Rims, apertures and the small red lever
+// follow the print together on the existing azimuth bearing.
+function projector(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group, tone: number) {
+  const z = -1.65
+  stand(fixed,lit,ivory,0,z,1.05)
+  fixed.box(steel,0,1.053,z,1.295,.146,.902)
+  pivot.position.set(0,1.375,z)
+  moving.box(0x20444a,0,0,0,1.414,.435,.966)
+  for(const s of two) {
+    moving.box(copper,0,s*.225,0,1.475,.056,1.023)
+    const x = .466*s
+    moving.piece(post,steel,x,.334,-.172,.823,.21,.823)
+    moving.piece(winding,polished,x,.44,-.172,.86,.86,.86,-PI/2)
+    for(let n=0;n<3;n++) moving.box(copper,x,.453,-.172,.06,.044,.744,0,0,n*PI/3+.21*s)
+    moving.piece(post,ivory,x,.478,-.172,.149,.061,.149)
+  }
+  moving.piece(post,copper,0,.081,.57,.53,.326,.53,PI/2)
+  moving.piece(cone,polished,0,.081,.851,.615,.309,.615,PI/2)
+  sparks.piece(glass,tone,0,.081,1.004,.45,.45,.213)
+  moving.box(steel,-.78,.086,.36,.078,.112,.596)
+  moving.piece(post,cherry,-.798,.09,.65,.176,.43,.176,0,PI/2)
+}
+
 // A north-side rail leaves the marked lane clear. The cyan carriage can
 // seat against either polished stop. Both pilot lamps share one surface.
 function cable(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group, tone: number) {
@@ -261,7 +359,7 @@ function bank(mesh: LightBank, slots: number, first: number, count: number) {
 // Brass key and pilot lights run off the same five beats as the HUD.
 // A pause at the 3/5 stop cannot send a fourth knock or fake a reply.
 function tap(t: number, progress: number, outside: boolean, pivot: T.Group, lamps: LightBank,
-  keys: LightBank, marks: LightBank, beam: T.PointLight) {
+  keys: LightBank, marks: LightBank, beam: T.PointLight, fromShore: boolean) {
   const beats = progress*5
   const returning = beats > 3
   const answering = outside || beats >= 3
@@ -270,17 +368,17 @@ function tap(t: number, progress: number, outside: boolean, pivot: T.Group, lamp
   const ready = answering ? 3 : Math.floor(beats)
   const ask = answering ? 0 : down
   const edge = outside ? .5+.5*sin(t*7.2) : 0
-  bank(marks,2,answering ? 1 : 0,1)
   marks.material.color.setScalar(.85+.66*edge)
   pivot.rotation.x = -.247+.423*ask
   bank(keys,3,0,Math.min(3,ready+Number(phase>=.19)))
   keys.material.color.setScalar(answering ? .69 : .58+.57*ask)
   const second = beats >= 4
+  const starboard = fromShore !== second
   const echo = returning ? down : 0
-  bank(lamps,2,second ? 1 : 0,echo>0 ? 1 : 0)
+  bank(lamps,2,starboard ? 1 : 0,echo>0 ? 1 : 0)
   lamps.material.color.setScalar(.112+1.23*echo)
   if (returning) {
-    beam.position.set(second ? 1.286 : -1.286,1.121,-5.514)
+    beam.position.set(starboard ? 1.286 : -1.286,1.121,-5.514)
     beam.intensity = 4+33*echo
     beam.color.setRGB(1,.667,.346)
   } else {
@@ -378,13 +476,35 @@ export function instrument(index:number, phase:number, kind:string) {
   const body = new Surface(), lit = new Surface(), moving = new Surface(), sparks = new Surface()
   const slide = mode === 'lift' || mode === 'tune'
   const station = mode === 'prism' || mode === 'triangulate'
-  if (mode === 'prism') splitter(body,lit,moving,sparks,pivot)
+  const film = index === 4 && mode === 'listen'
+  const liftWater = index === 5 && mode === 'sweep'
+  const garden = index === 3 && mode === 'defend'
+  const focus = index === 3 && mode === 'align'
+  if (garden) rose(body,lit,moving,sparks,pivot)
+  else if (focus) lantern(body,lit,moving,sparks,pivot)
+  else if (liftWater) cisternWheel(body,lit,moving,sparks,pivot,tone)
+  else if (film) projector(body,lit,moving,sparks,pivot,tone)
+  else if (mode === 'prism') splitter(body,lit,moving,sparks,pivot)
   else if (mode === 'triangulate') feed(body,lit,moving,sparks,pivot)
   else if (mode === 'lift') cable(body,lit,moving,sparks,pivot,tone)
   else if (mode === 'tune') repeater(body,lit,moving,sparks,pivot,tone)
   else if (mode === 'knock') key(body,lit,moving,sparks,pivot)
   else if (mode === 'cross') passage(index, phase === 2,body,lit,tone)
   else if (mode !== 'boarding') machine(mode, body,lit,moving,sparks,pivot,tone)
+  if (index === 2 && mode === 'vent') for(const s of two) {
+    // Coloured outlets carry the seam's two choices up to eye level.
+    const tint = s<0 ? 0x97eaff : 0xffb255
+    body.piece(post,steel,1.05*s,1.22,-1.32,.27,.87,.27)
+    body.piece(cone,copper,1.05*s,1.692,-1.32,.61,.424,.61)
+    body.piece(post,polished,1.05*s,1.903,-1.32,.638,.08,.638)
+    lit.piece(post,tint,1.05*s,1.947,-1.32,.452,.016,.452)
+  }
+  const dial = index === 0 && mode === 'drift'
+  const choice = !gate && !board && bearings[index]?.phase === phase ? bearings[index] : undefined
+  // The handprint has to move and the radio's two lamp banks must
+  // remain independent. Put those inlays in the existing sight batch.
+  const onSight = film || mode === 'knock'
+  const plates = choice && !onSight ? inlay(lit,choice.marks) : 0
   body.attach(stand)
   lit.attach(stand,true)
   moving.attach(pivot)
@@ -398,7 +518,7 @@ export function instrument(index:number, phase:number, kind:string) {
   // On sliding sights the pointer itself is the near edge.
   for(let n=slide ? 1 : 0;n<4;n++) {
     const a = n*PI/2
-    for (const side of two) sight.box(mode === 'prism' ? 0xffffff : tone, 1.59*sin(a)+side*.094*cos(a), .11, 1.59*cos(a)-side*.094*sin(a), .038, .046, .28, 0,0,a+side*.79)
+    for (const side of two) sight.box(mode === 'prism' || mode === 'pulse' && index === 2 ? 0xffffff : tone, 1.59*sin(a)+side*.094*cos(a), .11, 1.59*cos(a)-side*.094*sin(a), .038, .046, .28, 0,0,a+side*.79)
   }
   const pointer = new T.Group()
   const guide = new Surface()
@@ -425,25 +545,67 @@ export function instrument(index:number, phase:number, kind:string) {
         sight.box(0xff954d,back*sin(a)+side*split*cos(a),.11,back*cos(a)-side*split*sin(a),.094,.056,.418,0,0,a-side*.79)
     }
   }
+  const seals = choice && onSight ? inlay(sight,choice.marks) : plates
   guide.attach(pointer,true)
   sight.attach(group,true)
   const marks = group.children[0] as LightBank
+  const insert = onSight ? marks : lamps
+  const fitted = seals ? insert.geometry.index!.count - seals : 0
+  if (seals) insert.geometry.setDrawRange(0,mode==='knock' ? fitted/2 : fitted)
   const beam = lamp(tone,14,5.6)
   beam.position.set(0,1.36,.03)
   group.add(stand,pointer,beam)
-  let progress = 0, vent = false, shutter = true
+  let progress = 0, vent = false, shutter = true, tinted = false
+  let course: Course | undefined
   const head = pivot.position
   if (station) pivot.rotation.order = 'YXZ'
-  function place(x:number,z:number,amount:number,retreat:boolean,open = true) {
+  function place(x:number,z:number,amount:number,retreat:boolean,open = true,reading?: Course) {
+    course = reading
     progress = amount
     vent = retreat
+    shutter = open
     pointer.visible = !progress || mode === 'drift' || mode === 'sweep' || mode === 'align' || mode === 'draw'
     group.position.set(x,0,z)
     if (!gate && !board) stand.position.set(origin.x-x,0,origin.y-z)
+    if (mode === 'knock') {
+      // The first half points inwards. The second half points away,
+      // with the two selectable shore marks immediately after it.
+      const outward = retreat || progress >= .6
+      const listening = outward && !course && progress < 1
+      marks.geometry.setDrawRange(outward ? fitted/2 : 0,fitted/2+(listening ? seals : 0))
+    } else if (choice) {
+      const show = !course && shown(choice,progress,retreat)
+      const print = film && course === 'hand'
+      if (print) insert.geometry.setDrawRange(fitted,seals)
+      else insert.geometry.setDrawRange(0,show ? fitted + seals : fitted)
+      marks.position.z = print ? -choice.marks[0].y : 0
+      marks.visible = !show || choice.marks.length === 1
+      if (show) pointer.visible = false
+      beam.position.x = show ? origin.x-x : 0
+      beam.position.z = show ? origin.y-z+.03 : .03
+      if (dial && progress >= shadowLock) {
+        // Even a late load can recover the selected turn from the sight.
+        if (!tinted && Math.abs(x-origin.x) > .001) {
+          const t = (progress-shadowLock)/(1-shadowLock)
+          const sun = (x > origin.x) === (t < .25 || t > .75)
+          beam.color.setHex(sun ? 0xffb255 : 0x97eaff)
+          keys.material.color.setHex(sun ? 0xffffff : 0x52dfff)
+          tinted = true
+        }
+        pivot.rotation.y = Math.atan2(x-origin.x,z-origin.y)
+      } else if (tinted) {
+        beam.color.setHex(tone)
+        keys.material.color.setHex(0xffffff)
+        tinted = false
+      }
+    }
+    if (focus) {
+      pivot.rotation.y = Math.atan2(x-origin.x,Math.max(.42,z-origin.y-head.z))
+      keys.material.color.setHex(course === 'toggle' ? 0xffb255 : 0xfff9ff)
+    }
     if (station) {
       // Orientation in world space is measured from the pedestal, not from
       // the moving centre of the contact ring.
-      shutter = open
       pointer.visible = true
       pivot.rotation.y = Math.atan2(x-origin.x-head.x,z-origin.y-head.z)
       if (mode === 'prism') {
@@ -457,19 +619,28 @@ export function instrument(index:number, phase:number, kind:string) {
       const delta = T.MathUtils.clamp(x-origin.x,-2.45,2.45)
       pointer.visible = true
       if (mode === 'lift') pivot.position.x = delta
-      else pivot.rotation.y = amount >= 2/3 ? 0 : -delta*.538
+      else pivot.rotation.y = -delta*.538
     }
-    if (mode === 'vent') beam.color.setHex(vent?0xfd875b:tone)
+    if (mode === 'vent') beam.color.setHex(vent?0xfd875b:course==='sea'?0x97eaff:course==='rift'?0xffb255:tone)
+    if (mode === 'pulse') {
+      if (index === 2) {
+        marks.material.color.setHex(course === 'sea' ? 0x97eaff : tone)
+        pointer.visible = !progress || course === 'sea'
+      }
+      pivot.rotation.z = course === 'sea' ? (origin.x - x) * .145 : 0
+      beam.color.setHex(course === 'sea' ? 0x97eaff : course === 'rift' ? 0xffb255 : tone)
+    }
   }
   const animate = (t: number) => {
     const wave = sin(t*3.1)
+    if (mode === 'prism' || mode === 'pulse') {
+      keys.visible = shutter
+      lamps.material.color.setScalar(shutter ? 1 : .23)
+      beam.intensity = shutter ? 17 + 3*wave : 2
+    }
     if (station) {
       pointer.position.y = .216 + .038*wave
-      if (mode === 'prism') {
-        keys.visible = shutter
-        lamps.material.color.setScalar(shutter ? 1 : .23)
-        beam.intensity = shutter ? 17 + 3*wave : 2
-      } else {
+      if (mode === 'triangulate') {
         const lock = progress >= .8
         // Dish inclination damps as the receiver resolves the signal.
         pivot.rotation.x = (lock ? .115 : .44) + .086*sin(t*3)*(1-progress)
@@ -480,7 +651,7 @@ export function instrument(index:number, phase:number, kind:string) {
     }
     if (slide || mode === 'knock') {
       pointer.position.y = .177 + (progress ? 0 : .045*wave)
-      if (mode === 'knock') tap(t,progress,vent,pivot,lamps,keys,marks,beam)
+      if (mode === 'knock') tap(t,progress,vent,pivot,lamps,keys,marks,beam,course==='shore')
       else if (mode === 'lift') {
         const right = progress >= .45
         const seated = Math.abs(pivot.position.x) > 2.414
@@ -489,8 +660,8 @@ export function instrument(index:number, phase:number, kind:string) {
         beam.position.z = -.114
         beam.intensity = seated ? 14 : 9+2*wave
       } else {
-        const locked = progress >= 2/3
-        bank(lamps,2,locked || progress < 1/3 ? 0 : 1,locked ? 2 : 1)
+        const locked = progress >= 2/3 && !pivot.rotation.y
+        bank(lamps,2,locked || pivot.rotation.y >= 0 ? 0 : 1,locked ? 2 : 1)
         lamps.material.color.setScalar(locked ? .93 : .66+.21*wave)
         beam.position.z = -.351
         beam.intensity = locked ? 13+18*(progress-2/3) : 14+2*wave
@@ -500,16 +671,34 @@ export function instrument(index:number, phase:number, kind:string) {
     pointer.position.y = (gate ? 2.54 : board ? 2.32 : 3.42) + .09*wave
     pointer.rotation.y = .34*sin(t*1.7)
     pointer.rotation.x = -.52
+    if (mode === 'pulse') {
+      // One stroke per credited beat. The lever rests during the gap.
+      pivot.rotation.x = .55+.24*cos(progress*PI*3)
+      return
+    }
     beam.intensity = 17 + 3*wave
-    if (mode === 'vent') {
+    if (focus) return
+    if (garden) {
+      pivot.rotation.x = -.63-.46*progress
+      pivot.rotation.z = -.175+.21*progress+.037*sin(t*.71)
+    } else if (mode === 'vent') {
       pivot.rotation.z = PI*3*progress
       pivot.position.z = -.88 + .35*(.5-Math.abs(.5-progress))
       if (vent) beam.intensity = 26+6*sin(8*t)
-    } else if (mode === 'draw') pivot.rotation.x = -progress*PI*6
-    else if (mode === 'pulse') pivot.rotation.x = .55+.24*sin(t*PI*1.5)
-    else if (mode === 'listen') pivot.rotation.y = .56*sin(t*1.16)*(1-progress)
-    else if (mode === 'defend') { pivot.position.y = 1.55+.47*progress; pivot.rotation.y = t*1.2 }
-    else if (mode === 'drift') pivot.rotation.y = t*.52 + progress*PI*2
+    } else if (mode === 'draw') pivot.rotation.x = (course === 'hand' ? 1 : -1)*progress*PI*6
+    else if (mode === 'listen') {
+      const aim = course === 'whistle' || course === 'hand'
+      pivot.rotation.y = aim ? Math.atan2(-stand.position.x,-stand.position.z-pivot.position.z) : .56*sin(t*1.16)*(1-progress)
+      if (!film) keys.material.color.setScalar(shutter ? 1 : .22)
+    } else if (mode === 'defend') {
+      pivot.position.y = 1.55+.47*progress
+      if (course === 'whistle') pivot.position.y += .18*sin(progress*4*PI)
+      pivot.rotation.y = t*1.2
+    }
+    else if (mode === 'drift') {
+      if (!dial || progress < shadowLock) pivot.rotation.y = t*.52 + progress*PI*2
+    }
+    else if (liftWater && course === 'shelf') pivot.rotation.z = PI*2*(progress-.5)
     else if (!gate && !board) pivot.rotation.z = -progress*PI*2
   }
   animate(0)
