@@ -3,7 +3,8 @@ import type { Volley } from './wardens.ts'
 
 export type KeeperMotion = 'slam' | 'swing' | 'sword' | 'chop' | 'scythe' | 'cast' | 'howl' | 'slash' | 'pounce' | 'cut'
 type Cast = Volley & { cue: string; motion: KeeperMotion }
-type Phrase = { forward: readonly Cast[]; reverse: readonly Cast[] }
+type Call = { forward: readonly Cast[]; reverse: readonly Cast[] }
+type Phrase = Call & { reply?: Call }
 export type Finisher = {
   weapon: 'katana' | 'pistol'
   element: 'physical' | 'electric' | 'fire' | 'ice'
@@ -62,10 +63,14 @@ const shot = (
 ): Cast => ({ motion, element, cue, offsets, windup, delay, speed: element === 'ice' ? 8 : 9.1, ...options })
 const stepIn = (motion: KeeperMotion, cue: string, windup: number, delay: number): Cast =>
   ({ motion, cue, element: 'electric', offsets: [], windup, delay, speed: 0, slam: true })
-const phrase = (...casts: Cast[]): Phrase => ({
+const phrase = (...casts: Cast[]): Call => ({
   forward: casts,
   reverse: casts.map(c => ({ ...c, offsets: c.offsets.map(n => -n), flank: c.flank ? -c.flank : undefined })),
 })
+
+// Second pass through a long phase. Trade its rhythm for another of
+// the same length instead of adding extra attacks or stacking waves.
+const exchange = (call: Call, reply: Call): Phrase => ({ ...call, reply })
 
 const openShaft = dial(10, 2 * Math.PI / 10)
 const foghorn = dial(12, Math.PI / 12)
@@ -76,9 +81,15 @@ export const afterWardens: readonly Keeper[] = [
     hints: ['Find the missing hour.', 'Phase II · Reverse as the hand swings.', 'Sidestep the staff. Hold the open lane.'],
     range: 3.6, orbit: .64, pace: 3.24, lead: .4, footwork: 'circle',
     phrases: [
-      phrase(
-        shot('swing', 'electric', 'Sun dial · Take the wide gap', dial(12), .84, .32),
-        shot('slam', 'electric', 'Hour hand · Shift one notch', dial(12, Math.PI / 6), .78, 1.65),
+      exchange(
+        phrase(
+          shot('swing', 'electric', 'Sun dial · Take the wide gap', dial(12), .84, .32),
+          shot('slam', 'electric', 'Hour hand · Shift one notch', dial(12, Math.PI / 6), .78, 1.65),
+        ),
+        phrase(
+          shot('chop', 'electric', 'Twelve · Cross the hour hand', dial(8, Math.PI / 4), .92, .4),
+          shot('swing', 'electric', 'Six · Return to the centre', gate(.58, 3, .31), .76, 1.62),
+        ),
       ),
       phrase(
         shot('swing', 'electric', 'Pendulum · Reverse at the flash', fan(5, .2, .28), .69, .28),
@@ -107,10 +118,17 @@ export const afterWardens: readonly Keeper[] = [
         shot('chop', 'fire', 'Door 2/3 · Hold that line', fan(4, .16, -.08), .68, .28, { flank: -2.48 }),
         shot('swing', 'electric', 'Lock 3/3 · Break sideways', fan(3, .18), .68, 1.62),
       ),
-      phrase(
-        shot('chop', 'fire', 'Stone 1/3 · Leave the crossing', fan(4, .17, -.44), .74, .26, { flank: 3.1 }),
-        shot('sword', 'fire', 'Stone 2/3 · Watch the far wall', fan(4, .17, .44), .67, .27, { flank: -3.1 }),
-        shot('swing', 'electric', 'Stone 3/3 · Pass behind', fan(5, .23), .69, 1.62),
+      exchange(
+        phrase(
+          shot('chop', 'fire', 'Stone 1/3 · Leave the crossing', fan(4, .17, -.44), .74, .26, { flank: 3.1 }),
+          shot('sword', 'fire', 'Stone 2/3 · Watch the far wall', fan(4, .17, .44), .67, .27, { flank: -3.1 }),
+          shot('swing', 'electric', 'Stone 3/3 · Pass behind', fan(5, .23), .69, 1.62),
+        ),
+        phrase(
+          shot('cast', 'ice', 'Draught · Pass through the gap', gate(.57, 2, .38), .77, .39),
+          shot('sword', 'fire', 'Jam · Leave the centre', fan(3, .17), .69, .28),
+          shot('chop', 'fire', 'Latch · Cross behind the door', fan(4, .21, .5), .7, 1.68, { flank: -2.63 }),
+        ),
       ),
       phrase(
         shot('cast', 'ice', 'Draft in · Find an air shaft', openShaft, .94, .38, { inward: true }),
@@ -128,9 +146,15 @@ export const afterWardens: readonly Keeper[] = [
     hints: ['Cut across the fissure.', 'Phase II · Move into the cooling seam.', 'Dodge the vent. Circle the crater.'],
     range: 4.32, orbit: .75, pace: 3.06, lead: .52, footwork: 'cutoff',
     phrases: [
-      phrase(
-        shot('scythe', 'fire', 'Fissure · Cross the hot seam', fan(3, .15), .68, .39, { speed: 10 }),
-        shot('slam', 'fire', 'Cooling seam · Move back in', gate(.5, 3, .21), .77, 1.57),
+      exchange(
+        phrase(
+          shot('scythe', 'fire', 'Fissure · Cross the hot seam', fan(3, .15), .68, .39, { speed: 10 }),
+          shot('slam', 'fire', 'Cooling seam · Move back in', gate(.5, 3, .21), .77, 1.57),
+        ),
+        phrase(
+          shot('howl', 'fire', 'Fault · Hold the quiet seam', gate(.58, 2, .48), .79, .37),
+          shot('scythe', 'fire', 'Cinder arc · Cross behind', fan(5, .25, .5), .79, 1.62),
+        ),
       ),
       phrase(
         shot('scythe', 'fire', 'Rift 1/3 · Step across', fan(3, .21, -.18), .64, .25, { flank: 1.3 }),
@@ -155,9 +179,15 @@ export const afterWardens: readonly Keeper[] = [
     hints: ['Follow the beam around its back.', 'Phase II · The beam sweeps twice.', 'Cross behind before the lens shuts.'],
     range: 6.72, orbit: -.79, pace: 2.94, lead: .2, footwork: 'evade',
     phrases: [
-      phrase(
-        shot('cast', 'fire', 'Beacon 1/2 · Cross behind', fan(5, .26, -.43), .77, .31),
-        shot('howl', 'fire', 'Beacon 2/2 · Keep circling', fan(5, .26, .64), .65, 1.61),
+      exchange(
+        phrase(
+          shot('cast', 'fire', 'Beacon 1/2 · Cross behind', fan(5, .26, -.43), .77, .31),
+          shot('howl', 'fire', 'Beacon 2/2 · Keep circling', fan(5, .26, .64), .65, 1.61),
+        ),
+        phrase(
+          shot('swing', 'electric', 'Far lens · Reverse at the flash', fan(4, .28, .82), .73, .37),
+          shot('cast', 'fire', 'Afterimage · Wait for the gap', dial(8, Math.PI / 4), .83, 1.65),
+        ),
       ),
       phrase(
         shot('cast', 'electric', 'Lens 1/3 · Pass the first ray', fan(4, .21, -.72), .68, .25),
@@ -181,9 +211,15 @@ export const afterWardens: readonly Keeper[] = [
     hints: ['Wait for the tide to turn.', 'Phase II · Return on the same line.', 'Watch the wake behind each wave.'],
     range: 3.44, orbit: -.94, pace: 3.68, lead: .34, footwork: 'tack',
     phrases: [
-      phrase(
-        shot('slash', 'ice', 'High tide · Cross the wake', fan(5, .29), .73, .27),
-        shot('cast', 'ice', 'Low tide · Back through the gap', gate(.49, 3, .29), .87, 1.88, { inward: true, speed: 8.6 }),
+      exchange(
+        phrase(
+          shot('slash', 'ice', 'High tide · Cross the wake', fan(5, .29), .73, .27),
+          shot('cast', 'ice', 'Low tide · Back through the gap', gate(.49, 3, .29), .87, 1.88, { inward: true, speed: 8.6 }),
+        ),
+        phrase(
+          shot('swing', 'ice', 'Swell · Hold between crests', gate(.54, 2, .3), .84, .39),
+          shot('cast', 'ice', 'Undercurrent · Cross the wake', fan(5, .31, .62), .93, 1.93, { inward: true, speed: 8.6 }),
+        ),
       ),
       phrase(
         shot('cast', 'ice', 'Ebb · Find the wide gate', foghorn, .87, .31, { inward: true }),
@@ -208,9 +244,15 @@ export const afterWardens: readonly Keeper[] = [
     hints: ['Leave the mouth of the canyon.', 'Phase II · Duck through the crossing.', 'The cistern empties into two lanes.'],
     range: 5.52, orbit: .69, pace: 3.41, lead: .53, footwork: 'evade',
     phrases: [
-      phrase(
-        shot('howl', 'fire', 'Canyon · Break the centre line', fan(3, .22), .68, .26, { speed: 10.4 }),
-        shot('swing', 'fire', 'Echo · Pass behind the arch', fan(5, .24, -.62), .76, 1.66, { flank: 3.67 }),
+      exchange(
+        phrase(
+          shot('howl', 'fire', 'Canyon · Break the centre line', fan(3, .22), .68, .26, { speed: 10.4 }),
+          shot('swing', 'fire', 'Echo · Pass behind the arch', fan(5, .24, -.62), .76, 1.66, { flank: 3.67 }),
+        ),
+        phrase(
+          shot('cast', 'ice', 'Tribute · Dodge the first coin', fan(3, .23, .43), .77, .39, { flank: -2.8 }),
+          shot('howl', 'electric', 'Change · Step back across', fan(4, .24, -.35), .78, 1.68, { flank: 2.8 }),
+        ),
       ),
       phrase(
         shot('swing', 'fire', 'High gate · Leave the crossing', fan(5, .22, -.44), .66, .24, { flank: 2.8 }),
@@ -238,10 +280,17 @@ export const afterWardens: readonly Keeper[] = [
         shot('cast', 'electric', 'Call · Find a clear channel', dial(10, .63), .74, .27),
         shot('scythe', 'ice', 'Reply · Hold that channel', dial(10, .63), .85, 1.93, { inward: true, speed: 8.35 }),
       ),
-      phrase(
-        shot('cast', 'electric', 'One · Cross the narrow pulse', fan(3, .18), .64, .23, { speed: 10.15 }),
-        shot('scythe', 'ice', 'Two · Return to the centre', gate(.52, 3, .31), .65, .25),
-        shot('howl', 'electric', 'Three · Clear the centre', fan(3, .31), .69, 1.57, { speed: 10.75 }),
+      exchange(
+        phrase(
+          shot('cast', 'electric', 'One · Cross the narrow pulse', fan(3, .18), .64, .23, { speed: 10.15 }),
+          shot('scythe', 'ice', 'Two · Return to the centre', gate(.52, 3, .31), .65, .25),
+          shot('howl', 'electric', 'Three · Clear the centre', fan(3, .31), .69, 1.57, { speed: 10.75 }),
+        ),
+        phrase(
+          shot('howl', 'electric', 'Distress · Leave the signal', fan(3, .29, .29), .7, .27),
+          shot('cast', 'electric', 'Bearing · Reverse across the arc', fan(4, .35, 1.48), .72, .32),
+          shot('scythe', 'ice', 'Silence · Find the open channel', dial(8, Math.PI / 4), .87, 1.68),
+        ),
       ),
       phrase(
         shot('cast', 'electric', 'Static 1/3 · Find the gap', dial(14, .45), .78, .24),
@@ -260,10 +309,17 @@ export const afterWardens: readonly Keeper[] = [
     hints: ['Read both sides of the wake.', 'Phase II · Go astern before the return.', 'Three bells. Board through the gap.'],
     range: 3.88, orbit: -.63, pace: 3.35, lead: .46, footwork: 'cutoff',
     phrases: [
-      phrase(
-        shot('cut', 'ice', 'Bow · Thread the wake', fan(4, .21, .22), .73, .26, { flank: 1.94 }),
-        shot('swing', 'ice', 'Stern · Hold the middle', fan(4, .21, -.22), .64, .24, { flank: -1.94 }),
-        shot('cast', 'electric', 'Flare · Break off the line', fan(3, .3), .66, 1.61, { speed: 10.2 }),
+      exchange(
+        phrase(
+          shot('cut', 'ice', 'Bow · Thread the wake', gate(.54, 2, .37), .73, .32),
+          shot('swing', 'ice', 'Stern · Stay clear of his back', fan(5, .34, Math.PI), .79, .29),
+          shot('cast', 'electric', 'Flare · Break off the line', fan(3, .3), .66, 1.61, { speed: 10.2 }),
+        ),
+        phrase(
+          shot('swing', 'fire', 'Port · Hold the wake', fan(4, .24, .24), .76, .27, { flank: 1.97 }),
+          shot('cut', 'ice', 'Starboard · Cross the wake', fan(4, .21, .41), .68, .32, { flank: -1.97 }),
+          shot('cast', 'electric', 'Flare · Take the centre lane', gate(.52, 3, .29), .74, 1.64),
+        ),
       ),
       phrase(
         shot('swing', 'fire', 'Broadside · Run astern', fan(7, .35), .69, .23),

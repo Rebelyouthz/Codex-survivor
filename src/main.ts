@@ -43,7 +43,7 @@ import {
 } from './pathView.ts'
 import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
-import { WardenView } from './wardenView.ts'
+import { keeperFrame, keeperLead, keeperRoom, WardenView } from './wardenView.ts'
 import type { RingView } from './ringView.ts'
 import { frameMaw } from './mawCamera.ts'
 import { flashLevel } from './levelFlash.ts'
@@ -6435,6 +6435,9 @@ function frame(now: number): void {
       view.z += THREE.MathUtils.clamp((goat.y - hero.y) * 0.24, -2.2, 1.6) * hallView
     }
   }
+  const crossing = screen === 'run' && !calmMotion.matches && camera.aspect < .85 && sim?.sounding &&
+    sim.bossSpawned && !sim.finale && !sim.onBoard ? sim.enemies.find(isHost) : undefined
+  if (crossing) view.x = hero.x + keeperLead(view.x - hero.x, crossing.x - hero.x, camera.aspect)
   if (screen === 'camp' && overview > 0) {
     if (Math.hypot(hero.x - SPAWN.x, hero.y - SPAWN.y) > 0.06 || panelOpen || trackingTree) openingCamp = false
     overview = calmMotion.matches ? 0 : openingCamp ? 1 : Math.max(0, overview - delta * 1.25)
@@ -6447,19 +6450,24 @@ function frame(now: number): void {
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
   const baseZoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 + hallView * 1.7 - kick
-  const zoom = THREE.MathUtils.lerp(baseZoom, 16.8, THREE.MathUtils.smoothstep(overview, 0, 1))
+  const room = crossing ? keeperRoom(camera.aspect) : 0
+  const zoom = THREE.MathUtils.lerp(baseZoom + room, 16.8, THREE.MathUtils.smoothstep(overview, 0, 1))
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
   const easedZoom = THREE.MathUtils.damp(cameraHeight || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
   cameraHeight = easedZoom
+  // Eye distance at floor level is height × hypot(1, .56).
+  const shotX = crossing
+    ? hero.x + keeperFrame(focus.x - hero.x, 1.146 * easedZoom / camera.projectionMatrix.elements[0])
+    : focus.x
   camera.position.set(
-    focus.x + Math.sin(now / 16) * shake,
+    shotX + Math.sin(now / 16) * shake,
     easedZoom,
     focus.z + easedZoom * (0.56 + 0.12 * clearing) + Math.cos(now / 14) * shake,
   )
   camera.position.x += recoilCamera.x
   camera.position.z += recoilCamera.y
-  camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
+  camera.lookAt(shotX + recoilCamera.x, 0, focus.z + recoilCamera.y)
   const flight = screen === 'run' && !way.left ? sim?.goldFlight : undefined
   // Only the rare visit needs this atlas. Stream it before the fly-by
   // without holding up a frame or changing the seeded reward timing.

@@ -5103,6 +5103,7 @@ export class Actors {
         }
         heading = this.heldFacing[enemy.id]!
       }
+      if (enemy.warden?.shoulder !== undefined) heading = enemy.warden.shoulder
       if (sim.finale) heading = sim.finale.pose().orbit
       const beat = held ? 0 : sim.finale ? dt * 0.24 : dt
       if (this.smears[enemy.id]?.time) this.slides(enemy, dt)

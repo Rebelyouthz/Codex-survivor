@@ -177,7 +177,9 @@ test('the shipped Meshy gestures release between short linked attacks without a 
       const { sim, e } = duel(index, life)
       mover.reset(e, breed)
       let last: Pose | undefined
-      for (let frame = 0; frame < 360; frame++) {
+      const phrase = boss.phrases[phase]
+      const cycle = phrase.forward.length * (phrase.reply ? 2 : 1)
+      for (let frame = 0; frame < 620; frame++) {
         sim.step(idle)
         view['duel'](mover, rig, e, 1 / 60)
         const take = mover.strikeTake!
@@ -192,7 +194,7 @@ test('the shipped Meshy gestures release between short linked attacks without a 
           assert.ok(Math.abs(d) > Math.cos(Math.PI / 8), breed + ' · joint ' + i / 4 + ' · frame ' + frame)
         }
         last = pose
-        if (e.volley && e.volleyIndex === boss.phrases[phase].forward.length) break
+        if (e.volley && e.volleyIndex === cycle) break
       }
     }
     assert.ok(clips.has('signature') && clips.size >= 3, boss.name)
@@ -317,4 +319,103 @@ test('five percent locks all eight keepers to two fresh presses and exactly one 
     assert.equal(JSON.stringify(sim.spoils), paid)
   }
   assert.equal(falls.size, 8)
+})
+
+test('every keeper changes an entire phrase on its next pass without adding a volley or tracking through a turn', () => {
+  const calls = new Set<string>()
+  for (const [index, boss] of afterWardens.entries()) {
+    const phase = boss.phrases.findIndex(p => p.reply)
+    const call = boss.phrases[phase], reply = call.reply!
+    assert.equal(reply.forward.length, call.forward.length)
+    const { sim, e, w } = duel(index, [1, .49, .21][phase])
+    e.secondPhase = phase > 0
+    e.volleyIndex = call.forward.length
+    const casts = boss.orbit > 0 ? reply.reverse : reply.forward
+    calls.add(casts[0].cue)
+    sim.step(idle)
+    for (const [i, cast] of casts.entries()) {
+      assert.equal(e.volley, cast, boss.name)
+      assert.ok(cast.windup >= .59 && cast.offsets.length <= 12)
+      assert.equal(cast.delay >= 1, i === casts.length - 1)
+      assert.deepEqual(reply.reverse[i].offsets, reply.forward[i].offsets.map(v => -v))
+      const face = w.shoulder
+      assert.ok(face !== undefined && Number.isFinite(face))
+      const axis = [e.chargeX, e.chargeY]
+      sim.player.y = i % 2 ? -2.4 : 2.4
+      for (let t = 0; t < 90 && e.telegraph; t++) {
+        assert.deepEqual([e.chargeX, e.chargeY], axis)
+        assert.equal(w.shoulder, face)
+        sim.step(idle)
+      }
+      assert.equal(e.volley, undefined)
+      if (i < casts.length - 1) {
+        for (let t = 0; t < 50 && !e.volley; t++) {
+          assert.equal(w.shoulder, face)
+          sim.step(idle)
+        }
+      }
+    }
+  }
+  assert.equal(calls.size, 8)
+})
+
+test('crossing half health during recovery preserves the earned counter and hands the next call to phase two', () => {
+  for (const [index, boss] of afterWardens.entries()) {
+    const { sim, e, w } = duel(index)
+    for (let t = 0; t < 340 && !w.opportunity(e); t++) sim.step(idle)
+    assert.ok(w.opportunity(e))
+    e.health = e.maxHealth * .49
+    sim.step(idle)
+    assert.ok(e.secondPhase && w.answer(e), boss.name)
+    assert.equal(w.answer(e), false)
+    for (let t = 0; t < 120 && !e.volley; t++) sim.step(idle)
+    assert.equal(e.volley?.cue, boss.phrases[1].forward[0].cue)
+  }
+})
+
+test('the Tollkeeper waits for the off-axis echo to pass a weaving player before calling for a counter', () => {
+  const { sim, e, w } = duel(5, 1, 4.4)
+  const p = sim.player
+  let openings = 0
+  for (let i = 0; i < 840; i++) {
+    const x = p.x - e.x, y = p.y - e.y, r = Math.hypot(x,y)
+    const side = Math.floor(i / 48) % 2 ? -1 : 1
+    const v = Math.max(-1, Math.min(1, (4.4 - r) * 2))
+    const health = p.health, open = w.opportunity(e)
+    sim.step({ attack: false, moveX: (v*x - side*y)/r, moveY: (v*y + side*x)/r, aimX: -x/r, aimY: -y/r })
+    if (!open && w.opportunity(e)) openings++
+    if (p.health < health) assert.ok(!open && !w.opportunity(e), 'hit while inviting a counter')
+  }
+  assert.ok(openings >= 2)
+})
+
+test('a long orbit draws each keeper back into view without firing beyond the opening mark', () => {
+  for (const [index, boss] of afterWardens.entries()) {
+    const { sim, e } = duel(index, 1, 17)
+    const p = sim.player
+    for (let i = 0; i < 300 && !e.volley; i++) {
+      const x = p.x-e.x, y = p.y-e.y, r = Math.hypot(x,y)
+      const v = Math.min(1, (17 - r) * 2)
+      const a = e.x, b = e.y
+      sim.step({ attack:false, moveX:(v*x-y)/r, moveY:(v*y+x)/r, aimX:-x/r, aimY:-y/r })
+      assert.ok(Math.hypot(e.x-a,e.y-b) < .122)
+    }
+    assert.ok(e.volley && e.telegraph >= .59 && Math.hypot(p.x-e.x,p.y-e.y) < 10, boss.name)
+    assert.equal(p.health, p.maxHealth)
+  }
+})
+
+test('a change of phase keeps the warning for the shot that is still in flight', () => {
+  for (const [index, boss] of afterWardens.entries()) {
+    const { sim, e, w } = duel(index)
+    for (let t = 0; t < 140 && !e.volley; t++) sim.step(idle)
+    assert.ok(e.volley?.cue, boss.name)
+    const warning = e.volley.cue
+    for (let t = 0; t < 180 && e.volley; t++) sim.step(idle)
+    assert.equal(e.volley, undefined)
+    e.health = e.maxHealth * .49
+    sim.step(idle)
+    assert.ok(e.secondPhase)
+    assert.equal(w.hint(e), warning, boss.name)
+  }
 })

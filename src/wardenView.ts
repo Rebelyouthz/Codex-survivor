@@ -4,6 +4,23 @@ import { fitShot, promptHeight, type Mark } from './ringCamera.ts'
 import { sight } from './visibility.ts'
 import { WardenFinale } from './wardenFinale.ts'
 
+// Keep vertical aim intact. A narrow portrait lens needs both bodies
+// in view when the keeper steps in beside Liv at 6.2 m.
+export const keeperRoom = (aspect: number) => 2.47 * (1 - T.MathUtils.smoothstep(aspect, .49, .85))
+
+export function keeperLead(aim: number, separation: number, aspect: number) {
+  return T.MathUtils.lerp(aim, T.MathUtils.clamp(separation * .32 + aim * .47, -2.24, 2.24), keeperRoom(aspect) / 2.47)
+}
+
+// The follow spring lags during a dash away from the caster. Ease into
+// the outside margin without clamping the spring itself. Reserve space
+// for the 2.75 m rift on either side while the camera is pulling back.
+export function keeperFrame(lag: number, halfWidth: number) {
+  const margin = T.MathUtils.clamp(halfWidth - 2.96, .45, 2.24)
+  const edge = Math.max(0, Math.abs(lag) - margin)
+  return lag - Math.sign(lag) * edge * edge / (.18 + edge)
+}
+
 // Sample an independent clock once per shot, never mutate the live prompt or
 // advance the battle. Heading and arena translation are applied only after fit.
 function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3, target: T.Vector3) {
