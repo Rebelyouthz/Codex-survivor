@@ -140,6 +140,7 @@ export type PetRig = { -readonly [K in keyof typeof PET_RIG]?: keyof (typeof PET
 export const SCHOOLS = ['tracking', 'warding', 'hunting'] as const
 export type School = (typeof SCHOOLS)[number]
 export type PetBuild = PetRig & {
+  form?: import('./nightCalls.ts').CallForm
   school?: School
   species: PetSpecies
   /** 0 to 5, Common to Mythical. */

@@ -111,7 +111,7 @@ import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type Ca
 import { Companion, type Pack } from './companion.ts'
 import { CHEST_WEAR, fieldWear, HORN, HUSK, REFUSAL, SET_IDS, WEAR, type SetId } from './sets.ts'
 import { chestEgg, eggExchange, petMight, PETS, type PetBuild } from './pets.ts'
-import { FEATS, playFeat, quietFeat, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
+import { FEATS, playFeat, quietFeat, aimCall, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
 import {
   gradeOdds,
   GRADE_BENEFITS,
@@ -11792,6 +11792,7 @@ export class CombatSim {
     if (input.call && !this.heldCall && this.callCharge >= 1 && !this.call.id) {
       this.callCharge = 0
       this.loose(this.call, call, petMight(pet.build), 1 + 0.03 * pet.build.grade)
+      aimCall(this.call, pet.build.form, this.player.aimX, this.player.aimY)
       pet.call(this.pack)
       this.commandPet(pet)
     }

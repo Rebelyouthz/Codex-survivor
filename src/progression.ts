@@ -1,3 +1,4 @@
+import { canSing, type CallForm } from './nightCalls.ts'
 import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
 import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
 import type { WeaponId } from './combat.ts'
@@ -517,6 +518,7 @@ function cleanPetName(value: unknown) {
     .trim()
 }
 export type Pet = PetRig & {
+  form?: CallForm
   nickname?: string
   school?: School
   favourite?: boolean
@@ -542,6 +544,7 @@ export const petBuild = (pet: Pet): PetBuild => ({
   harness: pet.harness,
   charm: pet.charm,
   school: pet.school,
+  ...(pet.form && {form:pet.form}),
 })
 /** Three alike that can become one of the next rarity, or nothing. Keep the selected pet and use the lowest-level donors first. */
 export function petTrio(pets: readonly Pet[], id: string): [Pet, Pet, Pet] | undefined {
@@ -1273,6 +1276,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       xp: Math.min(petNeed(level) - 1, count(pet.xp)),
       traits: traits.slice(0, MOST_TRAITS),
       ...(cleanPetName(pet.nickname) && { nickname: cleanPetName(pet.nickname) }),
+      ...((pet.form === 'trail' || pet.form === 'hearth') && { form: pet.form }),
       ...(stage === 'adult' && isOneOf(SCHOOLS, pet.school) && { school: pet.school }),
       ...(pet.favourite === true && { favourite: true }),
       ...(stage === 'adult' && hasKey(PET_RIG.harness, pet.harness) && { harness: pet.harness }),
@@ -1520,6 +1524,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
   state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
   archiveRescues(state)
   validateHome(state, isComplete)
+  for (const pet of state.pets) {
+    if (pet.form && !canSing(state.homestead, pet, pet.form)) delete pet.form
+  }
   if (beds.size && isComplete(state, 'hatchery') && isComplete(state, 'home')) {
     state.pets = state.pets.filter(pet => {
       const room = beds.get(pet.id)
@@ -3269,6 +3276,18 @@ export class Progression {
       if (!pet || typeof value !== 'string' || (value.trim() && !name) || (pet.nickname ?? '') === name) return false
       if (name) pet.nickname = name
       else delete pet.nickname
+      return true
+    })
+  }
+  sing(id:string, form: CallForm | undefined, expected:ProgressionState) {
+    if (expected !== this.#state) return false
+    return this.#change(state => {
+      if (!isComplete(state,'hatchery') || !isComplete(state,'home')) return false
+      const pet = state.pets.find(p => p.id === id)
+      if (!pet || pet.form === form) return false
+      if (form === undefined) delete pet.form
+      else if (canSing(state.homestead, pet, form)) pet.form = form
+      else return false
       return true
     })
   }

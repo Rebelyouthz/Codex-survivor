@@ -725,6 +725,14 @@ Every furnished room has one bed. A visitor keeps its name, gear, training and b
 
 After a campaign trip that counts towards the workshop, every sleeping guest can leave a page in **Liv’s night book**. Open it at Home or in the Hatchery. A defeat counts too. Each species has its own story in each room. Invite a different visitor or swap beds to discover the next page. All 20 notes together unlock a final entry.
 
+### Call patterns
+
+Visit the Hatchery after your first note. Choose an animal of that species and open **Call patterns**. Discover two rooms and raise an adult to level 4 for a forward call. Discover all four rooms and reach level 7 for a close guard. The original, forward and guard forms share a single charge. Choose freely before leaving camp.
+
+**Trace this call** shows the actual path and timing against ten stationary marks. Tap to aim or use the arrow keys. Press Play or drag the time bar. Rings are four metres apart. The total counts distinct marks for the entire cast. Your movement, the size of live targets and where they stand can change who gets hit. A Sparkwing's jumping arcs reach beyond the first circles.
+
+The companion takes its chosen pattern through campaign chapters and the Sun Gate. Aim before pressing Call. Try Knucker's wall across an alley, Grim's three cries down a pursuit lane or Chalkfox's spirals while holding a signal.
+
 ## Whistling in Chalk Quarry
 
 Once you install the incubator, a Corbie or Sparkwing on Roam can fly up to the leather perch at the gate. One rests at a time. Whistle during the approach and it will touch down before returning to the path.

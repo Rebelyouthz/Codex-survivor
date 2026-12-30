@@ -1,3 +1,5 @@
+import { callBoard } from './callBoard.ts'
+import { songbook } from './songbook.ts'
 import { nightBook } from './nightBook.ts'
 import { cabinGuests, petFace, petName } from './bedtime.ts'
 import { openPen } from './penView.ts'
@@ -286,13 +288,15 @@ function stage(desk: Desk, pet: Pet) {
     fact(
       desk,
       'feat-' + kind.call,
-      FEATS[kind.call].name,
-      kind.callText,
+      pet.form ? songbook[pet.species][pet.form].name : FEATS[kind.call].name,
+      pet.form ? songbook[pet.species][pet.form].effect : kind.callText,
       'up to ' + rounded(FEATS[kind.call].recharge / callRate(callHaste(build), 0, bond)) + ' s',
     ),
   )
   card.append(facts)
   if (!egg) {
+    const board = callBoard(desk,pet)
+    if (board) card.append(board)
     const practise = make('button', 'pen-enter', 'Practise commands & reactions')
     practise.type = 'button'
     practise.dataset.campAction = 'flight-pen'

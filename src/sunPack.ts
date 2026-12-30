@@ -1,6 +1,6 @@
 import { Companion, type Pack } from './companion.ts'
 import type { ElementId } from './combat.ts'
-import { FEATS, playFeat, quietFeat, type FeatTools, type FeatId } from './feats.ts'
+import { FEATS, playFeat, quietFeat, aimCall, type FeatTools, type FeatId } from './feats.ts'
 import { PETS, petMight, type PetBuild } from './pets.ts'
 
 // The gate uses x/z for the floor. All shared companion rules use x/y.
@@ -135,6 +135,7 @@ export class SunPack implements Pack, FeatTools {
           c.area = 1 + 0.03 * this.pet.build.grade
           c.might = Math.sqrt(petMight(this.pet.build)) * 0.54
           for (const mark of this.live) mark.spent = 0
+          aimCall(c, this.pet.build.form, this.aimX, this.aimY)
           this.pet.call(this)
         }
         if (!this.call.id) this.charge = Math.min(1, this.charge + (tick * this.pet.haste) / FEATS[this.skill].recharge)

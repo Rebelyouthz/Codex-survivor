@@ -557,3 +557,80 @@
   transform:rotate(12deg);
 }
 .night-book .night-paper svg { display:block; height:100% }
+
+.call-board { margin: 8px 12px; border: 1px solid #736146; background:#0f2230; border-radius:5px }
+.call-board > summary {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:46px;
+  background:linear-gradient(110deg,#3b3330,#122634);
+  padding:6px 9px;
+  font:700 16px/1.1 var(--sans);
+  color:#ffe2ab;
+  cursor:pointer;
+}
+.call-board > summary::-webkit-details-marker { display:none }
+.call-board > summary small { margin-left:auto; font:500 13px var(--sans); color:#cce7f1 }
+.call-board > summary::after { content:'+'; color:#f8ce90; font-size:22px; line-height:1 }
+.call-board[open] > summary::after { content:'−' }
+.call-forms { display:grid; gap:5px; padding:7px }
+#camp .call-board .call-forms button {
+  position:relative;
+  display:grid;
+  min-height:44px;
+  height:auto;
+  width:100%;
+  grid-template-columns: minmax(0,1fr);
+  text-align:left;
+  white-space: normal;
+  justify-items: start;
+  align-items: center;
+  gap:3px;
+  padding:8px 8px 8px 32px;
+  color:#fff5d9;
+  opacity:1;
+  background:#132f35;
+  border:1px solid #426166;
+  border-radius:5px;
+  font:700 16px/1.1 var(--sans);
+}
+#camp .call-board .call-forms button::before {
+  content:'';
+  position:absolute;
+  left:10px;
+  top:11px;
+  width:11px;
+  height:11px;
+  border-radius:50%;
+  border:1px solid #bfccd0;
+}
+#camp .call-board .call-forms button[aria-pressed=true] {
+  border-color:#e4b575;
+  background:linear-gradient(110deg,#62402880,#102526);
+  color:#ffd893;
+  filter:none;
+}
+#camp .call-board .call-forms button[aria-pressed=true]::before { border-color:#ffe8ab; background:#efb25c; box-shadow:inset 0 0 0 2px #331e16 }
+#camp .call-board .call-forms small { display:block; font:500 13px/1.28 var(--sans); color:#cae4e6 }
+.call-board p { margin:1px 10px 9px; font:500 13px/1.35 var(--sans); color:#cae4e6 }
+.call-board .pen-enter { width:calc(100% - 14px); margin:0 7px 8px }
+.call-chart { font:500 14px/1.3 var(--sans); color:#e4f4f0 }
+.call-chart section {
+  background:radial-gradient(ellipse at 50% 40%,#203f49,#081822 65%);
+  padding:10px 6px;
+  text-align:center;
+}
+.call-chart canvas { display:block; width:min(282px, 100%); height:auto; margin:4px auto; cursor:crosshair; touch-action:manipulation }
+.call-chart section > div { display:flex; align-items:center; gap:9px; margin:3px 4px }
+.call-chart button:not(.pen-enter) {
+  min-width:64px;
+  min-height:42px;
+  background:#214540;
+  color:#e7fff8;
+  border:1px solid #68a489;
+  border-radius:4px;
+  font:700 14px var(--sans);
+}
+.call-chart input { flex:1; min-width:0; height:40px; accent-color:var(--tint) }
+.call-chart section > p { font-variant-numeric:tabular-nums; margin:1px 5px }
