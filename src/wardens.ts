@@ -13,6 +13,8 @@ export type Volley = {
   inward?: boolean
   /** Offset from the fixed cast axis. Both rays and live bolts start here. */
   flank?: number
+  /** A reflected beam can point the weapon through one half of a radial cast. */
+  aim?: number
   slam?: boolean
   motion?: KeeperMotion
   cue?: string
@@ -395,7 +397,7 @@ export class Warden {
         left = Math.min(left, n)
         right = Math.max(right, n)
       }
-      const turn = !plan.slam && right - left < Math.PI ? (left + right) * .5 : 0
+      const turn = plan.aim ?? (!plan.slam && right - left < Math.PI ? (left + right) * .5 : 0)
       this.shoulder = Math.PI / 2 - angle - turn
     }
     this.answered = false

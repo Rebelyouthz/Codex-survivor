@@ -1,3 +1,4 @@
+import { ARECIBO, PHAROS, isStation } from './farStations.ts'
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import { KNOT_TIP, curve } from './redKnot.ts'
 import type { LivRig } from './livRig.ts'
@@ -282,7 +283,7 @@ const aimGun = key([-0.04, 0.72, 0.07], [0.31, 0.24, -0.08], [0.05, 1.38, 0.62],
 type Motion = ReturnType<WardenFinale['pose']>
 
 function attackTrack(f: WardenFinale): Track {
-  const { wind: run, hit } = f.rite
+  const run = f.approach, hit = f.rite.hit
   if (f.stage === 2) return [[-run, lowGun], [-run * 0.42, lowGun], [0, aimGun], [hit + 20, aimGun], [hit + 62, lowGun]]
   const crown = f.stage === 1, ice = f.stage === 3
   const loaded = crown ? bind : ice ? climb : pin
@@ -291,11 +292,40 @@ function attackTrack(f: WardenFinale): Track {
   // Interpolating toward this key keeps the wrists stable on either side of contact.
   const strike = f.pose(1, hit)
   const target = vec(0, f.contact.z - strike.height, Math.hypot(strike.x - f.x, strike.y - f.y))
-  const toward = target.clone().sub(crown ? vec(0.13, 1.24, 0.33) : ice ? vec(0.09, 1.57, 0.32) : vec(0.55, 1.46, 0.15))
-  const hand = target.addScaledVector(toward.normalize(), -Math.hypot(KNOT_TIP, curve(1) + 0.022))
+  const grip = f.afterIndex === PHAROS ? vec(.51, 1.05, .19) : f.afterIndex === ARECIBO ? vec(.12, 1.61, .14) :
+    crown ? vec(0.13, 1.24, 0.33) : ice ? vec(0.09, 1.57, 0.32) : vec(0.55, 1.46, 0.15)
+  const toward = target.clone().sub(grip)
+  const length = Math.hypot(KNOT_TIP, curve(1) + .022)
+  const hand = target.addScaledVector(toward.normalize(), -length)
+  // Compensate for the curve of the blade after pitching the grip.
+  const station = isStation(f.afterIndex)
+  const pitch = station ? -Math.asin(toward.y * length / KNOT_TIP)
+    : -atan2(toward.y, Math.hypot(toward.x, toward.z))
+  const correction = station ? atan2(curve(1) + .022, KNOT_TIP * Math.cos(pitch)) : edge
   const contact = key([-0.025, 0.79, 0.04], [ice ? 0.34 : 0.09, 0.08, -0.1], [hand.x, hand.y, hand.z],
-    [-atan2(toward.y, Math.hypot(toward.x, toward.z)), atan2(toward.x, toward.z) - edge, 0],
-    [-0.42, 1.05, 0.19], crown || ice ? 1 : 0, crown ? -0.37 : ice ? -0.15 : 0.12)
+    [pitch, atan2(toward.x, toward.z) - correction, 0],
+    [-0.42, 1.05, 0.19], crown || ice || f.afterIndex === ARECIBO ? 1 : 0, crown ? -0.37 : ice ? -0.15 : 0.12)
+  if (f.afterIndex === PHAROS) {
+    // Drop under the returning vane. The weight travels from the outside
+    // shoulder to the front foot as the one-handed edge rises through brass.
+    const duck = key([.04,.54,-.06], [.79,-.67,-.2], [.46,.73,.02], [.41,1.91,-.6], [-.36,.71,.45], 0,-.27)
+    const windup = key([.07,.64,-.07], [.46,-.72,.04], [.54,.73,.13], [.24,1.29,-.73], [-.34,.91,.41], 0,-.32)
+    const lift = key([-.03,.89,.06], [-.07,.4,.16], [-.09,1.56,.36], [-.81,-.55,-.58], [-.37,.96,.08], 0,-.36)
+    return [
+      [-run, ready], [-run * .52, duck], [0, windup], [hit * .36, duck], [hit, contact],
+      [hit + 9, lift], [hit + 22, wind], [hit + 46, guard],
+    ]
+  }
+  if (f.afterIndex === ARECIBO) {
+    // Absorb the landing with a low two-handed catch, then drive the
+    // point straight down the feed and pull back against its recoil.
+    const tuck = key([0,.66,.01], [.53,-.42,.09], [.37,1.14,.28], [-.31,1.36,-.46], [-.41,1.35,.21], 0,.22)
+    const seat = key([-.03,.57,.11], [.65,.17,-.14], [.04,1.2,.39], [.14,-.12,-.66], [-.2,.83,.49], 1,.22)
+    return [
+      [-run, ready], [-f.rite.wind * .58, tuck], [0, seat], [hit * .41, overhead], [hit, contact],
+      [hit + 6, contact], [hit + 18, drive], [hit + 32, pull], [hit + 56, guard],
+    ]
+  }
   return [
     [-run, ready], [-run * 0.49, brace], [0, loaded], [hit * 0.4, peak], [hit, contact],
     [hit + 2, contact], [hit + 14, cutThrough], [hit + (ice || crown ? hit + 3 : 26), sink], [hit + 64, guard],
@@ -305,16 +335,21 @@ function attackTrack(f: WardenFinale): Track {
 const rehearsed = new WeakMap<WardenFinale, Track>()
 
 export function wardenMotion(f: WardenFinale, p: Motion, rig: LivRig, time: number, bore = 0.088 * 0.73) {
-  const tick = f.phase === 0 ? -f.rite.wind : f.phase === 1 ? f.age - f.rite.wind : f.phase === 2 ? 0 : f.age
+  const tick = f.phase === 0 ? -f.approach : f.phase === 1 ? f.age - f.approach : f.phase === 2 ? 0 : f.age
   let track = rehearsed.get(f)
   if (!track) {
     track = attackTrack(f)
     rehearsed.set(f, track)
   }
   const { hips, torso, blade, right, left, linked, look } = sample(track, tick)
-  const air = f.stage === 4 ? p.run : p.finish ? 0 : p.flight
+  const air = f.stage === 4 ? (p.height > 0 ? p.run : 0) : p.finish ? 0 : p.flight
   const breath = 0.009 * sin(3.7 * time)
   hips.y += breath - p.run * 0.085
+  const station = isStation(f.afterIndex)
+  // Flex through the lunge and the transfer onto the rear heel. The
+  // boots stay planted without stretching the shin to reach the deck.
+  if (station && f.phase === 3)
+    hips.y -= .025 * sin(PI * f.follow) + .115 * sin(PI * ease(p.after, 6, 40))
   torso.z += breath
   if (p.finish) {
     // Let the round leave before the barrel lifts. Carry the support palm
@@ -335,14 +370,15 @@ export function wardenMotion(f: WardenFinale, p: Motion, rig: LivRig, time: numb
     if (p.run > 0 && !air) {
       // Place alternating prints on the curved approach. Solve in world space
       // before undoing Liv's orbit so a planted ankle does not skate sideways.
-      const strides = Math.max(2, Math.ceil(f.distance / 3) + Number(p.finish))
-      const from = Math.floor(f.prep * strides + (s > 0 ? 0.5 : 0)) - (s > 0 ? 0.5 : 0)
+      const strides = Math.max(2, Math.ceil(f.distance * f.runUp / (station ? 2.5 : 3)) + Number(p.finish))
+      const stride = f.runUp ? f.prep / f.runUp : 0
+      const from = Math.floor(stride * strides + (s > 0 ? 0.5 : 0)) - (s > 0 ? 0.5 : 0)
       const print = (step: number) => {
-        const pose = f.pose(MathUtils.clamp(step / strides, 0, 1), 0)
+        const pose = f.pose(MathUtils.clamp(step / strides, 0, 1) * f.runUp, 0)
         return point.clone().applyAxisAngle(up, pose.yaw - p.yaw)
           .add(vec(pose.x - p.x, 0, pose.y - p.y).applyAxisAngle(up, -p.yaw))
       }
-      const progress = (f.prep * strides - Math.max(0, from)) / (Math.min(strides, from + 1) - Math.max(0, from))
+      const progress = (stride * strides - Math.max(0, from)) / (Math.min(strides, from + 1) - Math.max(0, from))
       const swing = ease(progress, 0.09, 0.91)
       const foot = print(from).lerp(print(from + 1), swing)
       lift = sin(PI * swing) * p.run

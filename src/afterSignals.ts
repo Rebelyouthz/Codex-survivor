@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Surface } from './fittings.ts'
 import { lamp } from './lanterns.ts'
 import { afterTargets } from './afterRoutes.ts'
-import { sites, type Work } from './voyageSites.ts'
+import { crossingAt, type Work } from './voyageSites.ts'
 
 const { PI, sin, cos } = Math
 const copper = 0xc0773a, steel = 0x273440, polished = 0xe7b165, enamel = 0x22717b, ivory = 0xffe6be, cherry = 0xb73523
@@ -290,17 +290,97 @@ function tap(t: number, progress: number, outside: boolean, pivot: T.Group, lamp
   }
 }
 
+// The fixed frame sits just behind the actual contact point. Only the core,
+// feed and its rim rotate, all on the brass bearing above the pedestal.
+const trigon = new T.CylinderGeometry(.5,.5,1,3)
+const shell = new T.LatheGeometry([
+  new T.Vector2(.116,-.5), new T.Vector2(.348,-.082), new T.Vector2(.5,.5),
+],20)
+const bowl = new T.LatheGeometry([
+  new T.Vector2(.465,.5), new T.Vector2(.32,.018), new T.Vector2(.1,-.35),
+],20)
+const spectrum = [0xffedd2,0xffbb39,0x55cdff,0x66ff9d]
+function splitter(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group) {
+  const z = -1.67
+  stand(fixed,lit,ivory,0,z,1.08)
+  fixed.piece(cone,copper,0,1.232,z,1.86,.34,1.86)
+  fixed.piece(post,steel,0,1.411,z,1.97,.127,1.97)
+  fixed.piece(ring,polished,0,1.48,z,1.865,1.865,1.865,-PI/2)
+  for (let i=0;i<24;i++) {
+    const a=PI*i/12
+    fixed.box(i%3 ? polished : ivory,.761*sin(a),1.497,z+.761*cos(a),.044,.052,i%3 ? .084 : .181,0,0,a)
+  }
+  for(const sign of two) {
+    fixed.box(enamel,.94*sign,1.926,z,.19,1.347,.243)
+    fixed.piece(cone,polished,.94*sign,2.646,z,.261,.243,.261,PI)
+    lit.piece(point,ivory,.94*sign,2.95,z,.24,.46,.24)
+    fixed.box(polished,.461*sign,2.878,z,.993,.074,.096,0,-.441*sign)
+  }
+  pivot.position.set(0,2.046,z)
+  moving.piece(trigon,0x134e56,0,0,0,1.425,.989,1.425)
+  for(const side of two)
+    moving.piece(trigon,polished,0,side*.488,0,1.617,.115,1.617)
+  for(let i=0;i<3;i++) {
+    const a = i*2*PI/3
+    moving.piece(post,polished,.682*sin(a),0,.682*cos(a),.064,.977,.064)
+    sparks.box(0xfffefe,-.359*sin(a),0,-.359*cos(a),.984,.737,.048,0,0,a)
+    moving.box(enamel,-.417*sin(a),0,-.417*cos(a),.496,.5,.096,0,PI/4,a)
+    sparks.box(0xffffff,-.452*sin(a),0,-.452*cos(a),.372,.374,.043,0,PI/4,a)
+  }
+  // Three fine light cuts instead of a screen-filling translucent cone.
+  for(let i=-1;i<=1;i++) sparks.box(0xfff9ec,i*.107,-.19,.784,.037,.052,.679,.45,0,i*.155)
+  moving.piece(point,polished,0,.837,0,.294,.579,.294)
+}
+
+function feed(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group) {
+  const z = -2.276
+  fixed.piece(post,steel,0,.159,z,1.562,.316,1.562)
+  fixed.piece(cone,ivory,0,.656,z,1.252,.768,1.252,PI)
+  fixed.piece(post,cherry,0,1.018,z,.756,.379,.756)
+  fixed.piece(post,steel,0,1.25,z,1.038,.171,1.038)
+  for(let n=0;n<3;n++) {
+    const a=n*PI*2/3
+    fixed.box(cherry,.52*sin(a),.718,z+.52*cos(a),.145,1.219,.153,-.33,0,a)
+    // Each pedestal points at one of the three receiving points. Keep
+    // them low so sightlines across the dish stay clear.
+    const x = 2.45*sin(a), y = 2.45*cos(a)
+    fixed.piece(cone,steel,x,.108,y,.535,.207,.535,PI)
+    lit.piece(point,0xb6f8ff,x,.234,y,.29,.315,.29)
+    fixed.piece(winding,cherry,x,.103,y,.834,.834,.834,-PI/2)
+  }
+  pivot.position.set(0,1.674,z)
+  moving.piece(shell,ivory,0,0,0,2.091,.63,2.091)
+  moving.piece(bowl,0x477387,0,0,0,2.091,.63,2.091)
+  moving.piece(ring,ivory,0,.311,0,2.126,2.126,2.126,-PI/2)
+  moving.piece(post,steel,0,-.259,0,.544,.266,.544)
+  for(let i=0;i<12;i++) {
+    const a = i*PI/6
+    moving.box(steel,.646*sin(a),-.055,.646*cos(a),.039,1.065,.044,.914,0,a)
+    if (i%4 === 0) {
+      moving.box(cherry,.547*sin(a),.636,.547*cos(a),.054,1.139,.055,-.914,0,a)
+      sparks.piece(point,0x96edff,.961*sin(a),.329,.961*cos(a),.151,.171,.151)
+    }
+  }
+  moving.piece(post,cherry,0,.966,0,.419,.173,.419)
+  sparks.piece(glass,0xd2c6ff,0,1.12,0,.315,.379,.315)
+  sparks.piece(winding,0xa7fbff,0,-.025,0,1.109,1.109,1.109,-PI/2)
+}
+
 export function instrument(index:number, phase:number, kind:string) {
   const gate = kind === 'passage', board = kind === 'nine'
-  const mode: Mode = board ? 'boarding' : gate ? 'cross' : sites[index].signals[phase-1][1]
+  const mode: Mode = board ? 'boarding' : gate ? 'cross' : crossingAt(index).signals[phase-1][1]
   const origin = afterTargets(index)[phase-1]
-  const tone = board ? 0xfff1de : gate ? 0x83ffde : colours[index]
+  const tone = board ? 0xfff1de : gate ? 0x83ffde :
+    index === 16 ? 0x82ffd6 : index === 17 ? 0xcbb4ff : colours[index]
   const group = new T.Group(), stand = new T.Group(), pivot = new T.Group()
   group.name = 'beacon-' + mode
   stand.name = 'instrument-base'
   const body = new Surface(), lit = new Surface(), moving = new Surface(), sparks = new Surface()
   const slide = mode === 'lift' || mode === 'tune'
-  if (mode === 'lift') cable(body,lit,moving,sparks,pivot,tone)
+  const station = mode === 'prism' || mode === 'triangulate'
+  if (mode === 'prism') splitter(body,lit,moving,sparks,pivot)
+  else if (mode === 'triangulate') feed(body,lit,moving,sparks,pivot)
+  else if (mode === 'lift') cable(body,lit,moving,sparks,pivot,tone)
   else if (mode === 'tune') repeater(body,lit,moving,sparks,pivot,tone)
   else if (mode === 'knock') key(body,lit,moving,sparks,pivot)
   else if (mode === 'cross') passage(index, phase === 2,body,lit,tone)
@@ -318,11 +398,11 @@ export function instrument(index:number, phase:number, kind:string) {
   // On sliding sights the pointer itself is the near edge.
   for(let n=slide ? 1 : 0;n<4;n++) {
     const a = n*PI/2
-    for (const side of two) sight.box(tone, 1.59*sin(a)+side*.094*cos(a), .11, 1.59*cos(a)-side*.094*sin(a), .038, .046, .28, 0,0,a+side*.79)
+    for (const side of two) sight.box(mode === 'prism' ? 0xffffff : tone, 1.59*sin(a)+side*.094*cos(a), .11, 1.59*cos(a)-side*.094*sin(a), .038, .046, .28, 0,0,a+side*.79)
   }
   const pointer = new T.Group()
   const guide = new Surface()
-  if (slide || mode === 'knock') {
+  if (slide || station || mode === 'knock') {
     // At the near edge of the sight, below the hero's feet in the camera.
     // The tip keeps its exact aim, even while the machine moves behind her.
     pointer.position.z = slide ? 1.48 : 1.063
@@ -351,13 +431,28 @@ export function instrument(index:number, phase:number, kind:string) {
   const beam = lamp(tone,14,5.6)
   beam.position.set(0,1.36,.03)
   group.add(stand,pointer,beam)
-  let progress = 0, vent = false
-  function place(x:number,z:number,amount:number,retreat:boolean) {
+  let progress = 0, vent = false, shutter = true
+  const head = pivot.position
+  if (station) pivot.rotation.order = 'YXZ'
+  function place(x:number,z:number,amount:number,retreat:boolean,open = true) {
     progress = amount
     vent = retreat
     pointer.visible = !progress || mode === 'drift' || mode === 'sweep' || mode === 'align' || mode === 'draw'
     group.position.set(x,0,z)
     if (!gate && !board) stand.position.set(origin.x-x,0,origin.y-z)
+    if (station) {
+      // Orientation in world space is measured from the pedestal, not from
+      // the moving centre of the contact ring.
+      shutter = open
+      pointer.visible = true
+      pivot.rotation.y = Math.atan2(x-origin.x-head.x,z-origin.y-head.z)
+      if (mode === 'prism') {
+        const color = spectrum[Math.min(3,Math.floor(progress*4))]
+        marks.material.color.setHex(color)
+        keys.material.color.setHex(color)
+        beam.color.setHex(color)
+      }
+    }
     if (slide) {
       const delta = T.MathUtils.clamp(x-origin.x,-2.45,2.45)
       pointer.visible = true
@@ -368,6 +463,21 @@ export function instrument(index:number, phase:number, kind:string) {
   }
   const animate = (t: number) => {
     const wave = sin(t*3.1)
+    if (station) {
+      pointer.position.y = .216 + .038*wave
+      if (mode === 'prism') {
+        keys.visible = shutter
+        lamps.material.color.setScalar(shutter ? 1 : .23)
+        beam.intensity = shutter ? 17 + 3*wave : 2
+      } else {
+        const lock = progress >= .8
+        // Dish inclination damps as the receiver resolves the signal.
+        pivot.rotation.x = (lock ? .115 : .44) + .086*sin(t*3)*(1-progress)
+        beam.intensity = lock ? 15 + 7*progress : 12 + 4*wave
+        lamps.material.color.setScalar(.78+.18*wave)
+      }
+      return
+    }
     if (slide || mode === 'knock') {
       pointer.position.y = .177 + (progress ? 0 : .045*wave)
       if (mode === 'knock') tap(t,progress,vent,pivot,lamps,keys,marks,beam)

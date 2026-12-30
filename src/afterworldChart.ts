@@ -3,7 +3,7 @@ import type { CombatSim } from './combat.ts'
 import type { SurveyCover } from './world.ts'
 
 // The silhouettes follow the working part of each site, in sector order.
-// They share a 24 x 24 view box. Path2D is created only on the pause map.
+// They share a 24 x 24 view box. Cache the contours across chart and HUD.
 const signs = [
   ['Storm pennant', 'M4 21H20M8 21V3L20 6L8 10M5 18L8 14L11 18'],
   ['Peat windlass', 'M3 21L6 4H18L21 21M2 9H22M9 7V11H15V7ZM12 11V16M9 16H15V21H9Z'],
@@ -30,14 +30,49 @@ const signs = [
   ['Thatch hearth', 'M2 15L12 3L22 15H2M5 15V21H19V15M10 21V18H14V21'],
   ['Rescue Nine', 'M2 13H22L18 20H7ZM6 13V8H16L19 13M11 8V2M11 3H17M10 10V11M14 10V11'],
 ] as const
-const paths = new Map<number, Path2D>()
+
+// Optional fifth maps have their own route numbers (16, 17) and no berth.
+// Separating the coloured stroke keeps each landmark legible over its road.
+// The journal uses the same two contours in one gold engraving.
+type Mark = readonly [name: string, line: string, tint?: string, detail?: readonly [string, string]]
+const outposts = [
+  ['Merchant galley', 'M2 12Q4 16 19 15L22 12Q21 20 16 20H8Q4 20 2 12ZM12 15V12M12 4V2M9 8L12 9L15 7', '#ffb859',
+    ['#fff8d5', 'M5 5L18 3Q16 6 19 11L5 12Q7 9 5 5Z']],
+  ['Armillary sphere', 'M5 10A7 7 0 1 1 19 10A7 7 0 1 1 5 10ZM12 17V21H18M12 21H6M7 2L17 18', '#76dbff',
+    ['#ffda88', 'M3 15C0 10 18 2 21 5S6 18 3 15Z']],
+  ['Pharos lantern', 'M12 2C17 6 16 10 12 10Q7 9 10 5L12 6ZM2 9L6 7M18 8L22 6', '#6effae',
+    ['#fff1c1', 'M4 21H20M6 21L7 15H17L18 21M9 15V11H15V15M7 11H17M12 21V18']],
+  ['Amazon spring', 'M17 10Q16 19 8 16L3 20L5 12Q5 9 9 8Q9 2 15 3M5 14Q8 10 12 10Q11 14 8 16M14 7h.1M9 21Q12 19 15 21T22 20', '#adf473',
+    ['#ff986e', 'M15 3Q19 3 19 6Q23 6 21 12L17 9L19 6']],
+  ['Cable mast', 'M6 21L11 3H13L18 21M2 14L10 6M22 14L14 6', '#ff9184',
+    ['#fff7dd', 'M10 8H14M8 14H16M8 20L15 15M3 21H21']],
+  ['Receiver dome', 'M2 3L9 8M12 2V8M22 3L15 8M6 8H18Q12 19 6 8Z', '#d2acff',
+    ['#86f3ff', 'M2 15Q12 27 22 15Q12 17 2 15Z']],
+] as const
+
+function mark(index: number, phase: number): Mark | undefined {
+  if (!Number.isInteger(phase) || phase < 1 || phase > 3 || !Number.isInteger(index)) return
+  return index === 16 || index === 17 ? outposts[(index - 16) * 3 + phase - 1] : signs[index * 3 + phase - 1]
+}
+
+const paths = new Map<string, Path2D>()
+function contour(line: string) {
+  let path = paths.get(line)
+  if (!path) {
+    path = new Path2D(line)
+    paths.set(line, path)
+  }
+  return path
+}
+
 const tint = ['#e7b277', '#e4c69f', '#ff9465', '#f3c1b2', '#8dd6cd', '#edb78a', '#9cdcf0', '#ffc67d']
 
 export function signDrawing(index: number, phase: number) {
-  return signs[index * 3 + phase - 1][1]
+  const sign = mark(index, phase)
+  return sign ? sign[1] + (sign[3]?.[1] ?? '') : ''
 }
 export function chartSign(index: number, phase: number) {
-  return signs[index * 3 + phase - 1][0]
+  return mark(index, phase)?.[0] ?? ''
 }
 
 /** Keep main objective instructions identical across a live chart and a paused journal.
@@ -83,8 +118,10 @@ export function chartRoad(
   cover: readonly SurveyCover[],
 ) {
   const sounding = sim.sounding!
+  const sign = mark(sounding.index, sim.phase)
+  if (!sign) return
   const [start, signal, end] = sectorRoad(sounding.route, sim.phase)
-  const color = tint[sounding.index]
+  const color = sign[2] ?? tint[sounding.index]
   const u = small ? 1 : 2
   ctx.save()
   ctx.translate(cx, cy)
@@ -140,12 +177,6 @@ export function chartRoad(
     ctx.stroke()
   }
 
-  const id = sounding.index * 3 + sim.phase - 1
-  let path = paths.get(id)
-  if (!path) {
-    path = new Path2D(signs[id][1])
-    paths.set(id, path)
-  }
   const size = small ? 0.49 : Math.min(2.9, scale * 0.234)
   const lift = small ? (sim.onBoard ? 11.6 : 9.4) : 7
   ctx.translate((landmark?.x ?? signal.x) * scale, (landmark?.z ?? signal.y - lift) * scale)
@@ -153,6 +184,10 @@ export function chartRoad(
   ctx.translate(-12, -12)
   ctx.strokeStyle = color
   ctx.lineWidth = small ? 2.45 : 1.45
-  ctx.stroke(path)
+  ctx.stroke(contour(sign[1]))
+  if (sign[3]) {
+    ctx.strokeStyle = sign[3][0]
+    ctx.stroke(contour(sign[3][1]))
+  }
   ctx.restore()
 }

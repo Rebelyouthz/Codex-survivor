@@ -46,11 +46,25 @@ const paint = [
   ],
 ]
 
+const stations = [
+  [
+    [0x345759, 0x82785d, 0xffe6b7, 0x77bdaa, 0xffc270, 0xffedc4, 0xadddea],
+    [0x38243a, 0x8e5c4d, 0xe9b58e, 0x88755e, 0xffca76, 0xffce96, 0xb7afdc],
+    [0x111f36, 0x324952, 0x81979e, 0x476665, 0x6eedb9, 0xabc4ed, 0x819fd6],
+  ],
+  [
+    [0x243b30, 0x384f31, 0xb1b680, 0x41873d, 0xffc859, 0xfff1be, 0x92d6ce],
+    [0x2a233e, 0x384141, 0x526760, 0x448453, 0xffc778, 0xffc2a4, 0xacc7e5],
+    [0x17153a, 0x334770, 0x9693d0, 0x69458c, 0x93d4ff, 0xdfbbfc, 0xa2bdff],
+  ],
+]
+
 export function climate(index: number, phase: number) {
-  const values = paint[index]?.[phase - 1]
+  const values = (index >= 16 ? stations[index - 16] : paint[index])?.[phase - 1]
   if (!values) throw new RangeError('Outside the convoy routes')
   const [sky, ground, stone, forest, glow, sun, fill] = values
-  const living = index === 0 || (index === 3 && phase !== 3) || (index === 7 && phase !== 3)
+  const living =
+    (index === 17 && phase < 3) || index === 0 || (index === 3 && phase !== 3) || (index === 7 && phase !== 3)
   const fog = index === 6 ? 0.019 : index === 7 || index === 1 ? 0.026 : 0.022
   return {
     sky,
@@ -83,15 +97,58 @@ function road(way: Survey['way'], x: number, z: number) {
   return Math.sqrt(nearest)
 }
 
+/** Paint light from the last violet sky into the aluminium. Only
+ * the unwalkable lip actually rises. Tilt the same ground normals toward
+ * the feed, so torchlight reveals the dish rather than a flat plate. */
+function* reflector(s: Survey, ground: T.PlaneGeometry) {
+  const { position, normal, color } = ground.attributes
+  // The field's normal UV grid belongs to every chapter. The
+  // reflector needs its own shallow, circular grain. Pack its coordinates
+  // in half the bytes, running the same texture along the rolled metal.
+  const brushed = new T.BufferAttribute(new Uint16Array(position.count * 2), 2, true)
+  const sky = new T.Color(0x626da6),
+    west = new T.Color(0x9d69ae),
+    east = new T.Color(0x7ec5e9)
+  const tint = new T.Color()
+  for (let i = 0; i < position.count; i++) {
+    if (i % 1700 === 1699) yield
+    const x = position.getX(i),
+      z = position.getZ(i),
+      r = Math.hypot(x, z)
+    brushed.setXY(i, 0.51 + 0.0021 * x, 0.162 + 0.717 * Math.abs(((r * 0.139) % 2) - 1))
+    if (r > s.radius + 16) continue
+    const ring = Math.floor((r + 0.454) / 3.314)
+    const panel = Math.floor((Math.atan2(x, z) * 24) / Math.PI)
+    const ledge = Math.max(0, r - s.radius - 1)
+    const dx = x * 0.011,
+      dz = z * 0.011
+    const n = Math.sqrt(1 + dx * dx + dz * dz)
+    if (ledge) position.setY(i, -0.035 + 0.032 * ledge * ledge)
+    if (normal) normal.setXYZ(i, -dx / n, 1 / n, -dz / n)
+    const crescent = Math.max(0, 1 - Math.abs(r - 21.644 + 3.16 * sin(x * 0.198 + z * 0.153)) * 0.21)
+    const ripple = 0.65 + sin(z * 0.387 + x * 0.348 + ring * 0.067) * 0.071 + cos(z * 0.483) * 0.084
+    const tone = 0.77 + 0.12 * cos(panel * 2.365 + ring * 0.88)
+    tint.copy(sky).lerp(x < 0 ? west : east, 0.63 * crescent + 0.28 * Math.abs(dx))
+    tint.multiplyScalar((ripple + 0.51 * crescent * crescent) * tone)
+    color.setXYZ(i, tint.r, tint.g, tint.b)
+  }
+  s.shade(ground)
+  ground.setAttribute('uv', brushed)
+  if (normal) normal.needsUpdate = true
+  color.needsUpdate = position.needsUpdate = true
+}
+
 /** The shore, ruts and contact shade go directly into the albedo of
  * World's existing ground, keeping its single weather/footprint shader. */
 export function* patina(s: Survey, ground: T.PlaneGeometry) {
   const { color, position } = ground.attributes
   if (!color) return
+  if (s.index === 17 && s.phase === 3) return yield* reflector(s, ground)
   const { forest, stone, living } = climate(s.index, s.phase)
   const wet =
     (s.index === 4 && s.phase !== 2) ||
     s.index === 7 ||
+    (s.index === 16 && s.phase !== 2) ||
     (s.phase === 1 && s.index === 2) ||
     (s.phase === 3 && (s.index === 3 || s.index === 5))
   const canyon = s.index === 5 && s.phase !== 3
@@ -122,7 +179,8 @@ export function* patina(s: Survey, ground: T.PlaneGeometry) {
     const wear = 1 - T.MathUtils.smoothstep(d, 0.65, 2.25)
     const pressed = wear * ((s.index === 1 && s.phase === 1 ? 0.336 : 0.215) + 0.079 * wind),
       mix = 1 - pressed - layer
-    const shade = (wet ? 1 - 0.22 * layer : 1) * (0.942 + 0.084 * eddy + 0.062 * wind - 0.086 * wear)
+    const canyonShade = s.index === 17 && s.phase === 2 ? 0.72 + 0.28 * wear : 1
+    const shade = canyonShade * (wet ? 1 - 0.22 * layer : 1) * (0.942 + 0.084 * eddy + 0.062 * wind - 0.086 * wear)
     color.setXYZ(
       j,
       (color.getX(j) * mix + wash.r * layer + dust.r * pressed) * shade,
@@ -136,7 +194,7 @@ export function* patina(s: Survey, ground: T.PlaneGeometry) {
 
 /** One cluster of scythe-shaped rushes, bent by the same wind, blades
  * and travelling shock waves as the older grass. All tops stay low. */
-function rushes() {
+function rushes(broad = false) {
   const vertices: number[] = [],
     colors: number[] = [],
     faces: number[] = []
@@ -160,7 +218,7 @@ function rushes() {
     for (const [f, w] of blade) {
       const r = 0.081 + 0.192 * f * f
       for (let k = 0; k < (w === 0 ? 1 : 2); k++) {
-        const d = (1 - 2 * k) * w
+        const d = (1 - 2 * k) * w * (broad ? 2.26 : 1)
         vertices.push(x * r + d * z + 0.083 * f, length * f, z * r - d * x)
         colors.push(0.35 + f * 0.737, 0.47 + f * 0.59, 0.46 + f * 0.438)
       }
@@ -194,14 +252,19 @@ function pebble() {
  * the actual road instead of planting through a step or threshold. */
 export function* sow(s: Survey, group: T.Group) {
   const { forest, stone, living } = climate(s.index, s.phase)
-  const limit = living ? 4770 : 780
+  if (s.index === 17 && s.phase === 3) return
+  const limit = s.index >= 16 ? (living ? 1496 : 312) : living ? 4770 : 780
   const growth = living
-    ? new T.InstancedMesh(rushes(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), limit)
+    ? new T.InstancedMesh(
+        rushes(s.index === 17),
+        new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+        limit,
+      )
     : undefined
   const shingle = new T.InstancedMesh(pebble(), new T.MeshLambertMaterial({ flatShading: true }), 1120)
   const tide = new T.Color(stone),
     root = new T.Color(forest)
-  const top = new T.Color(s.index === 3 ? 0xacc059 : s.index === 0 ? 0xe9a44c : 0xb9ac66)
+  const top = new T.Color(s.index === 17 ? 0x7abd31 : s.index === 3 ? 0xacc059 : s.index === 0 ? 0xe9a44c : 0xb9ac66)
   const chip = new T.Color(),
     item = new T.Object3D()
   const boarding = s.index === 7 && s.phase === 3 ? s.way[1] : undefined

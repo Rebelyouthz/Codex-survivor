@@ -1,4 +1,5 @@
 import { bindCabinRoof, syncHomestead } from './homesteadWorld.ts'
+import type { ShipsLog } from './voyage.ts'
 import type { WeaponDisplay } from './discipline.ts'
 import type { Homestead } from './homestead.ts'
 import { archiveInlay } from './archiveFloor.ts'
@@ -528,7 +529,7 @@ function sceneryKey(x: number, z: number) {
 type House = keyof typeof PLOTS | 'hearth'
 
 type Beacon = ReturnType<typeof routeBeacon> & {
-  place?: (x: number, z: number, progress: number, vent: boolean) => void
+  place?: (x: number, z: number, progress: number, vent: boolean, lit?: boolean) => void
 }
 
 export class World {
@@ -856,12 +857,12 @@ export class World {
     })
   }
 
-  setRouteTarget(x: number, y: number, kind: string, progress = 0, retreat = false) {
+  setRouteTarget(x: number, y: number, kind: string, progress = 0, retreat = false, lit = true) {
     const valid = this.biome !== 'hideout' && Number.isFinite(x) && Number.isFinite(y)
     if (valid && this.beacon && this.beacons.get(kind) === this.beacon) {
       // A tracking sight changes continuously while the instrument
       // itself stays bolted to its surveyed point.
-      if (this.beacon.place) this.beacon.place(x, y, progress, retreat)
+      if (this.beacon.place) this.beacon.place(x, y, progress, retreat, lit)
       else this.beacon.group.position.set(x, 0, y)
       return
     }
@@ -880,7 +881,7 @@ export class World {
       this.gatherLamps(beacon.group)
     }
     beacon.group.visible = true
-    if (beacon.place) beacon.place(x, y, progress, retreat)
+    if (beacon.place) beacon.place(x, y, progress, retreat, lit)
     else beacon.group.position.set(x, 0, y)
     this.beacon = beacon
   }
@@ -1311,6 +1312,7 @@ export class World {
     souvenir?: number,
     survivors = 0,
     display?: WeaponDisplay,
+    stationGifts?: ShipsLog['stations'],
   ) {
     if (this.biome !== 'hideout') return
     const stamp = page && page + (page === 'names' ? Number(surveyor) : letters)
@@ -1388,7 +1390,7 @@ export class World {
         this.construction.push(group)
       }
     }
-    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined, souvenir, display)
+    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined, souvenir, display, stationGifts)
     // A reset or a different profile may omit buildings that used to stand.
     this.storedHouses.clear()
   }

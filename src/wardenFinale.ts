@@ -1,3 +1,4 @@
+import { ARECIBO, PHAROS } from './farStations.ts'
 import type { Enemy, ElementId, WeaponId, HitZone, PowerEffectId } from './combat.ts'
 import { afterWarden, type Finisher } from './afterWardens.ts'
 
@@ -88,6 +89,8 @@ export class WardenFinale {
   readonly y: number
   readonly angle: number
   readonly distance: number
+  readonly approach: number
+  readonly runUp: number
   clock = 0
   age = 0
   phase = 0
@@ -115,6 +118,12 @@ export class WardenFinale {
     this.y = foe.y
     this.distance = Math.hypot(player.x - this.x, player.y - this.y)
     this.angle = Math.atan2(player.x - this.x, player.y - this.y)
+    // A long-range fifth-chart kill needs a run-up. Keep the final vault
+    // at its recorded length instead of stretching it across the whole dish.
+    const steps = Math.min(164, Math.ceil(this.distance * 10))
+    this.approach = this.afterIndex === PHAROS ? Math.max(this.rite.wind, steps) :
+      this.afterIndex === ARECIBO && this.distance > 8 ? steps : this.rite.wind
+    this.runUp = this.afterIndex === ARECIBO ? 1 - this.rite.wind / this.approach : 1
     this.window = assisted ? 235 : 153
   }
   get waiting() {
@@ -146,7 +155,8 @@ export class WardenFinale {
     return ease(this.clock, 0, 32)
   }
   get prep() {
-    return this.phase === 0 ? 0 : this.phase === 1 ? ease(this.age, 0, this.rite.wind) : 1
+    if (this.phase === 1 && this.afterIndex === ARECIBO) return this.age / this.approach
+    return this.phase === 0 ? 0 : this.phase === 1 ? ease(this.age, 0, this.approach) : 1
   }
   get follow() {
     return this.phase === 3 ? ease(this.age, 0, this.rite.hit) : 0
@@ -173,7 +183,7 @@ export class WardenFinale {
         this.retrying = true
         return 'retry'
       }
-    } else if (this.phase === 1 && this.age >= this.rite.wind) {
+    } else if (this.phase === 1 && this.age >= this.approach) {
       this.phase = 2
       this.age = 0
     } else if (this.phase === 3) {
@@ -186,21 +196,32 @@ export class WardenFinale {
   pose(u = this.prep, action = this.phase === 3 ? this.age : 0) {
     const w = ease(action, 0, this.rite.hit)
     const after = Math.max(0, action - this.rite.hit)
-    const run = u === 1 ? 0 : Math.sin(Math.PI * u)
+    const vault = this.afterIndex === ARECIBO
+    const airborne = vault && u > this.runUp
+    const step = airborne ? (u - this.runUp) / (1 - this.runUp) : this.runUp ? u / this.runUp : 0
+    const run = step === 1 ? 0 : Math.sin(Math.PI * step)
     const finish = this.stage === 2
     // The second prompt is held on the ground. Launch and land on opposite sides
     // of contact, so a late input cannot leave Liv hanging in the air.
     const jump = this.stage === 1 ? this.keeper?.leap ?? 1.58 : this.stage === 3 ? this.keeper?.leap ?? 2.36 : 0
     const flight = Math.max(0, Math.sin(Math.PI * Math.min(1, action / (this.rite.hit * 2))))
-    const height = jump * flight + (this.stage === 4 ? (this.keeper?.leap ?? 0.54) * run : 0)
+    const lift = vault ? (airborne ? 4 * step * (1 - step) : 0) : run
+    const height = jump * flight + (this.stage === 4 ? (this.keeper?.leap ?? 0.54) * lift : 0)
     const swing = this.keeper?.swing ?? [0.6, -1.23, 0.29, -0.92][this.stage - 1]
-    const orbit = this.angle + u * swing + (this.keeper?.follow ?? (this.stage === 1 ? .37 : 0)) * w
-    const r =
+    let orbit = this.angle + u * swing + (this.keeper?.follow ?? (this.stage === 1 ? .37 : 0)) * w
+    let r =
       this.distance +
       (this.rite.reach - this.distance) * u +
       (this.stage === 2 ? 1.18 * run : this.stage === 4 ? 0.59 * u * (1 - w) - 0.23 * w : 0.23 * run) +
       ease(after, 4, 43) * 0.67 +
       (jump ? u * (1 - w) * 1.12 : 0)
+    if (vault && u > 0 && u < 1) {
+      // Ballistic vault on the chord. Only Liv turns in flight.
+      const cross = (this.rite.reach + .59) * u
+      const x = Math.sin(swing) * cross, y = this.distance * (1 - u) + Math.cos(swing) * cross
+      r = Math.hypot(x, y)
+      orbit = this.angle + Math.atan2(x, y)
+    }
     const x = this.x + Math.sin(orbit) * r,
       y = this.y + Math.cos(orbit) * r
     const blade = action === 0 || finish ? 0 : Math.max(0, 1 - action / (this.rite.hit * (this.stage === 4 ? 2 : 3.05)))

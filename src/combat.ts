@@ -4,6 +4,7 @@ import { rankAngle, rankBearing, rankTrail, voyageBody, voyageWatch } from './vo
 import { Sounding } from './voyageWork.ts'
 import { taught } from './crewLessons.ts'
 import { carried, voyageIndex } from './voyage.ts'
+import type { Station } from './farStations.ts'
 import { echoes, fusionReady, isManual, schools, type Disciplines, type Echo } from './discipline.ts'
 import { WeaponStudy, targetBonus, type Abilities } from './disciplineBattle.ts'
 import { countHeadHit, countHunt, emptyHunt, creditedToWeapon } from './huntLedger.ts'
@@ -374,6 +375,8 @@ export interface InputFrame {
 
 export interface CombatOptions {
   campaign?: Campaign
+  /** Optional last crossing of a completed book, at the same scale as route four. */
+  station?: Station
   disciplines?: Disciplines
   stations?: StationRanks
   spell?: { id: SpellId; rank: number }
@@ -4033,12 +4036,13 @@ export class CombatSim {
     this.route = !this.passage && !!options.route && !this.perimeter && !this.pursuit && !options.endless
     this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
     if (this.route && campaign && !options.trainingOpening) {
-      this.afterIndex = voyageIndex(campaign, this.stage)
+      this.afterIndex = voyageIndex(campaign, this.stage, options.station)
+      if (options.station !== undefined && this.afterIndex === undefined) throw Error('Station unavailable')
       this.souvenir = carried(campaign)
       if (this.souvenir !== undefined && taught(campaign, this.souvenir)) this.crewLesson = this.souvenir
       else this.keepsake = this.souvenir
     }
-    this.eclipse = this.afterIndex !== undefined && this.afterIndex >= 4
+    this.eclipse = this.afterIndex !== undefined && campaign?.voyage === 'eclipse'
     if (this.route && this.afterIndex === undefined && this.stage === 1 && options.ringbreaker)
       this.guardian = new RingDuel()
     this.ownedKinds = options.ownedKinds ?? []
@@ -5087,7 +5091,15 @@ export class CombatSim {
     if (this.sounding && objective.kind !== 'passage') {
       const before = objective.progress
       if (!this.sounding.tick(objective, this.player, this.tick, this.kills)) return false
-      if (this.sounding.kind === 'knock') {
+      const kind = this.sounding.kind
+      if (kind === 'prism' || kind === 'triangulate') {
+        const parts = kind === 'prism' ? 4 : 5
+        const cue = Math.floor(parts * objective.progress / objective.target)
+        if (cue > Math.floor(parts * before / objective.target)) {
+          const note = this.emit('telegraph', this.player.x, this.player.y, 1, cue)
+          if (note) note.message = kind
+        }
+      } else if (kind === 'knock') {
         // Trigger at the middle of the stroke. Pauses can hold the key
         // down but must never repeat a call or its reply.
         const cue = Math.floor(5 * objective.progress / objective.target + .5)

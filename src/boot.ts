@@ -63,7 +63,7 @@ async function start() {
     await import('./main.ts')
     return
   }
-  const { audio, title, session, paintMission, showBuild, padMenus } = await import('./title.ts')
+  const { audio, title, session, paintMission, showBuild, padMenus, pickChapter, pickOptional } = await import('./title.ts')
   const { progression, storage } = await session()
   const { newerBuild, moveTo } = await import('./update.ts')
   bindOpening(menu, audio)
@@ -90,8 +90,9 @@ async function start() {
     event.stopPropagation()
     audio.start()
     audio.music('red-thread')
-    if (button.dataset.stage) {
-      title.stage = Number(button.dataset.stage)
+    if (button.dataset.stage || button.dataset.stationMap) {
+      if (button.dataset.stage) pickChapter(Number(button.dataset.stage))
+      else if (!pickOptional(progression, Number(button.dataset.stationMap))) return
       paintMission(menu, progression, title.stage)
       audio.ui('tap')
       return

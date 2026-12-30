@@ -1,8 +1,9 @@
+import { stationFor } from './farStations.ts'
 import { missionRecord } from './missionRecord.ts'
 import type { ProgressionState, RecordMode } from './progression.ts'
 import { missions } from './session.ts'
 import { books, bookOpen, pageRecord } from './voyage.ts'
-import { sites } from './voyageSites.ts'
+import { sites, crossingAt } from './voyageSites.ts'
 
 // Liv keeps the little details that would never go in the official report.
 const lines = [
@@ -18,9 +19,12 @@ const lines = [
   'Nura poured me the ninth cup. I remembered my manners this time.',
   'Bo let Inez finish the forecast. Nobody reached for the switch.',
   'Tove tied Nine to our bridge. I counted the chairs twice. We had enough.',
+  'On the way out I counted sixteen steps. In my pocket the sand was still warm.',
+  'Cem stands a little taller every time we measure him. I’ve caught him standing on a book twice.',
+  'Rain on the roof. I know where every drip is going to land. I let the next one surprise me.',
 ]
 
-export const atlasSize = missions.length + sites.length
+export const atlasSize = missions.length + sites.length + 3
 
 export type Postcard = {
   stamp: number
@@ -53,6 +57,18 @@ export function travelPages(state: ProgressionState): Postcard[] {
         fastest: record?.time || undefined,
         most: record?.kills || undefined,
       })
+    }
+    if (book) {
+      const station = stationFor(book)!
+      const { stamp } = missionRecord(route, 4, station)
+      if (stamp === undefined) continue
+      const { location, coordinate } = crossingAt(station)
+      const [place, region] = location.split(' · ')
+      const best = pageRecord(campaign, 4, station)!
+      pages.push({ stamp, place, region, latitude:coordinate, note:lines[stamp], fastest:best.time, most:best.kills })
+    } else if (state.completedRuns.includes('giza-seal-2')) {
+      // The Sun Gate is a separate pair of rooms. It has no timed run.
+      pages.push({ stamp:12, place:'Giza', region:'The Sun Gate', latitude:'29°59′ N', note:lines[12] })
     }
   }
   return pages

@@ -1,3 +1,4 @@
+import { stationFor, type Station } from './farStations.ts'
 // Both sides of the loading screen use the same validated profile, sound context and gamepad.
 import { Progression } from './progression.ts'
 import { connectProfile, type SaveTrouble, readPreferences, missions } from './session.ts'
@@ -6,13 +7,23 @@ import { GameSound } from './sound.ts'
 import { PadMenus } from './pad.ts'
 import { buildLabel } from './update.ts'
 import { campaignLabel, chapterLimit, heroNames } from './campaign.ts'
-import { pageRecord, voyageIndex } from './voyage.ts'
-import { crossingLead, voyageSites } from './voyageSites.ts'
+import { pageRecord, stationAccess, voyageIndex } from './voyage.ts'
+import { crossingAt, crossingLead, voyageSites } from './voyageSites.ts'
 import { missionRecord } from './missionRecord.ts'
 import './chronicle.css'
 import './voyageTitle.css'
 
-export const title = { stage: 1 }
+export const title: { stage:number; station?:Station } = { stage:1 }
+export function pickOptional(progression: Progression, id: number) {
+  if (!stationAccess(progression.state.campaign, id)) return false
+  pickChapter(4, id)
+  return true
+}
+export function pickChapter(stage: number, station?: Station) {
+  title.stage = stage
+  title.station = station
+  return stage
+}
 export const settings = readPreferences()
 export const audio = new GameSound()
 audio.enabled = settings.sound
@@ -69,10 +80,10 @@ function showPlate(host: HTMLElement, index?: number) {
 export function paintArrivals(host: HTMLElement) {
   const slots = [...host.querySelectorAll<HTMLElement>('[data-arrival]')].filter(slot => !slot.firstElementChild)
   if (!slots.length) return
-  void import('./logStamps.ts').then(({ logStamp }) => {
+  void import('./logStamps.ts').then(({ mapStamp }) => {
     for (const slot of slots) {
       if (slot.isConnected && slot.dataset.arrival && !slot.firstElementChild)
-        slot.insertAdjacentHTML('afterbegin', logStamp(Number(slot.dataset.arrival)))
+        slot.insertAdjacentHTML('afterbegin', mapStamp(Number(slot.dataset.arrival)))
     }
   }).catch(() => undefined)
 }
@@ -94,7 +105,7 @@ export function campaignSwitch(host: HTMLElement, progression: Progression, chan
       const { openCampaign } = await import('./campaignPicker.ts')
       b.disabled = false
       if (b.isConnected && !b.closest('[hidden],[inert]')) openCampaign(progression, () => {
-        title.stage = chapterLimit(progression.state.campaign)
+        pickChapter(chapterLimit(progression.state.campaign))
         changed(title.stage)
       }, showPlate)
     } catch {
@@ -118,11 +129,41 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   const sites = voyageSites(campaign)
   // The main game can hand back a stage number from a different route.
   if (!Number.isInteger(selectedStage) || selectedStage < 1 || selectedStage > 4 || (sites && selectedStage > limit)) {
-    title.stage = selectedStage = limit
+    selectedStage = pickChapter(limit)
     picked?.(selectedStage)
   }
-  menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!.hidden = !!sites || !progression.gizaUnlocked
-  const site = sites?.[selectedStage - 1]
+  const pyramid = menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!
+  pyramid.hidden = !!sites || !progression.gizaUnlocked
+  const giza = pyramid.querySelector('i')!
+  if (!pyramid.hidden && progression.atlasOpen) giza.dataset.arrival = '12'
+  else {
+    delete giza.dataset.arrival
+    giza.replaceChildren()
+  }
+  const offer = stationFor(campaign.voyage)
+  const station = selectedStage === 4 && stationAccess(campaign, title.station) ? title.station : undefined
+  title.station = station
+  let side = menu.querySelector<HTMLButtonElement>('[data-station-map]')
+  if (stationAccess(campaign, offer)) {
+    if (!side) {
+      side = document.createElement('button')
+      side.type = 'button'
+      side.className = 'sector'
+      side.innerHTML = '<span>05</span><strong></strong><i></i>'
+      pyramid.after(side)
+    }
+    const { stamp, status } = missionRecord(progression.state, 4, offer)
+    side.dataset.stationMap = String(offer)
+    side.querySelector('strong')!.textContent = crossingAt(offer).location.split(' · ')[0]
+    side.setAttribute('aria-description', 'Optional crossing · ' + status)
+    side.setAttribute('aria-pressed', String(!!station))
+    side.classList.toggle('chosen', !!station)
+    const slot = side.querySelector('i')!
+    if (slot.dataset.arrival !== stamp?.toString()) slot.replaceChildren()
+    if (stamp === undefined) delete slot.dataset.arrival
+    else slot.dataset.arrival = String(stamp)
+  } else side?.remove()
+  const site = station ? crossingAt(station) : sites?.[selectedStage - 1]
   const mission = site ?? missions[selectedStage - 1]
   menu.dataset.stage = String(selectedStage)
   const region = menu.querySelector<HTMLElement>('.region')!
@@ -135,7 +176,7 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
       plate.className = 'voyage-plate'
       region.prepend(plate)
     }
-    showPlate(plate, voyageIndex(campaign, selectedStage))
+    showPlate(plate, voyageIndex(campaign, selectedStage, station))
   } else {
     delete menu.dataset.voyage
     region.dataset.place = String(selectedStage)
@@ -156,14 +197,16 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   const trialName = site ? ' Quick · Salisbury · 2m' : ' Quick Run · 2 min'
   if (trial.lastChild?.nodeType === Node.TEXT_NODE) trial.lastChild.textContent = trialName
   trial.setAttribute('aria-label', site ? 'Quick Run · Salisbury · 2 min' : 'Quick Run · 2 min')
-  element('menu-chapter').textContent = site
+  element('menu-chapter').textContent = station
+    ? heroNames[campaign.hero].toUpperCase() + ' · 05 · OPTIONAL'
+    : site
     ? heroNames[campaign.hero].toUpperCase() + ' · CROSSING 0' + selectedStage + ' / 04'
     : alternate
     ? campaignLabel(campaign).toUpperCase() + ' · EXPEDITION 0' + selectedStage
     : unlocked
     ? 'EXPEDITION 0' + selectedStage + ' · PROFILE ' + progression.state.hero.level
     : 'PROLOGUE · SALISBURY'
-  menu.querySelector('.hero-copy > p')!.textContent = site ? crossingLead(campaign, voyageIndex(campaign, selectedStage)!) : campaign.hero === 'sera'
+  menu.querySelector('.hero-copy > p')!.textContent = site ? crossingLead(campaign, voyageIndex(campaign, selectedStage, station)!) : campaign.hero === 'sera'
     ? [
         'Sera finds a trail of chalk in the kitchen. Follow it back to the stones and find out who moved the empty chair.',
         'A brass fox, a child’s game. Read the shadows of the pillars at Göbekli Tepe.',
@@ -189,14 +232,14 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   element('start-label').textContent = allowed
     ? showIntro
       ? 'Wake in the capsule'
-      : site && pageRecord(campaign, selectedStage)?.time ? 'Replay crossing' : 'Start expedition'
+      : site && pageRecord(campaign, selectedStage, station)?.time ? 'Replay crossing' : 'Start expedition'
     : 'Expedition locked'
-  const { status } = missionRecord(progression.state, selectedStage)
+  const { status } = missionRecord(progression.state, selectedStage, station)
   element('region-duration').textContent = !allowed ? 'CLEAR THE PREVIOUS MAP'
     : status === 'COMPLETE' ? 'CHAPTER COMPLETE' : status
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const stage = Number(button.dataset.stage)
-    const active = stage === selectedStage
+    const active = !station && stage === selectedStage
     const label = button.querySelector('strong')!
     button.dataset.original ??= label.textContent!
     button.disabled = !!sites && stage > limit

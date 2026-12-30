@@ -1,9 +1,10 @@
+import { isStation, giftAt } from './farStations.ts'
 import { jettyGuide } from './crewGuide.ts'
 import type { Campaign } from './campaign.ts'
 import type { Biome } from './world.ts'
 import { offsetFor, rescued } from './voyage.ts'
 
-export type Work = 'align' | 'vent' | 'defend' | 'drift' | 'pulse' | 'draw' | 'listen' | 'sweep' | 'lift' | 'tune' | 'knock'
+export type Work = 'align' | 'vent' | 'defend' | 'drift' | 'pulse' | 'draw' | 'listen' | 'sweep' | 'lift' | 'tune' | 'knock' | 'prism' | 'triangulate'
 type Signal = readonly [title: string, work: Work]
 type Site = {
   title: string
@@ -101,6 +102,35 @@ export const sites: readonly Site[] = [
   },
 ]
 
+// These are excursions after crossing IV. No rescue flag or crew slot
+// is associated with either site.
+export const stations: Record<16 | 17, Site> = {
+  16: {
+    title: 'The Light Between',
+    location: 'Pharos · Alexandria',
+    coordinate: '31°13′ N',
+    biomes: ['abbey','gobekli','abbey'],
+    places: ['Eastern Harbour', 'The Map Court', 'The Lighthouse'],
+    gates: ['Cross the sea wall', 'Climb to the lantern'],
+    signals: [['Haul the brass mirror','draw'], ['Read the lost chart','tune'], ['Split the light','prism']],
+    lead: 'A green flash appears between the lighthouse sweeps. Find who left the extra mark on Eilidh’s chart.',
+  },
+  17: {
+    title: 'One Second of Sky',
+    location: 'Arecibo · Puerto Rico',
+    coordinate: '18°21′ N',
+    biomes: ['salisbury','quarry','vault'],
+    places: ['The Karst Trail', 'The Suspension Bridge', 'The Reflector'],
+    gates: ['Climb the catwalk', 'Enter the bowl'],
+    signals: [['Listen for the echo','listen'], ['Release the cable','lift'], ['Find the source','triangulate']],
+    lead: 'A dish in the hills is listening to our camp. The signal has been travelling longer than Liv has been alive.',
+  },
+}
+
+export function crossingAt(index: number) {
+  return index === 16 || index === 17 ? stations[index] : sites[index]
+}
+
 export const itineraries = [sites.slice(0, 4), sites.slice(4)]
 export function voyageSites(c: Campaign) {
   return c.voyage ? itineraries[offsetFor(c.voyage) / 4] : undefined
@@ -110,6 +140,9 @@ export function voyageSites(c: Campaign) {
  * An attempted page also exists after a death. Only a rescue counts. */
 export function crossingLead(c: Campaign, index: number) {
   const count = rescued(c)
+  if (isStation(index)) return c.log?.stations?.[index]?.time
+    ? giftAt(index) + ' · Cabin → Home → Go inside. Replay for loot and a faster time.'
+    : crossingAt(index).lead
   if (index >= count) return sites[index].lead
   if (index === 7) return jettyGuide(c)
   if (index === 3 && count === 4)

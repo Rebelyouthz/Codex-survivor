@@ -51,13 +51,67 @@ const dies = [
 ]
 
 export function logStamp(id: number): string {
-  if (!Number.isInteger(id) || !dies[id]) return ''
-  const [sky, relief] = dies[id]
-  return '<svg aria-hidden="true" focusable="false" viewBox="0 0 64 64">' +
+  return Number.isInteger(id) && dies[id] ? shield(dies[id]) : ''
+}
+
+function shield([sky, relief]: string[], loot = false): string {
+  const badge = loot ? ' class="loot-icon"' : ''
+  return '<svg' + badge + ' aria-hidden="true" focusable="false" viewBox="0 0 64 64">' +
     path('#bb7c3d','M32 1L61 11V32Q61 49 32 63Q3 49 3 32V11Z') +
     path('#ffe5a0','M32 1L61 11 8 41 3 32V11ZM58 41Q50 54 32 63L20 56Z') +
     path(ink,'M32 5L57 14V32Q57 46 32 59Q7 46 7 32V14Z') +
     path(sky,'M32 8L54 16V35Q53 42 32 53Q11 42 10 35V16Z') + relief +
     path(ink,'M8 36Q32 44 56 36Q52 48 32 59Q12 48 8 36') +
     path('#fff3bc','M18 44L24 42 30 47 43 36 47 39 30 55Z') + '</svg>'
+}
+
+// The three optional fifth maps have no passenger or entry in the crew log.
+// Keep their ID range separate so an old or invalid log index stays empty.
+const far = [
+  // The Giza plateau at sundown
+  ['#cb5e39', sun(39,20,9) +
+    path(ink,'M9 35L18 23 23 31 33 12 42 28 48 22 55 35 32 48Z') +
+    path('#ffce72','M10 35L18 23 17 34 33 12 29 34 48 22 44 31 55 35 32 43Z') +
+    path(cream,'M23 27L33 12 31 23 28 21ZM13 34H27L35 31 47 35 32 37Z')],
+  // Pharos, the lamp splitting into green beams above the harbour
+  ['#124350', path('#5afead','M10 17L31 16 54 18 54 23 37 19 54 30 54 34 32 19 10 34 10 29 27 19 10 23Z') +
+    path('#ec9860','M20 38L23 24H26V18H38V24H41L44 38Z') +
+    path(cream,'M20 38 23 24H33V38ZM26 18H33V24H26ZM31 10Q38 14 32 17Q26 17 31 10Z') +
+    path(ink,'M22 24H42V26H22ZM27 35V30H31V35Z') +
+    path('#6ce6d5','M9 35H55L35 41 28 39Z')],
+  // Arecibo, a suspended receiver over a silver bowl in the jungle
+  ['#564984', path('#41ce9b','M9 24L18 33 23 28 34 35 44 25 55 29V39L32 44 9 37Z') +
+    path(cream,'M14 28V15H18V28L14 33ZM46 28V15H50V33ZM13 29Q31 34 51 29Q35 48 13 29Z') +
+    path(ink,'M16 17L32 21 49 17 39 23V26Q32 33 25 26V23Z') +
+    path('#ff9875','M23 21H41V25H23ZM14 18H18V22H14ZM46 18H50V22H46Z') +
+    path(cream,'M31 10 33 13 38 14 33 16 32 20 30 16 26 14 30 13Z')],
+]
+
+// The same silhouette fits a receipt at its own CSS size and the journal frame.
+export function farStamp(id: number, loot = false): string {
+  return Number.isInteger(id) && far[id - 12] ? shield(far[id - 12], loot) : ''
+}
+
+/** Complete catalogue of earned map seals for the selectors and album. */
+export function mapStamp(id: number) {
+  return id < 12 ? logStamp(id) : farStamp(id)
+}
+
+// An invitation is a view through Nine's porthole. The shield and tick
+// belong exclusively to the impressions made after returning victorious.
+export function approach(id: number): string {
+  if (id !== 13 && id !== 14) return ''
+  const [sky, relief] = far[id - 12]
+  const water = id === 13
+    ? path('#087878','M8 36Q20 42 39 38L56 35 50 51 20 55 13 47Z') +
+      path('#87ffe0','M8 36H53L23 40ZM22 44L46 41 35 45ZM29 50L41 47 36 50Z')
+    : path('#143438','M7 34L19 39 12 30 26 41 35 44 50 40 56 34 50 48 32 56 15 48Z') +
+      path('#69e2ae','M12 41L23 44 21 41 29 47ZM36 47L51 39 46 45 42 45 48 46 32 51Z')
+  return '<svg class="loot-icon" aria-hidden="true" focusable="false" viewBox="0 0 64 64">' +
+    '<circle fill="' + sky + '" cx="32" cy="32" r="27"/>' + relief + water +
+    '<circle stroke="' + ink + '" stroke-width="8" fill="none" cx="32" cy="32" r="27"/>' +
+    '<circle stroke="#c4793c" stroke-width="4" fill="none" cx="32" cy="32" r="27"/>' +
+    path('#ffdfa0','M4 40A29 29 0 0 1 54 13L50 15A25 25 0 0 0 8 39ZM16 51A25 25 0 0 0 55 42L56 47A29 29 0 0 1 20 58Z') +
+    path(ink,'M32 2L36 6 32 10 28 6ZM32 62L36 58 32 54 28 58ZM2 32L6 36 10 32 6 28ZM62 32L58 28 54 32 58 36Z') +
+    sun(5,32,1.5) + sun(59,32,1.5) + sun(32,5,1.5) + sun(32,59,1.5) + '</svg>'
 }

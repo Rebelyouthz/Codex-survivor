@@ -114,6 +114,27 @@ const prototypes = {
   velvet,
 }
 
+// Small multi-coloured details share one physical sheet, including
+// the stripes woven into the sail and the split tips of palm fronds.
+type Vertex = [number, number, number]
+type Face = (tone: number, a: Vertex, b: Vertex, c: Vertex, d?: Vertex) => void
+export function facets(draw: (face: Face) => void) {
+  const pos: number[] = [],
+    rgb: number[] = [],
+    tint = new T.Color()
+  draw((tone, a, b, c, d) => {
+    tint.setHex(tone)
+    pos.push(...a, ...b, ...c)
+    if (d) pos.push(...a, ...c, ...d)
+    for (let i = 0; i < (d ? 6 : 3); i++) rgb.push(tint.r, tint.g, tint.b)
+  })
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+  g.computeVertexNormals()
+  return g
+}
+
 type Shape = keyof typeof prototypes
 type Finish = 'light' | 'wood' | 'stone' | 'steel' | 'water' | 'cloth' | 'smooth'
 type Pattern = { geometry: () => T.BufferGeometry; finish: Finish }
@@ -444,7 +465,7 @@ export class Survey {
     const halfX = b.w * Math.abs(b.c) + b.d * Math.abs(b.s)
     const halfZ = b.d * Math.abs(b.c) + b.w * Math.abs(b.s)
     if (Math.abs(b.x) < halfX + 1.35 || Math.abs(b.z) < halfZ + 1.35 || circle(b, 0, 0, 6.1)) return false
-    for (const point of this.goals) if (circle(b, point.x, point.y, 4.145)) return false
+    for (const point of this.goals) if (circle(b, point.x, point.y, this.index >= 16 ? 4.23 : 4.145)) return false
     for (let i = 1; i < this.way.length; i++) if (crosses(b, this.way[i - 1], this.way[i])) return false
     for (const other of this.plots) if (circle(other, b.x, b.z, Math.hypot(b.w, b.d) + 0.28)) return false
     return true
@@ -491,7 +512,7 @@ export class Survey {
   /** Follow each leg of the actual journey. Local +z runs along it.
    * Where the two approach paths meet at an acute angle the curbs move
    * outwards and the tread narrows, keeping the paving from overlapping. */
-  path(step: number, build: (p: Mason, i: number, along: number) => void) {
+  path(step: number, build: (p: Mason, i: number, along: number, outbound: boolean) => void) {
     let serial = 0,
       tangent = Infinity,
       side = 0
@@ -519,7 +540,7 @@ export class Survey {
       const count = Math.floor(length / step)
       const rows = count - Math.ceil((1.6 * count) / length - 0.5) - Math.ceil((2.17 * count) / length - 0.5)
       if (rows < 1) continue
-      const quay = j === 2 && this.phase === 1 && (this.index === 2 || this.index === 4)
+      const quay = j === 2 && (this.index >= 16 || (this.phase === 1 && (this.index === 2 || this.index === 4)))
       // Allow for the narrower stepped jetty, the polar runway marks
       // and the oblique theatre steps. All distances are in metres.
       const theatre = this.index === 4 && this.phase === 2
@@ -540,7 +561,7 @@ export class Survey {
           i === 0 || (j === 1 && i === rows - 1) ? -0.007 : 0,
           a.y + dz * t - sin(yaw) * shift,
           yaw,
-          p => build(p, serial++, t),
+          p => build(p, serial++, t, j === 2),
           0,
           0,
           width * flare,

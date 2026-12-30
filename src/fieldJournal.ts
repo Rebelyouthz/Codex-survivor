@@ -1,3 +1,4 @@
+import { isStation, stationFor, giftAt } from './farStations.ts'
 import { shelves } from './challenges.ts'
 import { achievements, goalValue, medallion, readyGoals, trackedProgress } from './medallions.ts'
 import { CHALLENGES, ITEMS, contracts, type Contract, type Progression } from './progression.ts'
@@ -12,9 +13,9 @@ import { missions } from './session.ts'
 import { wardenNames } from './wardens.ts'
 import { campaignLabel, chapterCount, storyNames } from './campaign.ts'
 import { lootIcon } from './rewards.ts'
-import { sites } from './voyageSites.ts'
+import { sites, crossingAt } from './voyageSites.ts'
 import { jettyGuide } from './crewGuide.ts'
-import { afterWardens } from './afterWardens.ts'
+import { afterWarden } from './afterWardens.ts'
 import { carried, keepsakes, offsetFor } from './voyage.ts'
 import { crewLessons, taught } from './crewLessons.ts'
 import { chartSign, voyageAction } from './afterworldChart.ts'
@@ -31,12 +32,15 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
   const offset = offsetFor(c.voyage)
   const count = chapterCount(c)
   const current = sim?.sounding && sim.status !== 'dead' && sim.status !== 'victory' ? sim : undefined
-  const index = current?.afterIndex ?? offset + Math.min(count, 3)
-  const site = sites[index]
+  const extra = count === 4 ? stationFor(c.voyage) : undefined
+  const unfinished = extra && !c.log?.stations?.[extra]?.time ? extra : undefined
+  const index = current?.afterIndex ?? unfinished ?? (offset + Math.min(count, 3))
+  const site = crossingAt(index)
   const action = current && voyageAction(current)
   const receiver = current?.sounding
-  const n = receiver?.signals ?? c.log?.pages[index]?.signals ?? 0
-  const recovered = index < offset + count
+  const record = isStation(index) ? c.log?.stations?.[index] : c.log?.pages[index]
+  const n = receiver?.signals ?? record?.signals ?? 0
+  const recovered = !!record?.time
   let text = '<h3>' + campaignLabel(c) + ' · ' + count + '/4</h3>'
   if (action) text += row(action.title, action.hint, current?.onBoard ? 'Boarding' : 'Now')
   if (quests) {
@@ -48,7 +52,7 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
       return row(site.places[i], title + ' · ' + chartSign(index, i + 1), status)
     }).join('')
     const last = index === 7
-    const keeper = current?.wardenName ?? afterWardens[index].name
+    const keeper = current?.wardenName ?? afterWarden(index)!.name
     const won = current ? current.onBoard : recovered
     text += row(keeper, won ? 'Keeper defeated.' : 'Answer all three signals, then defeat the Keeper.',
       won ? '✓' : n + '/3')
@@ -66,6 +70,12 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
       const [technique, learned] = crewLessons[souvenir]
       text += row(name, lesson ? technique + ' · ' + learned : effect, 'Carried')
     }
+  }
+  if (extra && !current) {
+    const side = crossingAt(extra)
+    text += row('05 · ' + side.title, unfinished
+      ? 'Optional voyage · Expedition → ' + side.location + '. Bring home the ' + giftAt(extra).toLowerCase() + '.'
+      : giftAt(extra) + ' · Cabin → Home → Go inside.', unfinished ? 'New' : '✓')
   }
   if (count === 4) {
     text += row('Log complete', c.voyage === 'soundings'

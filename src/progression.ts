@@ -1,3 +1,4 @@
+import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
 import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
 import type { WeaponId } from './combat.ts'
 import { knowsManual } from './manualLoadout.ts'
@@ -847,7 +848,10 @@ function reachedGiza(state: ProgressionState) {
 // the homecoming. Use only confirmed rescues, never a partial signal tally.
 function archiveRescues({ campaign, memories }: ProgressionState) {
   const count = rescued(campaign)
-  for (let i = 0; i < count && memories.length < 280; ++i) {
+  const visits = Array.from({length: count}, (_, i) => i)
+  for (const id of stations) if (campaign.log?.stations?.[id]?.time) visits.push(id)
+  for (const i of visits) {
+    if (memories.length >= 280) break
     const prefix = voyagePrefix(i)
     const key = prefix + 'won'
     if (memories.includes(key)) continue
@@ -2035,9 +2039,9 @@ export class Progression {
           // One permanent find per rescue. Later clears still award the
           // normal Warden chest and the next local Threat setting.
           if (!page.time && result.passage) {
-            state.coffer.tokens = count(state.coffer.tokens + (result.passage.index < 4 ? 1 : 2))
+            state.coffer.tokens = count(state.coffer.tokens + tokenPrize(result.passage.index))
             state.workshop.parts = count(state.workshop.parts + 1)
-            if (state.campaign.log) {
+            if (state.campaign.log && !isFarStation(result.passage.index)) {
               state.campaign.log.watch = result.passage.index
               if (result.passage.index === 0) state.campaign.log.carrying = 0
             }

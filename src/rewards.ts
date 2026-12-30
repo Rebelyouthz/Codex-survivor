@@ -1,7 +1,8 @@
+import { approach } from './logStamps.ts'
 import { housePlate } from './housePlate.ts'
 import { isManual } from './discipline.ts'
 import { weaponSeal } from './weaponSeal.ts'
-import { afterArt } from './afterArt.ts'
+import { afterArt, stationGifts } from './afterArt.ts'
 import { crewArt } from './crewArt.ts'
 import { disc, group, paint, pair, radial, relicMount, relicPortraits, stockArt, kitArt, returnArt } from './rewardPieces.ts'
 import { crest as relicCrests, relief } from './relicInsignia.ts'
@@ -2188,6 +2189,7 @@ const art: Record<string, string> = {
   ...kitArt,
   ...returnArt,
   ...afterArt,
+  ...stationGifts,
   ...crewArt,
   ...wearArt,
 
@@ -2596,6 +2598,8 @@ for (const [family, key] of ['pyre', 'waterfall', 'lightning', 'quake', 'second-
   art['attunement-' + family] = relicMount(family, group('translate(9 9) scale(.72)', art[key]))
 }
 export function lootIcon(key: string): string {
+  if (key === 'approach-16') return approach(13)
+  if (key === 'approach-17') return approach(14)
   if (key.startsWith('plate-') && /^plate-[0-5]$/.test(key)) return housePlate(Number(key[6]))
   if (key.startsWith('gilt-') || key.startsWith('silver-')) {
     const id = key.slice(key.indexOf('-') + 1)

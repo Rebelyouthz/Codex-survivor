@@ -1,3 +1,4 @@
+import { doorsAt, isStation, stationFor, stationPrefix, stations, type Station } from './farStations.ts'
 import { canAnswer, crewLessons, readCrew, taught, type CrewBook } from './crewLessons.ts'
 import { THREAT_MAX } from './threat.ts'
 import type { Campaign } from './campaign.ts'
@@ -11,7 +12,7 @@ export const isBook = (key: unknown): key is Book => key === 'soundings' || key 
 export const bookTitle = { soundings: 'The Lost Hours', eclipse: 'Nine Lives' }
 export const bookDifficulty = { soundings: 'Hard', eclipse: 'Eclipse' }
 export const offsetFor = (book: Book) => book === 'soundings' ? 0 : 4
-export const voyagePrefix = (index: number) => books[Math.floor(index / 4)] + '-a' + (index % 4 + 1) + '-'
+export const voyagePrefix = (index: number) => isStation(index) ? stationPrefix(index) : books[Math.floor(index / 4)] + '-a' + (index % 4 + 1) + '-'
 export const isVoyage = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < 8
 
@@ -22,6 +23,7 @@ type RecordPage = RunRecord & {
 }
 export type ShipsLog = {
   pages: RecordPage[]
+  stations?: Partial<Record<Station, RecordPage>>
   carrying?: number
   lessons?: CrewBook
   watch?: number
@@ -52,6 +54,16 @@ function read(n: unknown, limit = 999999999) {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= limit ? n : 0
 }
 
+function readPage(saved: Partial<RecordPage> | undefined) {
+  if (!saved || typeof saved !== 'object' || !read(saved.trips)) return
+  const row = page()
+  for (const key of ['trips','score','kills','level','depth'] as const) row[key] = read(saved[key])
+  row.signals = read(saved.signals, 3)
+  if (row.signals === 3 && row.kills && row.level) row.time = read(saved.time)
+  if (row.time) row.threat = Math.max(1, read(saved.threat, THREAT_MAX))
+  return row
+}
+
 /** A saved pointer, score, elapsed time or stack of souvenirs is insufficient
  * on its own. Only consecutive pages with the three signals and a victory
  * time open the next crossing. A failed expedition can still leave a page. */
@@ -62,15 +74,19 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
   const log: ShipsLog = { pages: [] }
   let cleared = 0
   for (const saved of pages.slice(0, 8)) {
-    if (!saved || typeof saved !== 'object' || !read(saved.trips)) break
-    const row = page()
-    for (const key of ['trips','score','kills','level','depth'] as const) row[key] = read(saved[key])
-    row.signals = read(saved.signals, 3)
-    if (row.signals === 3 && row.kills && row.level) row.time = read(saved.time)
+    const row = readPage(saved)
+    if (!row) break
     log.pages.push(row)
     if (!row.time) break
-    row.threat = Math.max(1, read(saved.threat, THREAT_MAX))
     cleared++
+  }
+  const extras = (raw as ShipsLog).stations
+  if (extras && typeof extras === 'object' && !Array.isArray(extras)) {
+    for (const id of stations) {
+      if (cleared < doorsAt(id)) continue
+      const row = readPage(extras[id])
+      if (row) (log.stations ??= {})[id] = row
+    }
   }
   if (isVoyage(carrying) && carrying < cleared) log.carrying = carrying
   const watch = (raw as ShipsLog).watch
@@ -101,12 +117,18 @@ export function nextWatch(c: Campaign) {
 export function bookOpen(c: Campaign, book: Book) {
   return isBook(book) && c.cleared.liv === 4 && rescued(c) >= offsetFor(book)
 }
-export function voyageIndex(c: Campaign, stage: number) {
+export function stationAccess(c: Campaign, id: unknown): id is Station {
+  return isStation(id) && stationFor(c.voyage) === id && c.cleared.liv === 4 && rescued(c) >= doorsAt(id)
+}
+
+export function voyageIndex(c: Campaign, stage: number, station?: Station) {
+  if (station !== undefined) return stage === 4 && stationAccess(c, station) ? station : undefined
   if (!c.voyage || !bookOpen(c, c.voyage) || !Number.isInteger(stage) || stage < 1 || stage > 4) return
   return offsetFor(c.voyage) + stage - 1
 }
-export function pageRecord(c: Campaign, stage: number) {
-  const index = voyageIndex(c, stage)
+export function pageRecord(c: Campaign, stage: number, station?: Station) {
+  const index = voyageIndex(c, stage, station)
+  if (isStation(index)) return c.log?.stations?.[index]
   return index === undefined ? undefined : c.log?.pages[index]
 }
 export function carried(c: Campaign) {
@@ -119,24 +141,27 @@ export function souvenirName(c: Campaign, index: number) {
 export function souvenirEffect(c: Campaign, index: number) {
   return taught(c, index) ? crewLessons[index][1] : keepsakes[index][1]
 }
-export function crossingThreat(c: Campaign, stage: number, original: number) {
-  return c.voyage ? pageRecord(c, stage)?.threat ?? 0 : original
+export function crossingThreat(c: Campaign, stage: number, original: number, station?: Station) {
+  return c.voyage ? pageRecord(c, stage, station)?.threat ?? 0 : original
 }
 
 export function voyageReceipt(c: Campaign, stage: number, r: RunResult) {
   const { run, passage } = r
   if (!passage) return !c.voyage || (!r.activity && r.outcome !== 'victory' && !run?.mode.startsWith('map'))
-  if (!c.voyage || !isVoyage(passage.index) || passage.index !== voyageIndex(c, stage) || passage.index > rescued(c) ||
+  const station = isStation(passage.index) ? passage.index : undefined
+  if (station === undefined && (!isVoyage(passage.index) || passage.index > rescued(c))) return false
+  if (!c.voyage || passage.index !== voyageIndex(c, stage, station) ||
       !r.id || !r.activity || !run || run.mode !== 'map' + stage || !Number.isInteger(passage.signals) ||
       passage.signals < 0 || passage.signals > 3 || passage.rescued !== (r.outcome === 'victory')) return false
   if (r.threat !== undefined && (!Number.isInteger(r.threat) || r.threat < 0 ||
-      r.threat > (c.log?.pages[passage.index]?.threat ?? 0))) return false
+      r.threat > (pageRecord(c, stage, station)?.threat ?? 0))) return false
   return !passage.rescued || (passage.signals === 3 && !!r.vein && !!r.relay && !!r.fieldGoal &&
     read(run.time) > 0 && read(run.level) > 0 && read(run.kills) > 0)
 }
 export function notePassage(c: Campaign, data: PassageReceipt) {
   const log = c.log ??= { pages: [] }
-  const row = log.pages[data.index] ??= page()
+  const row = isStation(data.index) ? ((log.stations ??= {})[data.index] ??= page())
+    : (log.pages[data.index] ??= page())
   row.signals = Math.max(row.signals, data.signals)
   row.trips = Math.min(row.trips + 1, 999999999)
   return row

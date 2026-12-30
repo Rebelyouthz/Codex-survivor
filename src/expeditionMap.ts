@@ -11,7 +11,7 @@ import type { CombatSim } from './combat.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import { deposits, isResource, type FieldWork } from './field.ts'
 import { missions } from './session.ts'
-import { sites } from './voyageSites.ts'
+import { crossingAt } from './voyageSites.ts'
 import { heroNames } from './campaign.ts'
 import { chartRoad, chartSign, signDrawing, voyageAction } from './afterworldChart.ts'
 import { TRIALS } from './champions.ts'
@@ -133,7 +133,7 @@ export function eliasObjective(p: Progression, sim: CombatSim, pod?: Point) {
 }
 export function sectorName(sim: CombatSim) {
   if (sim.passage) return sim.passage.name
-  if (sim.afterIndex !== undefined) return sites[sim.afterIndex].places[sim.phase - 1]
+  if (sim.afterIndex !== undefined) return crossingAt(sim.afterIndex).places[sim.phase - 1]
   return sim.perimeter ? 'Hideout & woods' : sim.endless ? 'Endless' : missions[sim.stage - 1].places[sim.phase - 1]
 }
 const layers = { chest: 'Loot', altar: 'Sites', home: 'Buildings', echo: 'Echoes' }
@@ -487,7 +487,7 @@ export function mapView(
   guide?: CampBearing,
 ) {
   const node = document.createElement('section')
-  const site = sim.afterIndex === undefined ? undefined : sites[sim.afterIndex]
+  const site = sim.afterIndex === undefined ? undefined : crossingAt(sim.afterIndex)
   const hero = site ? heroNames[sim.fieldHero] : 'Liv'
   node.className = site ? 'sector-map voyage-map' : 'sector-map'
   const d = (p: Point) => Math.ceil(Math.hypot(p.x - sim.player.x, p.y - sim.player.y))

@@ -36,8 +36,8 @@ test('the first stamp needs an earned destination and a furnished Cabin', () => 
   assert.equal(rest.length, 0)
 })
 
-test('the twelve stamps travel with the house when changing heroes or books', () => {
-  assert.equal(atlasSize, 12)
+test('the twelve main-route stamps travel with the house when changing heroes or books', () => {
+  assert.equal(atlasSize, 15)
   const destinations = [...missions, ...sites]
   for (let n = 0; n <= 8; n++) {
     const p = new Progression(sailor(n))
@@ -71,4 +71,34 @@ test('incomplete crossings keep the destination and later pages out of the book'
     assert.deepEqual(travelPages(new Progression(raw).state),
       travelPages(new Progression(sailor(i * 2)).state))
   }
+})
+
+test('the three detours file after their books without changing the saved stamp numbers', () => {
+  const full = sailor(8)
+  const log = { ...full.campaign.log, stations: { 16: page(16), 17: page(17) } }
+  const p = new Progression({
+    ...full, campaign: { ...full.campaign, log }, completedRuns: ['giza-seal-1','giza-seal-2'],
+  })
+  const cards = travelPages(p.state)
+  assert.deepEqual(cards.map(entry => entry.stamp), [0,1,2,3,12,4,5,6,7,13,8,9,10,11,14])
+  assert.equal(cards.length, atlasSize)
+  assert.equal(cards[4].place,'Giza')
+  assert.equal(cards[4].fastest, undefined)
+  assert.equal(cards[9].place,'Pharos')
+  assert.equal(cards[9].fastest,page(16).time)
+  assert.equal(cards[14].place,'Arecibo')
+  assert.equal(cards[14].most,page(17).kills)
+  assert.equal(new Set(cards.map(entry=>entry.note)).size, atlasSize)
+  for (const card of cards) assert.ok(card.place && card.latitude && card.region && card.note)
+  assert.ok(p.chooseCampaign('liv',false))
+  assert.deepEqual(travelPages(new Progression(JSON.parse(JSON.stringify(p.state))).state),cards)
+})
+
+test('an unfinished visit does not issue a stamp for the archive or another book', () => {
+  const full = sailor(8)
+  const log = { ...full.campaign.log, stations: { 16: { ...page(16), time:0 }, 17:page(17) } }
+  const p = new Progression({
+    ...full, campaign: { ...full.campaign, log }, completedRuns: ['giza-seal-1'],
+  })
+  assert.deepEqual(travelPages(p.state).map(entry => entry.stamp), [0,1,2,3,4,5,6,7,8,9,10,11,14])
 })

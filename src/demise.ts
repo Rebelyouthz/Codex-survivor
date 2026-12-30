@@ -279,6 +279,16 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
           clip: 'dieSpin', hold: .39, spin: 2.66, slide: .46, forward: 1.43, finish: 'clean',
           slice: { x: .14, y: .95, z: .29, height: .36, delay: .08, part: 1.88 },
         })
+      case 'pharos-edge':
+        return plan('the brass seam', {
+          clip: 'dieBack', hold: .36, forward: 1.81, up: .73, spin: -2.31, char: .88, finish: 'seared',
+          slice: { x: .28, y: .79, z: -.55, height: .41, delay: .07, part: 2.23 },
+        })
+      case 'arecibo-return':
+        return plan('the vanishing tone', {
+          clip: 'stagger', stand: .18, hold: .61, shock: 1, lightning: true, char: .73, finish: 'seared',
+          forward: .4, up: .09, tumble: 1.13, cuts: [cut(arm, .39, .14)],
+        })
       case 'crown':
         return plan('the crown falls', {
           clip: 'dieKnees',

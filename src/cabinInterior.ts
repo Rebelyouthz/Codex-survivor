@@ -1,3 +1,5 @@
+import { ARECIBO, PHAROS, earnedStationGift, shipLamps } from './farStations.ts'
+import type { ShipsLog } from './voyage.ts'
 import { madePlate, dishes } from './breakfast.ts'
 import { pottery } from './housePlate.ts'
 import { cabinPattern, type CabinPattern } from './cabinPatterns.ts'
@@ -456,9 +458,59 @@ function plateRail(home: Homestead) {
       : '').join('') + '</g>'
 }
 
-export function cabinInterior(home: Homestead, selected: Room): string {
+// A green heart from the Eastern Harbour in a brass cradle. The mirror
+// sends narrow bands back over the crossbeam and out across the lake.
+function seaGlass() {
+  return `<g data-station="16" transform="translate(-3 10)" pointer-events="none">
+    <defs>${light('wake', 'c1ffbb', '09f9be', .87)}${wash('prism', 'ebffd7 6cffbf 11b496 0b6966')}</defs>
+    ${oval('@wake', 479, 131, 98, 65)}
+    ${shape('6bffd641', 'M479 124 369 90 325 92 477 136 615 152 641 147 511 128Z')}
+    ${shape('8bffca80', 'M480 128 375 104 410 108ZM490 133 624 144 568 136ZM462 132 377 119 430 131Z')}
+    ${shape('ffe58e64', 'M476 128 343 96 367 99ZM501 137 638 154 592 153Z')}
+    ${shape('74d2ff70', 'M471 121 392 94 389 97ZM483 141 589 162 558 152Z')}
+    ${line('33202b', 6, 'M444 96H484L463 111H444M478 96V109')}
+    ${line('efa859', 2, 'M445 95H484L464 109M478 96V109')}
+    ${use('nail', 446, 96, 1.15)}
+    ${shape('@copper', 'M468 109Q478 91 488 109L503 118 498 151 478 164 457 151 453 118Z', '293038', 4)}
+    ${shape('10434d', 'M456 117 478 104 499 117V145L478 157 457 146Z')}
+    ${shape('@prism', 'M460 120 478 111 496 120 494 142 478 153 462 142Z')}
+    ${shape('008979', 'M459 120 472 133 479 152 462 142ZM479 152 486 132 497 120 495 143Z')}
+    ${shape('a4ffe4', 'M462 120 478 112 470 130ZM484 139 496 120 492 138Z')}
+    ${line('ffe797', 2.5, 'M456 118 478 106 500 118M457 148 478 160 500 148M460 118H497')}
+    ${oval('@wake', 478, 133, 34)}
+    ${shape('ffffd5', 'M478 115 482 130 493 133 482 136 478 150 474 136 464 133 474 130Z')}
+    ${use('spark', 494, 117, .9)}
+  </g>`
+}
+
+// Nine lanterns redraw the rescue ship on the rafters above the socks.
+// The chart stays clear of the door control on narrow screens.
+function starChart() {
+  return `<g data-station="17" pointer-events="none">
+    <defs>
+      ${wash('sky', '141832 2c2d5a 392950')}
+      ${light('orbit', 'b5fbff', '658cfb', .68)}
+      <g id="@starLamp">
+        ${oval('@orbit', 0, 0, 13)}
+        ${shape('ffda82', 'M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z')}
+        ${oval('ffffd3', 0, 0, 2.8)}
+      </g>
+    </defs>
+    ${oval('@orbit', 218, 26, 111, 58)}
+    ${shape('@sky', 'M151 4L216 1 287 4 275 44 260 55H168L151 40Z', '34212b', 4)}
+    ${line('f6b869', 2, 'M157 7 159 36 173 51H258L271 39 281 7 215 4Z')}
+    ${line('849bca', 1.3, 'M160 35Q216-24 272 33M169 11Q204 58 266 35M183 4Q206 31 254 9')}
+    ${shape('a2e8ff', 'M167 10h3v3h-3ZM180 20h3v3h-3ZM200 7h3v3h-3ZM254 38h3v3h-3ZM246 15h3v3h-3ZM266 5h3v3h-3Z')}
+    ${line('a3f6ff', 2.2, 'M170 26 185 44H242L264 26 239 31H193ZM193 31 200 19H233L239 31M214 31V14L226 16')}
+    ${shipLamps.map(([x, y], i) => use('starLamp', x, y, i === 6 || i === 3 ? 1.27 : .9)).join('')}
+  </g>`
+}
+
+export function cabinInterior(home: Homestead, selected: Room, stations?: ShipsLog['stations']): string {
   const { oven, garden, loft: bed, beacon } = home.ranks
   const pattern = cabinPattern(home.pattern)
+  const lantern = earnedStationGift(stations?.[PHAROS]?.time) ? seaGlass() : ''
+  const chart = earnedStationGift(stations?.[ARECIBO]?.time) ? starChart() : ''
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 400" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true">
     ${palette()}
@@ -471,7 +523,7 @@ export function cabinInterior(home: Homestead, selected: Room): string {
     ${nook(oven + garden + bed + beacon === 16, pattern)}
     ${ladder()}
     ${kitchen(oven)}
-    ${deck(garden)}\n    ${gleam(selected, home.ranks[selected])}
+    ${deck(garden)}\n    ${gleam(selected, home.ranks[selected])}${lantern}${chart}
     <g fill="transparent" cursor="pointer">
       <path data-room="beacon" d="M0 0H170V158H0Z"/>
       <path data-room="loft" d="M170 0H436V158H170Z"/>

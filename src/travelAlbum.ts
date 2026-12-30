@@ -1,5 +1,6 @@
+import { stampedStation } from './farStations.ts'
 import { atlasSize, travelPages, type Postcard } from './albumEntries.ts'
-import { logStamp } from './logStamps.ts'
+import { mapStamp } from './logStamps.ts'
 import type { ProgressionState } from './progression.ts'
 import { formatTime, missions } from './session.ts'
 import './travelAlbum.css'
@@ -26,8 +27,10 @@ function landscape(host: HTMLElement, stamp: number) {
     return
   }
   // Each selection has its own new mount. An old import can never overwrite it.
-  void import('./afterVistas.ts').then(({ afterVista }) => {
-    if (host.isConnected) host.innerHTML = afterVista(stamp - missions.length)
+  const picture = stamp === 12 ? import('./sunPostcard.ts').then(m => m.gizaVista()) :
+    import('./afterVistas.ts').then(m => m.afterVista(stampedStation(stamp) ?? stamp - missions.length))
+  void picture.then(image => {
+    if (host.isConnected) host.innerHTML = image
   }).catch(() => {
     if (host.isConnected) host.textContent = 'Illustration offline'
   })
@@ -59,6 +62,7 @@ function openAlbum(opener: HTMLButtonElement, pages: Postcard[]) {
   const top = panel?.scrollTop ?? 0
   const dialog = document.createElement('dialog')
   dialog.className = 'travel-folio'
+  dialog.classList.toggle('folio-full', pages.length > 12)
   dialog.setAttribute('aria-label', 'Liv’s travel album')
   dialog.innerHTML = `
     <header>
@@ -81,7 +85,7 @@ function openAlbum(opener: HTMLButtonElement, pages: Postcard[]) {
   }
   if (pages.length === 1) {
     shelf.className = 'folio-first'
-    shelf.innerHTML = logStamp(pages[0].stamp) +
+    shelf.innerHTML = mapStamp(pages[0].stamp) +
       '<div><strong>First stamp</strong><p>Clear a new map to add a page.</p></div>'
   } else {
     // Keep vertical scrolling and pinch zoom native. A long horizontal
@@ -107,7 +111,7 @@ function openAlbum(opener: HTMLButtonElement, pages: Postcard[]) {
       pick.type = 'button'
       pick.title = page.place
       pick.setAttribute('aria-label', page.place)
-      pick.innerHTML = logStamp(page.stamp)
+      pick.innerHTML = mapStamp(page.stamp)
       pick.onclick = () => choose(n)
       shelf.append(pick)
       stamps.push(pick)

@@ -1,3 +1,4 @@
+import { ARECIBO, PHAROS, isStation, type Station } from './farStations.ts'
 import type { Breed } from './bestiary.ts'
 import type { Volley } from './wardens.ts'
 
@@ -65,7 +66,10 @@ const stepIn = (motion: KeeperMotion, cue: string, windup: number, delay: number
   ({ motion, cue, element: 'electric', offsets: [], windup, delay, speed: 0, slam: true })
 const phrase = (...casts: Cast[]): Call => ({
   forward: casts,
-  reverse: casts.map(c => ({ ...c, offsets: c.offsets.map(n => -n), flank: c.flank ? -c.flank : undefined })),
+  reverse: casts.map(c => ({
+    ...c, offsets: c.offsets.map(n => -n), flank: c.flank ? -c.flank : undefined,
+    ...(c.aim === undefined ? {} : { aim: -c.aim }),
+  })),
 })
 
 // Second pass through a long phase. Trade its rhythm for another of
@@ -340,10 +344,93 @@ export const afterWardens: readonly Keeper[] = [
   },
 ]
 
+// Two opposed openings in the lighthouse housing. The blade points at
+// the near beam, leaving its reflection behind the keeper.
+function lens(motion: KeeperMotion, cue: string, turn: number, wind: number, delay: number, width = .21) {
+  const rays = fan(3, width, turn)
+  return { ...shot(motion, 'fire', cue, [...rays, ...rays.map(n => n + Math.PI)], wind, delay), aim: turn }
+}
+const shutter = gate(.62, 2, .22)
+const split = [...shutter, ...shutter.map(n => n + Math.PI)]
+
+// Each feed is a 120° turn from the previous one. The two outriggers
+// point at a common focus 6 m down the dish, not at Liv's new position.
+const feeds = (turn: number) => [0, 1, -1].flatMap(i => fan(3, .25, turn + i * 2 * Math.PI / 3))
+const focus = Math.atan2(2.55, 6)
+const stationWardens: Record<Station, Keeper> = {
+  [PHAROS]: {
+    stage: 4, body: 'skeleton', height: 3.74, colour: 0xffb343, name: 'The Lenswright',
+    intro: 'Eilidh left me one lamp. I turn it out to sea. Every night a little window on the hill answers in green.',
+    hints: ['Two beams. Move beside the blade.', 'Phase II · Follow the turning shade.', 'Find the shadow between the reflections.'],
+    range: 4.23, orbit: .86, pace: 3.23, lead: .39, footwork: 'circle',
+    phrases: [
+      exchange(
+        phrase(
+          lens('sword', 'Twin flame · Step off the line', 0, .85, .36),
+          lens('swing', 'Sun vane · Follow the blade', 1.15, .81, 1.72),
+        ),
+        phrase(
+          lens('chop', 'Brass vane · Watch the turn', -.97, .81, .34),
+          lens('sword', 'Bright edge · Leave the centre', 0, .71, 1.71, .32),
+        ),
+      ),
+      phrase(
+        lens('sword', 'Arc 1/3 · Find the shade', -.74, .83, .31),
+        lens('swing', 'Arc 2/3 · Cross the beam', 0, .69, .27),
+        lens('chop', 'Arc 3/3 · Follow the shade', .74, .71, 1.67),
+      ),
+      phrase(
+        lens('swing', 'White heat · Move to the side', 0, .75, .32, .33),
+        shot('chop', 'fire', 'Mirrors · Step back in line', split, .94, .42, { inward: true }),
+        shot('sword', 'fire', 'Split light · Hold the line', split, .79, 1.78),
+      ),
+    ],
+    first: 'Slip under the beam', last: 'Cut the lens free',
+    wind: 62, hit: 27, reach: 1.23, side: -1, source: 'pharos-edge',
+    contact: 1.54, swing: -1.14, follow: 0, leap: 0,
+    finisher: { weapon: 'katana', element: 'fire', zone: 'core' },
+  },
+  [ARECIBO]: {
+    stage: 4, body: 'hexer', height: 3.58, colour: 0x98b9ff, name: 'The Listener',
+    intro: 'In 1974 we sent a picture of a person into the dark. Tonight it sent back a picture of your house.',
+    hints: ['Step clear of the focus.', 'Phase II · Three signals. Switch gaps.', 'Read the year. Return between the last pulses.'],
+    range: 6.14, orbit: -.72, pace: 3.45, lead: .42, footwork: 'tack',
+    phrases: [
+      exchange(
+        phrase(
+          shot('cast', 'electric', 'Feed 1/3 · Leave the focus', fan(3, .16, -focus), .82, .33, { flank: 2.55 }),
+          shot('scythe', 'electric', 'Feed 2/3 · Watch the other arm', fan(3, .16, focus), .74, .31, { flank: -2.55 }),
+          shot('slam', 'electric', 'Lock 3/3 · Stand between arms', feeds(0), .79, 1.76),
+        ),
+        phrase(
+          shot('scythe', 'electric', 'High gain · Find a quiet arc', feeds(0), .81, .35),
+          shot('cast', 'electric', 'Return · Cross the signal', fan(3, .2, focus), .78, .32, { flank: -2.55 }),
+          shot('chop', 'electric', 'Ground · Clear the focus', fan(3, .2, -focus), .77, 1.86, { flank: 2.55 }),
+        ),
+      ),
+      phrase(
+        shot('cast', 'electric', 'Receive · Find the wide gap', feeds(0), .91, .39, { inward: true, speed: 9.6 }),
+        shot('scythe', 'electric', 'Relay · Shift half a gap', feeds(Math.PI / 3), .87, 1.84),
+      ),
+      // The four pulses spell the year of the transmission, 1–9–7–4.
+      phrase(
+        shot('cast', 'electric', '1 · Cross the tone', [0], .68, .25, { speed: 11 }),
+        shot('scythe', 'electric', '9 · Between the arms', feeds(0), .78, .27),
+        shot('chop', 'electric', '7 · Clear the fan', fan(7, .23), .72, .29),
+        shot('slam', 'electric', '4 · Return to centre', gate(.61, 2, .28), .79, 1.8),
+      ),
+    ],
+    first: 'Vault the feed', last: 'Ground the echo',
+    wind: 56, hit: 28, reach: 1.27, side: 1, source: 'arecibo-return',
+    contact: 1.26, swing: .77, follow: 0, leap: 1.07,
+    finisher: { weapon: 'katana', element: 'electric', zone: 'core' },
+  },
+}
+
 /** No fallback across chapters. A bad or absent route cannot change a
  * legacy encounter, its reward or its finisher. Index zero is a real map. */
 export function afterWarden(afterIndex?: number, stage?: number) {
   if (afterIndex === undefined || !Number.isInteger(afterIndex)) return
-  const keeper = afterWardens[afterIndex]
+  const keeper = isStation(afterIndex) ? stationWardens[afterIndex] : afterWardens[afterIndex]
   return keeper && (stage === undefined || keeper.stage === stage) ? keeper : undefined
 }

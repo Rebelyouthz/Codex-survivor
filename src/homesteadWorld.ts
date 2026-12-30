@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { isVoyage } from './voyage.ts'
+import { ARECIBO, PHAROS, earnedStationGift, shipLamps } from './farStations.ts'
+import { isVoyage, type ShipsLog } from './voyage.ts'
 import { isManual, type WeaponDisplay } from './discipline.ts'
 import { homeRack } from './homeRack.ts'
 import { cabinPattern, cedar, shingleDye } from './cabinPatterns.ts'
@@ -117,20 +118,45 @@ function loft(s: Surface, light: Surface, rank: number) {
   light.piece(diamond, cream, x, 3.585, -1.825, .248, .307, .125)
 }
 
-function beacon(s: Surface, light: Surface, rank: number) {
+// The lantern sits on the ridge until a tower is built. It then replaces
+// the old lens, leaving the fittings, upgrades and weather vane intact.
+function lantern(s: Surface, light: Surface, x: number, y: number) {
+  light.piece(post, 0x4bfada, x, y, 0, .396, .397, .396)
+  for (const dir of [-1, 1]) {
+    s.piece(post, bronze, x, y + dir * .209, 0, .469, .038, .469)
+    light.piece(post, 0xbdfff3, x, y + dir * .103, 0, .407, .033, .407)
+  }
+  for (const dx of [-.138, .138]) for (const dz of [-.138, .138])
+    s.box(gold, x + dx, y, dz, .025, .422, .025)
+}
+
+function beacon(s: Surface, light: Surface, rank: number, glass: boolean) {
   const x = 1.029
+  if (!rank) {
+    s.piece(post, fir, x, 3.46, 0, .499, .26, .499)
+    lantern(s, light, x, 3.818)
+    s.piece(cone, fir, x, 4.12, 0, .581, .166, .581)
+    s.piece(bud, gold, x, 4.201, 0, .09, .106, .09)
+    return
+  }
   s.box(beam, x, 3.299, 0, .757, .359, .748)
   s.box(tile, x, 3.514, 0, .83, .109, .823)
   for (const dx of [-.281, .281])
     for (const dz of [-.281, .281])
       s.box(oak, x + dx, 3.803, dz, .072, .591, .073)
   s.box(fir, x, 4.097, 0, .69, .076, .693)
-  if (rank < 2) return
-  light.piece(post, 0xffbc47, x, 3.818, 0, .495, .478, .494)
-  for (const y of [3.59, 3.823, 4.045]) s.piece(post, bronze, x, y, 0, .546, .036, .542)
+  if (glass) lantern(s, light, x, 3.818)
+  else if (rank >= 2) {
+    light.piece(post, 0xffbc47, x, 3.818, 0, .495, .478, .494)
+    for (const y of [3.59, 3.823, 4.045]) s.piece(post, bronze, x, y, 0, .546, .036, .542)
+  }
   if (rank < 3) return
   s.box(gold, x, 4.143, 0, .93, .052, .93)
-  s.piece(cone, tile, x, 4.334, 0, 1.111, .366, 1.111)
+  s.piece(cone, glass ? 0x167b70 : tile, x, 4.334, 0, 1.111, .366, 1.111)
+  if (glass) {
+    light.piece(post, 0x5cffe6, x, 4.203, 0, 1.029, .028, 1.029)
+    light.piece(post, 0x92fff1, x, 4.402, 0, .51, .024, .51)
+  }
   s.piece(post, bronze, x, 4.5, 0, .251, .065, .251)
   if (rank < 4) return
   s.piece(post, gold, x, 4.732, 0, .048, .43, .046)
@@ -140,6 +166,42 @@ function beacon(s: Surface, light: Surface, rank: number) {
     s.piece(diamond, gold, x + i * .129, 4.993, -.059, .095, .48, .169, .436, -i * .884)
     s.piece(diamond, gold, x + i * .055, 4.893, .229, .064, .139, .271, -.245, i * .42)
   }
+}
+
+// A hull across the southern roof. Positions share the skylight's pitch
+// but sit between the dormer and chimney, clear of the weathervane.
+function skyTile(s: Surface, light: Surface) {
+  const pitch = -.62, ca = Math.cos(pitch), sa = Math.sin(pitch)
+  const point = (dx: number, dz: number, h: number): [number, number, number] =>
+    [1.50 + dx, 2.633 + h * ca - dz * sa, -1.231 + h * sa + dz * ca]
+  s.box(fir, ...point(0, 0, 0), 1.469, .084, .812, pitch)
+  s.box(gold, ...point(0, 0, .053), 1.434, .04, .782, pitch)
+  s.box(0x202447, ...point(0, 0, .077), 1.373, .036, .712, pitch)
+  const lamps = shipLamps.map(([x, y]) => [(217 - x) * .012, (29 - y) * .014] as const)
+  for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 4], [4, 8], [8, 0], [8, 5], [5, 4], [7, 6]]) {
+    const [x, z] = lamps[a], [u, v] = lamps[b]
+    // Rotating the local XY plane around X by (pitch + pi/2)
+    // lets the final local Z angle follow the line exactly.
+    s.box(0x82c9ea, ...point((x + u) / 2, (z + v) / 2, .105), Math.hypot(u-x, v-z), .024, .019,
+      pitch + Math.PI / 2, Math.atan2(v-z, u-x))
+  }
+  const lamp = new T.Shape()
+  lamp.moveTo(0,.61)
+  lamp.lineTo(.126,.126)
+  lamp.lineTo(.5,0)
+  lamp.lineTo(.126,-.126)
+  lamp.lineTo(0,-.61)
+  lamp.lineTo(-.126,-.126)
+  lamp.lineTo(-.5,0)
+  lamp.lineTo(-.126,.126)
+  const star = new T.ShapeGeometry(lamp)
+  lamps.forEach(([x, z], i) => {
+    const r = i === 6 || i === 3 ? .162 : .131
+    light.piece(star, i === 6 ? 0xffbb39 : 0xffffbf, ...point(x, z, .122), r, r, .01, pitch - Math.PI / 2)
+  })
+  star.dispose()
+  for (const x of [-.64, .64]) for (const z of [-.303, .303])
+    s.piece(diamond, gold, ...point(x, z, .096), .054, .081, .054, pitch)
 }
 
 // A signal pennant over the west window. Liv takes the original out
@@ -256,7 +318,8 @@ export function bindCabinRoof(cabin: T.Object3D, geometry: T.BufferGeometry, par
   })
 }
 
-export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: number, display?: WeaponDisplay) {
+export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: number, display?: WeaponDisplay,
+  stations?: ShipsLog['stations']) {
   if (!cabin) return
   repaint.get(cabin)?.(home?.pattern)
   const old = cabin.children.find(child => child.name === fittings)
@@ -264,7 +327,10 @@ export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: n
   const badge = isVoyage(souvenir) ? souvenir + 1 : 0
   const trophy = ranks && display && isManual(display.weapon) ? display : undefined
   const base = ranks ? ranks.oven + 10 * ranks.garden + 100 * ranks.loft + 1000 * ranks.beacon + 10000 * badge : 0
-  const key = trophy ? base + '/' + trophy.weapon + (trophy.gilded ? '/gold' : '/silver') : base
+  const glass = earnedStationGift(stations?.[PHAROS]?.time)
+  const chart = earnedStationGift(stations?.[ARECIBO]?.time)
+  const exterior = base + (glass ? 100000 : 0) + (chart ? 200000 : 0)
+  const key = trophy ? exterior + '/' + trophy.weapon + (trophy.gilded ? '/gold' : '/silver') : exterior
   if (old?.userData.stamp === key) return
   if (old) {
     old.removeFromParent()
@@ -281,11 +347,12 @@ export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: n
   if (ranks.oven) oven(s, light, ranks.oven)
   if (ranks.garden) garden(s, light, ranks.garden)
   if (ranks.loft) loft(s, light, ranks.loft)
-  if (ranks.beacon) beacon(s, light, ranks.beacon)
+  if (ranks.beacon || glass) beacon(s, light, ranks.beacon, glass)
+  if (chart) skyTile(s, light)
   if (badge) pennant(s, badge - 1)
   if (trophy) {
     // Reuse the Cabin's firelight batch only if the house already needs it.
-    const lit = ranks.oven >= 2 || ranks.garden >= 3 || ranks.loft >= 3 || ranks.beacon >= 2
+    const lit = chart || glass || ranks.oven >= 2 || ranks.garden >= 3 || ranks.loft >= 3 || ranks.beacon >= 2
     homeRack(s, lit ? light : s, trophy)
   }
   s.attach(group)

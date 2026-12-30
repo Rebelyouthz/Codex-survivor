@@ -83,10 +83,13 @@ export function shore(index: number, phase: number) {
     if (phase === 2) return marsh(0x4b6664, 0.96, -0.28, 0.44, 0.79)
     return marsh(0x574e7b, 0.74, 0.67, 0.67, 0.94)
   }
+  if (index === 17 && phase === 1) return marsh(0x315e51, 0.58, 0.814, 0.78, 1.24)
   if (index === 3 && phase === 2) return marsh(0x526653, 0.61, -0.79, 1.32, 1.26)
   if (index === 7 && phase !== 3)
     return phase === 1 ? marsh(0x306364, 0.64, -0.77, 0.33, 0.32) : marsh(0x476665, 0.85, -0.53, 0.39, 0.86)
   const { x, y } = afterTargets(index)[phase - 1]
+  if (index === 16 && phase === 1) return bay(0x207e83, 0.95, 0.31, 1.18, 0.86, 0.22, x, y - 5.3, 3.75, 0xffcb69)
+  if (index === 16 && phase === 3) return bay(0x153768, 0.93, -0.37, 1.58, 0.97, 0.12, x, y - 5.9, 0, 0x57ffbd)
   if (index === 2 && phase === 1) return bay(0x1d5158, 0.91, -0.41, 1.32, 1.09, 0.34, x + 2.9, y - 5.06, 0, 0xffa34a)
   if (index === 3 && phase === 3) return bay(0x254375, 0.81, 0.59, 0.96, 0.78, 0.192, x, y - 5.811, 0, 0xffc069)
   if (index === 4 && phase === 1) return bay(0x286961, 0.99, 0.14, 1.56, 0.54, 0.11, x, y - 5.08, 3.98, 0xffb248)

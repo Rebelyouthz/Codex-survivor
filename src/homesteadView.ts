@@ -671,8 +671,7 @@ function showWall(game: Progression, panel: HomePanel, look: () => void, action:
 // and discard a delayed tap if the player already changed rooms or tabs.
 let insideCabin: typeof import('./cabinInterior.ts').cabinInterior | undefined
 
-function paintCabin(home: Homestead, room: Room, panel: HomePanel,
-    shelf?: { mount: HTMLElement; state: Progression['state'] }) {
+function paintCabin(home: Homestead, room: Room, panel: HomePanel, state: Progression['state'], shelf?: HTMLElement) {
   const frame = node('div', 'lh-painting')
   const door = node('button', 'lh-door')
   door.type = 'button'
@@ -680,14 +679,14 @@ function paintCabin(home: Homestead, room: Room, panel: HomePanel,
   const draw = () => {
     const inside = panel.inside && insideCabin
     frame.querySelector(':scope > svg')?.remove()
-    frame.insertAdjacentHTML('afterbegin', (inside || cabin)(home, room))
+    frame.insertAdjacentHTML('afterbegin', inside ? inside(home, room, state.campaign.log?.stations) : cabin(home, room))
     frame.classList.toggle('lh-interior', !!inside)
-    shelf?.mount.querySelector('.folio-link')?.remove()
-    if (inside && shelf && home.active && shelf.state.campaign.cleared.liv) {
+    shelf?.querySelector('.folio-link')?.remove()
+    if (inside && shelf && home.active && state.campaign.cleared.liv) {
       void import('./travelAlbum.ts').then(({ albumLink }) => {
-        if (!frame.isConnected || !panel.inside || shelf.mount.querySelector('.folio-link')) return
-        const book = albumLink(shelf.state)
-        if (book) shelf.mount.prepend(book)
+        if (!frame.isConnected || !panel.inside || shelf.querySelector('.folio-link')) return
+        const book = albumLink(state)
+        if (book) shelf.prepend(book)
       }).catch(() => undefined)
     }
     door.textContent = inside ? 'Outside' : 'Go inside'
@@ -778,7 +777,7 @@ function showPattern(view: HTMLElement, game: Progression, panel: HomePanel, loo
     if (focused) parent?.querySelector<HTMLElement>('.lh-patterns, .lh-pattern-gift')?.focus({ preventScroll: true })
   }
   head.append(back, node('h3', '', 'Cabin patterns'))
-  const picture = paintCabin({ ...home, pattern: selected }, panel.selected ?? home.active ?? 'oven', panel)
+  const picture = paintCabin({ ...home, pattern: selected }, panel.selected ?? home.active ?? 'oven', panel, game.state)
   const palette = node('div', 'lh-swatches')
   palette.setAttribute('role', 'group')
   palette.setAttribute('aria-label', 'Preview a pattern')
@@ -870,7 +869,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
 
   const work = node('div', 'lh-work')
-  const illustration = paintCabin(home, room, panel, { mount: work, state })
+  const illustration = paintCabin(home, room, panel, state, work)
   illustration.addEventListener('click', event => {
     const id = (event.target as SVGElement).dataset.room
     if (id && rooms.includes(id as Room)) select(id as Room)

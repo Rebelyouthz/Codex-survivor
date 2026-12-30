@@ -7,6 +7,8 @@ import { derinkuyu, petra } from './afterworldStone.ts'
 import { surtsey, svalbard } from './afterworldNorth.ts'
 import { gotland, venice } from './afterworldCities.ts'
 import { doggerland } from './afterworldDogger.ts'
+import { pharos } from './afterworldPharos.ts'
+import { arecibo } from './afterworldArecibo.ts'
 import { climate, patina, sow } from './afterworldGround.ts'
 import { journey } from './afterworldRoad.ts'
 import { sectorRoad } from './afterRoutes.ts'
@@ -16,11 +18,12 @@ const sites = [callanish, derinkuyu, surtsey, gotland, venice, petra, svalbard, 
 /** Called only after entering the second or third journey. The existing
  * World owns the ground, light pool, camera cutaway and disposal. */
 function* assemble(index:number, phase:number, radius:number, seed:number, ground?:PlaneGeometry) {
-  if (!sites[index] || !Number.isInteger(phase) || phase<1 || phase>3) throw new RangeError('Outside the convoy routes')
+  const landmark = index === 16 ? pharos : index === 17 ? arecibo : sites[index]
+  if (!landmark || !Number.isInteger(phase) || phase<1 || phase>3) throw new RangeError('Outside the convoy routes')
   const survey = new Survey(index, phase, radius, seed)
-  sites[index](survey)
+  landmark(survey)
   yield
-  journey(survey)
+  if (index < 16) journey(survey)
   if (ground) yield* patina(survey, ground)
   const scene = survey.build()
   yield

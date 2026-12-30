@@ -59,8 +59,14 @@ const surveys = [
   ],
 ] as const
 
+// Separate courses for the two optional fifth maps. Never address a berth
+// or a keepsake slot with one of these numbers.
+const harbour = [[-12,-11], [17,-17], [-6,-23], [19,10], [-21,15]] as const
+const receiver = [[14,11], [-22,-4], [6,-21], [-10,-22], [22,13]] as const
+
 export function afterTargets(index: number) {
-  return surveys[index].map(([x, y]) => ({ x: Number(x), y: Number(y) }))
+  const course = index === 16 ? harbour : index === 17 ? receiver : surveys[index]
+  return course.map(([x, y]) => ({ x: Number(x), y: Number(y) }))
 }
 
 // Shared by the road builder and the two charts. A moving receiver may

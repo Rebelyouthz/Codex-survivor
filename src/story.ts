@@ -1,8 +1,9 @@
+import { PHAROS, stations, stationPrefix, giftAt, type Station } from './farStations.ts'
 import { afterStories } from './afterStory.ts'
 import { crewLessons, crewNames } from './crewLessons.ts'
 import { dishes, madePlate } from './breakfast.ts'
 import { cabinPatterns } from './cabinPatterns.ts'
-import { keepsakes, rescued, voyageIndex } from './voyage.ts'
+import { keepsakes, rescued, stationAccess, voyageIndex } from './voyage.ts'
 import { campaignScene, type Campaign } from './campaign.ts'
 import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
@@ -451,7 +452,9 @@ export function chapterKey(stage: number, beat: 'entry' | 'veil' | 'vault' | 'bo
 }
 /** Called with the log from before settlement. Original chapter victories
  * still lead to their endings. Each rescue stays replayable in the archive. */
-export function victoryScene(before: Campaign, stage: number) {
+export function victoryScene(before: Campaign, stage: number, station?: Station) {
+  if (station !== undefined) return stage === 4 && stationAccess(before, station) &&
+    !before.log?.stations?.[station]?.time ? stationPrefix(station) + 'won' : undefined
   if (before.voyage && voyageIndex(before, stage) !== rescued(before)) return
   return campaignScene(before, chapterKey(stage, 'won'))
 }
@@ -472,6 +475,13 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     const [label, gain] = keepsakes[index]
     result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythical',
       detail: gain + (index === 0 ? ' Packed.' : '') + ' ' + home + ' → Keepsake case.' })
+  }
+  for (const id of stations) {
+    if (before.campaign.log?.stations?.[id]?.time || !after.campaign.log?.stations?.[id]?.time) continue
+    const light = id === PHAROS
+    result.push({ key:'station-' + id, label:giftAt(id), amount:1, rarity:light ? 'Legendary' : 'Mythical',
+      detail:(light ? 'The lamp casts green light across your room.' : 'Nine stars trace a ship on the ceiling.') +
+        ' ' + home + ' → Go inside.' })
   }
   const breakfast = before.homestead.table?.choice
   if (breakfast !== undefined && madePlate(after.homestead, breakfast) && !madePlate(before.homestead, breakfast)) {

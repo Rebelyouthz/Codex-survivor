@@ -1,3 +1,4 @@
+import { stampedStation } from './farStations.ts'
 import { BINDER_NAME, WEAVER_NAME } from './bestiary.ts'
 import { guardSummary, type GuardTrace } from './guardTrace.ts'
 import type { Cue } from './rewards.ts'
@@ -92,10 +93,10 @@ export function recallMarkup(report: RecallReport) {
   // Only settled chapter victories earn a stamp. A failed or offline import
   // leaves the normal compass and never interrupts the XP sequence.
   const earned = report.outcome === 'victory' && destination !== undefined &&
-    Number.isInteger(destination) && destination >= 0 && destination < 12
+    Number.isInteger(destination) && destination >= 0 && (destination < 12 || stampedStation(destination) !== undefined)
   const scene = !earned ? '' : destination < 4
     ? ' data-place="' + (destination + 1) + '"'
-    : ' data-log-plate="' + (destination - 4) + '"'
+    : ' data-log-plate="' + (stampedStation(destination) ?? destination - 4) + '"'
   const stamp = earned
     ? '<i class="return-stamp" data-arrival="' + destination + '"></i>'
     : compassLogo

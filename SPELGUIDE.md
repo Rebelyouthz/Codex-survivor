@@ -19,11 +19,20 @@ A crossing has three signals, two gates and one Keeper. Clear each crossing in o
 - **Pull a line** by holding the handle, following the sight and returning to the winch.
 - On the **lift**, hold the brake, follow the counterweight left and wait for its return stroke. At the **compass**, follow both bearings. Stop moving when the dial reaches north.
 - **Answer the radio** with your feet. Stay close for three calls, then step back three metres for two replies. Both halves wait if you move too soon. The lights mark every beat with sound off.
-- At **5%** health a Keeper offers a timed finisher. After the last one, follow the marker to the white step of Rescue Nine. The combat clock no longer limits that walk.
+- At **5%** health a Keeper offers a timed finisher. On Doggerland, follow the marker to the white step of Rescue Nine. The combat clock no longer limits that walk.
 
 Each of the twelve campaign destinations has a small enamel stamp. Win the chapter to see it on your profile ring at the end of the run and beside the destination on the title screen and in Deploy. The rescue books share a log across heroes. The original chapters track each hero and difficulty separately.
 
 Every first rescue earns a permanent keepsake, a workshop part and an extra relic token on Hard or two on Eclipse. A replay still pays the normal victory rewards. The first compass is packed for you. Open **Cabin → Home → Keepsake case** to choose one keepsake or leave it at home. It works on original campaign maps too. Revisit the radio messages in **Memory Archive**.
+
+### Two lights for the house
+
+If a fifth destination appears at the end of a book, you can sail there or keep following the main story. Each has three sectors, a final Keeper, its own records and a first-clear gift. Losing a duel preserves the secured haul. Losing an expedition never removes an earlier victory.
+
+- **Pharos · The Light Between** opens on Hard after Visby. Carry the mirror from the harbour, set the compass in the court and raise the lighthouse prism. Follow amber, blue and green. A closed shutter pauses progress. Stay in the ring for the next sweep or take a moment to dodge. Defeat the Lenswright and the **sea glass lantern** lights the Cabin ridge.
+- **Arecibo · One Second of Sky** opens on Eclipse after bringing Tove home. Trace the signal into the dish. Stop moving at each of three bearings, then return to the centre and stand still. Defeat the Listener for a **star chart**. Find the outline of Rescue Nine in the lights over the oven.
+
+On the title screen each open route has a name. The small shield with a tick marks a completed crossing. A first victory at either extra station gives you another workshop part and one relic token on Hard or two on Eclipse. The roof and the inside of the Cabin show each new keepsake as soon as the house is complete. These two decorations do not occupy your carried keepsake slot.
 
 ### Lessons at the jetty
 
@@ -97,7 +106,7 @@ Only the dish you take into the campaign makes progress. A victory, an objective
 
 ### Liv’s travel album
 
-After your first victory as Liv and your first furnished room, choose **Cabin → Home → Go inside → Travel album**. Tap a stamp or swipe across the paper to read Liv’s note from each place you have cleared. Your fastest win and most kills can come from different attempts. You can read the album as any hero.
+After your first victory as Liv and your first furnished room, choose **Cabin → Home → Go inside → Travel album**. Tap a stamp or swipe across the paper to read Liv’s note from each place you have cleared. Your fastest win and most kills can come from different attempts. You can read the album as any hero. There are fifteen pages. The Sun Gate at Giza, Pharos and Arecibo each have a place beside the four chapters of their book. A visit to Giza adds a page when you earn the second seal. It has no time trial.
 
 ### Travel plans
 

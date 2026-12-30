@@ -1,3 +1,4 @@
+import { ARECIBO, PHAROS, isStation, type Station } from './farStations.ts'
 import * as T from 'three'
 import type { CombatSim } from './combat.ts'
 import { fitShot, promptHeight, type Mark } from './ringCamera.ts'
@@ -55,7 +56,7 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
   }
   const probe = new WardenFinale(f.stage, f.foe, { x: f.foe.x, y: f.foe.y + f.distance }, f.blow, false, f.afterIndex)
   probe.phase = close ? 3 : 1
-  const end = close ? f.rite.hit * 2 + 44 : f.rite.wind
+  const end = close ? f.rite.hit * 2 + 44 : probe.approach
   for (let i = 0; i <= end; i++) {
     probe.age = i
     const p = probe.pose()
@@ -73,7 +74,7 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
     // Extrema in Liv's local frame, measured from the weapon tracks. Include
     // the overhead wind-up on the ice and the far side of the follow-through.
     if (f.stage !== 2) {
-      const high = f.stage === 3 ? 2.71 : 2
+      const high = f.stage === 3 || isStation(f.afterIndex) ? 2.71 : 2
       const grip = (lateral: number, lift: number, reach: number) =>
         marks.push([dx - lateral * c - reach * sn, y + lift, dz + lateral * sn - reach * c])
       grip(1.55, 1.4, 0)
@@ -95,7 +96,7 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
   // Most of these rigs carry a weapon across their bodies. Look down the
   // open shoulder so neither the second prompt nor contact disappears
   // behind the haft or a raised wing.
-  const profile = f.afterIndex === undefined ? undefined : fixtures[f.afterIndex]
+  const profile = fixtureFor(f.afterIndex)
   const angles = profile
     ? (close ? [profile.close, profile.close * .92] : [profile.wide, profile.wide * .84]).map(a => a + axis)
     : (close ? [1.55, 1.31, 1.79, 1.08] : [1.33, 1.62, 1.04, 0.86]).map((a) => axis + f.rite.side * a)
@@ -214,6 +215,31 @@ const fixtures: readonly Fixture[] = [
   },
 ]
 
+// Fifth charts have no passenger or rescue index. Keep their fittings
+// separate from the eight crossings, including during same-stage replays.
+const stationFixtures: Record<Station, Fixture> = {
+  [PHAROS]: { // Brass, stepped burning glasses. Each one opens onto sea glass.
+    wide: -.87, close: -1.34, count: 6, facets: 16,
+    profile: [[0,-.17,.23],[.086,-.14,.42],[.096,-.13,.91],[.092,-.1,.29],
+      [.15,-.08,.7],[.193,-.04,.22],[.227,-.06,.96],[.239,-.04,.34],
+      [.239,.046,.16],[.218,.08,1],[.181,.061,.14],[.159,.088,.96],
+      [.137,.079,.28],[.126,.106,.76],[.105,.075,.05],[0,.06,.21]],
+    light: [[0,.068],[.106,.084],[.098,.124],[.055,.15],[0,.157]],
+  },
+  [ARECIBO]: { // Parabolic receivers. Only the tips of the feed horns glow.
+    wide: -1.31, close: -1.15, count: 3, facets: 18, flute: .065,
+    profile: [[0,-.16,.19],[.11,-.16,.12],[.123,-.13,.88],[.072,-.1,.29],
+      [.072,-.062,.53],[.18,-.034,.23],[.254,.029,.47],[.31,.102,.94],
+      [.304,.126,.31],[.267,.089,.86],[.185,.033,.41],[.07,-.007,.82],
+      [.019,-.008,.12],[.016,.156,.52],[.043,.184,1],[.04,.211,.23],[0,.212,.12]],
+    light: [[0,.194],[.042,.2],[.042,.225],[0,.251]],
+  },
+}
+
+function fixtureFor(index?: number) {
+  return index === undefined ? undefined : isStation(index) ? stationFixtures[index] : fixtures[index]
+}
+
 function fixtureBody(spec: Fixture) {
   const geo = new T.LatheGeometry(spec.profile.map(([r, h]) => new T.Vector2(r, h)), spec.facets)
   const p = geo.getAttribute('position')
@@ -266,7 +292,7 @@ export class WardenView {
     const { stage, rite, afterIndex } = f
     this.stage = stage
     this.afterIndex = afterIndex
-    this.light.color.set(rite.colour).multiplyScalar(2.2)
+    this.light.color.set(afterIndex === PHAROS ? 0x4dffc3 : rite.colour).multiplyScalar(2.2)
     this.pulse.material.color.set(rite.colour)
     this.jewel.color.set(rite.colour)
     this.jewel.emissive.set(rite.colour).multiplyScalar(afterIndex === undefined ? .24 : .028)
@@ -277,7 +303,7 @@ export class WardenView {
     this.frame.clear()
     this.parts.length = this.batches.length = 0
     // The Ossuary King has a modelled crown and mace. Keep the silhouette clear.
-    const spec = afterIndex === undefined ? undefined : fixtures[afterIndex]
+    const spec = fixtureFor(afterIndex)
     if (stage === 1 && !spec) return
     const count = spec?.count ?? (stage === 2 ? 5 : stage === 3 ? 12 : 4)
     const tip = stage === 2 ? .46 : stage === 3 ? .43 : -.17
@@ -330,6 +356,19 @@ export class WardenView {
           if (route !== undefined) o.rotation.y += (f.rite.side * .68 - o.rotation.y) * turn
           else o.rotation.y = T.MathUtils.lerp((a + this.clock * 0.65) % (2 * Math.PI), Math.PI + 0.32, turn)
         }
+      } else if (route === PHAROS) {
+        const side = i < 3 ? -1 : 1, row = i % 3
+        // Coupled shutters fan apart above the blade. Keep the centre
+        // clear for both Liv's approach and the Lenswright's sword.
+        const tilt = side * (.55 + .44 * (1 - f.prep)) + (row - 1) * .32
+        o.position.set(side * (1.29 + .14 * Math.cos(tilt)), .67 + row * .63 + f.follow * .44, -.62)
+        o.rotation.set(1.35 + (row - 1) * .2, -tilt, -.43 * beat, 'YXZ')
+      } else if (route === ARECIBO) {
+        // Three independent bearings close on the same focus at impact.
+        const angle = a + Math.PI + .24
+        const rise = .5 + .5 * Math.cos(a - beat * Math.PI)
+        o.position.set(Math.sin(angle) * 1.47, .44 + (.34 + .4 * rise) * (1 - f.follow), Math.cos(angle) * 1.47)
+        o.rotation.set(.47 + .59 * beat * .5, angle + Math.PI, 0, 'YXZ')
       } else if (route === 0) {
         const mark = (i + 1) * Math.PI / 5 + .32 * (1 - f.prep)
         o.position.set(Math.sin(mark) * 1.32, .36 + .43 * f.prep + .13 * Math.sin(mark * 2), Math.cos(mark) * 1.32)
@@ -370,7 +409,7 @@ export class WardenView {
       const flight = this.stage === 2 && i === 2 ? dt - 0.19 : dt
       if (flight > 0) {
         const v = 2 + i % 4
-        const base = 0.14
+        const base = route === PHAROS ? .23 : route === ARECIBO ? .28 : 0.14
         const landing = (v + Math.sqrt(v * v + 36 * (o.position.y - base))) / 18
         const air = Math.min(flight, landing)
         const bounce = Math.min(0.18, flight - air)

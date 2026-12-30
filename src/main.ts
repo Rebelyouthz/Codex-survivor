@@ -1,6 +1,7 @@
-import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, souvenirEffect, souvenirName, voyageIndex } from './voyage.ts'
+import { isStation as isFarStation, stationFor, type Station as FarStation } from './farStations.ts'
+import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, stationAccess, souvenirEffect, souvenirName, voyageIndex } from './voyage.ts'
 import { toggleReceiver } from './shipSignal.ts'
-import { sites, voyageSites } from './voyageSites.ts'
+import { crossingAt, voyageSites } from './voyageSites.ts'
 import { travelSlip } from './travelSlip.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
@@ -159,7 +160,7 @@ import {
   type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
-import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild, campaignSwitch, paintArrivals } from './title.ts'
+import { audio, settings, session, paintMission, title, pickChapter, pickOptional, padMenus, bindGame, showBuild, campaignSwitch, paintArrivals } from './title.ts'
 import { crossingReturn, missionRecord } from './missionRecord.ts'
 import { campaignScene, chapterLimit, heroNames } from './campaign.ts'
 import {
@@ -1061,7 +1062,7 @@ function updateMission() {
 function refreshBuildings(): void {
   const state = progression.state
   campBearing.layout(state.buildings, state.hero.level >= artifactGate)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign), rescued(state.campaign), mountedWeapon(state.disciplines))
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign), rescued(state.campaign), mountedWeapon(state.disciplines), state.campaign.log?.stations)
 }
 
 function refreshCamp(): void {
@@ -1285,7 +1286,8 @@ function memoryBook(shelf?: Shelf) {
     shelves.map(book => '<button data-shelf="' + book + '" aria-pressed="' + (book === chosen) + '">' +
       (book === 'original' ? 'Meridian' : bookTitle[book]) + '</button>').join('') + '</nav>' : ''
   const note = chosen === 'original' ? clues + ' of 4 notes · Break the purple Echo Shard in sector two of each map.'
-    : keys.length + ' / 20 recordings · Five memories per crossing.'
+    : keys.length + ' / ' + (rescued(progression.state.campaign) >= (chosen === 'soundings' ? 4 : 8) ? 25 : 20) +
+      ' recordings · Five memories per crossing.'
   showModal(
     'archive',
     '<span class="kicker">MERIDIAN / ANCHOR ARCHIVE</span><h2 id="modal-heading">Memory Archive</h2>' + tabs +
@@ -1825,7 +1827,7 @@ if (import.meta.env.DEV)
     __way: way,
     __settling: () => settling,
     __launch: (endless = false, stage = 1) => {
-      selectedStage = stage
+      selectedStage = pickChapter(stage)
       startRun(endless)
     },
   })
@@ -2207,7 +2209,7 @@ function pathControls(target: HTMLButtonElement) {
       showModal('trail-level', trailChoice(progression, stage))
       return
     }
-    selectedStage = stage
+    selectedStage = pickChapter(stage)
     startRun(false, false, false, true, Number(d.tier ?? 0))
   } else if (d.path === 'claim' && modalKind === 'deploy') showStoneChoice()
   else if (modalKind === 'stone-choice' && (d.path === 'facets' || d.path === 'originals'))
@@ -2282,7 +2284,7 @@ function pathControls(target: HTMLButtonElement) {
 }
 
 let voyageBuilder: typeof import('./afterworld.ts').afterworld | undefined
-const missionFor = (run: CombatSim) => run.afterIndex === undefined ? missions[run.stage - 1] : sites[run.afterIndex]
+const missionFor = (run: CombatSim) => run.afterIndex === undefined ? missions[run.stage - 1] : crossingAt(run.afterIndex)
 function settingFor(run: CombatSim) {
   if (run.afterIndex === undefined) return
   if (!voyageBuilder) throw Error('Missing voyage scenery')
@@ -2291,16 +2293,16 @@ function settingFor(run: CombatSim) {
 
 // The scenery pack should never burden a new game. No provisions, run
 // receipt or save changes until the pack is ready and the trip is current.
-async function prepareVoyage(stage: number) {
+async function prepareVoyage(stage: number, station?: FarStation) {
   const { voyage, hero } = progression.state.campaign
   if (!voyage) return
   const screenAtStart = screen
   showModal('voyage-prepare', '<span class="kicker">' + bookTitle[voyage] +
     '</span><h2 id="modal-heading">Charting the route…</h2><p role="status">Preparing ' +
-    voyageSites(progression.state.campaign)![stage - 1].location + '</p><div class="modal-actions"><button data-action="close">Cancel</button></div>')
+    (station ? crossingAt(station) : voyageSites(progression.state.campaign)![stage - 1]).location + '</p><div class="modal-actions"><button data-action="close">Cancel</button></div>')
   const heading = modalContent.querySelector('#modal-heading')
   const current = () => heading?.isConnected && modalKind === 'voyage-prepare' && screenAtStart === screen &&
-    stage === selectedStage && progression.state.campaign.voyage === voyage && progression.state.campaign.hero === hero
+    stage === selectedStage && title.station === station && progression.state.campaign.voyage === voyage && progression.state.campaign.hero === hero
   try {
     voyageBuilder = (await import('./afterworld.ts')).afterworld
   } catch {
@@ -2315,9 +2317,11 @@ async function prepareVoyage(stage: number) {
 function startRun(endless = false, short = false, perimeter = false, trail = false, trailTier = 0): void {
   const route = !trail && !perimeter && !short && !endless
   if (route && (!Number.isInteger(selectedStage) || selectedStage < 1 || selectedStage > chapterLimit(progression.state.campaign))) return
+  const station = route ? title.station : undefined
+  if (station !== undefined && (selectedStage !== 4 || !stationAccess(progression.state.campaign, station))) return
   if (route && progression.state.campaign.voyage && !voyageBuilder) {
     audio.start()
-    void prepareVoyage(selectedStage)
+    void prepareVoyage(selectedStage, station)
     return
   }
   if (trail && (!progression.pathOpen(selectedStage) || progression.state.paths.pending)) return
@@ -2335,7 +2339,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   showScreen(perimeter ? 'camp' : 'run')
   trial = short
   pendingScenes.length = 0
-  if (route) pendingScenes.push(campaignScene(profile.campaign, chapterKey(selectedStage, 'entry')))
+  if (route) pendingScenes.push(campaignScene(profile.campaign, chapterKey(station ? 5 : selectedStage, 'entry')))
   hudSignature = ''
   tray.reset()
   finds.clear()
@@ -2395,7 +2399,8 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     preparationBlocked: !profile.campaign.voyage && !prepared(profile),
     ringbreaker: route && !trial && selectedStage === 1,
     stage: perimeter || short ? 1 : selectedStage,
-    threat: route ? threatOf(selectedStage) : 0,
+    station,
+    threat: route ? threatOf(selectedStage, station) : 0,
     seed,
     endless,
     duration: trial ? trialDuration : undefined,
@@ -2434,7 +2439,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   // Freeze the personal best this run chases, so the HUD can celebrate passing it.
   const mode = recordMode(sim)
   chase = mode
-    ? { ...(sim.sounding ? pageRecord(profile.campaign, sim.stage) ?? blankPage() : profile.records[mode]) }
+    ? { ...(sim.sounding ? pageRecord(profile.campaign, sim.stage, station) ?? blankPage() : profile.records[mode]) }
     : undefined
   chased = { time: false, score: false }
   element('score').classList.remove('record')
@@ -2629,7 +2634,7 @@ function changePhase(): void {
       : mission.title.toUpperCase()
   element('hud-place').textContent = mission.places[renderedPhase - 1]
   if (!trial && !sim.endless && renderedPhase > 1)
-    pendingScenes.push(campaignScene(progression.state.campaign, chapterKey(sim.stage, renderedPhase === 2 ? 'veil' : 'vault')))
+    pendingScenes.push(campaignScene(progression.state.campaign, chapterKey(isFarStation(sim.afterIndex) ? 5 : sim.stage, renderedPhase === 2 ? 'veil' : 'vault')))
 }
 
 function advancePassage(active: CombatSim, dt: number) {
@@ -2708,7 +2713,7 @@ function campaignBeats(active: CombatSim) {
   )
     return
   if (active.enemies.some((e) => e.active && e.kind === 'boss')) {
-    const key = campaignScene(progression.state.campaign, chapterKey(active.stage, 'boss'))
+    const key = campaignScene(progression.state.campaign, chapterKey(isFarStation(active.afterIndex) ? 5 : active.stage, 'boss'))
     if (!progression.state.memories.includes(key) && !pendingScenes.includes(key)) pendingScenes.push(key)
   }
   while (pendingScenes.length) {
@@ -2853,6 +2858,7 @@ function updateHud(): void {
       sim.guardian?.foe ? 'off' : sim.onBoard ? 'nine' : (objective?.kind ?? 'off'),
       objective ? objective.progress / objective.target : 0,
       sim.sounding?.steppingOut,
+      sim.sounding?.lightAt(sim.tick),
     )
   let kind =
     objective?.kind === 'ore'
@@ -3226,6 +3232,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     return
   }
   sim.collectParcels()
+  const station = isFarStation(sim.afterIndex) ? sim.afterIndex : undefined
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
   if (!sim.perimeter) {
     gauge.checkpoint(gaugeScene())
@@ -3245,7 +3252,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     level,
     depth: sim.depth,
   }
-  const previousBest = sim.sounding ? pageRecord(previousState.campaign, stage) ?? blankPage() : summary && previousState.records[summary.mode]
+  const previousBest = sim.sounding ? pageRecord(previousState.campaign, stage, station) ?? blankPage() : summary && previousState.records[summary.mode]
   const broken = summary && previousBest ? improvedRecords(previousBest, summary, outcome === 'victory') : []
   const kills = sim.kills
   const chain = sim.bestChain
@@ -3375,14 +3382,16 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       const card = deckCard(id)!
       gates.push([id, card.title, card.description + ' From now on it can turn up when you level up.'])
     }
-    const openThreat = availableThreat(stage)
-    const risen = openThreat > crossingThreat(previousState.campaign, stage, previousState.threat[stage - 1])
-    if (risen) threatPick[dialOf(stage)] = undefined
+    const openThreat = availableThreat(stage, station)
+    const risen = openThreat > crossingThreat(previousState.campaign, stage, previousState.threat[stage - 1], station)
+    if (risen) threatPick[dialOf(stage, station)] = undefined
     const saved = rescued(progression.state.campaign)
     if (previousState.campaign.cleared.liv < 4 && progression.state.campaign.cleared.liv === 4)
       gates.push(['voyage-0', 'The Lost Hours · Hard', 'A rescue boat is calling from a missing minute. In Expedition, choose The Lost Hours. All three travellers share the ship’s log.'])
     if (rescued(previousState.campaign) < saved) {
       if (saved === 1) gates.push(['voyage-0', 'Keepsakes', 'Your compass is packed. Bring one keepsake on a campaign. Change it in the Cabin under Home.'])
+      if (saved === 4) gates.push(['approach-16', '05 · Pharos', 'An optional chart is waiting at the end of The Lost Hours. Help Eilidh relight the harbour.'])
+      if (saved === 8) gates.push(['approach-17', '05 · Arecibo', 'An extra second remains on the clock at the end of Nine Lives. Track it to the old observatory.'])
       if (saved === 4) gates.push(['voyage-4', 'Nine Lives · Eclipse', 'The rescue signal has crossed the flood line. Choose Nine Lives in Expedition for the last four crossings.'])
       if (saved === 8) gates.push([
         'voyage-7', 'Everyone accounted for',
@@ -3422,12 +3431,12 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     )
     const sketch = newSketch(previousState.studies, progression.state.studies)
     const win = journey && finalOutcome === 'victory'
-    const homecoming = win ? crossingReturn(previousState.campaign, progression.state.campaign, stage) : undefined
+    const homecoming = win ? crossingReturn(previousState.campaign, progression.state.campaign, stage, station) : undefined
     const report: RecallReport = {
       outcome: finalOutcome,
       title,
       place,
-      destination: win ? missionRecord(progression.state, stage).stamp : undefined,
+      destination: win ? missionRecord(progression.state, stage, station).stamp : undefined,
       line:
         (homecoming ?? recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills, ringHit)) +
         (move ? ' ' + describeAttack(move).tell : ''),
@@ -3533,7 +3542,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       }
     })
   }
-  const resolution = journey && finalOutcome === 'victory' && victoryScene(previousState.campaign, stage)
+  const resolution = journey && finalOutcome === 'victory' && victoryScene(previousState.campaign, stage, station)
   if (resolution)
     playScene(resolution, () => {
       if (stage === 3 && !previousState.campaign.voyage && previousState.campaign.hero === 'liv') showEnding(showLoot)
@@ -4195,30 +4204,30 @@ function endlessCard(): string {
 
 /** The threat each map is fought at next: the highest one open, until the player picks another. */
 const threatPick: (number | undefined)[] = []
-const dialOf = (stage: number) => {
-  const index = voyageIndex(progression.state.campaign, stage)
+const dialOf = (stage: number, station?: FarStation) => {
+  const index = voyageIndex(progression.state.campaign, stage, station)
   return index === undefined ? stage - 1 : missions.length + index
 }
-const availableThreat = (stage: number) =>
-  crossingThreat(progression.state.campaign, stage, progression.state.threat[stage - 1] ?? 0)
-const threatOf = (stage: number) => {
-  const open = availableThreat(stage)
-  return Math.min(threatPick[dialOf(stage)] ?? open, open)
+const availableThreat = (stage: number, station?: FarStation) =>
+  crossingThreat(progression.state.campaign, stage, progression.state.threat[stage - 1] ?? 0, station)
+const threatOf = (stage: number, station?: FarStation) => {
+  const open = availableThreat(stage, station)
+  return Math.min(threatPick[dialOf(stage, station)] ?? open, open)
 }
 
-function threatRow(stage: number): string {
-  const open = availableThreat(stage)
+function threatRow(stage: number, station?: FarStation): string {
+  const open = availableThreat(stage, station)
   if (!open) return ''
-  const level = threatOf(stage)
+  const level = threatOf(stage, station)
   const step = (by: number, label: string, sign: string) =>
     '<button class="threat-step" data-threat="' +
     by +
     '" data-threat-stage="' +
-    stage +
+    stage + (station ? '" data-threat-station="' + station : '') +
     '" aria-label="' +
     label +
     ' threat, ' +
-    (voyageSites(progression.state.campaign) ?? missions)[stage - 1].title +
+    (station ? crossingAt(station) : (voyageSites(progression.state.campaign) ?? missions)[stage - 1]).title +
     '"' +
     (level + by < 0 || level + by > open ? ' disabled' : '') +
     '>' +
@@ -4244,10 +4253,13 @@ function threatRow(stage: number): string {
 function stepThreat(button: HTMLButtonElement): void {
   const stage = Number(button.dataset.threatStage)
   const by = Number(button.dataset.threat)
-  threatPick[dialOf(stage)] = Math.max(0, threatOf(stage) + by)
+  const id = Number(button.dataset.threatStation)
+  const station = stationAccess(progression.state.campaign, id) ? id : undefined
+  if (button.dataset.threatStation && !station) return
+  threatPick[dialOf(stage, station)] = Math.max(0, threatOf(stage, station) + by)
   const row = button.closest('.threat-row')!
   const fresh = document.createElement('div')
-  fresh.innerHTML = threatRow(stage)
+  fresh.innerHTML = threatRow(stage, station)
   const next = fresh.firstElementChild!
   // Only the words and the bounds change, so the thumb and the focus stay on the same button.
   row.setAttribute('style', next.getAttribute('style')!)
@@ -4322,31 +4334,35 @@ function showProvisions(): void {
 
 function titleRunSelector(): void {
   const campaign = progression.state.campaign
+  const extra = stationFor(campaign.voyage)
+  const extension = stationAccess(campaign, extra) ? extra : undefined
+  const book = voyageSites(campaign)
   const list =
-    (voyageSites(campaign) ?? missions)
+    (book && extension ? [...book, crossingAt(extension)] : book ?? missions)
       .map((mission, index) => {
-        const locked = index + 1 > chapterLimit(campaign)
-        const { stamp, status } = missionRecord(progression.state, index + 1)
+        const station = index === 4 ? extension : undefined
+        const stage = station ? 4 : index + 1
+        const locked = stage > chapterLimit(campaign)
+        const { stamp, status } = missionRecord(progression.state, stage, station)
         return (
           '<div class="mission"><button class="upgrade-card" data-place="' +
           (index + 1) +
-          '" data-deploy-stage="' +
-          (index + 1) +
+          (station ? '" data-deploy-station="' + station : '" data-deploy-stage="' + stage) +
           '" ' +
-          (campaign.voyage ? 'data-log-plate="' + (locked ? '' : voyageIndex(campaign, index + 1)) + '" ' : '') +
+          (campaign.voyage ? 'data-log-plate="' + (locked ? '' : voyageIndex(campaign, stage, station)) + '" ' : '') +
           (locked ? 'disabled' : '') +
           '><small' + (stamp === undefined ? '' : ' data-arrival="' + stamp + '"') + '>' + status +
-          '</small><strong>' +
+          '</small><strong>' + (station ? '05 · ' : '') +
           (locked && campaign.voyage ? 'Crossing ' + (index + 1) : mission.title) +
           '</strong><span>' +
           (locked && campaign.voyage ? 'Finish crossing ' + index : mission.location) +
           '</span></button>' +
-          (locked ? '' : threatRow(index + 1)) +
+          (locked ? '' : threatRow(stage, station)) +
           '</div>'
         )
       })
       .join('') +
-    (!campaign.voyage && progression.gizaUnlocked?'<div class="mission"><button class="upgrade-card" data-action="pyramid"><small>05 · GIZA</small><strong>The Sun Gate</strong><span>Follow the last transmission into the buried vault.</span></button></div>':'') +
+    (!campaign.voyage && progression.gizaUnlocked?'<div class="mission"><button class="upgrade-card" data-action="pyramid"><small'+(progression.atlasOpen?' data-arrival="12"':'')+'>05 · GIZA</small><strong>The Sun Gate</strong><span>Follow the last transmission into the buried vault.</span></button></div>':'') +
     '<div class="mission">' +
     endlessCard() +
     '</div>'
@@ -4369,7 +4385,7 @@ function titleRunSelector(): void {
   paintArrivals(modalContent)
   showProvisions()
   campaignSwitch(modalContent.querySelector<HTMLElement>('[data-campaign]')!, progression, stage => {
-    selectedStage = stage
+    selectedStage = pickChapter(stage)
     titleRunSelector()
   })
   narrator.once(narration.deploy)
@@ -4504,8 +4520,15 @@ document.addEventListener('click', async (event) => {
     }
     return
   }
+  if (target.dataset.stationMap) {
+    if (screen === 'menu' && pickOptional(progression, Number(target.dataset.stationMap))) {
+      selectedStage = title.stage
+      updateMission()
+    }
+    return
+  }
   if (target.dataset.stage) {
-    selectedStage = Number(target.dataset.stage)
+    selectedStage = pickChapter(Number(target.dataset.stage))
     updateMission()
     return
   }
@@ -4547,8 +4570,15 @@ document.addEventListener('click', async (event) => {
     showProvisions()
     return
   }
+  if (target.dataset.deployStation) {
+    if (modalKind === 'deploy' && pickOptional(progression, Number(target.dataset.deployStation))) {
+      selectedStage = title.stage
+      startRun()
+    }
+    return
+  }
   if (target.dataset.deployStage) {
-    selectedStage = Number(target.dataset.deployStage)
+    selectedStage = pickChapter(Number(target.dataset.deployStage))
     startRun()
     return
   }
@@ -4738,7 +4768,7 @@ document.addEventListener('click', async (event) => {
       leaveStation()
       break
     case 'prologue':
-      selectedStage = 1
+      selectedStage = pickChapter(1)
       enterIntro()
       break
     case 'start':

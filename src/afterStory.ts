@@ -1,6 +1,7 @@
-import { afterWardens } from './afterWardens.ts'
+import { PHAROS, ARECIBO, stations, isStation, type Station } from './farStations.ts'
+import { afterWarden } from './afterWardens.ts'
 import type { Scene } from './story.ts'
-import { sites } from './voyageSites.ts'
+import { crossingAt } from './voyageSites.ts'
 import { voyagePrefix } from './voyage.ts'
 
 type Talk = Scene['lines']
@@ -190,10 +191,60 @@ const log: Log[] = [
     farewell: 'Go home for breakfast',
   },
 ]
+
+// No side route presupposes that the other one has been visited. Eilidh
+// and her son are home before the first. Tove is home before the second.
+const letters: Record<Station, Log> = {
+  [PHAROS]: {
+    arrival: [
+      sera('Eilidh mended my coat this morning. I found a bit of green glass sewn inside the cuff. She said to keep it near a window.'),
+      inez('Alexandria harbour. I can see the old lighthouse through the new breakwater. Haul the mirror in from the quay before the two tides cross.'),
+    ],
+    below: [
+      liv('There’s a child’s height marked on every column. Cem, aged four. Cem, aged five. The last mark comes up to my shoulder.'),
+      sera('While he was missing, she came here every birthday and guessed how tall he’d be. Turn that brass dial. Let’s see where she was looking.'),
+    ],
+    last: [
+      inez('The extra bearing goes straight through our house. Raise the mirror. Catch the amber light, then blue, then green. The shutter opens on its own.'),
+      liv('I held a lamp to my window for you once, Sera. Stood on a chair so you could see it over the fence.'),
+    ],
+    warning: sera('I saw it from the bus. Mum, get out of the glare. There’s a shadow between those two beams. Move with it.'),
+    home: [
+      liv('We put the green glass in the lamp. Cem stands against the doorpost. Eilidh sets a ruler on his head and makes one short line in pencil.'),
+      sera('She guessed wrong by half an inch. We can hear the two of them laughing from all the way down by the water.'),
+    ],
+    name: 'Pharos',
+    farewell: 'Light the green lantern',
+  },
+  [ARECIBO]: {
+    arrival: [
+      inez('The telescope at Arecibo collapsed years ago. There it is, cable by cable, in the rain. We’ve stepped into a second that survived it.'),
+      sera('Listen up on the ridge. Each time the bird falls silent, I hear our kettle whistling in the dish.'),
+    ],
+    below: [
+      inez('They sent a picture in bits towards a cluster of stars in 1974. An answer would take thousands of years. This signal is coming from right under our feet.'),
+      liv('The catwalk keeps bouncing under the same raindrop. Take the brake. Give the weight enough cable to reach the other side.'),
+    ],
+    last: [
+      sera('Three receivers around the dish. Stop at each one. Bring their readings to the centre and hold still while I put the picture together.'),
+      liv('I can see the roof. I can see us outside it. One of us has a hand on a switch.'),
+    ],
+    warning: inez('The Listener is feeding the picture back into the same second. Count the year in the pulses. Move between bursts and cut the loop.'),
+    home: [
+      sera('It was Tove at the switch. She turned on the porch light. One second later nine of us walked in, and Arecibo let the rain fall.'),
+      liv('Cem has traced the lights on the ceiling. Eight stars and a space. I ask him where the ninth one is.'),
+      inez('He points to the lamp in your hand.'),
+    ],
+    name: 'Arecibo',
+    farewell: 'Hang the star chart',
+  },
+}
+
 export function afterStories() {
   const chapters: Record<string, Scene> = {}
-  for (const [i, entry] of log.entries()) {
-    const site = sites[i], keeper = afterWardens[i]
+  for (const i of [...log.keys(), ...stations]) {
+    const entry = isStation(i) ? letters[i] : log[i]
+    const site = crossingAt(i), keeper = afterWarden(i)!
     const key = voyagePrefix(i)
     const scene = (beat: string, title: string, action: string, lines: Talk) => {
       chapters[key + beat] = { title, picture: 0, vista: i, action, lines }
@@ -204,7 +255,8 @@ export function afterStories() {
     scene('vault', sector(2), site.signals[2][0], entry.last)
     scene('boss', keeper.name.toUpperCase() + ' / The watch recording', 'Face the keeper',
       [liv('The tape starts again. “' + keeper.intro + '”'), entry.warning])
-    scene('won', 'RESCUE ' + (i + 1) + ' / ' + entry.name, entry.farewell, entry.home)
+    const title = isStation(i) ? 'HOME LIGHTS' : 'RESCUE ' + (i + 1)
+    scene('won', title + ' / ' + entry.name, entry.farewell, entry.home)
   }
   return chapters
 }

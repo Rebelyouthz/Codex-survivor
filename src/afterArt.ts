@@ -1,5 +1,6 @@
 // Liv's souvenirs. Like the rest of the pack, each is a standalone 64-unit
 // fragment, readable both on the small map and on a chest's glass plaque.
+import { shipLamps } from './farStations.ts'
 import { disc, group, paint as p, pair, radial } from './rewardPieces.ts'
 
 const ink = '142232'
@@ -144,3 +145,45 @@ export const afterArt = {
   'voyage-6': seed,
   'voyage-7': buoy,
 }
+
+// Pharos. The same green heart and brass cradle as the mirror in the cabin.
+const seaGlass =
+  p('17817d','M0 19L38 33 64 49 53 46 34 36 8 27ZM0 47L12 39 30 32 64 17 58 24 33 35Z') +
+  p('a0ffcf','M0 19L24 28 8 24ZM37 30L64 17 58 22ZM44 39L63 48 49 43ZM1 46L17 39 14 38Z') +
+  stroke(brass,5,'M25 14Q20 3 32 3T39 14') + stroke(sun,2,'M24 13Q21 3 32 2Q40 2 40 10') +
+  p(ink,'M24 10H40L43 14 56 22 52 49 32 63 12 49 8 22 21 14Z') +
+  p(brass,'M24 11H40V15L54 22 50 48 32 61 14 48 10 22 24 15Z') +
+  p(gold,'M24 11H40V15L54 22 32 18 13 25 17 46 32 55 50 47 32 60 14 48 10 22 24 15Z') +
+  p(sun,'M10 22L26 14 34 14 12 25 14 38ZM15 48L32 57V60ZM24 11H37L28 13H24Z') +
+  p('073d49','M14 24 32 15 50 24 48 46 32 56 16 46Z') +
+  p('01997f','M16 25 32 17 48 25 46 45 32 54 18 45Z') +
+  p('3efac7','M16 25 32 17 48 25 39 36 32 54 25 36Z') +
+  p('8affde','M16 25 32 17 21 37ZM32 54L39 36 46 29 43 43Z') +
+  p('00715f','M32 54L18 45 25 36ZM39 36L46 44 33 54Z') +
+  p('e3fff2','M16 25L31 18 23 25 18 33ZM48 26L45 40 42 36Z') +
+  p(sun,'M13 24H51V26H13ZM15 45L32 55 49 45 48 48 32 57 16 47Z') +
+  p('fffed0','M32 20 35 32 45 35 35 38 32 49 29 38 19 35 29 32Z') +
+  sparkle(48,22,.86)
+
+// Arecibo. The nine points come straight from the cabin constellation.
+const chart =
+  p('4b2932','M5 6H58L62 14 58 18V47L61 51 59 58H5L2 52 6 47V17L2 14Z') +
+  p(gold,'M6 9H58V54H6Z') +
+  p('171834','M8 9H56V54H8Z') +
+  p('363264','M8 15H56V31Q41 44 9 44Z') +
+  p('524591','M10 15H36L9 35ZM10 40L42 15H48L10 44Z') +
+  stroke('7775bb',.85,'M9 29Q31 3 55 28M15 14Q28 48 55 39M9 20Q25 37 53 18') +
+  p(brass,'M2 7 6 4H59L62 8 61 14 57 16H7L3 13ZM2 51 7 48H57L62 51V57L57 60H6L2 57Z') +
+  pair(p(gold,'M2 7 6 4H12V13H2ZM2 51 7 48H12V57H2Z') +
+    p(sun,'M2 7 6 4 9 5 5 8H12L3 10ZM2 51 7 48H12L6 52H12L4 54Z')) +
+  p('ebb162','M11 5H53V13H11ZM11 49H53V57H11Z') +
+  p('ffebb0','M11 5H53V10L11 8ZM11 49H53V53L11 52Z') +
+  p(brass,'M11 4H16V14H11ZM48 4H53V14H48ZM11 49H16V58H11ZM48 49H53V58H48Z') +
+  p(gold,'M12 5H15V8H12ZM49 5H52V8H49ZM12 50H15V53H12ZM49 50H52V53H49Z') +
+  group('translate(-63.48 7) scale(.44 .84)',
+    p('2f89bb','M170 26 185 44H242L264 26 239 31H193ZM193 31 200 19H233L239 31Z') +
+    stroke('9efaff',3,'M170 26 185 44H242L264 26 239 31H193ZM193 31 200 19H233L239 31M214 31V14L226 16') +
+    shipLamps.map(([x, y]) => group('translate(' + x + ' ' + y + ')',
+      p('f99b29','M-6-2 0-4 6-2V2L0 4-6 2Z') + p(white,'M0-5 2-1 9 0 2 1 0 5-2 1-9 0-2-1Z'))).join(''))
+
+export const stationGifts = { 'station-16': seaGlass, 'station-17': chart }

@@ -168,7 +168,14 @@
   .folio-paper.backwards { --lift:-7px }
   @keyframes folio-turn { from { opacity:.67; transform:translateX(var(--lift,7px)) } }
 }
-@media (max-width:355px), (max-height:640px) {
+/* A third row collects the five destinations in each book. Keep a
+   44px touch target even when the last three expeditions have arrived. */
+.travel-folio.folio-full {
+  container:album / inline-size;
+  --seal:clamp(44px,min(7.5dvh,calc((100vw - 64px)/5)),62px);
+}
+.folio-full > footer { max-width:calc(5 * var(--seal) + 12px); margin-inline:auto }
+@media (max-width:355px), (max-height:700px) {
   .travel-folio { padding-inline:5px; font-size:13px }
   .travel-folio > header { padding:5px 3px }
   .travel-folio h2 { font-size:23px }
@@ -184,10 +191,24 @@
   .folio-letter dd { font-size:20px }
   .travel-folio > footer { padding-block:10px 8px }
 }
+@media (orientation:portrait) and (max-height:700px) {
+  .folio-full .folio-photo div { max-height:18dvh }
+}
 @media (orientation:landscape) and (min-width:550px), (min-width:860px) {
   .travel-folio {
     width:min(960px,calc(100vw - 12px));
     --seal:clamp(44px,calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 64px)/12),64px);
+  }
+  .travel-folio.folio-full {
+    --seal:clamp(44px,calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 78px)/15),58px);
+  }
+  .folio-full > footer { max-width:none }
+  @container album (max-width:704px) {
+    .folio-full > footer { --seal:44px; max-width:375px; padding-block:6px 5px }
+    .folio-full .folio-leaf figure, .folio-full .folio-letter { padding:6px }
+    .folio-full .folio-photo div { max-height:min(28dvh,calc(100dvh - 245px - env(safe-area-inset-bottom))) }
+    .folio-full .folio-ink { font-size:16px; line-height:1.22 }
+    .folio-full .folio-letter dl { margin-top:4px; padding-top:4px }
   }
   .folio-leaf {
     display:grid;

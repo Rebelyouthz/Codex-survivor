@@ -49,8 +49,13 @@ const watches = [
   [watch(net, 'hollow', 6, 2), watch(returnSweep, 'hollow', 7, 1), watch(starboard, 'hollow', 5, 5)],
 ]
 
+// The harbour watch closes from both quays. The last line spreads at the
+// lighthouse. In the crater the two files leave a gap below the receiver.
+const harbour = [watch(door,'hollow',4,6), watch(port,'hollow',6,3), watch(line,'hollow',5,4)]
+const dish = [watch(column,'hollow',2,3), watch(starboard,'hollow',6,2), watch(door,'hollow',4,5)]
+
 export function voyageWatch(index: number, phase: number) {
-  return watches[index][phase - 1]
+  return (index === 16 ? harbour : index === 17 ? dish : watches[index])[phase - 1]
 }
 
 /** Plain slots only. A dedicated native, champion or runner keeps its own equipment. */
