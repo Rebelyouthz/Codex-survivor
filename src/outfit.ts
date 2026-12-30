@@ -72,10 +72,12 @@ export function outfitStats(worn: Outfit) {
   return { ...total, sets, kestrel: sets.Kestrel, bastion: sets.Bastion }
 }
 export function gearGuide(kind: WearKind, rarity: Item['rarity'] = 'Common') {
-  const slot = ITEMS[kind].slot
-  const profile = outfitStats({ [slot]: { kind, id: 'preview', rarity, level: 1, tier: 1, mods: {} } })
+  return wornGuide({ kind, id: 'preview', rarity, level: 1, tier: 1, mods: {} })
+}
+export function wornGuide(item: Item) {
+  const profile = pieceStats(item)
   return (
-    stitches[kind] +
+    family(item) +
     ' · ' +
     STATS.filter((key) => profile[key])
       .map((key) => '+' + written(key, profile[key]) + ' ' + statName[key])

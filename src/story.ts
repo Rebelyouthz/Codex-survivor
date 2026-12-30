@@ -9,13 +9,17 @@ import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
 import { etchEffect } from './etching.ts'
 import { campaignStories } from './campaignStories.ts'
-import { PETS } from './pets.ts'
+import { PETS, TRAITS } from './pets.ts'
+import { findGuide } from './itemGuide.ts'
+import { cuts } from './choke.ts'
+import { patterns } from './patterns.ts'
+import { gemGrade, gemKind, gems } from './paths.ts'
 import { ammoPaths, phases, type Round } from './workshop.ts'
 import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
-import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
+import { BUILDINGS, EQUIPMENT_SLOTS, IMPLANTS, ITEMS, RARITIES, SKILLS, type Item, type Pet, type ProgressionState, type Resource } from './progression.ts'
 import { deckCard, STARTER_CARDS } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
@@ -516,7 +520,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
-  const earned: string[] = [], practising: string[] = []
+  const earned: { progress: string; gain: number }[] = [], practising: string[] = []
   let points = 0, marks = 0
   for (const id of schoolIds) {
     const seal = after.disciplines.weapons[id]?.seal
@@ -536,14 +540,17 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     points += gain
     marks += now - old
     const progress = fusionNames[id] + ' ' + (thresholds[rank] ? now + '/' + thresholds[rank] : 'practice complete')
-    if (gain) earned.push(progress + ' (+' + gain + (gain === 1 ? ' point)' : ' points)'))
+    if (gain) earned.push({ progress, gain })
     else practising.push(progress)
   }
   if (marks) result.push({
     key: 'school-point', amount: points || marks, rarity: points ? 'Rare' : 'Common',
     label: points ? (points === 1 ? 'Mastery point' : 'Mastery points') : (marks === 1 ? 'Practice mark' : 'Practice marks'),
     detail: (after.buildings.forge < BUILDINGS.forge.phases.length ? 'Build Forge' : 'Forge') +
-      ' → Mastery · ' + earned.concat(practising).join(' · '),
+      ' → Mastery · ' + earned.map(({ progress, gain }) =>
+        gain > 1 && earned.length === 1 && !practising.length
+          ? progress : progress + ' (+' + gain + (gain === 1 ? ' point)' : ' points)'),
+      ).concat(practising).join(' · '),
   })
   const evenings = after.homestead.nights - before.homestead.nights
   if (evenings > 0) result.push({
@@ -630,19 +637,69 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   for (const id of after.hero.skills)
     if (!before.hero.skills.includes(id))
       result.push({ key: id, label: SKILLS[id].label, amount: 1, rarity: 'Epic', detail: SKILLS[id].desc })
+  // Keep the first occurrence in place. Only physical copies can stack,
+  // with the serial omitted and every property of the saved find retained.
+  // Ordinary drops have no parts. Index the packed items lazily when a
+  // fitted weapon or a rune actually needs the lookup.
+  let parts: Map<string, Item> | undefined
+  function attachment(id: string) {
+    parts ??= new Map(after.inventory.items.map(item => [item.id, item]))
+    return parts.get(id)
+  }
+  const copies = new Map<string, Reward>()
+  const find = (drop: Item | Pet, row: Reward) => {
+    const { id, ...spec } = drop
+    const key = JSON.stringify(spec)
+    const previous = copies.get(key)
+    if (previous) {
+      previous.amount++
+      previous.stacked = true
+    } else {
+      if ('species' in drop) {
+        row.section = 'Pets'
+        const { strike } = PETS[drop.species]
+        row.guide = strike.name + ' · ' + strike.text + (drop.stage === 'egg' ? ' Hatch for 1 essence.' : '')
+      } else {
+        const { slot } = ITEMS[drop.kind]
+        const gear = EQUIPMENT_SLOTS.some(s => s === slot)
+        row.section = gear ? 'Gear' : 'Mods'
+        row.guide = slot.charAt(0).toUpperCase() + slot.slice(1) + ' · ' + findGuide(drop)
+      }
+      copies.set(key, row)
+      result.push(row)
+    }
+  }
   const previousItems = new Map(before.inventory.items.map(i => [i.id, i]))
   for (const item of after.inventory.items) {
     const old = previousItems.get(item.id)
-    if (!old || item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)
+    if (!old) {
+      const row: Reward = { key: item.kind, label: ITEMS[item.kind].label + ' · Level ' + item.level, amount: 1, rarity: item.rarity }
+      if (item.tier > 1) row.stamp = 'Tier ' + item.tier
+      const extra: string[] = item.protected ? ['Protected'] : []
+      for (const id of [...Object.values(item.mods), item.runeId]) {
+        if (!id) continue
+        const part = attachment(id)
+        if (part) extra.push(part.rarity + ' ' + ITEMS[part.kind].label + ' Lv ' + part.level + (part.tier > 1 ? ' · Tier ' + part.tier : ''))
+      }
+      if (item.choke) extra.push(cuts[item.choke].name)
+      if (item.patterns) for (const p of patterns) if (item.patterns[p.slot]) extra.push(p.name)
+      for (const stone of [item.socket, item.second]) {
+        if (stone === null) extra.push('Empty socket')
+        else if (stone !== undefined) extra.push(RARITIES[gemGrade(stone)] + ' ' + gems[gemKind(stone)])
+      }
+      if (extra.length) row.detail = extra.join(' · ')
+      find(item, row)
+      continue
+    }
+    if (item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)
       add(item.kind, ITEMS[item.kind].label + ' · Level ' + item.level, 1, item.rarity)
     // Parts and runes fitted to gear show what they went into.
-    if (!old) continue
     const fitted = [
       ...Object.entries(item.mods).filter(([slot, id]) => old.mods[slot as keyof typeof old.mods] !== id),
       ...(item.runeId && item.runeId !== old.runeId ? [['rune', item.runeId]] : []),
     ]
     for (const [, id] of fitted) {
-      const part = after.inventory.items.find((entry) => entry.id === id)
+      const part = attachment(id)
       if (part)
         result.push({
           key: part.kind,
@@ -663,12 +720,13 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       })
   for (const pet of after.pets)
     if (!before.pets.some((p) => p.id === pet.id))
-      add(
-        (pet.stage === 'egg' ? 'egg-' : '') + pet.species,
-        PETS[pet.species].name + (pet.stage === 'egg' ? ' egg' : ''),
-        1,
-        pet.rarity,
-      )
+      find(pet, {
+        key: (pet.stage === 'egg' ? 'egg-' : '') + pet.species,
+        label: PETS[pet.species].name + (pet.stage === 'egg' ? ' egg' : ''),
+        amount: 1,
+        rarity: pet.rarity,
+        stamp: pet.traits.map(t => TRAITS[t].name).join(' · '),
+      })
   for (const r of after.research)
     if (!before.research.some((s) => s.id === r.id))
       add(r.id, r.id === 'rift' ? 'Gravity Well' : 'North Star', 1, r.rarity)

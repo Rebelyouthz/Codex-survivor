@@ -189,6 +189,54 @@
 .loot-count::after {
   transform: scaleX(-1);
 }
+/* Keep the return action pinned when one category has just a single find. */
+.loot-frame:has(.loot-index) { height: min(100%, 980px) }
+.loot-index {
+  grid-area: cards;
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.loot-index .loot-grid { grid-area: auto }
+.loot-index li[hidden] { display: none }
+.loot-index [role='group'] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding-inline: 3px;
+}
+.loot-index button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px 1px;
+  border: 1px solid #49635d;
+  border-radius: 4px 4px 1px 1px;
+  font: 600 15px/1 var(--display);
+  color: #efebd8;
+  background: linear-gradient(#1b3533, #112325);
+  touch-action: manipulation;
+}
+.loot-index button span {
+  color: #b6d6cc;
+  font: 600 11px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.loot-index button[aria-pressed='true'] {
+  border-color: #efcc84;
+  color: #fff1bd;
+  background: linear-gradient(#614b2a, #342c20);
+  box-shadow: inset 0 -2px #eecd82;
+}
+.loot-index button[aria-pressed='true'] span { color: #ffda84 }
+@media (min-width: 700px) {
+  .loot-index button { grid-auto-flow: column; justify-content: center; align-items: center; gap: 6px }
+}
 .loot-grid {
   grid-area: cards;
   display: flex;
@@ -345,7 +393,7 @@
   animation: none;
   opacity: 1;
 }
-.loot-frame button {
+.loot-frame > button {
   grid-area: action;
   justify-self: center;
   width: min(95%, 290px);
@@ -364,11 +412,11 @@
     filter 0.16s,
     transform 0.16s;
 }
-.loot-frame button svg {
+.loot-frame > button svg {
   width: 20px;
   height: 20px;
 }
-.is-complete .loot-frame button {
+.is-complete .loot-frame > button {
   color: #342213;
   background: linear-gradient(115deg, #efb965, #ffe5a0 37%, #ffdc89 60%, #edb45b);
   border-color: #fff2b7;
@@ -376,10 +424,10 @@
     inset 0 0 0 2px #b1753366,
     0 4px 16px #f4b24f22;
 }
-.loot-frame button:hover {
+.loot-frame > button:hover {
   filter: brightness(1.13);
 }
-.loot-frame button:active {
+.loot-frame > button:active {
   transform: scale(0.96);
 }
 .loot-frame :focus-visible {
@@ -565,7 +613,7 @@
     font-size: 10px;
     gap: 5px;
   }
-  .loot-frame button {
+  .loot-frame > button {
     min-height: 44px;
     font-size: 14px;
     gap: 6px;

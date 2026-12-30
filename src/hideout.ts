@@ -3,7 +3,8 @@ import { canFurnish } from './homestead.ts'
 import { unspentTraining } from './discipline.ts'
 import { masteryView, type WorkBook } from './disciplineView.ts'
 import { isArchery, arrowName } from './fieldWeapons.ts'
-import { modelIds, traits, partModel, MAKERS, type ModelId } from './makers.ts'
+import { partModel, MAKERS } from './makers.ts'
+import { ITEM_GUIDE } from './itemGuide.ts'
 import { paintPortrait } from './cardPortrait.ts'
 import { partTrialView } from './partTrialView.ts'
 import { trial } from './stationTrials.ts'
@@ -58,7 +59,7 @@ import {
 import { fittedGems, gemLabel } from './paths.ts'
 import { utcDay } from './coffer.ts'
 import { mountHome } from './mount.ts'
-import { gem, gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
+import { gem, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
 import { ATTRIBUTE_LABELS, renderAttributes, type Raised } from './attributes.ts'
 import { renderChests, type ChestDesk } from './chests.ts'
 import { renderDeck, type DeckDesk } from './deck.ts'
@@ -237,42 +238,6 @@ const RARITY_LABELS = {
   Relic: 'Relic',
   Mythical: 'Mythical',
 }
-const ITEM_GUIDE: Record<ItemKind, string> = {
-  longbow:'Three arrows per draw · choose arrowheads',
-  crossbow:'Pierces two extra targets · choose bolt heads',
-  revolver:'Six chambers · last round +35% damage',
-  blunderbuss:'Ten pellets · close quarters',
-  chakram:'Wide spinning blade · cuts three bodies',
-  railgun:'High velocity · pierces three extra targets',
-  repeater:'Tight pair · one round per volley',
-  katana: 'Melee · quick sweeps',
-  pistol: 'Fast single shots',
-  smg: 'Rapid bursts · electric special',
-  shotgun: 'Wide spread at close range',
-  machinegun: 'High rate of fire · spiral of flame',
-  rifle: 'High damage at range',
-  launcher: 'Area damage',
-  prism: 'piercing light ray',
-  frost: 'Three splitting ice shards',
-  sun: 'A returning disc',
-  storm: 'Lightning arcs between targets',
-  ...(Object.fromEntries(keys(stitches).map((kind) => [kind, gearGuide(kind)])) as Record<
-    keyof typeof stitches,
-    string
-  >),
-  'ember-rune': 'Fire on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
-  'frost-rune': 'Ice on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
-  ...Object.fromEntries(modelIds.map(id => [id, traits(id, GEAR.edge)])) as Record<ModelId, string>,
-  optic: '−40% spread',
-  magazine: '+' + GEAR.magazine + ' rounds per magazine · +6% fire rate',
-  barrel: '+' + Math.round(GEAR.edge * 100) + '% damage',
-  muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% fire rate',
-  edge: '+' + Math.round(GEAR.edge * 100) + '% damage',
-  guard: 'Adds health in an empty guard socket. Replacing a plate keeps the same HP.',
-  sheath: '+16% longer dash',
-  wrap: '+' + Math.round((GEAR.speed - 1) * 100) + '% speed',
-}
-
 function categoryOf(kind: ItemKind): Category {
   const slot = ITEMS[kind].slot
   if (slot === 'melee' || slot === 'ranged') return 'weapons'

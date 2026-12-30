@@ -138,7 +138,7 @@ export class PadMenus {
     if (yard) return yard.click()
     if (root instanceof HTMLDialogElement) {
       if (root.matches('.system-alert')) return
-      if (root.matches('.level-up,.loot-reveal')) {
+      if (root.matches('.level-up')) {
         root.querySelector('button')?.click()
         return
       }

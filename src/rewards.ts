@@ -11,9 +11,90 @@ import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony
 import { artifacts, familyOf } from './coffer.ts'
 import { GRADES } from './deal.ts'
 import type { WearKind } from './sets.ts'
-export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
+export type Reward = {
+  key: string
+  label: string
+  amount: number
+  rarity?: string
+  detail?: string
+  stamp?: string
+  /** One physical find per unit. Coins, XP and other bulk grants still count as one reward. */
+  stacked?: boolean
+  section?: 'Gear' | 'Mods' | 'Pets'
+  /** A workbench or Hatchery readout. Only appears after sorting a long haul. */
+  guide?: string
+}
+
+const weight = (item: Reward) => item.stacked ? item.amount : 1
+export const rewardCount = (items: readonly Reward[]) => items.reduce((n, item) => n + weight(item), 0)
 
 export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish' | 'tick'
+
+/** Summarise the physical finds on long expedition receipts only.
+ * Values on a discovery (coins, marks, XP) never inflate a tab count. */
+export function receiptSections(items: readonly Reward[]) {
+  if (items.length <= 9) return []
+  const counts = { All: 0, Gains: 0, Gear: 0, Mods: 0, Pets: 0 }
+  for (const item of items) {
+    const n = weight(item)
+    counts.All += n
+    counts[item.section ?? 'Gains'] += n
+  }
+  const options = Object.entries(counts).filter(([, n]) => n > 0)
+  return options.length > 2 ? options : []
+}
+
+function arrange(grid: HTMLUListElement, tiles: HTMLLIElement[], items: readonly Reward[], update: () => void) {
+  const options = receiptSections(items)
+  if (!options.length) return
+  const wrapper = document.createElement('div')
+  wrapper.className = 'loot-index'
+  const controls = document.createElement('div')
+  controls.setAttribute('role', 'group')
+  controls.setAttribute('aria-label', 'Filter rewards')
+  grid.replaceWith(wrapper)
+  wrapper.append(controls, grid)
+  const buttons = options.map(([name, count]) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-pressed', String(name === 'All'))
+    const number = document.createElement('span')
+    number.textContent = count.toLocaleString('en-US')
+    button.append(name, number)
+    button.onclick = () => {
+      for (const node of buttons) node.setAttribute('aria-pressed', String(node === button))
+      tiles.forEach((tile, i) => {
+        const item = items[i]
+        const filtered = name !== 'All'
+        tile.hidden = filtered && (item.section ?? 'Gains') !== name
+        if (!item.guide || tile.hidden) return
+        const line = filtered ? [item.guide, item.detail].filter(Boolean).join(' · ') : item.detail
+        const readout = tile.querySelector('.loot-detail')
+        tile.classList.toggle('loot-readout', !!line)
+        if (!line) return readout?.remove()
+        const text = readout ?? document.createElement('span')
+        text.textContent = line
+        if (!readout) {
+          text.className = 'loot-detail'
+          tile.querySelector('.loot-piece')!.append(text)
+        }
+      })
+      grid.setAttribute('aria-label', name === 'All' ? 'Rewards' : name)
+      grid.scrollTop = 0
+      update()
+    }
+    controls.append(button)
+    return button
+  })
+}
+
+// Keep the first three discoveries in the spotlight. A full pack then arrives
+// in up to six waves. Each wave shares a single sound, flight and layout read.
+export function playReceipt(count: number, cue: (step: Cue, start: number, end: number, beat: number) => void) {
+  const waves = Math.min(9, count)
+  const boundary = (n: number) => n <= 3 ? n : 3 + Math.floor((n - 3) * (count - 3) / (waves - 3))
+  return playReveals(waves, (step, i, beat) => cue(step, boundary(i), boundary(Math.min(i + 1, waves)), beat))
+}
 
 // All sound and movement share the same beat. A larger collection gets a faster cadence.
 export function playReveals(count: number, cue: (step: Cue, index: number, beat: number) => void) {
@@ -2761,7 +2842,7 @@ export function rewardFace(item: Reward) {
   return {
     label: gear?.[1] ?? item.label,
     amount: item.detail && item.amount === 1 ? '' : '+' + item.amount.toLocaleString('en-US'),
-    stamp: [rank, gear && 'Lv ' + gear[2]].filter(Boolean).join(' · '),
+    stamp: [rank, gear && 'Lv ' + gear[2], item.stamp].filter(Boolean).join(' · '),
   }
 }
 
@@ -2773,9 +2854,10 @@ function card(item: Reward) {
     <span class="loot-art">${lootIcon(item.key)}</span>
     ${face.amount ? '<strong' + (item.amount >= 10000 ? ' class="loot-large"' : '') + '>' + face.amount + '</strong>' : ''}
     <span class="loot-label"></span>
-    ${face.stamp ? '<small>' + face.stamp + '</small>' : ''}
+    ${face.stamp ? '<small></small>' : ''}
   </div>`
   tile.querySelector('.loot-label')!.textContent = face.label
+  if (face.stamp) tile.querySelector('small')!.textContent = face.stamp
   tile.setAttribute('aria-hidden', 'true')
   return tile
 }
@@ -2926,7 +3008,10 @@ export function revealRewards(
   dialog.querySelector('h2')!.textContent = title
   dialog.querySelector('.loot-title span')!.textContent = single?.key === 'katana' ? 'MERIDIAN  /  MELEE' : look.line
   if (sealed) counter.setAttribute('aria-hidden', 'true')
-  counter.textContent = `Collected 0 / ${items.length}`
+  const count = rewardCount(items)
+  const total = count.toLocaleString('en-US')
+  let collected = 0
+  counter.textContent = `Collected 0 / ${total}`
   document.body.append(dialog)
   dialog.showModal()
 
@@ -2939,7 +3024,8 @@ export function revealRewards(
   const refreshCount = () => {
     const more = grid.scrollHeight > grid.clientHeight + 1
     grid.tabIndex = more ? 0 : -1
-    const text = more ? items.length + ' collected · Scroll' : single ? 'Acquired' : 'All loot collected'
+    const text = more ? total + ' collected · Scroll'
+      : count > items.length ? total + ' collected' : single ? 'Acquired' : 'All loot collected'
     if (counter.textContent !== text) counter.textContent = text
   }
   let skip = () => {}
@@ -2972,7 +3058,7 @@ export function revealRewards(
     if (e.repeat && ['Escape', 'Enter', ' '].includes(e.key)) e.preventDefault()
   }
 
-  function cue(step: Cue, index: number, beat: number) {
+  function cue(step: Cue, index: number, end: number, beat: number) {
     if (!document.hidden) {
       if (typeof sound === 'function') sound(step)
       else music?.play(step, index)
@@ -2985,6 +3071,7 @@ export function revealRewards(
       grid.scrollTop = 0
       layer.replaceChildren()
       button.innerHTML = 'Continue ' + arrow
+      if (scene.kind === 'pack') arrange(grid, tiles, items, refreshCount)
       refreshCount()
       if (typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(refreshCount)
@@ -3004,6 +3091,9 @@ export function revealRewards(
       else if (row.top < box.top) grid.scrollTop -= box.top - row.top + 5
       tile.style.setProperty('--fall', beat * 0.2 + 'ms')
     }
+    if (step === (outward ? 'fly' : 'drop')) {
+      for (let i = index + 1; i < end; i++) tiles[i].classList.add('is-complete')
+    }
     if (step === 'drop') {
       land()
       if (outward) fly(layer, icon, bag, tint, beat * 0.47, true)
@@ -3017,7 +3107,8 @@ export function revealRewards(
       burst(layer, icon, tint, 13)
     } else if (step === 'store') {
       tile.classList.add('stored')
-      counter.textContent = `Collected ${index + 1} / ${items.length}`
+      for (let i = index; i < end; i++) collected += weight(items[i])
+      counter.textContent = `Collected ${collected.toLocaleString('en-US')} / ${total}`
       if (outward) return
       bag.animate(
         [
@@ -3053,7 +3144,7 @@ export function revealRewards(
         button.innerHTML = 'Continue ' + arrow
       },
     })
-  else if (reduced) cue('finish', items.length, 0)
+  else if (reduced) cue('finish', items.length, items.length, 0)
   else if (look.length)
     skip = openScene({
       dialog,
@@ -3070,8 +3161,8 @@ export function revealRewards(
           bag.innerHTML = riteArt('chest', scene.grade)
         }
         burst(layer, bag, glow ?? look.tint, 22)
-        skip = playReveals(items.length, cue)
+        skip = playReceipt(items.length, cue)
       },
     })
-  else skip = playReveals(items.length, cue)
+  else skip = playReceipt(items.length, cue)
 }

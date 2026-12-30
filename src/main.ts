@@ -187,7 +187,7 @@ import { reloadMagic } from './reloadMagic.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
-import { burst, revealRewards, rewardTint, shareOut, lootIcon, type Reward } from './rewards'
+import { burst, revealRewards, rewardCount, rewardTint, shareOut, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince, victoryScene } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
 import { turf } from './turf.ts'
@@ -3345,6 +3345,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   // Keep the new decisions together before ordinary stacks on short displays.
   loot.sort((a, b) => Number(!!b.detail) - Number(!!a.detail))
+  const securedRewards = rewardCount(loot)
   const title = perimeter
     ? 'Supply Run'
     : endless
@@ -3486,7 +3487,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
             ]
           : []),
         ...(risen ? [threatName(openThreat) + ' open'] : []),
-        ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
+        ...(securedRewards ? [displayNumber.format(securedRewards) + ' reward' + (securedRewards > 1 ? 's' : '') + ' secured'] : []),
         ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
       ],
       action:
