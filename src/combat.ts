@@ -321,6 +321,7 @@ export type EventType =
   | 'loaded'
   | 'pickup'
   | 'objective'
+  | 'telegraph'
   | 'checkpoint'
   | 'phase'
   | 'special'
@@ -5029,7 +5030,14 @@ export class CombatSim {
     if (this.sealRemaining(objective) > 0) return false
     this.lastObjectiveTick = this.tick
     if (this.sounding && objective.kind !== 'passage') {
+      const before = objective.progress
       if (!this.sounding.tick(objective, this.player, this.tick, this.kills)) return false
+      if (this.sounding.kind === 'knock') {
+        // Trigger at the middle of the stroke. Pauses can hold the key
+        // down but must never repeat a call or its reply.
+        const cue = Math.floor(5 * objective.progress / objective.target + .5)
+        if (cue > Math.floor(5 * before / objective.target + .5)) this.emit('telegraph', objective.x, objective.y, 1, cue)
+      }
     } else {
       objective.progress = Math.min(objective.target, objective.progress + (this.keepsake === 0 ? 1.2 : 1))
     }

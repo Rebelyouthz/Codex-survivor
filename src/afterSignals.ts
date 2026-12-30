@@ -140,6 +140,156 @@ function machine(mode:Work, fixed:Surface, lit:Surface, moving:Surface, sparks:S
   }
 }
 
+// A north-side rail leaves the marked lane clear. The cyan carriage can
+// seat against either polished stop. Both pilot lamps share one surface.
+function cable(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group, tone: number) {
+  const z = -1.73
+  fixed.box(steel,0,.66,z,6.34,.27,.39)
+  for(const height of [.74,1.31]) fixed.piece(post,polished,0,height,z,.112,6.28,.112,0,PI/2)
+  for(let n=-8;n<=8;n++) {
+    const h = n%4 ? .088 : .183
+    fixed.box(n%4 ? copper : ivory,n*.308,.533+h*.5,z+.205,.04,h,.033)
+  }
+  for(const side of two) {
+    const x = side*3.263
+    fixed.box(steel,x,.149,z,.802,.31,1.07)
+    fixed.box(cherry,x,.787,z,.294,1.17,.588)
+    fixed.box(steel,x,.79,z+.33,.309,.65,.095)
+    fixed.box(copper,x-side*.209,.98,z,.123,1.013,.607)
+    for(const k of two) {
+      fixed.box(polished,x,.79+k*.19,z+.38,.247,.067,.034,0,side*.44)
+      fixed.box(polished,x,.291,z+k*.383,.685,.108,.092)
+    }
+    fixed.piece(post,steel,x,1.48,z,.623,.308,.623)
+    fixed.piece(post,polished,x,1.614,z,.544,.092,.544)
+    lit.piece(glass,tone,x,1.703,z,.406,.329,.406)
+  }
+  pivot.name='haul-carriage'
+  pivot.position.set(0,1.03,z)
+  moving.box(steel,0,-.074,.136,.911,1.238,.614)
+  moving.box(cherry,0,-.196,.465,.818,.726,.168)
+  moving.box(ivory,0,-.181,.561,.831,.101,.059)
+  for(const side of two) {
+    moving.piece(post,copper,0,side*.305,0,.32,.998,.32,0,PI/2)
+    moving.box(polished,.406*side,-.206,.541,.068,.88,.127)
+    moving.box(steel,0,-.407+side*.109,.014,1.086,.164,.836)
+  }
+  moving.piece(post,steel,0,.472,.054,.772,.202,.772)
+  moving.piece(ring,polished,0,.582,.054,.712,.712,.712,-PI/2)
+  sparks.piece(glass,tone,0,.647,.054,.507,.348,.507)
+}
+
+// The azimuth repeater reads from above. Its brass tip, the travelling
+// floor sight and Liv's chart are driven by the same measured displacement.
+function repeater(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group, tone: number) {
+  const z = -2.046
+  fixed.piece(post,steel,0,.208,z,1.546,.433,1.546)
+  fixed.piece(cone,copper,0,.587,z,2.447,.633,2.447)
+  fixed.piece(post,steel,0,.911,z,2.585,.226,2.585)
+  fixed.piece(ring,polished,0,1.049,z,2.636,2.636,2.636,-PI/2)
+  fixed.piece(rim,enamel,0,1.037,z,1.789,1.789,1.789,-PI/2)
+  for(let n=0;n<36;n++) {
+    const a=PI*n/18
+    fixed.box(n%3?copper:ivory,1.034*sin(a),1.054,z-1.034*cos(a),n%3 ? .031 : .06,.042,n%3 ? .091 : .213,0,0,-a)
+  }
+  for(const side of two) {
+    fixed.box(steel,side*1.325,.67,z,.264,.739,1.349)
+    fixed.box(cherry,side*1.325,1.079,z,.228,.119,1.148)
+    for(let i=-1;i<=1;i++) fixed.box(steel,side*1.325,1.152,z+i*.313,.236,.062,.098)
+    fixed.box(polished,side*.118,1.1,z-1.352,.083,.061,.356,0,0,side*.697)
+    lit.box(tone,side*1.325,1.185,z,.095,.044,.952)
+  }
+  fixed.box(steel,0,.988,z-1.314,.651,.152,.477)
+  pivot.name='north-bearing'
+  pivot.position.set(0,1.181,z)
+  moving.box(polished,0,0,-.128,.128,.115,1.526)
+  moving.box(cherry,0,.022,.591,.301,.127,.234)
+  moving.piece(post,copper,0,.018,0,.538,.149,.538)
+  moving.piece(post,steel,0,.126,0,.343,.091,.343)
+  moving.piece(point,ivory,0,.089,-.826,.456,.806,.167,-PI/2)
+  sparks.piece(glass,tone,0,.191,0,.208,.148,.208)
+  sparks.box(tone,0,.109,-.489,.098,.048,.522)
+}
+
+// A sprung brass transmitter on the jetty. Its three telltales sit on the
+// moving key. Each answer lights both a receiver port and its partner on
+// Nine's boarding step (same mounting points as the two lights in wreck).
+function key(fixed: Surface, lit: Surface, moving: Surface, sparks: Surface, pivot: T.Group) {
+  const z = -1.842
+  fixed.box(steel,0,.165,z,.929,.347,.917)
+  fixed.piece(post,copper,0,.523,z,.433,.809,.433)
+  fixed.box(steel,0,.862,z,2.246,.278,1.344)
+  fixed.box(cherry,0,1.024,z,2.202,.189,1.266)
+  fixed.box(polished,0,1.119,z,2.102,.071,1.178)
+  fixed.box(steel,0,1.166,z,1.989,.061,1.076)
+  for(const side of two) {
+    const x=side*.784
+    fixed.box(copper,x,1.203,z,.286,.091,1.083)
+    for(const i of two) fixed.piece(post,polished,side*.986,.902,z+i*.518,.148,.49,.148)
+    fixed.box(steel,side*.278,1.355,z-.348,.152,.376,.28)
+    fixed.piece(post,copper,x,1.279,z,.59,.19,.59)
+    fixed.piece(winding,polished,x,1.38,z,.58,.58,.58,-PI/2)
+    fixed.piece(post,steel,x,1.384,z,.449,.076,.449)
+    fixed.piece(post,steel,x,1.468,z-.421,.084,.524,.084)
+    fixed.piece(glass,ivory,x,1.749,z-.421,.161,.156,.161)
+    lit.piece(glass,ivory,x,1.469,z,.426,.297,.426)
+    lit.piece(glass,0xffd388,side*1.286,.249,-5.684,.451,.402,.446)
+  }
+  fixed.piece(post,polished,0,1.511,z-.347,.162,.876,.162,0,PI/2)
+  fixed.piece(post,copper,0,1.259,z+.482,.326,.187,.326)
+  pivot.name='radio-key'
+  pivot.position.set(0,1.51,z-.347)
+  moving.box(polished,0,0,.376,.246,.114,1.093)
+  moving.piece(post,steel,0,.077,.904,.619,.154,.619)
+  moving.piece(post,ivory,0,.184,.904,.476,.088,.476)
+  moving.box(copper,0,.088,.255,.81,.157,.298)
+  for(let n=-1;n<=1;n++) {
+    moving.piece(post,steel,n*.264,.175,.255,.217,.078,.217)
+    sparks.piece(glass,0xffba57,n*.264,.245,.255,.178,.133,.178)
+  }
+}
+
+// Pick contiguous glass fittings from a single unlit draw. No colour
+// buffer rewrites, extra lights or per-frame geometry are needed.
+type LightBank = T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
+function bank(mesh: LightBank, slots: number, first: number, count: number) {
+  const size = mesh.geometry.index!.count / slots
+  mesh.visible = count > 0
+  mesh.geometry.setDrawRange(first * size,count * size)
+}
+
+// Brass key and pilot lights run off the same five beats as the HUD.
+// A pause at the 3/5 stop cannot send a fourth knock or fake a reply.
+function tap(t: number, progress: number, outside: boolean, pivot: T.Group, lamps: LightBank,
+  keys: LightBank, marks: LightBank, beam: T.PointLight) {
+  const beats = progress*5
+  const returning = beats > 3
+  const answering = outside || beats >= 3
+  const phase = beats - Math.floor(beats)
+  const down = T.MathUtils.smoothstep(phase,.035,.23) * (1-T.MathUtils.smoothstep(phase,.39,.87))
+  const ready = answering ? 3 : Math.floor(beats)
+  const ask = answering ? 0 : down
+  const edge = outside ? .5+.5*sin(t*7.2) : 0
+  bank(marks,2,answering ? 1 : 0,1)
+  marks.material.color.setScalar(.85+.66*edge)
+  pivot.rotation.x = -.247+.423*ask
+  bank(keys,3,0,Math.min(3,ready+Number(phase>=.19)))
+  keys.material.color.setScalar(answering ? .69 : .58+.57*ask)
+  const second = beats >= 4
+  const echo = returning ? down : 0
+  bank(lamps,2,second ? 1 : 0,echo>0 ? 1 : 0)
+  lamps.material.color.setScalar(.112+1.23*echo)
+  if (returning) {
+    beam.position.set(second ? 1.286 : -1.286,1.121,-5.514)
+    beam.intensity = 4+33*echo
+    beam.color.setRGB(1,.667,.346)
+  } else {
+    beam.position.set(0,1.862,-1.052)
+    beam.intensity = 12+18*ask+10*edge
+    beam.color.setRGB(1,.554-.31*edge,.182-.12*edge)
+  }
+}
+
 export function instrument(index:number, phase:number, kind:string) {
   const gate = kind === 'passage', board = kind === 'nine'
   const mode: Mode = board ? 'boarding' : gate ? 'cross' : sites[index].signals[phase-1][1]
@@ -149,26 +299,55 @@ export function instrument(index:number, phase:number, kind:string) {
   group.name = 'beacon-' + mode
   stand.name = 'instrument-base'
   const body = new Surface(), lit = new Surface(), moving = new Surface(), sparks = new Surface()
-  if (mode === 'cross') passage(index, phase === 2,body,lit,tone)
+  const slide = mode === 'lift' || mode === 'tune'
+  if (mode === 'lift') cable(body,lit,moving,sparks,pivot,tone)
+  else if (mode === 'tune') repeater(body,lit,moving,sparks,pivot,tone)
+  else if (mode === 'knock') key(body,lit,moving,sparks,pivot)
+  else if (mode === 'cross') passage(index, phase === 2,body,lit,tone)
   else if (mode !== 'boarding') machine(mode, body,lit,moving,sparks,pivot,tone)
   body.attach(stand)
   lit.attach(stand,true)
   moving.attach(pivot)
   sparks.attach(pivot,true)
+  // The two unlit inserts are the second surfaces on their mounts.
+  const lamps = stand.children[1] as LightBank
+  const keys = pivot.children[1] as LightBank
   stand.add(pivot)
   const sight = new Surface()
   // Four engraved tips indicate the exact boundary of the hold area.
-  // Never reuse a larger false hit radius from an arch or a pulsing halo.
-  for(let n=0;n<4;n++) {
+  // On sliding sights the pointer itself is the near edge.
+  for(let n=slide ? 1 : 0;n<4;n++) {
     const a = n*PI/2
     for (const side of two) sight.box(tone, 1.59*sin(a)+side*.094*cos(a), .11, 1.59*cos(a)-side*.094*sin(a), .038, .046, .28, 0,0,a+side*.79)
   }
   const pointer = new T.Group()
   const guide = new Surface()
-  guide.piece(point,tone,0,0,0,.26,.56,.26)
-  guide.piece(rim,ivory,0,0,0,.72,.72,.72)
+  if (slide || mode === 'knock') {
+    // At the near edge of the sight, below the hero's feet in the camera.
+    // The tip keeps its exact aim, even while the machine moves behind her.
+    pointer.position.z = slide ? 1.48 : 1.063
+    pointer.rotation.x = -PI/2
+    for(const side of two) {
+      guide.box(steel,side*.153,-.046,-.031,.176,.575,.076,0,side*.789)
+      guide.box(tone,side*.153,-.023,.022,.116,.476,.056,0,side*.789)
+    }
+    guide.box(ivory,0,-.092,.064,.103,.461,.053)
+  } else {
+    guide.piece(point,tone,0,0,0,.26,.56,.26)
+    guide.piece(rim,ivory,0,0,0,.72,.72,.72)
+  }
+  if(mode === 'knock') {
+    // Reverse the chevrons at the true 2.6 m step-back boundary.
+    const back = 2.6 - .209*cos(.79), split = .209*sin(.79)
+    for(let n=0;n<4;n++) {
+      const a = n*PI/2
+      for(const side of two)
+        sight.box(0xff954d,back*sin(a)+side*split*cos(a),.11,back*cos(a)-side*split*sin(a),.094,.056,.418,0,0,a-side*.79)
+    }
+  }
   guide.attach(pointer,true)
   sight.attach(group,true)
+  const marks = group.children[0] as LightBank
   const beam = lamp(tone,14,5.6)
   beam.position.set(0,1.36,.03)
   group.add(stand,pointer,beam)
@@ -179,10 +358,35 @@ export function instrument(index:number, phase:number, kind:string) {
     pointer.visible = !progress || mode === 'drift' || mode === 'sweep' || mode === 'align' || mode === 'draw'
     group.position.set(x,0,z)
     if (!gate && !board) stand.position.set(origin.x-x,0,origin.y-z)
+    if (slide) {
+      const delta = T.MathUtils.clamp(x-origin.x,-2.45,2.45)
+      pointer.visible = true
+      if (mode === 'lift') pivot.position.x = delta
+      else pivot.rotation.y = amount >= 2/3 ? 0 : -delta*.538
+    }
     if (mode === 'vent') beam.color.setHex(vent?0xfd875b:tone)
   }
   const animate = (t: number) => {
     const wave = sin(t*3.1)
+    if (slide || mode === 'knock') {
+      pointer.position.y = .177 + (progress ? 0 : .045*wave)
+      if (mode === 'knock') tap(t,progress,vent,pivot,lamps,keys,marks,beam)
+      else if (mode === 'lift') {
+        const right = progress >= .45
+        const seated = Math.abs(pivot.position.x) > 2.414
+        bank(lamps,2,right && progress < .85 ? 1 : 0,progress >= .85 ? 2 : 1)
+        lamps.material.color.setScalar(seated ? 1.25 : .73+.19*wave)
+        beam.position.z = -.114
+        beam.intensity = seated ? 14 : 9+2*wave
+      } else {
+        const locked = progress >= 2/3
+        bank(lamps,2,locked || progress < 1/3 ? 0 : 1,locked ? 2 : 1)
+        lamps.material.color.setScalar(locked ? .93 : .66+.21*wave)
+        beam.position.z = -.351
+        beam.intensity = locked ? 13+18*(progress-2/3) : 14+2*wave
+      }
+      return
+    }
     pointer.position.y = (gate ? 2.54 : board ? 2.32 : 3.42) + .09*wave
     pointer.rotation.y = .34*sin(t*1.7)
     pointer.rotation.x = -.52

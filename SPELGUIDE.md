@@ -17,6 +17,8 @@ A crossing has three signals, two gates and one Keeper. Clear each crossing in o
 - **Vent** by charging halfway, backing out of the expanded ring and returning. At a **listening post**, stop walking. You can keep aiming.
 - **Hold** a defensive signal and make kills inside to speed it up. At a **transmitter**, stay for three pulses. A break in the transmission is a chance to dodge.
 - **Pull a line** by holding the handle, following the sight and returning to the winch.
+- On the **lift**, hold the brake, follow the counterweight left and wait for its return stroke. At the **compass**, follow both bearings. Stop moving when the dial reaches north.
+- **Answer the radio** with your feet. Stay close for three calls, then step back three metres for two replies. Both halves wait if you move too soon. The lights mark every beat with sound off.
 - At **5%** health a Keeper offers a timed finisher. After the last one, follow the marker to the white step of Rescue Nine. The combat clock no longer limits that walk.
 
 Every first rescue earns a permanent keepsake, a workshop part and an extra relic token on Hard or two on Eclipse. A replay still pays the normal victory rewards. The first compass is packed for you. Open **Cabin → Home → Keepsake case** to choose one keepsake or leave it at home. It works on original campaign maps too. Revisit the radio messages in **Memory Archive**.

@@ -7,7 +7,7 @@ import { PadMenus } from './pad.ts'
 import { buildLabel } from './update.ts'
 import { campaignLabel, chapterCount, chapterLimit, heroNames } from './campaign.ts'
 import { pageRecord, voyageIndex } from './voyage.ts'
-import { voyageSites } from './voyageSites.ts'
+import { crossingLead, voyageSites } from './voyageSites.ts'
 import './chronicle.css'
 import './voyageTitle.css'
 
@@ -149,7 +149,7 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
     : unlocked
     ? 'EXPEDITION 0' + selectedStage + ' · PROFILE ' + progression.state.hero.level
     : 'PROLOGUE · SALISBURY'
-  menu.querySelector('.hero-copy > p')!.textContent = site ? site.lead : campaign.hero === 'sera'
+  menu.querySelector('.hero-copy > p')!.textContent = site ? crossingLead(campaign, voyageIndex(campaign, selectedStage)!) : campaign.hero === 'sera'
     ? [
         'Sera finds a trail of chalk in the kitchen. Follow it back to the stones and find out who moved the empty chair.',
         'A brass fox, a child’s game. Read the shadows of the pillars at Göbekli Tepe.',
@@ -175,7 +175,7 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   element('start-label').textContent = allowed
     ? showIntro
       ? 'Wake in the capsule'
-      : 'Start expedition'
+      : site && pageRecord(campaign, selectedStage)?.time ? 'Replay crossing' : 'Start expedition'
     : 'Expedition locked'
   const fastest = site ? pageRecord(campaign, selectedStage)?.time
     : progression.state.records[('map' + selectedStage) as RecordMode].time

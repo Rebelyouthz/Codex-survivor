@@ -6,7 +6,7 @@ import { CombatSim } from '../src/combat.ts'
 import { Progression, type RunResult } from '../src/progression.ts'
 import { chapterKey, scenes, rewardsSince } from '../src/story.ts'
 import { keepsakes, page, bookOpen, rescued, carried, voyageIndex, crossingThreat } from '../src/voyage.ts'
-import { sites } from '../src/voyageSites.ts'
+import { crossingLead, sites } from '../src/voyageSites.ts'
 import { afterWardens } from '../src/afterWardens.ts'
 import { afterTargets } from '../src/afterRoutes.ts'
 
@@ -214,5 +214,18 @@ test('all twenty-four signals take their own path. Vents need a retreat, silence
     }
     assert.ok(p.finishRun(receipt(i)))
   }
-  assert.equal(catalog.size, 8)
+  assert.equal(catalog.size, 11)
+  assert.equal(new Set(sites.map(s => s.signals[2][1])).size, 8)
+})
+
+test('a saved loss keeps the rescue lead, while a completed book points to the next journey or the jetty', () => {
+  const p = home(3)
+  assert.ok(p.finishRun(receipt(3,'try','death')))
+  assert.equal(crossingLead(p.state.campaign, 3), sites[3].lead)
+  assert.match(crossingLead(p.state.campaign, 2), /Replay/)
+  assert.ok(p.finishRun(receipt(3)))
+  assert.match(crossingLead(p.state.campaign, 3), /Nine Lives/)
+  const all = new Progression(JSON.parse(JSON.stringify(home(8).state)))
+  assert.match(crossingLead(all.state.campaign, 7), /jetty/)
+  assert.doesNotMatch(crossingLead(all.state.campaign, 3), /next signal/)
 })

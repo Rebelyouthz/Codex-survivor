@@ -6,7 +6,7 @@ import { afterworld } from '../src/afterworld.ts'
 import { sites } from '../src/voyageSites.ts'
 import { World } from '../src/world.ts'
 
-test('the eight instruments translate only their sights and reuse the shadow and light budgets', () => {
+test('the eleven instruments translate only their sights and reuse the shadow and light budgets', () => {
   const names = new Set<string>()
   for (const [index, site] of sites.entries()) for (let i=0; i<3; i++) {
     const {x,y} = afterTargets(index)[i]
@@ -40,7 +40,7 @@ test('the eight instruments translate only their sights and reuse the shadow and
       assert.equal(b.group.position.z,v)
     }
   }
-  assert.equal(names.size,8)
+  assert.equal(names.size,11)
 })
 
 test('crossing, receiver and gangway give up the one active marker on travel, including return to the original maps', () => {
@@ -48,7 +48,7 @@ test('crossing, receiver and gangway give up the one active marker on travel, in
   try {
     w.setBiome('abbey', 2, 3, 39, false, {index:7,build:afterworld})
     w.setRouteTarget(8,-24,'relay')
-    const receiver = scene.getObjectByName('beacon-pulse')!
+    const receiver = scene.getObjectByName('beacon-knock')!
     assert.ok(receiver.visible)
     w.setRouteTarget(8,-26.5,'nine')
     const step = scene.getObjectByName('beacon-boarding')!

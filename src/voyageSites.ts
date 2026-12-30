@@ -1,8 +1,8 @@
 import type { Campaign } from './campaign.ts'
 import type { Biome } from './world.ts'
-import { offsetFor } from './voyage.ts'
+import { offsetFor, rescued } from './voyage.ts'
 
-export type Work = 'align' | 'vent' | 'defend' | 'drift' | 'pulse' | 'draw' | 'listen' | 'sweep'
+export type Work = 'align' | 'vent' | 'defend' | 'drift' | 'pulse' | 'draw' | 'listen' | 'sweep' | 'lift' | 'tune' | 'knock'
 type Signal = readonly [title: string, work: Work]
 type Site = {
   title: string
@@ -85,7 +85,7 @@ export const sites: readonly Site[] = [
     biomes: ['antarctica', 'antarctica', 'antarctica'],
     places: ['The Cableway', 'Seed Vault', 'Polar Array'],
     gates: ['Board the cableway', 'Follow the aerial'],
-    signals: [['Turn the winch', 'draw'], ['Equalise pressure', 'vent'], ['Tune the array', 'align']],
+    signals: [['Release the cable car', 'lift'], ['Equalise pressure', 'vent'], ['Tune the array', 'tune']],
     lead: 'The only warm thing in the seed vault is a parcel in Inez’s handwriting. Its radio is sending tomorrow’s weather.',
   },
   {
@@ -95,7 +95,7 @@ export const sites: readonly Site[] = [
     biomes: ['salisbury', 'salisbury', 'abbey'],
     places: ['Drowned Forest', 'The Exposed Village', 'The Last Anchorage'],
     gates: ['Take the causeway', 'Cross at low water'],
-    signals: [['Mark a safe path', 'sweep'], ['Follow the footsteps', 'drift'], ['Answer Nine', 'pulse']],
+    signals: [['Mark a safe path', 'sweep'], ['Follow the footsteps', 'drift'], ['Answer Nine', 'knock']],
     lead: 'Low tide reveals a whole village and an orange hull. Find the last name on the manifest and bring the crew ashore.',
   },
 ]
@@ -103,4 +103,16 @@ export const sites: readonly Site[] = [
 export const itineraries = [sites.slice(0, 4), sites.slice(4)]
 export function voyageSites(c: Campaign) {
   return c.voyage ? itineraries[offsetFor(c.voyage) / 4] : undefined
+}
+
+/** The title and book picker share the next real objective, even after a reload.
+ * An attempted page also exists after a death. Only a rescue counts. */
+export function crossingLead(c: Campaign, index: number) {
+  const count = rescued(c)
+  if (index >= count) return sites[index].lead
+  if (index === 7)
+    return 'All eight are home. Visit the jetty to learn from the crew, or sail again to beat your best time.'
+  if (index === 3 && count === 4)
+    return 'Four passengers are home. Choose Nine Lives in the story menu to follow the next signal on Eclipse.'
+  return 'Rescue complete. Replay for loot and a faster time. Your keepsake is safe in Cabin → Home.'
 }

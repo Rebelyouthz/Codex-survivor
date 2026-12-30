@@ -143,3 +143,70 @@ test('a replay keeps its local orders while the next unlocked destination remain
   assert.doesNotMatch(camp, /Visby|Eclipse|Doggerland/)
   assert.match(journalText('Storyline', crossing(7, 8).p), /The crew is home/)
 })
+
+test('Svalbard holds a lost cable, crosses both brakes and waits for a quiet radio lock at centre', () => {
+  const { sim } = crossing(6)
+  const shift = sim.sounding!
+  const car = sim.activeObjective!
+  const anchor = {x:car.x,y:car.y}
+  let left = Infinity, right = -Infinity
+  for (let t=0; t<80; t++) shift.tick(car, anchor, t, 0)
+  const pause = car.progress
+  assert.ok(pause < car.target*.3)
+  for (let t=80; t<120; t++) shift.tick(car, anchor, t, 0)
+  assert.equal(car.progress, pause)
+  for (let t=120; t<480; t++) {
+    left = Math.min(left,car.x-anchor.x)
+    right = Math.max(right,car.x-anchor.x)
+    shift.tick(car,car,t,0)
+    assert.equal(car.y,anchor.y)
+  }
+  assert.ok(left < -2.44 && right > 2.44)
+  assert.equal(shift.signals, 1)
+  enter(sim,3)
+  const dial = sim.activeObjective!
+  const north = {x:dial.x,y:dial.y}
+  for (let t=480; dial.progress < dial.target * 2/3 && t<790; t++) shift.tick(dial,dial,t,0)
+  assert.ok(Math.abs(dial.x - north.x) < 1e-5)
+  assert.match(voyageAction(sim)!.hint, /still.*north/)
+  const waiting = dial.progress
+  for (let t=790; t<830; t++) shift.tick(dial,{x:north.x+.05*(t%3+1),y:north.y},t,0)
+  assert.equal(dial.progress,waiting)
+  for (let t=830; t<960; t++) shift.tick(dial,north,t,0)
+  assert.equal(shift.signals, 3)
+})
+
+test('three knocks then two replies, no duplicates on a repeated tick or an interrupted answer', () => {
+  const { sim } = crossing(7)
+  enter(sim,3)
+  const o = sim.activeObjective!
+  const beats = () => sim.events.filter(e=>e.type === 'telegraph').map(e=>e.power)
+  function play(distance:number, count:number) {
+    for(let i=0; i<count; i++) {
+      sim.tick++
+      sim.player.x=o.x+distance
+      sim.player.y=o.y
+      sim.interact()
+      assert.equal(sim.interact(),false)
+    }
+  }
+  play(0,200)
+  assert.deepEqual(beats(),[1,2,3])
+  assert.equal(o.progress,.6*o.target)
+  assert.ok(sim.sounding!.steppingOut)
+  assert.match(voyageAction(sim)!.hint,/Back away/)
+  play(2.59,50)
+  assert.equal(o.progress,.6*o.target)
+  play(3,19)
+  assert.deepEqual(beats(),[1,2,3,4])
+  assert.match(voyageAction(sim)!.hint,/Stay out/)
+  const before = o.progress
+  play(0,65)
+  assert.equal(o.progress,before)
+  play(3,80)
+  assert.deepEqual(beats(),[1,2,3,4,5])
+  assert.equal(o.complete,true)
+  assert.equal(sim.sounding!.steppingOut,false)
+  assert.equal(sim.sounding!.signals,3)
+  assert.equal(sim.sounding!.rescued,false)
+})

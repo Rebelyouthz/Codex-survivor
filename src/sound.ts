@@ -356,6 +356,15 @@ export class GameSound {
       group: 'round-chain', voices: 2, delay: .024, rate: .82 + .11 * Math.min(4, links),
     })) this.noise('round-chain', 1290 + 300 * links, .115, .16)
     for (const event of events) {
+      if (event.type === 'telegraph') {
+        // A short dry contact, then a different hollow reply across the water.
+        if (this.levels.effects) {
+          const reply = event.power >= 4
+          this.tone('deck-resonance', reply ? 364 : 217, reply ? 176 : 73, reply ? .27 : .11, .13, 'sine')
+          this.noise('deck-key', reply ? 980 : 2450, reply ? .086 : .043, reply ? .1 : .15)
+        }
+        continue
+      }
       if (event.type === 'magnet') {
         if (this.levels.effects && !this.assets?.effect('rift', .24, .45, false,
           { group: 'magnet', voices: 1, rate: 1.55 })) this.tone('magnet', 360, 870, .18, .09, 'sine')

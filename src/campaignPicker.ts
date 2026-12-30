@@ -1,7 +1,7 @@
 import { HEROES, campaignLabel, chamberPercent, chapterCount, chapterLimit, eclipseDamage, eclipsePace, hardDamage, hardPace, heroNames, pulseDamage, storyNames, type Campaign, type CampaignHero } from './campaign.ts'
 import type { Progression } from './progression.ts'
 import { bookDifficulty, bookOpen, books, bookTitle, isBook, voyageIndex, type Book } from './voyage.ts'
-import { sites } from './voyageSites.ts'
+import { crossingLead, sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 import './campaignPicker.css'
 import './voyagePicker.css'
@@ -42,7 +42,7 @@ export function previewRoute(active: Campaign, hero: CampaignHero, hard: boolean
     current: active.hero === hero && active.hard === draft.hard && active.voyage === book,
     label: campaignLabel(draft),
     title: index === undefined ? storyNames[hero] : sites[index].title,
-    intro: index === undefined ? opening[hero] : sites[index].lead,
+    intro: index === undefined ? opening[hero] : crossingLead(draft, index),
     next: (done === 4 ? 'Complete · ' : 'Next · 0' + stage + ' / 04 · ') + place.location.split(' · ')[0],
   }
 }
