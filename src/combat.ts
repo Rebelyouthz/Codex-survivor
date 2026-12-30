@@ -2513,14 +2513,21 @@ export class CombatSim {
     if (event) event.source = id
   }
 
+  // Count whole seconds of the same clock that drives the run, including
+  // a level burst. Card choices, finishing prompts and boarding pay no time.
+  private advanceClock() {
+    this.tick++
+    if (this.profileRun && this.tick % 60 === 0 && !this.onBoard) this.count('seconds')
+  }
+
+  // A purse can settle on the very last frame, even after the clock stops.
+  private bankCoins(amount: number) {
+    this.spoils.coins += amount
+    if (this.profileRun && amount > 0) this.count('coins', amount)
+  }
+
   /** What the passives of the shelf keep an eye on. */
   private sense() {
-    if (this.tick % 60 === 0) {
-      this.count('seconds')
-      this.count('level', this.level)
-      const found = this.spoils.coins - this.tally.coins
-      if (found > 0) this.count('coins', found)
-    }
     if (this.cardLevels.momentum) {
       const pace = Math.hypot(this.moveVX, this.moveVY) / (runSpeed(this.baseMoveSpeed) || 1)
       if (pace > 0.6 - 0.1 * this.pathRank('momentum', 'p4')) {
@@ -3324,7 +3331,7 @@ export class CombatSim {
       })
     }
     const coins = Math.round(CHEST_COINS[grade]! * (0.85 + 0.3 * this.fortune()))
-    if (!chest.burst) this.spoils.coins += coins
+    if (!chest.burst) this.bankCoins(coins)
     const egg = this.profileRun ? chestEgg(grade, this.nest) : undefined
     if (egg) {
       this.spoils.eggs.push(egg)
@@ -3415,7 +3422,7 @@ export class CombatSim {
         drop.claimed = true
         drop.parcel = item ?? 'gold'
       } else if (item) this.spoils.finds.push(item)
-      else this.spoils.coins += value
+      else this.bankCoins(value)
     }
     this.scatterState = previous
     const event = this.emit('objective', x, y, 0.65, grade)
@@ -3430,7 +3437,7 @@ export class CombatSim {
   private bankParcel(pickup: Pickup) {
     const parcel = pickup.parcel
     pickup.parcel = undefined
-    if (parcel === 'gold') this.spoils.coins += pickup.value
+    if (parcel === 'gold') this.bankCoins(pickup.value)
     else if (parcel) {
       this.spoils.finds.push(parcel)
       return parcel
@@ -4095,6 +4102,7 @@ export class CombatSim {
       1 - 0.02 * ['relay', 'duplex', 'trinity', 'array'].filter((id) => this.skills.includes(id)).length
     const profile = options.profileLevel !== undefined
     this.profileRun = profile
+    if (profile) this.tally.level = this.level
     this.stoneCrossfire = profile && this.route && this.stage === 1 && !this.hard
     const veteran = !!options.veteranControls || !profile
     this.oneHand = !!options.oneHand
@@ -4569,7 +4577,7 @@ export class CombatSim {
     if (this.finale && this.status === 'active') return this.closeFight(this.finale, input)
     if (this.burrow.grip.active && this.status === 'active') return this.breakGrip(!!input.finish)
     if (this.status === 'surge') {
-      this.tick++
+      this.advanceClock()
       this.surgeTicks++
       if (this.surgeTicks === 13) {
         const wave = this.shockwave(5.4, 22 + this.level * 2)
@@ -4627,7 +4635,7 @@ export class CombatSim {
       }
       return
     }
-    this.tick += 1
+    this.advanceClock()
     if (this.sounding?.boarding) {
       // Without a scripted finale, the last hit can be inside the shot
       // loop. Return objects to the pools only once that pass has ended.
@@ -11585,10 +11593,9 @@ export class CombatSim {
         this.xp += pickup.value + (this.skills.includes('harvest') ? 1 : 0) + Math.round(this.strength('scavenger'))
       } else if (isGood(pickup.kind)) this.securedLoot[pickup.kind] += pickup.value
       else if (pickup.kind === 'coin') {
-        this.spoils.coins += pickup.value
         player.health = Math.min(player.maxHealth, player.health + this.pathRank('tooth', 'p4'))
-        if (this.pathRank('scavenger', 'p3') && ++this.salvageCoins % 5 === 0)
-          this.spoils.coins += this.pathRank('scavenger', 'p3')
+        const salvage = this.pathRank('scavenger', 'p3')
+        this.bankCoins(pickup.value + (salvage && ++this.salvageCoins % 5 === 0 ? salvage : 0))
       } else if (pickup.kind === 'coupling') this.spoils.couplings += pickup.value
       else if (pickup.kind === 'find') found = this.bagFind(pickup.rarity)
       else this.takeHealth((pickup.value + (this.skills.includes('remedy') ? 8 : 0)) * (1 + 0.1 * this.pathRank('vital', 'p3')))
@@ -14312,6 +14319,7 @@ export class CombatSim {
   private openCards() {
     this.xp -= this.xpRequired
     this.level += 1
+    if (this.profileRun) this.count('level', this.level)
     if (this.crewLesson === 1) this.lightPulse = true
     if (this.crewLesson === 6) this.player.health = Math.min(this.player.maxHealth, this.player.health + 3)
     const earned = this.level - 1
