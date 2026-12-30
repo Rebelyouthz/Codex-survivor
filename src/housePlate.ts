@@ -121,3 +121,14 @@ export function housePlate(index: number): string {
   return '<svg class="loot-icon" xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">' +
     g('translate(90 90)', pottery(i, true)) + '</svg>'
 }
+
+// Small ingredient silhouettes help identify recipes before the porcelain is painted.
+const marks = [
+  '<path fill="#8ad996" d="M25 42Q22 18 42 13Q45 34 25 42Z"/><path fill="#def5a9" d="M25 42Q8 38 12 23Q27 22 25 42"/><path d="M24 45L37 21M25 43L17 30" stroke="#15493a" stroke-width="2"/>',
+  '<path fill="#ffa744" stroke="#fdd592" stroke-width="2" d="M15 42V28Q6 21 15 15Q29 8 41 16Q49 21 41 28V42Z"/><path fill="#ffeac1" d="M19 38V25Q11 19 24 17Q45 15 37 25V38Z"/><path fill="#e58e1a" d="M23 33Q17 29 28 20Q40 31 33 34Q28 38 23 33Z"/>',
+  '<path fill="#da8346" d="M10 31Q13 14 29 16T46 33Q45 44 26 42Q11 41 10 31Z"/><path fill="#ffd37e" d="M11 30Q17 10 33 16T45 34Q22 41 11 30Z"/><path fill="#b05a32" d="M17 28Q19 18 26 17L22 27ZM27 29Q27 20 34 18L32 28Z"/>',
+  '<path fill="#f4624f" d="M28 20Q6 13 14 30T29 45Q39 39 42 26Q43 13 28 20"/><path fill="#a2e584" d="M29 15Q33 10 41 10L36 18L43 22L30 21L27 27L23 20L13 19L22 16L18 10Z"/><path stroke="#fff299" stroke-width="3" d="M21 25V29M35 25V29M27 33V37"/>',
+  '<path fill="#f74d47" d="M28 20C10 10 7 28 18 41Q22 47 28 43Q38 49 43 32Q49 11 28 20Z"/><path fill="#a8d75c" d="M30 17Q29 6 42 10Q41 18 30 17"/><path stroke="#ffe0a2" stroke-width="3" fill="none" d="M29 24Q30 19 24 11M20 24Q16 25 18 31"/>',
+  '<path fill="#c3854d" stroke="#ffc37c" stroke-width="2" d="M16 40C4 27 30 1 41 16C53 31 26 54 16 40Z"/><path fill="none" stroke="#4b2940" stroke-width="4" d="M15 40Q30 39 28 27T41 16"/>',
+]
+export const ingredient = (i: number) => '<svg aria-hidden="true" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="#14373c" stroke="#a27e52" stroke-width="2"/>' + marks[i] + '</svg>'

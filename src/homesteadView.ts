@@ -869,7 +869,8 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
 
   const work = node('div', 'lh-work')
-  const illustration = paintCabin(home, room, panel, state, work)
+  const shelf = node('div', 'lh-shelf')
+  const illustration = paintCabin(home, room, panel, state, shelf)
   illustration.addEventListener('click', event => {
     const id = (event.target as SVGElement).dataset.room
     if (id && rooms.includes(id as Room)) select(id as Room)
@@ -953,9 +954,14 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     if (breakfast !== undefined) pack.classList.add('lh-two')
     const chosen = node('div', '')
     chosen.append(node('small', '', breakfast === undefined ? 'Active on expeditions' : 'Shared breakfast'), node('strong', '', activeHome(home)))
+    if (!ranks.oven || count === ranks.oven) {
+      chosen.append(node('span', 'lh-table-tip', !ranks.oven
+        ? 'Build the Oven for breakfast recipes.'
+        : 'Furnish a second room to share two bonuses over breakfast.'))
+    }
     pack.append(chosen)
   } else {
-    pack.append(node('span', '', 'Your first build sets your expedition bonus. Use one at a time and switch for free.'))
+    pack.append(node('span', '', 'Your first room sets a bonus. Switch for free. Build the Oven and one other room for breakfast.'))
   }
   if (rank && (active !== room || breakfast !== undefined)) {
     const choose = action('home-use-' + room, 'Use ' + plan.name, () => game.furnish({ kind: 'use', room, rank, active, breakfast }))
@@ -963,10 +969,10 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     choose.classList.add('hideout-secondary')
     pack.append(choose)
   }
-  work.append(detail, pack)
+  work.append(shelf, detail, pack)
   view.append(illustration, tabs, work)
   if (owned) view.append(caseButton(view, panel, look, owned, packed, packed !== undefined && taught(state.campaign, packed)))
-  invite(home,view,panel,look)
+  invite(home,view,panel,look,shelf)
   if (earned.length) view.append(swatchBook(view, panel, look, home.pattern ?? earned[0], earned))
   if (plates.length) view.append(openWall(book, plates, panel, look, view))
   if (rank) {

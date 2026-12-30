@@ -1,4 +1,4 @@
-import { eveningsLeft, homeQuote, rooms, type Room } from './homestead.ts'
+import { nextProject, type Room } from './homestead.ts'
 import { unspentTraining } from './discipline.ts'
 import { canRaise, inUse } from './bench.ts'
 import { comparisonTarget } from './gearComparison.ts'
@@ -85,10 +85,8 @@ export function campNotice(game: Progression, site: Building): Notice | undefine
         : many(points, 'point') + ' to spend',
       target: hero.attributePoints ? undefined : { tab: 'skills' },
     }
-    if (eveningsLeft(state.homestead)) {
-      const room = rooms.find(id => homeQuote(state, id, (_, house) => game.buildInfo(house).completed)?.ready)
-      if (room) return { label: 'Home project ready', target: { tab: 'homestead', room } }
-    }
+    const room = nextProject(game)
+    if (room) return { label: 'Home project ready', target: { tab: 'homestead', room } }
   }
   if (site === 'stash') {
     // The first fitting is the lesson that opens the next pair of buildings.

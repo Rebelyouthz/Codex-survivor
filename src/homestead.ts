@@ -119,14 +119,14 @@ export function validateHome(state: ProgressionState, finished: Finished) {
   }
 }
 
-/** Called only once fieldReturn has consumed the shared activity meter and
- * advanced the sortie counter, inside the original run ID transaction. */
-export function returnHome(state: ProgressionState, result: RunResult) {
+/** Short trips keep their kitchen progress. Only fieldReturn consuming
+ * the shared activity meter buys an evening, inside the run transaction. */
+export function returnHome(state: ProgressionState, result: RunResult, settled: boolean) {
   const { run, activity, stage = 1, id } = result
   if (!id || !activity || !run || !stage || run.mode !== 'map' + stage) return
   const h = state.homestead
-  if (h.nights < Math.min(homeCapacity, state.workshop.sorties)) h.nights++
-  shareBreakfast(h, result)
+  if (settled && h.nights < Math.min(homeCapacity, state.workshop.sorties)) h.nights++
+  shareBreakfast(h, result, settled)
 }
 
 export function homeQuote(state: ProgressionState, room: Room, finished: Finished) {
@@ -146,13 +146,25 @@ export function homeQuote(state: ProgressionState, room: Room, finished: Finishe
   return { title: step.title, ready, nights, cost, gate }
 }
 
-/** Re-quote at the moment of spending. Two presses on an old button must
- * never buy two stages or silently replace a newly selected benefit. */
+/** Prefer a ready recipe unlock before suggesting more ranks of one room.
+ * Whichever room is selected, the player confirms every purchase. */
+export function nextProject(game: Progression) {
+  const home = game.state.homestead
+  if (!eveningsLeft(home)) return
+  const possible = (id: Room) => homeQuote(game.state, id, (_, site) => game.buildInfo(site).completed)?.ready
+  if (!home.ranks.oven && possible('oven')) return 'oven'
+  if (home.ranks.oven && !home.ranks.garden && !home.ranks.loft && !home.ranks.beacon) {
+    const second = rooms.find(id => id !== 'oven' && possible(id))
+    if (second) return second
+  }
+  return rooms.find(possible)
+}
 export function canFurnish(game: Progression) {
-  return eveningsLeft(game.state.homestead) > 0 &&
-    rooms.some(id => homeQuote(game.state, id, (_, site) => game.buildInfo(site).completed)?.ready)
+  return nextProject(game) !== undefined
 }
 
+/** Re-quote at the moment of spending. Two presses on an old button must
+ * never buy two stages or silently replace a newly selected benefit. */
 export function furnishHome(state: ProgressionState, order: HomeOrder, finished: Finished) {
   if (!order || !isRoom(order.room) || !finished(state, 'home')) return false
   const home = state.homestead

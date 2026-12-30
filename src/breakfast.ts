@@ -24,7 +24,9 @@ export const madePlate = (home: Homestead, i: number) =>
   canServe(home, i) && home.table?.marks[i] === dishes[i].total
 export const plateCount = (home: Homestead) => dishes.filter((_, i) => madePlate(home, i)).length
 
-export type BreakfastTable = { choice?: number; marks: number[] }
+// Saved totals are inclusive. They cannot paint a plate until Liv brings
+// that meal home from a completed campaign outing.
+export type BreakfastTable = { choice?: number; marks: number[]; saved?: number[] }
 export type TableOrder = { choice?: number; expected: string }
 
 export function tableStamp(home: Homestead) {
@@ -36,7 +38,7 @@ const emptyMarks = () => dishes.map(() => 0)
 
 export function restoreTable(home: Homestead, raw: unknown) {
   if (!raw || typeof raw !== 'object' || !home.active) return
-  const { choice, marks } = raw as Partial<BreakfastTable>
+  const { choice, marks, saved } = raw as Partial<BreakfastTable>
   const value = emptyMarks()
   if (Array.isArray(marks)) {
     for (let i=0; i<dishes.length; i++) {
@@ -45,8 +47,16 @@ export function restoreTable(home: Homestead, raw: unknown) {
       if (n <= dishes[i].total) value[i] = n
     }
   }
-  if (canServe(home, choice)) home.table = { marks:value, choice }
-  else if (value.some(Boolean)) home.table = { marks:value }
+  const table:BreakfastTable = { marks:value }
+  if (canServe(home, choice)) table.choice = choice
+  if (Array.isArray(saved)) {
+    for (let i=0; i<dishes.length; i++) {
+      if (!canServe(home,i) || i === 5) continue // winning already completes the outing
+      const n = integer(saved[i])
+      if (n > value[i] && n <= dishes[i].total) (table.saved ??= emptyMarks())[i] = n
+    }
+  }
+  if (table.choice !== undefined || value.some(Boolean) || table.saved) home.table = table
 }
 
 export function setTable(home: Homestead, order: TableOrder) {
@@ -63,16 +73,24 @@ export function setTable(home: Homestead, order: TableOrder) {
   return true
 }
 
-/** One paid expedition, one table. Saving the result and painting the reward
- * happen in the same transaction. The chain is a best, never a sum. */
-export function shareBreakfast(home: Homestead, result: RunResult) {
+/** A short campaign outing records progress, but cannot create a plate
+ * or pay a workshop bonus. Only a paid return with the same meal settles
+ * those marks. A record chain is a best, never a sum. */
+export function shareBreakfast(home: Homestead, result: RunResult, settled: boolean) {
   const { breakfast:i, run, tally } = result
   const table = home.table
   if (!table || !run || !canServe(home,i) || table.choice !== i) return
-  const n = table.marks[i]
+  const n = table.saved?.[i] || table.marks[i]
   const max = dishes[i].total
-  if (n >= max) return
+  if (table.marks[i] >= max) return
   const kills = integer(run.kills)
+  if (!settled) {
+    const seconds = result.activity?.seconds
+    if (i === 5 || !seconds || !Number.isFinite(seconds) || seconds < 0) return
+    // Do not bank impossible per-enemy counters from a corrupt short run.
+    const count = [0, result.bestChain, tally?.champions, tally?.flyers, tally?.powers][i]
+    if (integer(count) > kills) return
+  }
   let gain = 0
   switch (i) {
     case 0: gain = integer(tally?.chests); break
@@ -82,5 +100,14 @@ export function shareBreakfast(home: Homestead, result: RunResult) {
     case 4: gain = Math.min(kills, integer(tally?.powers)); break
     case 5: gain = result.outcome === 'victory' && kills ? 1 : 0; break
   }
-  table.marks[i] = Math.min(max,n+gain)
+  const next = Math.min(max,n+gain)
+  if (!settled) {
+    if (next > n) (table.saved ??= emptyMarks())[i] = next
+    return
+  }
+  table.marks[i] = next
+  if (table.saved) {
+    table.saved[i] = 0
+    if (!table.saved.some(Boolean)) delete table.saved
+  }
 }

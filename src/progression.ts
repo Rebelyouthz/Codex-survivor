@@ -2028,16 +2028,13 @@ export class Progression {
       state.stats[stat]++
       if (result.outcome === 'death' && result.defeatMove && result.run?.mode !== 'quick' && result.run?.mode !== 'endless')
         noteDefeat(state.studies, result.defeatMove)
-      if (bonus) {
-        const previous = state.workshop.sorties
-        fieldReturn(state, result, isComplete)
-        if (state.workshop.sorties > previous) {
-          returnHome(state, result)
-          if (activity) nextWatch(state.campaign)
-        }
-        if (result.outcome === 'extract' && result.id && run?.mode === 'map' + stage && state.workshop.sorties > previous)
-          state.ledger.extracts = count(state.ledger.extracts + 1)
-      }
+      const previous = state.workshop.sorties
+      if (bonus) fieldReturn(state, result, isComplete)
+      const settled = state.workshop.sorties > previous
+      returnHome(state, result, settled)
+      if (settled && activity) nextWatch(state.campaign)
+      if (settled && result.outcome === 'extract' && result.id && run?.mode === 'map' + stage)
+        state.ledger.extracts = count(state.ledger.extracts + 1)
       if (bonus && defeat) state.echoes = count(state.echoes + 1)
       // A living first return earns the skill training a Death Echo could buy.
       // The permanent blueprint remains even after the pistol is salvaged.

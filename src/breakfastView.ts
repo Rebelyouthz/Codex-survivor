@@ -1,8 +1,9 @@
 import { dishes, madePlate, offered, plateCount, tableStamp } from './breakfast.ts'
-import { homeBenefit, homePlans, type Homestead } from './homestead.ts'
-import { housePlate } from './housePlate.ts'
+import { homeBenefit, homePlans, rooms, type Homestead } from './homestead.ts'
+import { housePlate, ingredient } from './housePlate.ts'
 import type { HomePanel } from './homesteadView.ts'
 import type { Progression } from './progression.ts'
+import { activityGoals } from './workshop.ts'
 
 type Action = (key:string, label:string, fn:()=>boolean) => HTMLButtonElement
 const labels = ['Mint soup', 'Toast', 'Rolls', 'Oats', 'Tart', 'Coffee']
@@ -17,17 +18,6 @@ const letters = [
 const newPage = 'You keep asking what happened during those years. Start with Tuesday. I have all morning.'
 const plain = '<svg aria-hidden="true" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="#355354" stroke="#ae9668" stroke-width="2"/><circle cx="28" cy="28" r="19.5" fill="#152e34" stroke="#d6b176"/><path d="M17 37Q27 31 37 15Q35 34 17 37Z" stroke="#fff1cd" fill="#79ac94"/><path d="M17 17H23M20 14V20M34 38H40M37 35V41" stroke="#fdd192" stroke-width="2"/></svg>'
 
-// Small ingredient silhouettes help identify recipes before the porcelain is painted.
-const marks = [
-  '<path fill="#8ad996" d="M25 42Q22 18 42 13Q45 34 25 42Z"/><path fill="#def5a9" d="M25 42Q8 38 12 23Q27 22 25 42"/><path d="M24 45L37 21M25 43L17 30" stroke="#15493a" stroke-width="2"/>',
-  '<path fill="#ffa744" stroke="#fdd592" stroke-width="2" d="M15 42V28Q6 21 15 15Q29 8 41 16Q49 21 41 28V42Z"/><path fill="#ffeac1" d="M19 38V25Q11 19 24 17Q45 15 37 25V38Z"/><path fill="#e58e1a" d="M23 33Q17 29 28 20Q40 31 33 34Q28 38 23 33Z"/>',
-  '<path fill="#da8346" d="M10 31Q13 14 29 16T46 33Q45 44 26 42Q11 41 10 31Z"/><path fill="#ffd37e" d="M11 30Q17 10 33 16T45 34Q22 41 11 30Z"/><path fill="#b05a32" d="M17 28Q19 18 26 17L22 27ZM27 29Q27 20 34 18L32 28Z"/>',
-  '<path fill="#f4624f" d="M28 20Q6 13 14 30T29 45Q39 39 42 26Q43 13 28 20"/><path fill="#a2e584" d="M29 15Q33 10 41 10L36 18L43 22L30 21L27 27L23 20L13 19L22 16L18 10Z"/><path stroke="#fff299" stroke-width="3" d="M21 25V29M35 25V29M27 33V37"/>',
-  '<path fill="#f74d47" d="M28 20C10 10 7 28 18 41Q22 47 28 43Q38 49 43 32Q49 11 28 20Z"/><path fill="#a8d75c" d="M30 17Q29 6 42 10Q41 18 30 17"/><path stroke="#ffe0a2" stroke-width="3" fill="none" d="M29 24Q30 19 24 11M20 24Q16 25 18 31"/>',
-  '<path fill="#c3854d" stroke="#ffc37c" stroke-width="2" d="M16 40C4 27 30 1 41 16C53 31 26 54 16 40Z"/><path fill="none" stroke="#4b2940" stroke-width="4" d="M15 40Q30 39 28 27T41 16"/>',
-]
-const ingredient = (i: number) => '<svg aria-hidden="true" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="#14373c" stroke="#a27e52" stroke-width="2"/>' + marks[i] + '</svg>'
-
 const el = <K extends keyof HTMLElementTagNameMap>(tag:K, cls:string, text='') => {
   const part = document.createElement(tag)
   part.className = cls
@@ -36,7 +26,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag:K, cls:string, text='') =
 }
 const roomTitle = (i:number) => dishes[i].rooms.map(key => homePlans[key].name).join(' + ')
 
-export function invite(home: Homestead, view: HTMLElement, panel: HomePanel, look: () => void) {
+export function invite(home: Homestead, view: HTMLElement, panel: HomePanel, look: () => void, shelf: HTMLElement) {
   const list = offered(home)
   if (!list.length || !home.active) return
   if (!art) void scenery().catch(() => undefined)
@@ -44,10 +34,14 @@ export function invite(home: Homestead, view: HTMLElement, panel: HomePanel, loo
   const open = el('button','lh-lid lh-meal')
   open.type = 'button'
   open.dataset.campAction = 'table-open'
-  const first = list.find(i => madePlate(home,i))
-  open.innerHTML = first === undefined ? plain : housePlate(first)
+  const current = home.table?.choice
+  const first = current ?? list.find(i => madePlate(home,i))
+  open.innerHTML = first === undefined ? plain : madePlate(home, first) ? housePlate(first) : ingredient(first)
+  open.setAttribute('aria-label', 'A place for two · '+list.length+' available recipes · '+n+' of 6 plates')
   const title = el('span','')
-  title.append(el('b','', 'A place for two'), el('small','', n + '/6 plates · Share two room bonuses'))
+  const sub = el('small','',n + '/6 plates')
+  sub.append(el('span','',current === undefined ? ' · Share two room bonuses' : ' · '+dishes[current].name))
+  title.append(el('b','', 'A place for two'),sub)
   open.append(title,el('i','','›'))
   open.onclick = () => {
     const parent = view.parentElement
@@ -58,7 +52,7 @@ export function invite(home: Homestead, view: HTMLElement, panel: HomePanel, loo
     if (parent) parent.scrollTop = 0
     if (focused) parent?.querySelector<HTMLElement>('.lh-courses [aria-pressed=true]')?.focus({preventScroll:true})
   }
-  view.append(open)
+  shelf.append(open)
 }
 
 let art: typeof import('./tableArt.ts').tableSetting | undefined
@@ -145,7 +139,8 @@ export function sitDown(game: Progression, panel: HomePanel, look: () => void,
     homePlans[home.active!].name : dishes[active].name)+'.')
   if (shared) slot.append(' Put away to use '+ homePlans[home.active!].name+'.')
   const chase = el('div','lh-plate-goal')
-  const mark = home.table?.marks[i] ?? 0
+  const saved = home.table?.saved?.[i] ?? 0
+  const mark = saved || home.table?.marks[i] || 0
   if (done) {
     const platemark = el('span','lh-plate-preview')
     platemark.innerHTML = housePlate(i)
@@ -157,11 +152,21 @@ export function sitDown(game: Progression, panel: HomePanel, look: () => void,
     line.max = meal.total
     line.value = mark
     line.setAttribute('aria-label',meal.goal)
-    chase.append(line,el('p','',meal.goal+' with this dish. Workshop returns count. '+
-      (i===1 ? 'Best chain counts.' : 'Losses count too.')))
+    const rule = i === 5 ? 'Victory required.' : i === 1 ? 'Keep your best chain, even in defeat.' : 'Losses count too.'
+    chase.append(line,el('p','',meal.goal+' with this dish. '+rule))
+    if (i !== 5) {
+      const ways = el('p','lh-cook-rule', (saved
+        ? 'Saved · Keep this meal to claim it. '
+        : 'Short trips count. ') + 'Finish a campaign objective or fill either meter.')
+      for (const goal of activityGoals(game.state.workshop)) ways.append(el('span','',goal))
+      chase.append(ways)
+    }
   }
   main.append(summary,slot,chase)
-  if (list.length < dishes.length) main.append(el('small','lh-new-dish','Furnish another room to add recipes.'))
+  if (list.length < dishes.length) {
+    const next = rooms.filter(k => !home.ranks[k])
+    main.append(el('small','lh-new-dish','Add recipes by furnishing '+next.map(k => homePlans[k].name).join(' or ')+'.'))
+  }
   view.append(head,picture,options,main)
   void paint(picture,i,done)
   return view

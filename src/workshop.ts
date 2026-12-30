@@ -123,11 +123,15 @@ export const returnRules =
   `Finish a map objective or win. Short trips add up · ${targetSeconds} active seconds with ${targetKills} kills, ` +
   `or ${contactSeconds} active seconds with combat. Endless · ${survivalSeconds} seconds or 8 kills.`
 
-export function returnHint({ effort }: Workshop) {
+export function returnHint(w: Workshop) {
+  return `Deploy · objective, ${activityGoals(w).join(', or ')}`
+}
+
+export function activityGoals({ effort }: Workshop) {
   const seconds = Math.floor(effort.ticks / ticksPerSecond)
   const active = `${Math.min(seconds, targetSeconds)}/${targetSeconds}s active + ${effort.kills}/${targetKills} kills`
   const combat = `${seconds}/${contactSeconds}s active + combat${effort.contact ? ' ✓' : ''}`
-  return `Deploy · objective, ${active}, or ${combat}`
+  return [active, combat]
 }
 
 // Update the campaign meter in the same transaction as the receipt. One

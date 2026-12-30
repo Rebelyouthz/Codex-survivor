@@ -71,6 +71,8 @@
   border-top: 1px solid #89aba240;
   padding-top: 10px;
 }
+.lh-plate-goal .lh-cook-rule span { display:block; font-variant-numeric:tabular-nums; color:#aedbce; font-size:13px }
+.lh-plate-goal .lh-cook-rule span:first-child { margin-top:3px }
 .lh-plate-goal strong { font-weight: 630; color: #ffd48d }
 .lh-plate-goal b { color: #92eacb }
 .lh-plate-goal p, .lh-plate-goal progress { grid-column: 1/-1 }

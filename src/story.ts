@@ -520,6 +520,14 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     const { name, design } = dishes[breakfast]
     result.push({ key:'plate-' + breakfast, amount:1, label:design + ' plate', rarity:'Epic',
       detail:name + ' · New note from Sera. See the plate in ' + home + ' → A place for two.' })
+  } else if (breakfast !== undefined) {
+    const was = before.homestead.table?.saved?.[breakfast] ?? 0
+    const saved = after.homestead.table?.saved?.[breakfast] ?? 0
+    if (saved > was) {
+      const dish = dishes[breakfast]
+      result.push({key:'meal-' + breakfast,label:dish.name,amount:saved - (was || before.homestead.table!.marks[breakfast]),
+        rarity:'Uncommon', detail:saved + '/' + dish.total + ' saved · Finish a campaign objective with this meal or fill the camp meter.'})
+    }
   }
   const trainee = before.campaign.log?.carrying
   if (trainee !== undefined) {

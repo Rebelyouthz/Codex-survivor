@@ -1,5 +1,5 @@
 import { approach } from './logStamps.ts'
-import { housePlate } from './housePlate.ts'
+import { housePlate, ingredient } from './housePlate.ts'
 import { isManual } from './discipline.ts'
 import { weaponSeal } from './weaponSeal.ts'
 import { afterArt, stationGifts } from './afterArt.ts'
@@ -2681,6 +2681,7 @@ for (const [family, key] of ['pyre', 'waterfall', 'lightning', 'quake', 'second-
 export function lootIcon(key: string): string {
   if (key === 'approach-16') return approach(13)
   if (key === 'approach-17') return approach(14)
+  if (/^meal-[0-5]$/.test(key)) return ingredient(Number(key[5]))
   if (key.startsWith('plate-') && /^plate-[0-5]$/.test(key)) return housePlate(Number(key[6]))
   if (key.startsWith('gilt-') || key.startsWith('silver-')) {
     const id = key.slice(key.indexOf('-') + 1)
