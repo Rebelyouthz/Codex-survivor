@@ -37,8 +37,18 @@ export function readCrew(raw: unknown, count: number): CrewBook | undefined {
   return any ? book : undefined
 }
 
+export const captain = crewNames.length - 1
+function learned(book: CrewBook | undefined, i: number) {
+  return Number.isInteger(i) && i >= 0 && i < crewLessons.length && book?.[i]?.marks === crewLessons[i][3]
+}
 export function lessonKnown(c: Campaign, i: number) {
-  return !!crewLessons[i] && c.log?.lessons?.[i]?.marks === crewLessons[i][3]
+  return learned(c.log?.lessons, i)
+}
+
+// The captain closes the distress call. A learned lesson is permanent,
+// even if its keepsake has since gone back on the shelf.
+export function canAnswer(book: CrewBook | undefined, i: unknown): i is number {
+  return typeof i === 'number' && learned(book, captain) && learned(book, i)
 }
 export function taught(c: Campaign, i: number) {
   return lessonKnown(c, i) && c.log?.lessons?.[i]?.taught === true

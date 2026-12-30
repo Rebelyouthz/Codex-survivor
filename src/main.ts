@@ -1,4 +1,5 @@
-import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, souvenirEffect, voyageIndex } from './voyage.ts'
+import { bookTitle, carried, crossingThreat, keepsakes, onWatch, page as blankPage, pageRecord, rescued, souvenirEffect, souvenirName, voyageIndex } from './voyage.ts'
+import { toggleReceiver } from './shipSignal.ts'
 import { sites, voyageSites } from './voyageSites.ts'
 import { activeHome } from './homestead.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
@@ -3382,7 +3383,10 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     if (rescued(previousState.campaign) < saved) {
       if (saved === 1) gates.push(['voyage-0', 'Keepsakes', 'Your compass is packed. Bring one keepsake on a campaign. Change it in the Cabin under Home.'])
       if (saved === 4) gates.push(['voyage-4', 'Nine Lives · Eclipse', 'The rescue signal has crossed the flood line. Choose Nine Lives in Expedition for the last four crossings.'])
-      if (saved === 8) gates.push(['voyage-7', 'Everyone accounted for', 'Nine is home. Take the lifebuoy from your Cabin or return to an earlier crossing and beat your best time.'])
+      if (saved === 8) gates.push([
+        'voyage-7', 'Everyone accounted for',
+        'Nine is home. Take Tove’s lifebuoy from Cabin → Home → Keepsake case. Win two campaign or voyage maps with it to answer one last signal.',
+      ])
     }
     if (risen && previousState.threat.every((level) => !level))
       gates.push([
@@ -4292,7 +4296,7 @@ function provisionRow(): string {
       )
     }).join('') +
     '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') +
-    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + keepsakes[souvenir][0] + ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + opening + '</section>'
+    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + souvenirName(state.campaign, souvenir) + ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + opening + '</section>'
   )
 }
 /** Only the marks change, so the thumb and the focus stay where they are. */
@@ -4386,7 +4390,7 @@ document.addEventListener(
     pressedButton = b
     pressedAt = performance.now()
     audio.start()
-    audio.press()
+    if (!b.hasAttribute('data-receiver')) audio.press()
     if (e.pointerType === 'touch') navigator.vibrate?.(6)
   },
   { capture: true, passive: true },
@@ -4400,6 +4404,11 @@ document.addEventListener(
     const b = e.target.closest('button:not(:disabled)')
     if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate,.meridian-film')) return
     audio.start()
+    if (b instanceof HTMLButtonElement && b.dataset.receiver) {
+      pressedButton = null
+      toggleReceiver(b, (key, duration) => audio.shipKey(key, duration))
+      return
+    }
     if (screen === 'menu' && !menu.inert) audio.music('red-thread')
     const pressed = pressedButton === b && performance.now() - pressedAt < 1500
     pressedButton = null

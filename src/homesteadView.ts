@@ -12,12 +12,14 @@ import {
 import { affordable, PROVISIONS } from './provisions.ts'
 import { lootIcon } from './rewards.ts'
 import { returnHint } from './workshop.ts'
-import { crewLessons, crewNames, lessonKnown, taught } from './crewLessons.ts'
-import { carried, isVoyage, keepsakes, rescued, souvenirEffect } from './voyage.ts'
+import { receiverKey } from './shipSignal.ts'
+import { allHandsSafe, distressCall, homeBearing } from './crewReply.ts'
+import { canAnswer, captain, crewLessons, crewNames, lessonKnown, taught } from './crewLessons.ts'
+import { carried, isVoyage, keepsakes, onWatch, rescued, souvenirEffect, souvenirName } from './voyage.ts'
 import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { dish?: number; swatch?: number | null; patternTop?: number; inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
+export type HomePanel = { dish?: number; swatch?: number | null; patternTop?: number; inside?: boolean; relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; radio?: 'first' | 'read'; shelfTop?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -270,7 +272,7 @@ function caseButton(view: HTMLElement, panel: HomePanel, look: () => void, owned
     control.innerHTML = lootIcon((using ? 'crew-' : 'voyage-') + (packed ?? owned - 1))
     const label = node('span', '')
     label.append(node('b', '', 'Keepsake case'), node('small', '', packed === undefined
-      ? 'Nothing packed' : 'Carrying ' + (using ? crewLessons[packed][0] : keepsakes[packed][0])))
+      ? 'Nothing packed' : crewNames[packed] + ' · ' + (using ? crewLessons[packed][0] : keepsakes[packed][0])))
     control.append(label, node('strong', '', owned + ' / ' + keepsakes.length), node('i', '', '›'))
   } else control.textContent = '‹ Projects'
   control.onclick = () => {
@@ -291,7 +293,7 @@ const meetings = [
   ['Projectionist', 'I used to take one frame out of a fall so the actor got up quicker. There’s a moment, just as they miss you, when you can do it too.'],
   ['Medic', 'I can hear every time you hurry the last round. Breathe out as the magazine clicks home. You have four seconds before you need to breathe in.'],
   ['Radio officer', 'First thing I heard on the receiver this morning was a wren. The next one won’t have to fly so far for food. I’ve planted the seeds.'],
-  ['Captain', 'You got my whole crew off a sinking boat. Your turn at the wheel. Pick the biggest thing in front of you and look for the seam.'],
+  ['Captain', 'Our compass is still tapping out a distress call. Take my lifebuoy and bring it home twice. Then we’ll let them know we’re safe.'],
 ] as const
 
 function portrait(index: number) {
@@ -326,9 +328,95 @@ function visit(game: Progression, panel: HomePanel, look: () => void, view: HTML
   return button
 }
 
+function radioView(game: Progression, panel: HomePanel, action: Action, look: () => void,
+    view: HTMLElement, from: number) {
+  const c = game.state.campaign
+  const saved = allHandsSafe(c)
+  const reply = panel.radio === 'read' ? saved : undefined
+  const speaker = reply?.i ?? captain
+  const heading = node('div', 'lh-case-title')
+  const back = node('button', 'lh-back', '‹ ' + crewNames[from])
+  back.type = 'button'
+  back.dataset.campAction = 'home-radio-back'
+  back.onclick = () => {
+    const scroller = view.parentElement
+    panel.radio = undefined
+    look()
+    scroller?.querySelector<HTMLElement>('.lh-signal')?.focus()
+  }
+  heading.append(back, node('h3', '', reply ? 'All hands safe' : 'The last signal'))
+  view.classList.add('lh-radio')
+  view.setAttribute('aria-label', 'Rescue Nine')
+  const story = node('div', 'lh-conversation')
+  story.setAttribute('aria-live', 'polite')
+  story.tabIndex = -1
+  const caption = node('div', '')
+  caption.append(node('small', '', 'Rescue Nine'), node('h3', '', crewNames[speaker]))
+  story.append(portrait(speaker), caption, node('p', '', reply?.line ?? distressCall))
+  if (reply) {
+    const bearing = node('div', 'lh-bearing')
+    bearing.innerHTML = homeBearing
+    story.append(bearing, node('p', '', reply.last))
+  }
+
+  const crew = node('div', 'lh-calls')
+  const request = reply ? 'The crew’s reply' : 'Who answers?'
+  crew.append(node('b', '', request), node('p', '', 'Each lesson adds a voice. Your gear stays the same.'))
+  const list = node('div', 'lh-voices')
+  list.setAttribute('role', 'group')
+  list.setAttribute('aria-label', 'Choose who sends the all-clear')
+  const read = () => {
+    panel.radio = 'read'
+    const scroller = view.parentElement
+    queueMicrotask(() => {
+      if (scroller) scroller.scrollTop = 0
+      scroller?.querySelector<HTMLElement>('.lh-conversation')?.focus({ preventScroll: true })
+    })
+  }
+  for (const [i, name] of crewNames.entries()) {
+    if (!lessonKnown(c, i)) continue
+    const chosen = i === saved?.i
+    const send = chosen ? node('button', '') : action('home-reply-' + i, '', () => {
+      if (!game.answerNine(i, saved?.i)) return false
+      read()
+      return true
+    })
+    if (chosen) {
+      send.type = 'button'
+      send.dataset.campAction = 'home-reply-' + i
+      send.disabled = !!reply
+      send.onclick = () => { read(); look() }
+    }
+    send.className = 'lh-voice'
+    send.setAttribute('aria-label', chosen ? name + ' · Saved reply' : 'Answer with ' + name)
+    send.setAttribute('aria-pressed', String(chosen))
+    send.append(portrait(i), name)
+    list.append(send)
+  }
+  crew.append(list)
+  if (reply) {
+    const again = node('button', 'lh-read', 'Read from the start')
+    again.type = 'button'
+    again.dataset.campAction = 'home-radio-start'
+    again.onclick = () => {
+      const scroller = view.parentElement
+      panel.radio = 'first'
+      look()
+      if (scroller) scroller.scrollTop = 0
+      scroller?.querySelector<HTMLElement>('.lh-conversation')?.focus({ preventScroll: true })
+    }
+    crew.append(again)
+  }
+  crew.prepend(receiverKey(!!reply))
+  view.append(heading, story, crew)
+  return view
+}
+
 function crewView(game: Progression, panel: HomePanel, action: Action, look: () => void,
     view: HTMLElement, i: number, packed?: number) {
   const c = game.state.campaign
+  const ready = canAnswer(c.log?.lessons, i)
+  if (ready && panel.radio) return radioView(game, panel, action, look, view, i)
   const [title, effect, goal, max] = crewLessons[i]
   const [object, normal] = keepsakes[i]
   const [role, line] = meetings[i]
@@ -346,11 +434,12 @@ function crewView(game: Progression, panel: HomePanel, action: Action, look: () 
     look()
     if (parent) parent.scrollTop = panel.shelfTop ?? 0
   }
-  head.append(back, node('h3', '', 'At the jetty'))
+  head.append(back, node('h3', '', onWatch(c) === i ? 'At the jetty' : 'At the Cabin'))
   const story = node('div', 'lh-conversation')
   const caption = node('div', '')
   caption.append(node('small', '', role), node('h3', '', crewNames[i]))
-  story.append(portrait(i), caption, node('p', '', line))
+  story.append(portrait(i), caption, node('p', '', i === captain && known
+    ? 'Your turn at the wheel. Pick the biggest thing in front of you and look for the seam.' : line))
   const work = node('div', 'lh-learn')
   const meter = node('div', 'lh-steps')
   meter.append(node('b', '', known ? 'Lesson learned' : goal), node('strong', '', progress + ' / ' + max))
@@ -360,7 +449,24 @@ function crewView(game: Progression, panel: HomePanel, action: Action, look: () 
   bar.append(fill)
   meter.append(bar)
   const how = known ? 'Pick one effect. Switch for free.'
+    : i === captain ? 'Carry Nine’s lifebuoy for both wins. Replays count.'
     : 'Carry the ' + object.toLowerCase() + ' on a campaign or voyage. Progress survives defeat.'
+  if (ready) {
+    const answered = c.log?.reply
+    const signal = node('button', 'lh-signal')
+    signal.type = 'button'
+    signal.dataset.campAction = 'home-radio'
+    signal.append(node('b', '', answered === undefined ? 'Answer the last signal' : 'All hands safe'),
+      node('span', '', answered === undefined ? 'Rescue Nine ›' : crewNames[answered] + '’s reply ›'))
+    signal.onclick = () => {
+      const scroller = view.parentElement
+      panel.radio = answered === undefined ? 'first' : 'read'
+      look()
+      if (scroller) scroller.scrollTop = 0
+      scroller?.querySelector<HTMLElement>('.lh-conversation')?.focus({ preventScroll: true })
+    }
+    work.append(signal)
+  }
   work.append(meter, node('p', 'lh-lesson-help', how))
   for (const lesson of [false, true]) {
     const locked = lesson && !known
@@ -378,7 +484,7 @@ function crewView(game: Progression, panel: HomePanel, action: Action, look: () 
     work.append(toggle)
   }
   if (packed !== undefined && packed !== i)
-    work.append(node('p', 'lh-lesson-help', 'This replaces ' + keepsakes[packed][0] + '.'))
+    work.append(node('p', 'lh-lesson-help', 'This replaces ' + souvenirName(c, packed) + '.'))
   if (known) work.append(swatchBook(view, panel, look, i))
   view.append(head, story, work)
   return view
@@ -399,7 +505,10 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   head.append(caseButton(view, panel, look, owned, packed), node('h3', '', 'Keepsake case'))
   const shelf = node('div', 'lh-case')
   const status = node('div', 'lh-case-count')
-  status.append(node('b', '', 'Rescue Nine'), node('span', '', owned + ' / ' + keepsakes.length + ' recovered'))
+  const present = onWatch(c)
+  const known = crewNames.filter((_, i) => lessonKnown(c, i)).length
+  status.append(node('b', '', present === undefined ? 'Rescue Nine' : 'Jetty · ' + crewNames[present]),
+    node('span', '', known + ' / ' + owned + ' lessons'))
   const sockets = node('div', 'lh-sockets')
   sockets.setAttribute('role', 'group')
   sockets.setAttribute('aria-label', 'Inspect a recovered keepsake')
@@ -407,9 +516,12 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
     const slot = node('button', i === packed ? 'lh-carrying' : '')
     slot.type = 'button'
     slot.dataset.campAction = 'home-case-' + i
-    slot.setAttribute('aria-label', keepsakes[i][0] + (i === packed ? ' · Carried' : ''))
+    const learned = lessonKnown(c, i)
+    slot.setAttribute('aria-label', crewNames[i] + ' · ' + keepsakes[i][0] +
+      (learned ? ' · ' + crewLessons[i][0] + ' learned' : '') + (i === packed ? ' · Carried' : ''))
     slot.setAttribute('aria-pressed', String(i === index))
-    slot.innerHTML = lootIcon('voyage-' + i)
+    slot.innerHTML = lootIcon((taught(c, i) ? 'crew-' : 'voyage-') + i)
+    slot.append(node('span', learned ? 'lh-known' : '', crewNames[i]))
     slot.onclick = () => {
       if (panel.keepsake === i) return
       panel.keepsake = i
@@ -430,10 +542,11 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   piece.append(art, title, node('p', 'lh-benefit', effect))
   const pack = node('div', 'lh-pack')
   const carriedNow = node('div', '')
-  carriedNow.append(node('small', '', 'Carrying'), node('strong', '', packed === undefined ? 'None' : keepsakes[packed][0]))
+  carriedNow.append(node('small', '', 'Carrying'), node('strong', '', packed === undefined ? 'None' : souvenirName(c, packed)))
   const handle = action('home-carry-' + index, active ? 'Leave here' : 'Carry', () => game.keepSouvenir(index, packed))
-  const change = packed !== undefined && !active ? ' instead of ' + keepsakes[packed][0] : ''
-  handle.setAttribute('aria-label', active ? 'Leave ' + name + ' at home' : 'Carry ' + name + change)
+  const change = packed !== undefined && !active ? ' instead of ' + souvenirName(c, packed) : ''
+  const selected = souvenirName(c, index)
+  handle.setAttribute('aria-label', active ? 'Leave ' + selected + ' at home' : 'Carry ' + selected + change)
   if (active) handle.classList.add('hideout-secondary')
   pack.append(carriedNow, handle)
   detail.append(piece, pack)
@@ -444,7 +557,23 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   author.innerHTML = icon('note')
   author.append('Liv’s notebook · ' + site.coordinate)
   note.append(author, node('p', '', inscriptions[index]))
-  view.append(head, shelf, detail, visit(game, panel, look, view, index), hint, note)
+  view.append(head, shelf, visit(game, panel, look, view, index), detail)
+  if (owned > captain && index !== captain && !canAnswer(c.log?.lessons, index)) {
+    const invitation = node('button', 'lh-signal')
+    invitation.type = 'button'
+    invitation.dataset.campAction = 'home-captain'
+    invitation.append(node('b', '', 'Talk to Tove'), node('span', '', 'Rescue Nine ›'))
+    invitation.onclick = () => {
+      const scroller = view.parentElement
+      panel.shelfTop = scroller?.scrollTop
+      panel.keepsake = panel.meeting = captain
+      look()
+      if (scroller) scroller.scrollTop = 0
+      scroller?.querySelector<HTMLElement>('[data-camp-action=home-shelf]')?.focus({ preventScroll: true })
+    }
+    view.append(invitation)
+  }
+  view.append(hint, note)
   return view
 }
 
@@ -635,7 +764,7 @@ function showPattern(view: HTMLElement, game: Progression, panel: HomePanel, loo
   view.classList.add('lh-atelier')
   view.setAttribute('aria-label', 'Cabin patterns')
   const head = node('header', 'lh-case-title')
-  const back = node('button', 'lh-back', panel.meeting === undefined ? '‹ Home' : '‹ Jetty')
+  const back = node('button', 'lh-back', panel.meeting === undefined ? '‹ Home' : '‹ ' + crewNames[panel.meeting])
   back.type = 'button'
   back.dataset.campAction = 'home-pattern-back'
   back.onclick = () => {
@@ -835,10 +964,10 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
   work.append(detail, pack)
   view.append(illustration, tabs, work)
+  if (owned) view.append(caseButton(view, panel, look, owned, packed, packed !== undefined && taught(state.campaign, packed)))
   invite(home,view,panel,look)
   if (earned.length) view.append(swatchBook(view, panel, look, home.pattern ?? earned[0], earned))
   if (plates.length) view.append(openWall(book, plates, panel, look, view))
-  if (owned) view.append(caseButton(view, panel, look, owned, packed, packed !== undefined && taught(state.campaign, packed)))
   if (rank) {
     const journal = node('aside', 'lh-journal')
     const heading = node('div', 'lh-title')

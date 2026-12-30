@@ -1,6 +1,6 @@
 import type { WeaponId } from './combat.ts'
 import { knowsManual } from './manualLoadout.ts'
-import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
+import { canAnswer, lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
 import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyagePrefix, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { setTable, type TableOrder } from './breakfast.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
@@ -1673,6 +1673,16 @@ export class Progression {
       c.log.carrying = index
       if (useLesson) record.taught = true
       else delete record.taught
+      return true
+    })
+  }
+
+  answerNine(index: number, expected?: number) {
+    return this.#change(state => {
+      const log = state.campaign.log
+      if (!isComplete(state, 'home') || !log || log.reply !== expected ||
+          index === expected || !canAnswer(log.lessons, index)) return false
+      log.reply = index
       return true
     })
   }

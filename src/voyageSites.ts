@@ -1,3 +1,4 @@
+import { jettyGuide } from './crewGuide.ts'
 import type { Campaign } from './campaign.ts'
 import type { Biome } from './world.ts'
 import { offsetFor, rescued } from './voyage.ts'
@@ -110,8 +111,7 @@ export function voyageSites(c: Campaign) {
 export function crossingLead(c: Campaign, index: number) {
   const count = rescued(c)
   if (index >= count) return sites[index].lead
-  if (index === 7)
-    return 'All eight are home. Visit the jetty to learn from the crew, or sail again to beat your best time.'
+  if (index === 7) return jettyGuide(c)
   if (index === 3 && count === 4)
     return 'Four passengers are home. Choose Nine Lives in the story menu to follow the next signal on Eclipse.'
   return 'Rescue complete. Replay for loot and a faster time. Your keepsake is safe in Cabin → Home.'

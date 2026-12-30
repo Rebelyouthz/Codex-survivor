@@ -320,6 +320,32 @@ export class GameSound {
       a?.effect('shard',.34,.1,false,{rate:.65,delay:.046})
     } else a?.effect(this.take(key), key === 'field-pin' ? 0.55 : key === 'dash' ? .4 : 0.72)
   }
+  /** One switch contact, routed through the same effects bus as the deck. */
+  shipKey(key: import('./shipSignal.ts').ShipKey, duration = .094) {
+    if (!this.enabled || !this.levels.effects) return
+    if (key === 'deck' || key === 'shore') {
+      const reply = key === 'shore'
+      this.tone('deck-resonance', reply ? 364 : 217, reply ? 176 : 73, reply ? .27 : .11, .13, 'sine')
+      this.noise('deck-key', reply ? 980 : 2450, reply ? .086 : .043, reply ? .1 : .15)
+      return
+    }
+    const ctx = this.context
+    if (!ctx || !this.output || ctx.state !== 'running') return
+    const at = ctx.currentTime
+    const radio = ctx.createOscillator(), envelope = ctx.createGain()
+    // A keyed carrier has a flat centre. A decaying beep would conceal
+    // the difference between a dot and a dash on a phone speaker.
+    radio.frequency.value = 665
+    envelope.gain.setValueAtTime(0, at)
+    envelope.gain.linearRampToValueAtTime(.14, at + .009)
+    envelope.gain.setValueAtTime(.14, at + duration - .013)
+    envelope.gain.linearRampToValueAtTime(0, at + duration)
+    radio.connect(envelope).connect(this.output)
+    radio.start(at)
+    radio.stop(at + duration)
+    this.noise('nine-key', 1830, .027, .038)
+  }
+
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     let lastRune: CombatEvent | undefined, impact: CombatEvent | undefined
@@ -358,11 +384,7 @@ export class GameSound {
     for (const event of events) {
       if (event.type === 'telegraph') {
         // A short dry contact, then a different hollow reply across the water.
-        if (this.levels.effects) {
-          const reply = event.power >= 4
-          this.tone('deck-resonance', reply ? 364 : 217, reply ? 176 : 73, reply ? .27 : .11, .13, 'sine')
-          this.noise('deck-key', reply ? 980 : 2450, reply ? .086 : .043, reply ? .1 : .15)
-        }
+        this.shipKey(event.power >= 4 ? 'shore' : 'deck')
         continue
       }
       if (event.type === 'magnet') {

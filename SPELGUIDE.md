@@ -42,6 +42,17 @@ Pick a keepsake in the case and tap the rescued passenger's portrait. Carry it o
 | Bo | Defeat 300 enemies | Recover 3 HP per level gained in the field |
 | Tove | Win 2 maps | Deal 8% more direct manual damage to bosses |
 
+### All hands safe
+
+Every rescued passenger stays in **Cabin → Home → Keepsake case** while the watch at the jetty changes. Tap a name, then the large portrait. The check marks your packed keepsake.
+
+1. Choose Tove when the last crossing is complete. Carry Nine’s lifebuoy on two campaign or voyage victories. Replays count. The rescue itself awards the lifebuoy, so the first qualifying victory comes afterwards.
+2. Open Tove's portrait again. Once you know her lesson, the last signal appears on any portrait whose lesson you know.
+3. Tap **Play SOS** to hear the distress signal. Nine lamps show its rhythm, even on mute.
+4. Choose who answers. Read the letter and tap **Play the reply** to hear three taps from the ship and two from shore. The log remembers your reply. Read from the start to pick another answer. Your packed item, gear, watch and Cabin pattern stay the same.
+
+Tove can answer on her own. Finishing Sera’s and Inez’s stories adds their individual details to the ending. The rescue scenes stay in the Memory Archive.
+
 ### A gift for the Cabin
 
 Finish a lesson with a rescued crewmate to learn their pattern. At **Cabin → Home → Cabin patterns**, tap a swatch to preview the roof and the fabrics indoors. **Go inside** shows the rug and wall hangings. A gold frame follows your preview and a check marks the design on the house. Choose **Apply** to take it home or **Restore** to return to red cedar. You can also preview from the crew member’s **Lesson gift**.

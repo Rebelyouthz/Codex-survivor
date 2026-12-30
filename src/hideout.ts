@@ -645,6 +645,7 @@ export class HideoutPanel {
     if (tab === 'homestead') {
       this.cabin.relief = undefined
       this.cabin.swatch = this.cabin.dish = undefined
+      this.cabin.radio = undefined
       this.cabin.keepsake = this.cabin.meeting = passenger
       this.cabin.shelfTop = this.cabin.scroll = 0
     }

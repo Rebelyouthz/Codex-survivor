@@ -13,6 +13,7 @@ import { wardenNames } from './wardens.ts'
 import { campaignLabel, chapterCount, storyNames } from './campaign.ts'
 import { lootIcon } from './rewards.ts'
 import { sites } from './voyageSites.ts'
+import { jettyGuide } from './crewGuide.ts'
 import { afterWardens } from './afterWardens.ts'
 import { carried, keepsakes, offsetFor } from './voyage.ts'
 import { crewLessons, taught } from './crewLessons.ts'
@@ -69,7 +70,7 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
   if (count === 4) {
     text += row('Log complete', c.voyage === 'soundings'
       ? 'Nine Lives is open at Expedition. You can also replay these four crossings.'
-      : 'The crew is home. Replay any crossing at Expedition.', '4/4')
+      : 'The crew is home. ' + jettyGuide(c), '4/4')
   } else if (!current || recovered) {
     const next = sites[offset + count]
     text += row(next.location, next.title + ' · ' + next.signals[0][0], current ? 'Next voyage' : 'Next')

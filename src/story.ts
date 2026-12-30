@@ -490,7 +490,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
         key: (done ? 'crew-' : 'voyage-') + trainee,
         label: done ? lesson : crewNames[trainee] + ' · Lesson ' + end + '/' + max,
         amount: done ? 1 : end - start, rarity: done ? 'Legendary' : 'Rare',
-        detail: done ? crewNames[trainee] + ' · ' + effect + ' Choose in ' + home + ' → Keepsake case.' +
+        detail: done ? effect + ' ' + home + ' → Keepsake case → ' + crewNames[trainee] + '.' +
           ' Pattern unlocked · ' + cabinPatterns[trainee].name + '.'
           : goal + ' with the ' + keepsakes[trainee][0].toLowerCase() + ' to learn ' + lesson + '.',
       })
