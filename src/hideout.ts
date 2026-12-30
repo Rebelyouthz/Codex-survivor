@@ -16,7 +16,7 @@ import { cuts, dies, fan, type Die } from './choke.ts'
 import { isAction } from './fieldActions.ts'
 import { homesteadView, type HomePanel } from './homesteadView.ts'
 import { spellSchool } from './spellSchool.ts'
-import { ETCH, openingRank, discoveryRank } from './etching.ts'
+import { ETCH } from './etching.ts'
 import { unisons, ceiling } from './mastery.ts'
 import { fusionNames, pairOutcome } from './pathAtlas.ts'
 import { renderHatchery } from './hatchery.ts'
@@ -89,7 +89,7 @@ import {
   RARITIES,
   SHOP_OFFERS,
   SKILLS,
-  discoveriesFor,
+  lensStudy,
   TRAINABLE,
   STARTER_IDS,
   type VaultEntry,
@@ -386,8 +386,15 @@ export function weaponStats(
   const number = (value: number, digits = 1) => value.toLocaleString('en-US', { maximumFractionDigits: digits })
   const row = (label: string, value: number, base: number, show: (v: number) => string, percent = false): StatRow => {
     const change = Math.abs(value - base) < 1e-6 ? 0 : value - base
-    const amount = percent && base ? (value / base - 1) * 100 : change
-    const delta = (change > 0 ? '+' : '−') + (percent && base ? number(Math.abs(amount), 1) + '%' : number(Math.abs(change)))
+    // Subtract the numbers actually printed on the bench. A small change
+    // hidden by their rounding still deserves its own, finer readout.
+    const relative = percent && !!base
+    const rounded = (n: number) => Math.round((n + Number.EPSILON) * 10)
+    const shown = (rounded(value) - rounded(base)) / 10
+    const amount = Math.abs(relative ? (value / base - 1) * 100 : shown || change)
+    const digits = amount < .01 ? 3 : amount < .1 ? 2 : 1
+    const delta = change ? (change > 0 ? '+' : '−') +
+      (amount < .0005 ? '<0.001' : number(amount, digits)) + (relative ? '%' : '') : ''
     return { label, value: show(value), from: show(base), delta, change: label === 'Spread' && change ? -change : change }
   }
   const current = fan(spec.pellets, item.choke)
@@ -903,13 +910,12 @@ export class HideoutPanel {
   /** The star lens: raise the cards she has and give each an etching. */
   private lens() {
     const state = this.progression.state
-    const discoveries = discoveriesFor(state)
     const owned = TRAINABLE.filter(
       (id) => STARTER_IDS.some((starter) => starter === id) || state.vault.some((c) => c.id === id),
     )
     const vault = section(
       'Star lens · ' + owned.length + ' / ' + TRAINABLE.length,
-      'First pick shows the rank when taking a card from zero. Study caps at level 3 and the first pick at rank 5. One etching per card. A new one replaces the old.',
+      'Study to LV 3. Weapons you bring and cards you take can start as high as R5. Skipped ranks save picks but add no grade rolls, paths or etching effects. One etching per card.',
       'observatory',
     )
     vault.classList.add('card-vault')
@@ -975,13 +981,11 @@ export class HideoutPanel {
       title.append(pips)
       text.append(title, element('small', '', spec.description))
       const level = won.level ?? 1
-      const grade = discoveries.find((d) => d.id === id)?.rarity ?? won.rarity
-      const current = openingRank(id, discoveryRank(grade), level, state.hero.skills)
-      const raised = openingRank(id, discoveryRank(grade), Math.min(level + 1, 3), state.hero.skills)
+      const { grade, current, raised, outerRing, copies, canRaise } = lensStudy(state, won)
       const projection = element('div', 'lens-projection')
       const row = element('div', 'lens-values')
       row.append(
-        element('strong', '', 'First pick · ' + current),
+        element('strong', '', 'Opens at R' + current),
         element(
           'span',
           '',
@@ -1000,24 +1004,27 @@ export class HideoutPanel {
           : won.mod === 'mend'
             ? 'Mend · up to ' + ETCH.mend + ' HP per pick.'
             : ''
-      if (note || effect) projection.append(element('small', '', note + effect))
+      const ring = outerRing ? 'LV 3 adds the outer brass ring to the Star lens.' : ''
+      const spare = copies ? 'At LV 3, each extra copy yields 8 essence.' : ''
+      if (note || effect || ring || spare)
+        projection.append(element('small', '', [note.trim(), ring, spare, effect].filter(Boolean).join(' ')))
       card.append(projection)
       const actions = element('div', 'lens-actions')
       for (const mode of ['level', 'prime', 'mend'] as const) {
         const cost = mode === 'level' ? cardCost(level) : modCost
-        const done = mode === 'level' ? level >= 3 : won.mod === mode
+        const done = mode === 'level' ? !canRaise : won.mod === mode
         const name =
           mode === 'level'
             ? done
-              ? 'Highest level'
-              : 'Raise'
+              ? level === 3 ? 'Highest level' : 'Rank capped'
+              : raised === current ? 'Study LV 3' : 'Raise'
             : (done ? '✓ ' : '') + (mode === 'prime' ? 'Prime' : 'Mend')
         const button = this.action(
           'etch-' + id + '-' + mode,
           name,
           () => this.progression.etchCard(id, mode),
           done || state.coins < cost.coins || state.resources.essence < cost.essence,
-          'Etching saved.',
+          mode === 'level' ? 'Study saved.' : 'Etching saved.',
         )
         if (mode !== 'level') {
           button.append(
@@ -2697,8 +2704,12 @@ export class HideoutPanel {
         } else if (current !== 'guard' || !preview) hint(ITEM_GUIDE[chosen.kind])
         const slot = current!
         const apply = (part?: string) => {
+          const firstWrap = !!part && slot === 'wrap' && looseWrap(game.state)?.id === part
           const ok = slot === 'rune' ? game.socketRune(base.id, part) : game.attachMod(base.id, slot, part)
           if (ok) {
+            // Keep the result on screen. Leaving and returning through the
+            // main door still offers any uncompleted inventory lessons.
+            if (firstWrap && game.state.workshop.calibrated) this.coached = false
             const now = game.state.inventory.items.find((item) => item.id === base.id)
             this.fitted = part && now ? { before: base, after: fitting(now), key: slot } : undefined
             this.fittingSound?.(slot, !!part && !wearable)

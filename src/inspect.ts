@@ -7,6 +7,7 @@ import type { Outfit } from './outfit.ts'
 import * as THREE from 'three'
 import type { Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
+import { gripWrap, GripWinder } from './gripWrap.ts'
 import { gunProfiles } from './gunProfiles.ts'
 import { partModel, type ModelId } from './makers.ts'
 import { lightGuns, modPart, railModel } from './gunModels.ts'
@@ -86,7 +87,10 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
   }
   if (blade || disc || rod) {
     const band = socket('wrap', model)
-    for (let n = 0; n < 6; n++)
+    if (blade) {
+      band.userData.winding = true
+      band.add(gripWrap())
+    } else for (let n = 0; n < 6; n++)
       piece(band, tube, n % 2 ? gold : dark, 0, 0, (disc ? 0.01 : -0.14) + n * 0.047, 0.116, 0.116, 0.043).rotation.x =
         0.18
     if (!rod) {
@@ -309,6 +313,7 @@ export class Inspection {
   /** Parts on the move. They go on through a new drawing of the page. */
   private readonly moves = new Map<string, Move>()
   private readonly sockets: Socket[] = []
+  private winder?: GripWinder
   private action?: THREE.Object3D
   private assembly?: { sleeve: THREE.Object3D; tip: THREE.Object3D }
   private focus = 0
@@ -336,6 +341,7 @@ export class Inspection {
     if (!this.canvas) return
     this.ctx = null
     this.canvas = undefined
+    this.winder?.spool.removeFromParent()
     this.held?.model.removeFromParent()
     this.held = undefined
     this.sockets.length = 0
@@ -366,6 +372,7 @@ export class Inspection {
     this.lastTime = this.start - 34
     const previous = this.sockets.find(s => this.moves.get(s.key)?.how === 'hover')
     const lastTrial = previous && this.moves.get(previous.key)?.previewId
+    this.winder?.spool.removeFromParent()
     this.pivot.clear()
     if (item.id !== this.lastId) {
       this.angle = 0
@@ -432,7 +439,9 @@ export class Inspection {
           // trial. Only committing the same candidate should play a fitting.
           const restored = previous?.key === key && lastTrial !== id
           if ((!restored && this.mounted.get(key) !== identity) || fitting === key) {
-            start(opened && fitting !== key ? 'fly' : 'mount')
+            // Already wound silk is part of the grip when the bench opens.
+            const entering = opened && fitting !== key
+            if (!entering || !node.userData.winding) start(entering ? 'fly' : 'mount')
             if (!opened && previous?.key === key) {
               const { position: { x, y, z }, scale } = previous.node
               this.moves.get(key)!.from = { x, y, z, size: scale.x }
@@ -450,7 +459,8 @@ export class Inspection {
         node.scale.setScalar(1)
       }
       node.rotation.set(0, 0, 0)
-      this.sockets.push({ key, node, middle: new THREE.Vector3(), bounds: new THREE.Box3(), bands: LAID.has(key) ? [...node.children] : [] })
+      const bands = LAID.has(key) && !node.userData.winding ? [...node.children] : []
+      this.sockets.push({ key, node, middle: new THREE.Vector3(), bounds: new THREE.Box3(), bands })
     })
     // A silencer already screwed onto the barrel travels with that assembly.
     const tip = clone.getObjectByName('fitting-muzzle')
@@ -467,7 +477,7 @@ export class Inspection {
     this.mounted = mounted
     turn.position.copy(bounds.getCenter(new THREE.Vector3())).negate()
     const mesh = new THREE.Box3(), meshFrame = new THREE.Matrix4()
-    for (const { node, middle, bounds: own } of this.sockets) {
+    for (const { key, node, middle, bounds: own } of this.sockets) {
       // Hidden choke variants can be longer than the fitted one.
       // A selected empty rail still has a destination. Measure the seated
       // geometry once here, never the temporary pose of a moving part.
@@ -480,6 +490,13 @@ export class Inspection {
       // Cache the box relative to its socket so non-uniform weapon scales
       // and the part's own rotation both survive the preview transform.
       own.applyMatrix4(meshFrame.copy(node.matrixWorld).invert())
+      // The moving reel is a bench tool, outside the fitted part's bounds.
+      if (node.userData.winding && this.moves.has(key)) {
+        const wind = this.winder ??= new GripWinder()
+        const silk = node.children[0] as THREE.Mesh
+        silk.geometry = wind.cloth
+        node.add(wind.spool)
+      }
     }
     const size = bounds.getSize(new THREE.Vector3())
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
@@ -581,7 +598,7 @@ export class Inspection {
           delta.y -= bore * (1 - Math.cos(node.rotation.z))
           delta.z += bore * Math.sin(node.rotation.z)
         }
-        if (node.userData.mount) {
+        if (node.userData.mount || node.userData.winding) {
           moving = socket
           approach = preview ? THREE.MathUtils.smoothstep(now - move.since, 0, 250) : 1
           delta.x *= this.fittingScale.z
@@ -612,6 +629,11 @@ export class Inspection {
       if (w > 0 && h > 0) {
         moving.node.updateWorldMatrix(true, false)
         this.framed.copy(moving.bounds).applyMatrix4(moving.node.matrixWorld)
+        if (moving.node.userData.winding && this.winder?.spool.visible) {
+          const { position, scale } = this.winder.spool
+          this.seated.setFromCenterAndSize(position, this.away.set(.034, .112, .112).multiplyScalar(scale.x))
+          this.framed.union(this.seated.applyMatrix4(moving.node.matrixWorld))
+        }
         // The socket has an identity transform when seated. Include the
         // destination too, so a detached magazine never floats alone.
         if (moving.node.parent)
@@ -674,6 +696,8 @@ export class Inspection {
           this.action.position.z = -0.075 * Math.sin(Math.PI * Math.max(0, Math.min(1, (t - 0.66) / 0.13)))
         if (t >= mountTime(key)) this.moves.delete(key)
       }
+      if (node.userData.winding)
+        this.winder!.pose(out, reduced ? 'fly' : move.how, move.how === 'leave' ? t / LEAVE : t, move.from)
       node.position.set(out.x, out.y, out.z)
       node.rotation.set(out.nod, 0, out.roll)
       node.scale.setScalar(Math.max(0.001, out.size))

@@ -181,6 +181,7 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
     const trial = make('button', 'ms-prove', 'Try weapon')
     trial.type = 'button'
     trial.dataset.drill = arm
+    if (known) trial.dataset.lesson = selected
     trial.setAttribute('aria-label', 'Try ' + fusionNames[arm] + ' on the training posts')
     trial.dataset.pair = String(!!explained && explained.status !== 'Locked' && explained.status !== 'Ready')
     headingRow.append(trial)

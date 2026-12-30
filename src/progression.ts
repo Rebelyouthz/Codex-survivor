@@ -3,6 +3,7 @@ import { isStation as isFarStation, stations, tokenPrize } from './farStations.t
 import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
 import type { WeaponId } from './combat.ts'
 import { knowsManual } from './manualLoadout.ts'
+import { discoveryRank, openingRank } from './etching.ts'
 import { canAnswer, lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
 import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyagePrefix, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { setTable, type TableOrder } from './breakfast.ts'
@@ -1012,14 +1013,29 @@ export type ProgressionState = {
 }
 
 // The star lens and the expedition must agree on stronger research grades.
+function researched(profile: ProgressionState, card: VaultEntry) {
+  const research = profile.research.find(r => r.id === card.id)
+  return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(card.rarity)
+    ? { ...card, rarity: research.rarity }
+    : card
+}
+
+// The outer ring is shared. Only a card the Vault can actually draw will
+// pay for a duplicate, and only its own grade counts for that transaction.
+export function lensStudy(profile: ProgressionState, card: VaultEntry) {
+  const grade = researched(profile, card).rarity
+  const level = card.level ?? 1
+  const rank = (n: number) => openingRank(card.id, discoveryRank(grade), n, profile.hero.skills)
+  const current = rank(level), raised = rank(Math.min(level + 1, 3))
+  const outerRing = level === 2 && !profile.vault.some(c => c.level === 3)
+  const copies = level >= 2 && card.rarity === 'Mythical' && VAULT_CARDS.some(id => id === card.id)
+  const canRaise = level < 3 && (raised > current || outerRing || copies)
+  return { grade, current, raised, outerRing, copies, canRaise }
+}
+
 export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
   return [
-    ...profile.vault.map((c) => {
-      const research = profile.research.find((r) => r.id === c.id)
-      return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(c.rarity)
-        ? { ...c, rarity: research.rarity }
-        : c
-    }),
+    ...profile.vault.map(c => researched(profile, c)),
     ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
   ]
 }
@@ -2344,7 +2360,7 @@ export class Progression {
       }
       if (!card || card.mod === action) return false
       const level = card.level ?? 1
-      if (action === 'level' && level >= 3) return false
+      if (action === 'level' && !lensStudy(state, card).canRaise) return false
       const cost = action === 'level' ? cardCost(level) : modCost
       if (state.coins < cost.coins || !pay(state, { essence: cost.essence })) return false
       state.coins -= cost.coins

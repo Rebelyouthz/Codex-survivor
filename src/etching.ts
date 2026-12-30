@@ -7,7 +7,7 @@ export function etchEffect(mod?: string) {
 const grades = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical']
 export const discoveryRank = (rarity?: string) => rarity ? Math.max(0, grades.indexOf(rarity)) : 0
 
-/** Only the first pick from rank zero gets the bonus. The grade on the hand is rolled separately. */
+/** Applied once on acquisition, at departure or on a first pick. Hand grades roll separately. */
 export function openingRank(id: string, grade: number, level: number, skills: readonly string[]) {
   const trained = (id === 'aura' && skills.includes('aurora')) || (id === 'meteor' && skills.includes('ignition'))
   return Math.min(5, level + Math.floor(grade / 2) + Number(trained))

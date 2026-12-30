@@ -1,16 +1,18 @@
 import * as T from 'three'
 import type { Actors } from './actors.ts'
 import type { GameSound } from './sound.ts'
-import type { WeaponId } from './combat.ts'
-import { echoes, schools, type Disciplines } from './discipline.ts'
-import { MasteryDrill, drillPlan, endTick, type Specimen, type Trigger } from './masteryDrill.ts'
+import type { CombatOptions, WeaponId } from './combat.ts'
+import { echoes, schools, techniques, type Disciplines } from './discipline.ts'
+import { MasteryDrill, drillPlan, stripWeapon, type Specimen, type Trigger } from './masteryDrill.ts'
+import { labels, lessons, postProof, type Lesson } from './postProof.ts'
 import { fusionNames } from './pathAtlas.ts'
+import { arrowName, isArchery } from './fieldWeapons.ts'
 import { TrainingFloor } from './trainingFloor.ts'
 import { TargetRack } from './targetRack.ts'
 import './masteryStudio.css'
 
 const modes = { stock: 'Base', techniques: 'Trained', pair: 'Paired' }
-const score = (d: number) => (Math.round(d * 10) / 10).toLocaleString('en-US', {maximumFractionDigits: 1})
+const score = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format
 const write = (target: HTMLElement, text: string) => {
   if (target.textContent !== text) target.textContent = text
 }
@@ -39,6 +41,18 @@ export class MasteryStudio {
   private readonly step: HTMLElement
   private readonly distance: HTMLButtonElement
   private readonly speed: HTMLButtonElement
+  private readonly grade: HTMLButtonElement
+  private readonly fitting: HTMLButtonElement
+  private readonly proof: HTMLButtonElement
+  private readonly learned: Lesson[]
+  private readonly kit?: CombatOptions
+  private readonly plain?: CombatOptions
+  private readonly preview: number
+  private readonly measured = new Map<string,string>()
+  private check?: ReturnType<typeof postProof>
+  private skill = 0
+  private bare = false
+  private opening = false
   private readonly choices: HTMLButtonElement[] = []
   private readonly shots: HTMLButtonElement[] = []
   private trial: MasteryDrill
@@ -52,21 +66,27 @@ export class MasteryStudio {
   private readonly totals: Partial<Record<Specimen, number>> = {}
 
   constructor(origin: HTMLButtonElement, arm: WeaponId, book: Disciplines, partnerOpen: boolean, specialOpen: boolean,
-    actors: Actors, audio: GameSound, exit: () => void) {
+    actors: Actors, audio: GameSound, exit: () => void, kit?: CombatOptions) {
     this.origin = origin
     this.arm = arm
     this.book = book
     this.audio = audio
     this.actors = actors
-    const plan = drillPlan(arm, book, false)
+    this.kit = kit
+    this.plain = kit && stripWeapon(kit, arm)
+    const plan = drillPlan(arm, book, false, kit)
+    this.preview = plan.rank
+    this.learned = lessons.filter(m => book.weapons[arm]?.learned.includes(m) &&
+      (specialOpen || !['special','power'].includes(schools[arm][m])))
+    this.skill = Math.max(0, this.learned.findIndex(m => m === origin.dataset.lesson))
     const menu = plan.modes.filter(mode => mode !== 'pair' || partnerOpen)
-    this.trial = new MasteryDrill(arm, book, false, menu.at(-1)!, 'burst')
+    this.trial = new MasteryDrill(arm, book, false, menu.at(-1)!, 'burst', kit)
     const box = this.box
     box.className = 'mr-studio'
     box.setAttribute('aria-labelledby','mr-weapon')
     box.innerHTML = `<header>
-      <div><small>FORGE &nbsp; ◆ &nbsp; TRAINING POSTS</small>
-      <h2 id="mr-weapon"></h2></div>
+      <h2 id="mr-weapon"><button type="button" class="mr-grade"><small></small><span></span></button></h2>
+      <button type="button" class="mr-kit" aria-pressed="true">My kit</button>
       <button type="button" class="mr-exit">Back</button>
     </header>
     <div class="mr-field" aria-hidden="true"></div>
@@ -77,16 +97,38 @@ export class MasteryStudio {
         <div><em></em><p></p></div>
       </div>
       <div class="mr-time" aria-hidden="true"><i></i></div>
-      <div class="mr-compare" role="group" aria-label="Compare at the same rank"></div>
+      <button type="button" class="mr-proof" hidden>
+        <span><b></b><small></small></span><span><small>Lesson alone</small><strong></strong></span><i aria-hidden="true"></i>
+      </button>
+      <div class="mr-compare" role="group" aria-label="Same rank and equipment, with or without training"></div>
       <div class="mr-controls">
         <button type="button" class="mr-distance"></button>
         <button type="button" class="mr-speed" aria-pressed="false">Slow</button>
       </div>
-      <p class="mr-hint">No auto casts, gear, cost or rewards</p>
+      <p class="mr-hint"></p>
       <span class="mr-result" role="status"></span>
     </section>`
     const el = (sel: string) => box.querySelector<HTMLElement>(sel)!
-    el('h2').textContent = fusionNames[arm] + ' · R' + plan.rank
+    el('.mr-grade span').textContent = fusionNames[arm]
+    this.grade = box.querySelector<HTMLButtonElement>('.mr-grade')!
+    this.grade.disabled = plan.rank === plan.start
+    this.grade.onclick = () => {
+      this.opening = !this.opening
+      this.start(this.trial.mode, this.trial.trigger)
+    }
+    this.fitting = box.querySelector<HTMLButtonElement>('.mr-kit')!
+    this.fitting.hidden = !this.plain
+    this.fitting.onclick = () => {
+      this.bare = !this.bare
+      this.start(this.trial.mode, this.trial.trigger)
+    }
+    this.proof = box.querySelector<HTMLButtonElement>('.mr-proof')!
+    this.proof.hidden = this.learned.length === 0
+    this.proof.disabled = this.learned.length < 2
+    this.proof.onclick = () => {
+      this.skill = (this.skill + 1) % this.learned.length
+      this.inspect()
+    }
     this.field = el('.mr-field')
     for (const _ of this.trial.posts) {
       const pip = document.createElement('span')
@@ -103,12 +145,17 @@ export class MasteryStudio {
     this.distance = box.querySelector<HTMLButtonElement>('.mr-distance')!
     this.speed = box.querySelector<HTMLButtonElement>('.mr-speed')!
     const controls = el('.mr-controls')
-    for (const trigger of ['burst','special'] as const) {
+    for (const trigger of ['burst','cycle','special'] as const) {
       if (trigger === 'special' && !specialOpen) continue
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.dataset.trigger = trigger
-      btn.textContent = trigger === 'special' ? 'Special II' : arm === 'katana' ? 'Slice' : 'Fire'
+      const cast = arm === 'chakram' || arm === 'sunspike'
+      const one = arm === 'katana' ? 'Slice' : arm === 'censer' ? 'Swing' : cast ? 'Cast' : 'Fire'
+      const series = arm === 'katana' ? '6 cuts' : isArchery(arm) ? 'Quiver' :
+        cast || arm === 'glassgun' || arm === 'censer' || arm === 'foldbow' ? 'Cycle' : 'Full mag'
+      btn.textContent = trigger === 'special' ? 'Special II' : trigger === 'cycle' ? series : one
+      if (trigger === 'cycle') btn.title = arm === 'katana' ? 'Six cuts' : 'Shoot until the first reload and let it finish'
       btn.onclick = () => this.start(this.trial.mode, trigger)
       this.shots.push(btn)
       controls.insertBefore(btn, this.distance)
@@ -150,9 +197,10 @@ export class MasteryStudio {
   }
 
   private start(mode: Specimen, trigger: Trigger) {
-    const next = new MasteryDrill(this.arm, this.book, this.far, mode, trigger)
+    const next = new MasteryDrill(this.arm, this.book, this.far, mode, trigger, this.bare ? this.plain : this.kit, this.opening)
     // Only keep comparisons on the same line, with identical ammunition and charge.
-    if (trigger !== this.trial.trigger || next.metres !== this.trial.metres)
+    if (trigger !== this.trial.trigger || next.metres !== this.trial.metres ||
+        next.rank !== this.trial.rank || this.fitting.getAttribute('aria-pressed') !== String(!this.bare))
       for (const key of this.choices) delete this.totals[key.dataset.mode as Specimen]
     this.trial = next
     this.actors.clear()
@@ -165,6 +213,20 @@ export class MasteryStudio {
     const d = this.trial
     for (const peg of this.pegs) peg.hidden = true
     this.rack.reset(d)
+    const preview = d.rank > d.start
+    this.grade.querySelector('small')!.textContent = this.grade.disabled ? 'FORGE · R' + d.rank :
+      preview ? 'Trial R' + d.rank + ' ⇄ Start R' + d.start : 'Start R' + d.start + ' ⇄ Trial R' + this.preview
+    if (!this.grade.disabled) this.grade.title = preview ? 'Try your opening rank' : 'Try the learned rank'
+    this.fitting.setAttribute('aria-pressed',String(!this.bare))
+    this.fitting.textContent = this.bare ? 'Bare' : 'My kit'
+    this.fitting.title = this.bare ? 'Use your own weapon and ammo' : 'Try a bare weapon with your same stats'
+    const shot = d.sim.ammo !== 'standard' && d.sim.attackElement === 'physical' ? d.sim.ammo : d.sim.attackElement
+    const ammo = isArchery(this.arm) ? arrowName(this.arm, shot) :
+      shot === 'armor' ? 'AP' : shot === 'hollow' ? 'Hollow point' : shot
+    const worn = this.arm === 'katana' || Object.hasOwn(this.kit?.weaponAmmo ?? {}, this.arm)
+    const source = this.bare ? 'Bare' : !this.kit ? 'Bench' : !worn ? 'Loan' : this.plain ? 'Fitted' : 'Equipped'
+    this.box.querySelector('.mr-hint')!.textContent = source + ' · ' + ammo + ' · No autos, marks or cost'
+    this.inspect()
     for (const btn of this.shots) btn.setAttribute('aria-pressed',String(btn.dataset.trigger === d.trigger))
     this.distance.textContent = d.metres + ' m'
     this.distance.setAttribute('aria-label',(this.far ? 'Move closer' : 'Move further away') + ' · now ' + d.metres + ' metres')
@@ -176,9 +238,40 @@ export class MasteryStudio {
     for (const button of this.choices) {
       const mode = button.dataset.mode as Specimen
       const amount = this.totals[mode]
-      button.textContent = modes[mode] + (amount === undefined ? '' : ' · ' + score(amount))
+      button.textContent = modes[mode] + (amount === undefined ? '' : '\n' + score(amount))
+      button.title = mode === 'stock' ? 'Same setup without school techniques' :
+        mode === 'techniques' ? 'Only your learned techniques' : 'Add the linked partner without its own casts'
       button.setAttribute('aria-pressed',String(mode === this.trial.mode))
     }
+  }
+  private get sampleKey() {
+    return this.skill + '/' + this.trial.rank + '/' + this.bare
+  }
+  // These readings isolate the chosen lesson. Switching between Base,
+  // Trained and Paired only changes the live three-post total above.
+  private inspect() {
+    const mark = this.learned[this.skill]
+    if (!mark) return
+    const type = schools[this.arm][mark]
+    const [name, cue] = techniques[type]
+    const [what] = labels[type]
+    const found = this.measured.get(this.sampleKey)
+    const result = found ?? '…'
+    this.proof.querySelector('b')!.textContent = name
+    this.proof.querySelector('small')!.textContent = what
+    this.proof.querySelector('strong')!.textContent = result
+    this.proof.querySelector('i')!.textContent = this.proof.disabled ? '' : (this.skill + 1) + '/' + this.learned.length + ' ›'
+    this.proof.title = 'One lesson alone · ' + cue
+    this.proof.setAttribute('aria-label','One lesson alone. ' + name + '. ' + what + ', ' + result + '. ' + cue +
+      (this.proof.disabled ? '' : ' Press to inspect the next lesson.'))
+    this.check = found ? undefined : postProof(this.arm, this.book, mark, this.trial.rank, this.bare ? this.plain : this.kit)
+  }
+  private readGauge() {
+    if (!this.check) return
+    const step = this.check.next()
+    if (!step.done) return
+    this.measured.set(this.sampleKey, step.value?.reading ?? 'No sample')
+    this.inspect()
   }
   private update() {
     const d = this.trial
@@ -187,13 +280,19 @@ export class MasteryStudio {
     write(this.sum, score(d.total))
     write(this.count, String(d.hits))
     write(this.step, d.fusion > 0 ? family.name : d.evolution > 0 ? echoes[family.effect].title :
-      paired ? 'Synergy · +6%' : d.mode === 'stock' ? 'Base weapon' : 'Learned techniques')
+      paired ? 'Synergy · +6%' : d.mode === 'stock' ? 'No school skills' : 'Trained')
     const reply = echoes[family.effect].title + ' → ' + echoes[family.union].title + ' · 0.2 s'
+    const blade = this.arm === 'katana'
+    const cycle = d.trigger !== 'cycle' ? '' : d.filledAt ? d.volleys + ' volleys · ready ' + score(d.filledAt / 60) + ' s' :
+      blade ? d.volleys + ' cuts · ' + score(d.lastShot / 60) + ' s' :
+      d.sim.player.reloadTimer ? 'Reload · ' + d.reload.toFixed(2) + ' s' :
+      d.sim.player.magazine + ' loaded · ' + d.stock + ' spare'
     write(this.detail, d.done && !d.hits ? 'Miss · try the closer line' :
+      d.trigger === 'cycle' ? cycle :
       d.fusion > 0 ? reply : paired ? fusionNames[family.partner] + ' · R' + (d.rank === 8 ? 8 : 1) :
-      d.trigger === 'special' ? 'Special · Tier II' : d.sim.currentWeapon === 'katana' ? 'Standing cut' :
-        d.sim.player.magazine + ' loaded · ' + d.sim.player.reserve + ' reserve')
-    this.meter.style.transform = 'scaleX(' + d.sim.tick/endTick + ')'
+      d.trigger === 'special' ? 'Special · Tier II' : blade ? 'Cuts · ' + d.rate.toFixed(2) + '/s' :
+        d.sim.player.magazine + '/' + d.sim.player.reserve + ' · ' + d.rate.toFixed(2) + '/s')
+    this.meter.style.transform = 'scaleX(' + d.progress + ')'
     if (d.done && !this.final) {
       this.final = true
       this.totals[d.mode] = d.total
@@ -265,6 +364,7 @@ export class MasteryStudio {
   }
   get atRest() { return this.warm && this.trial.done && !this.reframe }
   draw(renderer: T.WebGLRenderer, aspect: number, dt: number) {
+    this.readGauge()
     const changed = this.reframe || aspect !== this.aspect
     if (this.atRest && !changed) return
     if (changed) this.position(aspect)
@@ -290,6 +390,7 @@ export class MasteryStudio {
   dispose() {
     document.removeEventListener('visibilitychange', this.refresh)
     this.fit.disconnect()
+    this.check = undefined
     this.detach()
     this.rack.dispose()
     this.floor.dispose()

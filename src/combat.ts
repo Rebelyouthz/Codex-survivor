@@ -4197,7 +4197,14 @@ export class CombatSim {
           this.mirrorStitch ? options.mirrorWeapon : undefined)
       : [...new Set(weapons)]
     this.katanaStart = this.route && this.loadout.length === 1
-    if (this.expedition) for (const id of this.loadout) if (id !== 'katana') this.cardLevels[id] = 1
+    if (this.expedition) for (const id of this.loadout) {
+      if (id === 'katana') continue
+      // An equipped discovery opens at its studied rank just like a fresh draw.
+      // No pick took place, so there is no grade roll, path or etching proc.
+      const card = profile && !this.trainingOpening && !this.perimeter && !this.pursuit
+        ? this.discoveries.find(c => c.id === id) : undefined
+      this.cardLevels[id] = card ? openingRank(id, discoveryRank(card.rarity), card.level ?? 1, this.skills) : 1
+    }
     this.bladeElement = options.bladeElement
     this.traceScenery = options.traceScenery
     this.sweepScenery = options.sweepScenery
@@ -8560,9 +8567,17 @@ export class CombatSim {
   /** A closed practice field. It has no route, drops or save callbacks. The three
    * targets use regular damage rules so an echo can really land on the others.
    * Their wooden bodies and motion are drawn by the workshop, never as enemies. */
-  static masteryLane(id: WeaponId, book: Disciplines | undefined, rank: 1 | 3 | 8, paired: boolean, metres: number) {
+  static masteryLane(id: WeaponId, book: Disciplines | undefined, rank: number, paired: boolean, metres: number, kit?: CombatOptions, seed = 927) {
+    // Whitelist equipment and standing bonuses. Never borrow saves, prestige
+    // callbacks, active companions, map triggers, extra weapons or spells.
+    const stats = kit && Object.fromEntries(([
+      'stations','skills','bodyGems','stones','patterns','shotChoke','bonuses','weaponElements','bladeElement',
+      'weaponAmmo','ammo','prestige','locks','splitAim','reverse','tuning','plummet','band','needle','afterice',
+      'programs','outfit','implants','area','affliction','haste','attackSpeed','damageMultiplier','movement',
+      'maxHealth','temperHealth','resonance','profileLevel','veteranControls',
+    ] as const satisfies readonly (keyof CombatOptions)[]).filter(k => kit[k] !== undefined).map(k => [k,kit[k]]))
     const sim = new CombatSim({
-      expedition: true, profileLevel: 5, seed: 927, disciplines: book, skills: ['keen'],
+      profileLevel: 5, skills: ['keen'], ...stats, expedition: true, seed, disciplines: book,
       starter: id, unlockedManuals: [id],
     }, forgeTrial)
     sim.spawnTimer = sim.nextRift = Infinity
@@ -8582,7 +8597,17 @@ export class CombatSim {
         breed: undefined, guise: undefined })
       return target
     })
-    return { sim, targets }
+    return {
+      sim, targets,
+      // Calibration is only exposed by this isolated lane. Respect the same
+      // weapon timers and chamber contents that the live controller reads.
+      rate: () => sim.manualRate(id),
+      reload: () => sim.magazineTime(id),
+      lastRound() {
+        sim.magazines[id] = 1
+        sim.syncWeapon()
+      },
+    }
   }
 
   /** Isolated firing lane. Enter through the same empty-magazine handoff as a live run. */
@@ -13094,14 +13119,18 @@ export class CombatSim {
     return base
   }
 
+  private manualRate(w: WeaponId) {
+    const ticks = cadenceTicks(this.baseInterval(w), this.manualSpeed(w), w === 'katana' ? this.training.return : 0)
+    return 60 / Math.max(w === 'sunspike' || w === 'longbow' ? 13 : 1, ticks)
+  }
+
   private tabletWeapon(w: WeaponId) {
     const s = WEAPON_SPECS[w], sword = w === 'katana'
     const twin = w === 'smg' && this.prestige.rank >= 1
     const offhand = w === 'pistol' && this.skills.includes('dual-wield')
     const sig = this.pathRank(w, 'signature'), tech = this.pathRank(w, 'technique')
     const paired = fused(this.cardLevels, w)
-    const ticks = cadenceTicks(this.baseInterval(w), this.manualSpeed(w), sword ? this.training.return : 0)
-    const rate = 60 / Math.max(w === 'sunspike' || w === 'longbow' ? 13 : 1, ticks)
+    const rate = this.manualRate(w)
     const reload = this.magazineTime(w)
     const base = this.standing.hit(w) * (twin ? 0.9 : 1)
     let damage = base

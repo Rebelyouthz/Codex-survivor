@@ -108,3 +108,18 @@ test('dash still shortens the current recovery, Rush never accelerates following
   }
   assert.deepEqual(ticks, [0, 7, 18, 30, 41, 53, 64, 75])
 })
+
+test('the first Grip Wrap reports the same increase as the two visible katana totals', () => {
+  const camp = new Progression({
+    inventory: { equipped: { melee: 'blade' }, items: [
+      { id: 'blade', kind: 'katana', level: 1, tier: 1, rarity: 'Rare', mods: { wrap: 'silk' } },
+      { id: 'silk', kind: 'wrap', level: 1, tier: 0, rarity: 'Common' },
+    ] },
+  })
+  const { items } = camp.state.inventory
+  const blade = items.find(i=>i.id==='blade')!
+  const damage = weaponStats(items, blade)[0]
+  assert.ok(damage.change > 0)
+  assert.equal(damage.delta, '+' + +(Number(damage.value) - Number(damage.from)).toFixed(1))
+  assert.equal(weaponStats(items, blade, blade)[0].delta, '')
+})

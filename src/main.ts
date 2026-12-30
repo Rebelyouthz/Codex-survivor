@@ -722,6 +722,9 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
     const ranks = (items: typeof state.inventory.items) => items.map((item) => item.id + item.rarity).join()
     const melded = state.inventory.items.length < before.inventory.items.length
+    const made = geared && !melded && state.inventory.items.length === before.inventory.items.length + 1
+      ? state.inventory.items.find(item => !before.inventory.items.some(old => old.id === item.id))
+      : undefined
     // The bench shows a level or a tier itself, on the piece. Only a new rarity is worth stopping for.
     if (geared && ranks(state.inventory.items) === ranks(before.inventory.items)) return
     const contract = state.claimed.find((id) => !before.claimed.includes(id))
@@ -748,7 +751,8 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
                       : geared
                         ? melded
                           ? ['Three become one', { kind: 'forge', grade: drops.at(-1)?.rarity }]
-                          : ['Gear upgraded', { kind: 'forge' }]
+                          : [made ? ITEMS[made.kind].label + (state.workshop.parts < before.workshop.parts ? ' forged' : ' acquired') :
+                            'Gear upgraded', { kind: 'forge' }]
                         : ['Added to your pack', { kind: 'pack' }]
     rewardScreen(title, drops, undefined, scene)
   }
@@ -4478,7 +4482,8 @@ document.addEventListener('click', async (event) => {
       if (!available()) return
       const { hero, disciplines } = progression.state
       studio = new MasteryStudio(target, arm, disciplines, target.dataset.pair === 'true',
-        hero.level >= 3 || hero.skills.includes('finisher'), actors, audio, leaveStudio)
+        hero.level >= 3 || hero.skills.includes('finisher'), actors, audio, leaveStudio,
+        { ...heroKit(progression), weaponAmmo: hideout.loadedAmmo() })
       camp.hidden = true
     } catch (error) {
       console.warn('Weapon practice unavailable', error)
