@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { afterWardens } from '../src/afterWardens.ts'
-import { keeperFrame, keeperLead, keeperRoom } from '../src/wardenView.ts'
+import { keeperFrame, keeperLead, keeperRoom, watchLead, watchFrame, watchRise } from '../src/wardenView.ts'
 
 test('the portrait lens frames both bodies at the full side-on spawn and leaves room for a hazard through a dash', () => {
   const aspect = 390 / 844
@@ -36,4 +36,31 @@ test('the portrait lens frames both bodies at the full side-on spawn and leaves 
   }
   assert.equal(keeperRoom(844 / 390), 0)
   assert.equal(keeperLead(.55, 6.2, 844 / 390), .55)
+})
+
+test('landscape crossing casts stay in sight above the bottom tray and below the build row', () => {
+  const h = 12.45 + watchRise
+  const camera = new T.PerspectiveCamera(54, 844 / 390, .1, 160)
+  const point = new T.Vector3()
+  function frame(z: number) {
+    camera.position.set(0, h, h * .56 + z)
+    camera.lookAt(0, 0, z)
+    camera.updateMatrixWorld()
+  }
+  function line(z: number, y: number) {
+    return 195 * (1 - point.set(0, y, z).project(camera).y)
+  }
+  for (const sign of [-1, 1]) {
+    const z = sign * 6.2
+    frame(watchFrame(watchLead(.55 * sign, z)))
+    for (const boss of afterWardens) {
+      assert.ok(line(z, boss.height * .82) > 42, boss.name)
+      assert.ok(line(z, boss.height * .2) < 319, boss.name)
+    }
+    // A dodge or a switch through the caster must not hide a hazard
+    // opening immediately behind the player.
+    frame(watchFrame(sign * 4.5))
+    assert.ok(line(2.75, 0) < 319)
+    assert.ok(line(-2.75, 0) > 42)
+  }
 })

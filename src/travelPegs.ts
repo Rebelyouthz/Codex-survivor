@@ -38,7 +38,7 @@ function symbol(plan: PackNote, i: number) {
   return techniqueMedal('fuse')
 }
 
-export function reviewPack(host: HTMLElement, game: Progression, reward: () => void) {
+export function reviewPack(host: HTMLElement, game: Progression, reward: () => void, flush: () => Promise<boolean>) {
   const opening = currentPack(game.state)
   if (!opening) return
   const slots = pegs.slice(0, pegCount(game.state.homestead))
@@ -103,7 +103,7 @@ export function reviewPack(host: HTMLElement, game: Progression, reward: () => v
       '<p class="tr-flag" role="status">' + (status || warning) + '</p>' +
       '<div class="tr-actions">' + actions + '</div><p class="tr-hint">Gear and supplies stay as they are.</p>' +
       detail + '</section>'
-    host.onclick = (event) => {
+    host.onclick = async (event) => {
       const b = event.target instanceof Element ? event.target.closest('button') : null
       if (!b || b.disabled) return
       const action = b.dataset.pegAct
@@ -143,8 +143,18 @@ export function reviewPack(host: HTMLElement, game: Progression, reward: () => v
         return
       }
       if (!ok) return paint('Your choices changed. Review them again.')
-      reward()
-      paint(action === 'clear' ? 'Plan removed.' : action === 'use' ? 'Ready for your next expedition.' : 'Plan saved.')
+      // A revision is saved only once the store has checked the transaction.
+      // Keep navigation live. A late write must never repaint a newer choice.
+      paint('Saving…')
+      const flag = host.querySelector('.tr-flag')
+      let recorded = false
+      try { recorded = await flush() } catch { /* full storage or an unavailable lock */ }
+      if (!flag?.isConnected || !host.contains(flag)) return
+      if (recorded) {
+        flag.textContent = action === 'clear' ? 'Plan removed.' :
+          action === 'use' ? 'Ready for your next expedition.' : 'Plan saved.'
+        reward()
+      } else flag.textContent = 'Save interrupted. Keep this window open.'
     }
     const selected = focus ? '[data-peg-act="' + focus + '"]' : '[data-peg="' + peg + '"]'
     host.querySelector<HTMLButtonElement>(selected)?.focus({ preventScroll: true })

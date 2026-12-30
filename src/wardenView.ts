@@ -12,6 +12,18 @@ export function keeperLead(aim: number, separation: number, aspect: number) {
   return T.MathUtils.lerp(aim, T.MathUtils.clamp(separation * .32 + aim * .47, -2.24, 2.24), keeperRoom(aspect) / 2.47)
 }
 
+// Short landscape screens put the whole north/south cast lane under
+// the two HUD rails. Bias the existing spring, preserving free aim.
+export const watchRise = .92
+export function watchLead(aim: number, separation: number) {
+  return T.MathUtils.clamp(separation * .33 + aim * .43, -1.74, 2.14)
+}
+
+export function watchFrame(lag: number) {
+  // At the normal lens leave space for the 2.75 m rift behind Liv.
+  return keeperFrame(lag, lag < 0 ? 4.7 : 5.2)
+}
+
 // The follow spring lags during a dash away from the caster. Ease into
 // the outside margin without clamping the spring itself. Reserve space
 // for the 2.75 m rift on either side while the camera is pulling back.

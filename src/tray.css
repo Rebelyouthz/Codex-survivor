@@ -322,11 +322,25 @@
     margin-top: 0;
   }
 }
+/* A two-line sector label fits alongside the 40 px pause controls. */
+@media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
+  #hud[data-screen='run'] #hud-place {
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.03;
+    font-size: clamp(14px, 4.3vw, 19px);
+  }
+  #hud[data-screen='run'] #hud-chapter { display: none; }
+}
 /* Give the place name a full column or release it to the timers. A
    partially collapsed column left just the first letters on rotation. */
 @media (orientation: landscape) and (max-width: 699px) {
   #hud:has(#build-tray:not([hidden])) {
     --location-space: 0px;
+  }
+  #hud:has(#build-tray:not([hidden])) .hud-location {
+    height: 0;
+    visibility: hidden;
   }
 }
 @media (orientation: landscape) and (max-height: 400px) {
@@ -339,6 +353,13 @@
   }
 }
 @media (orientation: landscape) and (max-height: 610px) {
+  /* The north approach is a casting lane. A crossing has no echo button,
+     so it can share the quest column without a second health meter. */
+  #hud[data-screen='run'] .hud-readout #boss-hud[data-watch] {
+    grid-area: 2 / 1;
+    justify-self: start;
+    width: min(100%, 204px);
+  }
   /* Leave one stick and swap on the left, two buttons plus aim on the right. */
   #hud[data-screen='run'] .hud-bottom {
     left: calc(var(--edge-l) + 154px);

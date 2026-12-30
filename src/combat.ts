@@ -4467,6 +4467,7 @@ export class CombatSim {
     if (!this.finaleAvailable || e.kind !== 'boss' || e.health > e.maxHealth * 0.05) return
     if (this.status !== 'active' && this.status !== 'surge') return
     this.finaleAvailable = false
+    this.rift = null
     const finale = new WardenFinale(
       this.stage,
       e,
@@ -8452,7 +8453,8 @@ export class CombatSim {
         y = p.y + this.moveVY * lookahead
       const scale = Math.min(1, (this.arenaRadius - 0.9) / Math.max(0.1, Math.hypot(x, y)))
       this.rift = { x: x * scale, y: y * scale, ticks: 52, radius: this.bossSpawned ? 2.75 : 2.24 }
-      this.emit('warning', x * scale, y * scale, 0, 2.24)
+      const event = this.emit('warning', this.rift.x, this.rift.y, 0, this.rift.radius)
+      if (event) event.source = 'rift'
     }
     const r = this.rift
     if (!r || --r.ticks > 0) return

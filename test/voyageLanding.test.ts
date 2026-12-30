@@ -27,6 +27,7 @@ function pilot(finishers = true) {
   e.health = finishers ? .051 * e.maxHealth : 1
   s['hit'](e, 1e7, 'katana', 'physical', 1, 0, 'head', 'katana')
   assert.equal(!!s.finale, finishers)
+  assert.equal(s.rift, null, 'the red marker cannot survive into the frozen prompt')
   for (let n = 0; n < 435 && s.finale; n++)
     s.step({ ...still, finish: s.finale.waiting && s.finale.age === 18 })
   assert.equal(s.onBoard, true)
@@ -67,4 +68,18 @@ test('the walk to Nine gives no active time for XP and still requires the white 
   assert.equal(s.status, 'victory')
   assert.ok(s.sounding!.receipt.rescued)
   assert.deepEqual(s.activity, activity)
+})
+
+test('only actual rifts request the red circle tutorial, with the live arena radius', () => {
+  const s = new CombatSim({ route: true, stage: 1, expedition: true, seed: 401, maxHealth: 9999 })
+  for (const duel of [false, true]) {
+    s.bossSpawned = duel
+    s.rift = null
+    s['nextRift'] = 0
+    s.events.length = 0
+    s['updateRift']()
+    const alert = s.events.find(e => e.type === 'warning' && e.source === 'rift')
+    assert.ok(alert)
+    assert.equal(alert.power, duel ? 2.75 : 2.24)
+  }
 })
