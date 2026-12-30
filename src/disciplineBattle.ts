@@ -1,5 +1,5 @@
 import type { Enemy, WeaponId, SurvivorPowerId } from './combat.ts'
-import { schools, schoolIds, practiceLimit, type Disciplines, type Technique, type Practice } from './discipline.ts'
+import { schools, schoolIds, practiceLimit, type Disciplines, type Technique, type Practice, type SealBook } from './discipline.ts'
 
 // Resolve node names once at departure. The combat hot path only reads flags.
 // Time gates are per weapon, including when a projectile lands after a switch.
@@ -8,6 +8,7 @@ export class WeaponStudy {
   readonly skills: Partial<Record<WeaponId, Abilities>> = {}
   readonly partners: Partial<Record<SurvivorPowerId, WeaponId>> = {}
   readonly practice: Practice = {}
+  readonly seals: SealBook = {}
   readonly caps: WeaponId[] = []
   readonly echoAt: Practice = {}
   private readonly assists = { guard: {}, spark: {}, dodge: {}, push: {} } as const
@@ -51,6 +52,7 @@ export class WeaponStudy {
   // cooldown or give free practice by crossing its threshold.
   transfer(to: WeaponStudy, fromTick: number, toTick: number) {
     Object.assign(to.practice, this.practice)
+    Object.assign(to.seals, this.seals)
     const carry = (from: Practice, into: Practice) => {
       for (const id of schoolIds) if (from[id] !== undefined) into[id] = toTick + Math.max(0, from[id]! - fromTick)
     }

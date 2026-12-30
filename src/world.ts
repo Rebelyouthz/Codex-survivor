@@ -1,4 +1,5 @@
 import { syncHomestead } from './homesteadWorld.ts'
+import type { WeaponDisplay } from './discipline.ts'
 import type { Homestead } from './homestead.ts'
 import { archiveInlay } from './archiveFloor.ts'
 import { DEPARTURE } from './campDeparture.ts'
@@ -1308,6 +1309,7 @@ export class World {
     homestead?: Homestead,
     souvenir?: number,
     survivors = 0,
+    display?: WeaponDisplay,
   ) {
     if (this.biome !== 'hideout') return
     const stamp = page && page + (page === 'names' ? Number(surveyor) : letters)
@@ -1385,7 +1387,7 @@ export class World {
         this.construction.push(group)
       }
     }
-    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined, souvenir)
+    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined, souvenir, display)
     // A reset or a different profile may omit buildings that used to stand.
     this.storedHouses.clear()
   }

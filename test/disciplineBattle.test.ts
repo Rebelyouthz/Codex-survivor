@@ -37,6 +37,7 @@ test('all manual weapons train and both mastered impacts actually deal damage us
     for (let i = 0; i < 164 && pulses.length < 2; i++) s.step({ ...idle, attack: i < 45 })
     assert.ok(s.study?.practice[id], id)
     assert.equal(pulses.length, 2, id)
+    assert.equal(s.study!.seals[id], 2, id)
     assert.equal(pulses[1] - pulses[0], 12, id)
   }
 })
@@ -54,6 +55,7 @@ test('rank 3 and both rank 8s activate distinct stages. Pellets, echoes and swap
     assert.equal(s['delayed'].length, 0)
     assert.deepEqual(s.study!.practice, { shotgun: 1 })
     assert.equal(foe.health < hp, count > 0)
+    assert.equal(s.study!.seals.shotgun ?? 0, count)
   }
 })
 
@@ -74,10 +76,12 @@ test('cards, ammunition jumps, practice targets and gold carriers award no manua
 test('practice and healing clocks survive a trip through the vault and cap independently', () => {
   const a = new WeaponStudy(book('katana')), b = new WeaponStudy(book('katana'))
   a.contact('pistol', 987)
+  a.seals.pistol = 2
   a.echoAt.pistol = 1197
   a.contact('shotgun', 987)
   assert.ok(a.canMend('katana', 990))
   a.transfer(b, 1000, 0)
+  assert.equal(b.seals.pistol, 2)
   b.contact('pistol', 16)
   assert.equal(b.practice.pistol, 1)
   b.contact('pistol', 17)
@@ -168,5 +172,18 @@ test('tracking ends at the actual unlock in either order, and never early for a 
         assert.ok(fusionRoutes(run).find(row => row.key === 'study-' + id)?.active)
       }
     }
+  }
+})
+
+test('an echo spent on an empty patch of ground earns no award and a later miss cannot upgrade silver', () => {
+  for (const hit of [false,true]) {
+    const { s, foe } = range('shotgun', 8)
+    s.cardLevels[schools.shotgun.partner] = 8
+    s['hit'](foe, 10, 'shotgun', 'physical', 1, 0, 'core', 'shotgun')
+    assert.equal(s.study!.seals.shotgun, undefined)
+    if (hit) for (let i = 0; i < 6; i++) s.step(idle)
+    foe.x += 40
+    for (let i = 0; i < 18; i++) s.step(idle)
+    assert.equal(s.study!.seals.shotgun, hit ? 1 : undefined)
   }
 })

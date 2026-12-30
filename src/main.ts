@@ -5,6 +5,7 @@ import { readyGoals, trackedProgress, displayedMedal, medallion } from './medall
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
+import { mountedWeapon } from './discipline.ts'
 import { HAND_HEAL, LANDMARK_HEAL, REPLY_SECONDS, REPLY_SHARE, WARD_HITS, WARD_SECONDS } from './hearthWard.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
@@ -1026,7 +1027,7 @@ function updateMission() {
 function refreshBuildings(): void {
   const state = progression.state
   campBearing.layout(state.buildings, state.hero.level >= artifactGate)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign), rescued(state.campaign))
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign), rescued(state.campaign), mountedWeapon(state.disciplines))
 }
 
 function refreshCamp(): void {
@@ -3278,6 +3279,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       tally: sim.tally,
       hunt: journey ? sim.hunt : undefined,
       practice: journey ? sim.study?.practice : undefined,
+      seals: journey ? sim.study?.seals : undefined,
       unsealed: sim.unsealed,
     })
     if (!granted) throw new Error('Rejected expedition receipt')

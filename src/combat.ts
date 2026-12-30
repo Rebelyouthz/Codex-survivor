@@ -1703,6 +1703,7 @@ interface HitContact {
   pelletTravel?: number
   priorPasses?: number
   powerId?: PowerEffectId
+  schoolHit?: 1 | 2
 }
 
 const ENEMIES: Record<EnemyKind, { radius: number; health: number; move: number; damage: number; xp: number }> = {
@@ -9691,6 +9692,7 @@ export class CombatSim {
   private studyEcho(id: WeaponId, kind: Echo, x: number, y: number, scale: number) {
     if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
     const damage = echoes[kind].force * scale
+    const schoolHit = kind === schools[id].union ? 2 : 1
     if (kind === 'shock') {
       const used = this.arcTargets
       used.clear()
@@ -9704,7 +9706,7 @@ export class CombatSim {
         y = foe.y
         const flash = this.emitPower('shock', x, y, foe.z + .7, Math.max(.8, d), dx, dy, 'electric')
         if (flash) flash.weapon = id
-        this.hit(foe, damage, id, 'electric', dx, dy, 'core', 'school', { powerId: 'shock' })
+        this.hit(foe, damage, id, 'electric', dx, dy, 'core', 'school', { powerId: 'shock', schoolHit })
         if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
       }
       return
@@ -9726,7 +9728,7 @@ export class CombatSim {
           foe.knockY += dy * force
         }
       }
-      this.hit(foe, damage, id, element, dx, dy, kind === 'steel' ? 'leg' : 'core', 'school', { powerId: visual })
+      this.hit(foe, damage, id, element, dx, dy, kind === 'steel' ? 'leg' : 'core', 'school', { powerId: visual, schoolHit })
       if (this.status !== 'active' || this.finale || this.guardian?.finishing) break
     }
   }
@@ -10183,6 +10185,9 @@ export class CombatSim {
       else if (contact?.powerId === 'meteor') point = .74
       else if (point === undefined && horned.has(body ?? '')) point = .52
     }
+    if (echo && contact?.schoolHit && eligible && paid > 0 && beforeHit > enemy.health &&
+        weapon !== 'enemy' && this.study && (this.study.seals[weapon] ?? 0) < contact.schoolHit)
+      this.study.seals[weapon] = contact.schoolHit
     if (trainingWeapon && paid > 0 && beforeHit > enemy.health && this.study) {
       this.study.contact(trainingWeapon, this.tick)
       if (technique) this.applyStudy(trainingWeapon, technique, enemy, dx, dy)

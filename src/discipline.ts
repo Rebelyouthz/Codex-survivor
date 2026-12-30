@@ -8,8 +8,12 @@ export const practiceLimit = 80
 export const finalPractice = thresholds[thresholds.length - 1]
 export const schoolMarks = ['grip', 'sight', 'craft', 'strike', 'evolve', 'link', 'fuse'] as const
 export type Mark = typeof schoolMarks[number]
-export type Training = { practice: number; learned: Mark[] }
-export type Disciplines = { weapons: Partial<Record<WeaponId, Training>>; focus?: WeaponId }
+/** The echo has to deal damage. Learning a move or drawing two cards is not proof. */
+export type Finish = 1 | 2
+export type SealBook = Partial<Record<WeaponId, Finish>>
+export type Training = { practice: number; learned: Mark[]; seal?: Finish }
+export type WeaponDisplay = { weapon: WeaponId; gilded: boolean }
+export type Disciplines = { weapons: Partial<Record<WeaponId, Training>>; focus?: WeaponId; mounted?: WeaponId }
 export type Practice = Partial<Record<WeaponId, number>>
 export type StudyOrder = { weapon: WeaponId; change: Mark | 'focus'; expected: string }
 
@@ -136,13 +140,18 @@ export function restoreDisciplines(value: unknown): Disciplines {
     if (!row || !Number.isSafeInteger(row.practice) || row.practice < 1) continue
     const practice = Math.min(row.practice, finalPractice)
     const learned = Array.isArray(row.learned) && validBuild(row.learned, schoolPoints(practice)) ? [...row.learned] : []
-    book.weapons[id] = { practice, learned }
+    const rowOut: Training = book.weapons[id] = { practice, learned }
+    // Returning points may remove a technique. A historic achievement stays
+    // valid only if this weapon has, at some point, had enough practice.
+    if ((row.seal === 1 && practice >= thresholds[2]) || (row.seal === 2 && practice >= finalPractice))
+      rowOut.seal = row.seal
   }
+  if (isManual(saved.mounted) && book.weapons[saved.mounted]?.seal) book.mounted = saved.mounted
   if (isManual(saved.focus) && book.weapons[saved.focus]?.learned.includes('link')) book.focus = saved.focus
   return book
 }
 
-export function recordPractice(book: Disciplines, gains: Practice, seconds: number) {
+export function recordPractice(book: Disciplines, gains: Practice, seconds: number, earned?: SealBook) {
   if (!Number.isFinite(seconds) || seconds < 0) return
   const cap = Math.min(practiceLimit, 2 + Math.floor(seconds * 2))
   for (const weapon of schoolIds) {
@@ -150,7 +159,35 @@ export function recordPractice(book: Disciplines, gains: Practice, seconds: numb
     if (!gain || !Number.isSafeInteger(gain) || gain < 1) continue
     const row = book.weapons[weapon] ??= { practice: 0, learned: [] }
     row.practice = Math.min(finalPractice, row.practice + Math.min(gain, cap))
+    // At full practice, a fusion can still earn gold. A saved build or
+    // someone else's hit cannot unlock a weapon without its own practice.
+    const seal = earned?.[weapon]
+    if ((seal === 1 || seal === 2) && seal > (row.seal ?? 0) && row.learned.includes('evolve') &&
+        (seal === 1 || row.learned.includes('fuse'))) {
+      // Only the first ever award hangs itself. Keep an intentionally
+      // empty wall empty, and never replace someone’s favourite weapon.
+      if (!book.mounted && !schoolIds.some(id => book.weapons[id]?.seal)) book.mounted = weapon
+      row.seal = seal
+    }
   }
+}
+
+export type MountOrder = { expected?: WeaponId; weapon: WeaponId | null }
+export function mountWeapon(book: Disciplines, order: MountOrder) {
+  if (order.expected !== book.mounted) return false
+  if (order.weapon === null) {
+    if (!book.mounted) return false
+    delete book.mounted
+    return true
+  }
+  if (!isManual(order.weapon) || !book.weapons[order.weapon]?.seal || order.weapon === book.mounted) return false
+  book.mounted = order.weapon
+  return true
+}
+export function mountedWeapon(book: Disciplines): WeaponDisplay | undefined {
+  const weapon = book.mounted
+  const tier = weapon && book.weapons[weapon]?.seal
+  if (weapon && tier) return { weapon, gilded: tier === 2 }
 }
 
 export function availablePoints(row?: Training) {

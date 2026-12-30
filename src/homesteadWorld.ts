@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { isVoyage } from './voyage.ts'
+import { isManual, type WeaponDisplay } from './discipline.ts'
+import { homeRack } from './homeRack.ts'
 import { Surface } from './fittings.ts'
 import type { Homestead } from './homestead.ts'
 
@@ -196,12 +198,14 @@ function pennant(s: Surface, id: number) {
   }
 }
 
-export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: number) {
+export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: number, display?: WeaponDisplay) {
   if (!cabin) return
   const old = cabin.children.find(child => child.name === fittings)
   const ranks = home?.ranks
   const badge = isVoyage(souvenir) ? souvenir + 1 : 0
-  const key = ranks ? ranks.oven + 10 * ranks.garden + 100 * ranks.loft + 1000 * ranks.beacon + 10000 * badge : 0
+  const trophy = ranks && display && isManual(display.weapon) ? display : undefined
+  const base = ranks ? ranks.oven + 10 * ranks.garden + 100 * ranks.loft + 1000 * ranks.beacon + 10000 * badge : 0
+  const key = trophy ? base + '/' + trophy.weapon + (trophy.gilded ? '/gold' : '/silver') : base
   if (old?.userData.stamp === key) return
   if (old) {
     old.removeFromParent()
@@ -220,6 +224,11 @@ export function syncHomestead(cabin?: T.Object3D, home?: Homestead, souvenir?: n
   if (ranks.loft) loft(s, light, ranks.loft)
   if (ranks.beacon) beacon(s, light, ranks.beacon)
   if (badge) pennant(s, badge - 1)
+  if (trophy) {
+    // Reuse the Cabin's firelight batch only if the house already needs it.
+    const lit = ranks.oven >= 2 || ranks.garden >= 3 || ranks.loft >= 3 || ranks.beacon >= 2
+    homeRack(s, lit ? light : s, trophy)
+  }
   s.attach(group)
   light.attach(group, true)
   cabin.add(group)

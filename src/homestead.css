@@ -458,3 +458,80 @@
   .lh-meeting .lh-mode { min-height: 60px; padding: 6px; margin-top: 6px; gap: 7px; }
   .lh-meeting .lh-mode small { font-size: 12px; line-height: 1.24; }
 }
+
+/* The engravings sit on the same walnut board as the ship's case. */
+.lh-rack .lh-case-count span { color: #ffcf77 }
+.lh-relief {
+  --metal: #c1e2f5;
+  display: grid;
+  grid-template-columns: min(33%, 104px) minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 10px;
+  align-items: center;
+  background: linear-gradient(110deg, #1d353f, #13171d 72%);
+  border-radius: 4px;
+  border: 1px solid #87a7ae77;
+  color: #fff4d9;
+}
+.lh-relief[data-finish="gold"] {
+  --metal: #ffcf6e;
+  background: linear-gradient(110deg, #54321a, #1b1512 80%);
+  border-color: #dbb25b99;
+}
+.lh-relief-art .loot-icon { display: block; width: 100%; height: auto }
+.lh-rack-label small { color: var(--metal); font: 680 12px/1.26 var(--sans) }
+.lh-rack-label h3 { margin: 3px 0; font: 650 26px/1.04 var(--display) }
+.lh-rack-label p, .lh-rack .lh-hanging { font: 540 13px/1.36 var(--sans) }
+.lh-rack-label p { color: #e4d8c8 }
+.lh-hanging { color: #ead2ab }
+.lh-rack-controls { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 10px 0 }
+.lh-rack-controls .hideout-action { margin: 0; padding: 8px 12px; min-height: 44px }
+.lh-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px,1fr));
+  justify-items: center;
+  gap: 6px;
+  border-top: 1px solid #866338;
+  padding: 11px 0 2px;
+}
+.lh-plate {
+  position: relative; display: flex; align-items: center; justify-content: center; min-width: 0;
+  width: 100%; max-width: 72px; aspect-ratio: 1; padding: 4px;
+  border: 1px solid #886d4b88;
+  background: #100e0d; color: #eed59d; border-radius: 5px;
+}
+.lh-plate[aria-pressed=true] { border-color: #ffce77; background: #44331e }
+.lh-plate:focus-visible { outline: 2px solid #cdeffd; outline-offset: 1px }
+.lh-plate svg.loot-icon { display: block; width: 100%; min-width: 0; height: auto; max-height: 100% }
+.lh-plate i {
+  position: absolute; right: -3px; bottom: -3px; border: 1px solid currentColor;
+  background: #123631; color: #a4ffdc; border-radius: 50%; width: 17px;
+  text-align: center; font: 750 11px/15px var(--sans)
+}
+.lh-decor { padding: 5px 0; color: #ceded9; font-size: 13px }
+@container cabin (max-width: 338px) {
+  .lh-relief { gap: 7px; padding: 7px; }
+  .lh-rack-label h3 { font-size: 23px }
+  .lh-rack-controls .hideout-action { max-width: 112px; padding-inline: 8px; white-space: normal }
+  .lh-tray { grid-template-columns: repeat(auto-fill, minmax(47px,1fr)) }
+}
+@media (max-height: 610px) and (min-width: 500px) {
+  .homestead.lh-show-wall { display: block; margin-top: 3px }
+  .lh-show-wall .lh-case-title { margin-bottom: 4px }
+  .lh-show-wall .lh-case-title h3 { font-size: 24px }
+  .lh-rack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44%;
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 12px;
+    padding: 8px;
+  }
+  .lh-rack .lh-case-count { padding-bottom: 5px }
+  .lh-rack .lh-case-count, .lh-relief, .lh-rack-controls { grid-column: 1 }
+  .lh-relief { grid-template-columns: 61px minmax(0, 1fr); gap: 7px; padding: 7px }
+  .lh-rack-label h3 { font-size: 21px }
+  .lh-rack-label p, .lh-rack .lh-hanging { font-size: 12px }
+  .lh-rack-controls { padding: 6px 0 0 }
+  .lh-rack-controls .hideout-action { max-width: 110px; white-space: normal; padding-inline: 8px }
+  .lh-tray { grid-area: 1 / 2 / 5; grid-template-columns: repeat(auto-fill, minmax(46px,1fr)); gap: 5px; padding: 0; border-top: 0; align-content: start }
+}

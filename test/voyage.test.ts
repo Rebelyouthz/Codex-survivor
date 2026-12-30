@@ -1,3 +1,4 @@
+import { rewardTint } from '../src/rewards.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { campaignFrom, chapterCount, chapterLimit, campaignScene } from '../src/campaign.ts'
@@ -61,6 +62,8 @@ test('Liv must finish first. Lost Hours and Nine Lives have consecutive gates, i
     assert.equal(prizes.length, 1)
     assert.equal(prizes[0].label, keepsakes[i][0])
     assert.equal(prizes[0].key, 'voyage-' + i)
+    assert.equal(prizes[0].rarity, i < 4 ? 'Legendary' : 'Mythical')
+    assert.equal(rewardTint(prizes[0]), i < 4 ? '#ffbc58' : '#ff849c')
     assert.equal(p.finishRun(receipt(i)), false)
     const saved = new Progression(JSON.parse(JSON.stringify(after)))
     assert.deepEqual(saved.state.campaign, after.campaign)

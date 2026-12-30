@@ -1,3 +1,5 @@
+import { isManual } from './discipline.ts'
+import { weaponSeal } from './weaponSeal.ts'
 import { afterArt } from './afterArt.ts'
 import { disc, group, paint, pair, radial, stockArt, kitArt, returnArt } from './rewardPieces.ts'
 import { crest as relicCrests, relief } from './relicInsignia.ts'
@@ -2601,6 +2603,10 @@ artifacts.forEach((a, i) => {
     `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>${i < 10 ? '' : '<circle cx="32" cy="59" r="3" fill="#fff3cd"/><circle cx="32" cy="5" r="3" fill="#fff3cd"/>'}`
 })
 export function lootIcon(key: string): string {
+  if (key.startsWith('gilt-') || key.startsWith('silver-')) {
+    const id = key.slice(key.indexOf('-') + 1)
+    if (isManual(id)) return weaponSeal(id, key[0] === 'g')
+  }
   const id = canonical(key === 'supply-rounds' ? 'magazine' : key === 'supply-health' ? 'heart' : key)
   const piece = Object.hasOwn(art, id) ? art[id] : art.gift
   // Only art that has a painted badge gets a hook for its image.

@@ -459,7 +459,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   const result: Reward[] = []
   for (let index = rescued(before.campaign); index < rescued(after.campaign); index++) {
     const [label, gain] = keepsakes[index]
-    result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythic',
+    result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythical',
       detail: gain + (index === 0 ? ' Packed now.' : '') + ' Change keepsakes at Cabin → Home.' })
   }
   const trainee = before.campaign.log?.carrying
@@ -487,6 +487,16 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   const earned: string[] = [], practising: string[] = []
   let points = 0, marks = 0
   for (const id of schoolIds) {
+    const seal = after.disciplines.weapons[id]?.seal
+    if (seal && seal > (before.disciplines.weapons[id]?.seal ?? 0)) {
+      const ready = after.buildings.home >= BUILDINGS.home.phases.length
+      result.push({
+        key: (seal === 2 ? 'gilt-' : 'silver-') + id, amount: 1, rarity: seal === 2 ? 'Legendary' : 'Rare',
+        label: (seal === 2 ? 'Gold' : 'Silver') + ' · ' + fusionNames[id],
+        detail: (seal === 2 ? 'First fusion hit' : 'First evolution hit') + ' · ' +
+          (!ready ? 'Build Cabin to display' : after.disciplines.mounted === id ? 'On the Cabin wall' : 'Cabin → Home → Weapon wall'),
+      })
+    }
     const old = before.disciplines.weapons[id]?.practice ?? 0
     const now = after.disciplines.weapons[id]?.practice ?? 0
     if (now <= old) continue

@@ -1,7 +1,7 @@
 import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
 import { bookOpen, carried as packedSouvenir, isVoyage, nextWatch, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
-import { changeSchool, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder } from './discipline.ts'
+import { changeSchool, mountWeapon, type MountOrder, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder, type SealBook } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
 import { campaignFrom, chapterLimit, isHero, winChapter, type Campaign, type CampaignHero } from './campaign.ts'
 import { MODEL, type ModelId } from './makers.ts'
@@ -989,6 +989,7 @@ export type RunResult = {
   /** Item actually taken to the field, before any rescue at the end of the run. */
   souvenir?: number
   practice?: Practice
+  seals?: SealBook
   /** The optional return at the first passage, distinct from the final sector's Time Relay. */
   safeReturn?: boolean
   /** Campaign field time only. Other modes keep their own reward rules. */
@@ -1941,7 +1942,7 @@ export class Progression {
       // Actual campaign contact is banked even on a short failed run.
       // No practice from harvest, practice dummies, standing idle or a retried receipt.
       if (result.practice && result.id && activity && run && (activity.contact || count(run.kills) > 0))
-        recordPractice(state.disciplines, result.practice, run.time)
+        recordPractice(state.disciplines, result.practice, run.time, result.seals)
       const defeat = result.outcome === 'death' && (activity ? activity.contact || count(run?.kills) > 0 : bonus)
       // Only the fixed level-one award waits for a qualifying expedition.
       // Kills, levels, active time and all field loot still count on short trips.
@@ -2174,6 +2175,11 @@ export class Progression {
 
   furnish(order: HomeOrder) {
     return this.#change(state => furnishHome(state, order, isComplete))
+  }
+
+  hangWeapon(order: MountOrder) {
+    if (!isComplete(this.#state, 'home')) return false
+    return this.#change(state => mountWeapon(state.disciplines, order))
   }
 
   trainWeapon(order: StudyOrder) {

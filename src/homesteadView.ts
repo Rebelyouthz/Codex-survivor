@@ -1,3 +1,6 @@
+import type { WeaponId } from './combat.ts'
+import { schools, schoolIds, echoes, type Disciplines } from './discipline.ts'
+import { fusionNames } from './pathAtlas.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import {
   activeHome, eveningsLeft, homeBenefit, homeCapacity, homePlans, homeQuote, rooms, type Homestead, type Room,
@@ -10,7 +13,7 @@ import { carried, isVoyage, keepsakes, rescued, souvenirEffect } from './voyage.
 import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
+export type HomePanel = { relief?: WeaponId; selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -439,6 +442,103 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   return view
 }
 
+function trophyArt(book: Disciplines, id: WeaponId) {
+  return lootIcon((book.weapons[id]?.seal === 2 ? 'gilt-' : 'silver-') + id)
+}
+
+function openWall(book: Disciplines, owned: WeaponId[], panel: HomePanel, look: () => void, view: HTMLElement) {
+  const button = node('button', 'lh-lid')
+  button.type = 'button'
+  button.dataset.campAction = 'home-wall'
+  const first = book.mounted ?? owned[0]
+  button.innerHTML = trophyArt(book, first)
+  const text = node('span', '')
+  text.append(node('b', '', 'Weapon wall'), node('small', '',
+    book.mounted ? 'Showing ' + fusionNames[first] : 'Choose a piece to hang'))
+  button.append(text, node('strong', '', owned.length + ' / ' + schoolIds.length), node('i', '', '›'))
+  button.onclick = () => {
+    const scroller = view.parentElement
+    panel.scroll = scroller?.scrollTop
+    panel.relief = first
+    look()
+    if (scroller) scroller.scrollTop = 0
+  }
+  return button
+}
+
+// Only earned silhouettes appear. Both the receipt and the gallery draw
+// from the die the carpenter uses over the door.
+function showWall(game: Progression, panel: HomePanel, look: () => void, action: Action, view: HTMLElement,
+  book: Disciplines, owned: WeaponId[], weapon: WeaponId) {
+  const hanging = book.mounted === weapon
+  const gilt = book.weapons[weapon]?.seal === 2
+  const plan = schools[weapon]
+  const tiers = owned.filter(id => book.weapons[id]?.seal === 2).length
+  const heading = node('header', 'lh-case-title')
+  const back = node('button', 'lh-back', '‹ Projects')
+  back.type = 'button'
+  back.dataset.campAction = 'home-wall'
+  back.onclick = () => {
+    const scroller = view.parentElement
+    panel.relief = undefined
+    look()
+    if (scroller) scroller.scrollTop = panel.scroll ?? 0
+  }
+  heading.append(node('h3', '', 'Weapon wall'), back)
+  view.classList.add('lh-show-wall')
+  view.setAttribute('aria-label', 'Cabin trophies')
+  const frame = node('div', 'lh-case lh-rack')
+  const counts = node('div', 'lh-case-count')
+  counts.append(node('b', '', owned.length + ' / ' + schoolIds.length + ' collected'),
+    node('span', '', tiers + ' gold'))
+  const marker = node('article', 'lh-relief')
+  marker.dataset.finish = gilt ? 'gold' : 'silver'
+  const die = node('div', 'lh-relief-art')
+  die.innerHTML = trophyArt(book, weapon)
+  const name = node('div', 'lh-rack-label')
+  name.append(node('small', '', (gilt ? 'Gold • ' : 'Silver • ') + plan.name),
+    node('h3', '', fusionNames[weapon]), node('p', '', gilt
+      ? echoes[plan.effect].title + ' → ' + echoes[plan.union].title
+      : echoes[plan.effect].title + ' · Evolution'))
+  marker.append(die, name)
+  const status = node('p', 'lh-hanging', book.mounted ? 'On the Cabin · ' + fusionNames[book.mounted] : 'Cabin wall empty')
+  status.setAttribute('role', 'status')
+  const order = { expected: book.mounted, weapon: hanging ? null : weapon }
+  const mount = action('home-mount-' + weapon, hanging ? 'Take down' : book.mounted ? 'Replace display' : 'Hang on Cabin',
+    () => game.hangWeapon(order))
+  const controls = node('div', 'lh-rack-controls')
+  controls.append(status, mount)
+  const tray = node('div', 'lh-tray')
+  tray.setAttribute('role', 'group')
+  tray.setAttribute('aria-label', 'Choose a relief')
+  for (const id of owned) {
+    const slot = node('button', 'lh-plate')
+    slot.type = 'button'
+    slot.dataset.campAction = 'home-relief-' + id
+    const metal = book.weapons[id]?.seal === 2 ? 'Gold' : 'Silver'
+    slot.setAttribute('aria-label', metal + ' · ' + fusionNames[id] + (book.mounted === id ? ' · Displayed' : ''))
+    slot.setAttribute('aria-pressed', String(id === weapon))
+    slot.innerHTML = trophyArt(book, id)
+    if (book.mounted === id) slot.append(node('i', '', '✓'))
+    slot.onclick = () => {
+      if (panel.relief === id) return
+      const scroller = view.parentElement
+      panel.relief = id
+      look()
+      if (scroller) scroller.scrollTop = 0
+    }
+    tray.append(slot)
+  }
+  frame.append(counts, marker, controls, tray)
+  const note = node('p', 'lh-earn', gilt ?
+    'Both marks earned. Your display stays here when you return points at the Forge.' :
+    'For gold, learn Fusion at the Forge. Reach R8 with ' + fusionNames[weapon] + ' and ' +
+    fusionNames[plan.partner] + ' in one run, then hit an enemy with ' + echoes[plan.union].title + '.')
+  view.append(heading, frame, note, node('p', 'lh-decor',
+    'Earn silver with an evolution hit. Changing your display is free and keeps your loadout intact.'))
+  return view
+}
+
 export function homesteadView(game: Progression, panel: HomePanel, action: Action, look: () => void) {
   const state = game.state
   const view = node('section', 'homestead')
@@ -448,6 +548,11 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
     return keepsakeCase(game, panel, action, look, view, panel.keepsake, owned, packed)
   panel.keepsake = undefined
   panel.meeting = undefined
+  const book = state.disciplines
+  const plates = schoolIds.filter(id => book.weapons[id]?.seal)
+  if (panel.relief && plates.includes(panel.relief))
+    return showWall(game, panel, look, action, view, book, plates, panel.relief)
+  panel.relief = undefined
   const home = state.homestead
   const { active, ranks } = home
   const room = panel.selected ?? active ?? rooms.find(id => homeQuote(state, id, finished)?.ready) ?? 'oven'
@@ -565,6 +670,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   }
   work.append(detail, pack)
   view.append(illustration, tabs, work)
+  if (plates.length) view.append(openWall(book, plates, panel, look, view))
   if (owned) view.append(caseButton(view, panel, look, owned, packed))
   if (rank) {
     const journal = node('aside', 'lh-journal')
