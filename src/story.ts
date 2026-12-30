@@ -1,4 +1,5 @@
 import { afterStories } from './afterStory.ts'
+import { crewLessons, crewNames } from './crewLessons.ts'
 import { keepsakes, rescued } from './voyage.ts'
 import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
@@ -460,6 +461,18 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     const [label, gain] = keepsakes[index]
     result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythic',
       detail: gain + (index === 0 ? ' Packed now.' : '') + ' Change keepsakes at Cabin → Home.' })
+  }
+  const trainee = before.campaign.log?.carrying
+  if (trainee !== undefined) {
+    const start = before.campaign.log?.lessons?.[trainee]?.marks ?? 0
+    const end = after.campaign.log?.lessons?.[trainee]?.marks ?? 0
+    if (end > start) {
+      const [lesson, effect, goal, max] = crewLessons[trainee]
+      const done = end === max
+      result.push({ key: 'voyage-' + trainee, label: done ? lesson : crewNames[trainee] + ' · ' + end + '/' + max,
+        amount: done ? 1 : end - start, rarity: done ? 'Legendary' : 'Rare',
+        detail: done ? effect + ' Choose your effect in the Cabin under Home.' : goal + ' while carrying the ' + keepsakes[trainee][0].toLowerCase() + '.' })
+    }
   }
   const add = (key: string, label: string, amount: number, rarity?: string) => {
     if (amount > 0) result.push({ key, label, amount, rarity })

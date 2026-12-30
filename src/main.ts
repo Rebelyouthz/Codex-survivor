@@ -1,4 +1,4 @@
-import { bookTitle, carried, crossingThreat, keepsakes, page as blankPage, pageRecord, rescued, voyageIndex } from './voyage.ts'
+import { bookTitle, carried, crossingThreat, keepsakes, page as blankPage, pageRecord, rescued, souvenirEffect, voyageIndex } from './voyage.ts'
 import { sites, voyageSites } from './voyageSites.ts'
 import { activeHome } from './homestead.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
@@ -1025,7 +1025,7 @@ function updateMission() {
 function refreshBuildings(): void {
   const state = progression.state
   campBearing.layout(state.buildings, state.hero.level >= artifactGate)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign))
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead, carried(state.campaign), rescued(state.campaign))
 }
 
 function refreshCamp(): void {
@@ -3243,6 +3243,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   try {
     const granted = progression.finishRun({
       id: runId, activity, safeReturn, passage: journey ? sim.sounding?.receipt : undefined,
+      souvenir: journey ? sim.souvenir : undefined,
       defeatMove: journey ? move : undefined,
       powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
       fieldGoal: sim.objectives.some((goal) => goal.complete),
@@ -4247,7 +4248,7 @@ function provisionRow(): string {
       )
     }).join('') +
     '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') +
-    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + keepsakes[souvenir][0] + ' · ' + keepsakes[souvenir][1] + '</div>') + '</section>'
+    (souvenir === undefined ? '' : '<div class="ms-home-bonus">' + keepsakes[souvenir][0] + ' · ' + souvenirEffect(state.campaign, souvenir) + '</div>') + '</section>'
   )
 }
 /** Only the marks change, so the thumb and the focus stay where they are. */

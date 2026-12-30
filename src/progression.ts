@@ -1,4 +1,5 @@
-import { bookOpen, isVoyage, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
+import { lessonKnown, studyWithCrew, taught } from './crewLessons.ts'
+import { bookOpen, carried as packedSouvenir, isVoyage, notePassage, rescued, voyageReceipt, type Book, type PassageReceipt } from './voyage.ts'
 import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
 import { changeSchool, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
@@ -985,6 +986,8 @@ export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
 
 export type RunResult = {
   passage?: PassageReceipt
+  /** Item actually taken to the field, before any rescue at the end of the run. */
+  souvenir?: number
   practice?: Practice
   /** The optional return at the first passage, distinct from the final sector's Time Relay. */
   safeReturn?: boolean
@@ -1621,6 +1624,20 @@ export class Progression {
     })
   }
 
+  chooseLesson(index: number, useLesson: boolean, expectedPacked?: number) {
+    return this.#change(state => {
+      const c = state.campaign
+      if (!isComplete(state, 'home') || !isVoyage(index) || index >= rescued(c) ||
+          packedSouvenir(c) !== expectedPacked || typeof useLesson !== 'boolean' || !lessonKnown(c, index)) return false
+      const record = c.log?.lessons?.[index]
+      if (!c.log || !record || (expectedPacked === index && useLesson === taught(c, index))) return false
+      c.log.carrying = index
+      if (useLesson) record.taught = true
+      else delete record.taught
+      return true
+    })
+  }
+
   remember(key: string) {
     if (!/^[a-z0-9-]{1,48}$/.test(key) || this.#state.memories.includes(key) || this.#state.memories.length >= 280)
       return false
@@ -1919,6 +1936,7 @@ export class Progression {
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
       const bonus = campaignBonus(state, result)
+      studyWithCrew(state.campaign, packedSouvenir(state.campaign), result)
       const page = result.passage ? notePassage(state.campaign, result.passage) : undefined
       // Actual campaign contact is banked even on a short failed run.
       // No practice from harvest, practice dummies, standing idle or a retried receipt.

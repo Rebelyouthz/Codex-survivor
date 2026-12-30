@@ -1,3 +1,4 @@
+import { crewLessons, readCrew, taught, type CrewBook } from './crewLessons.ts'
 import { THREAT_MAX } from './threat.ts'
 import type { Campaign } from './campaign.ts'
 import type { RunRecord, RunResult } from './progression.ts'
@@ -21,6 +22,7 @@ type RecordPage = RunRecord & {
 export type ShipsLog = {
   pages: RecordPage[]
   carrying?: number
+  lessons?: CrewBook
 }
 export type PassageReceipt = {
   index: number
@@ -68,6 +70,8 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
     cleared++
   }
   if (isVoyage(carrying) && carrying < cleared) log.carrying = carrying
+  const lessons = readCrew((raw as ShipsLog).lessons, cleared)
+  if (lessons) log.lessons = lessons
   return log.pages.length ? log : undefined
 }
 
@@ -91,6 +95,9 @@ export function pageRecord(c: Campaign, stage: number) {
 export function carried(c: Campaign) {
   const item = c.log?.carrying
   return isVoyage(item) && item < rescued(c) && c.cleared.liv === 4 ? item : undefined
+}
+export function souvenirEffect(c: Campaign, index: number) {
+  return taught(c, index) ? crewLessons[index][1] : keepsakes[index][1]
 }
 export function crossingThreat(c: Campaign, stage: number, original: number) {
   return c.voyage ? pageRecord(c, stage)?.threat ?? 0 : original

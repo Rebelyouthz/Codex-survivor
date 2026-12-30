@@ -5,11 +5,12 @@ import {
 import { affordable, PROVISIONS } from './provisions.ts'
 import { lootIcon } from './rewards.ts'
 import { returnHint } from './workshop.ts'
-import { carried, isVoyage, keepsakes, rescued } from './voyage.ts'
+import { crewLessons, crewNames, lessonKnown, taught } from './crewLessons.ts'
+import { carried, isVoyage, keepsakes, rescued, souvenirEffect } from './voyage.ts'
 import { sites } from './voyageSites.ts'
 import { missions } from './session.ts'
 
-export type HomePanel = { selected?: Room; built?: Room; archive?: boolean; keepsake?: number; scroll?: number }
+export type HomePanel = { selected?: Room; built?: Room; archive?: boolean; keepsake?: number; meeting?: number; shelfTop?: number; scroll?: number }
 type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
 
 // Liv's notebook lives here rather than in the campaign's branching letters.
@@ -274,9 +275,113 @@ function caseButton(view: HTMLElement, panel: HomePanel, look: () => void, owned
   return control
 }
 
+const meetings = [
+  ['Navigator', 'See the eddy behind the piling? It gives you a whole turn of the wheel for free. Watch for that little pocket of quiet as you cross.'],
+  ['Lamp keeper', 'When the light goes bright they all come to the window. Try it with the little blue stones. It works. I counted.'],
+  ['Engineer', 'The coil will take another winding. Bring your tools down to the jetty and I’ll show you what to do with the spare copper.'],
+  ['Seamstress', 'The first thing I mended here was your scarf. Through the eye, round the loose thread, pull. Now try it on something moving.'],
+  ['Projectionist', 'I used to take one frame out of a fall so the actor got up quicker. There’s a moment, just as they miss you, when you can do it too.'],
+  ['Medic', 'I can hear every time you hurry the last round. Breathe out as the magazine clicks home. You have four seconds before you need to breathe in.'],
+  ['Radio officer', 'First thing I heard on the receiver this morning was a wren. The next one won’t have to fly so far for food. I’ve planted the seeds.'],
+  ['Captain', 'You got my whole crew off a sinking boat. Your turn at the wheel. Pick the biggest thing in front of you and look for the seam.'],
+] as const
+
+function portrait(index: number) {
+  const ring = node('span', 'lh-passenger', crewNames[index][0])
+  ring.setAttribute('aria-hidden', 'true')
+  void import('./crewPortraits.ts').then(({ crewPortrait }) => {
+    if (ring.isConnected) ring.innerHTML = crewPortrait(index)
+  }, () => { /* Keep the initial and the full name usable offline. */ })
+  return ring
+}
+
+function visit(game: Progression, panel: HomePanel, look: () => void, view: HTMLElement, i: number) {
+  const c = game.state.campaign
+  const known = lessonKnown(c, i)
+  const [technique,,, target] = crewLessons[i]
+  const progress = c.log?.lessons?.[i]?.marks ?? 0
+  const button = node('button', 'lh-visit')
+  button.type = 'button'
+  button.dataset.campAction = 'home-meet-' + i
+  const caption = node('span', '')
+  caption.append(node('b', '', crewNames[i] + ' · ' + meetings[i][0]),
+    node('small', '', (known ? 'Choose effect' : 'Learn ' + technique) + ' · ' +
+      (known ? technique : progress + ' / ' + target)))
+  button.append(portrait(i), caption, node('i', '', '›'))
+  button.onclick = () => {
+    panel.meeting = i
+    const parent = view.parentElement
+    panel.shelfTop = parent?.scrollTop
+    look()
+    if (parent) parent.scrollTop = 0
+  }
+  return button
+}
+
+function crewView(game: Progression, panel: HomePanel, action: Action, look: () => void,
+    view: HTMLElement, i: number, packed?: number) {
+  const c = game.state.campaign
+  const [title, effect, goal, max] = crewLessons[i]
+  const [object, normal] = keepsakes[i]
+  const [role, line] = meetings[i]
+  const known = lessonKnown(c, i)
+  const progress = c.log?.lessons?.[i]?.marks ?? 0
+  const using = taught(c, i)
+  view.classList.add('lh-meeting')
+  const head = node('div', 'lh-case-title')
+  const back = node('button', 'hideout-action hideout-secondary', '‹ Keepsakes')
+  back.type = 'button'
+  back.dataset.campAction = 'home-shelf'
+  back.onclick = () => {
+    panel.meeting = undefined
+    const parent = view.parentElement
+    look()
+    if (parent) parent.scrollTop = panel.shelfTop ?? 0
+  }
+  head.append(back, node('h3', '', 'At the jetty'))
+  const story = node('div', 'lh-conversation')
+  const caption = node('div', '')
+  caption.append(node('small', '', role), node('h3', '', crewNames[i]))
+  story.append(portrait(i), caption, node('p', '', line))
+  const work = node('div', 'lh-learn')
+  const meter = node('div', 'lh-steps')
+  meter.append(node('b', '', known ? 'Lesson learned' : goal), node('strong', '', progress + ' / ' + max))
+  const bar = node('span', '')
+  const fill = node('i', '')
+  fill.style.width = (progress / max * 100) + '%'
+  bar.append(fill)
+  meter.append(bar)
+  const how = known ? 'Pick one effect. Switch for free.'
+    : 'Carry the ' + object.toLowerCase() + ' on a campaign or voyage. Progress survives defeat.'
+  work.append(meter, node('p', 'lh-lesson-help', how))
+  for (const lesson of [false, true]) {
+    const locked = lesson && !known
+    const current = packed === i && lesson === using
+    const label = lesson ? title : object
+    const toggle = action('home-style-' + Number(lesson) + '-' + i, '',
+      () => known ? game.chooseLesson(i, lesson, packed) : game.keepSouvenir(i, packed), locked || current)
+    toggle.className = 'lh-mode'
+    toggle.setAttribute('aria-pressed', String(current))
+    const art = node('span', '')
+    art.innerHTML = lesson ? icon('note') : lootIcon('voyage-' + i)
+    const cap = node('span', '')
+    cap.append(node('b', '', label), node('small', '', lesson ? effect : normal))
+    toggle.append(art, cap, node('strong', '', locked ? 'Locked' : current ? 'In use' : 'Carry'))
+    work.append(toggle)
+  }
+  if (packed !== undefined && packed !== i)
+    work.append(node('p', 'lh-lesson-help', 'This replaces ' + keepsakes[packed][0] + '.'))
+  view.append(head, story, work)
+  return view
+}
+
 function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look: () => void, view: HTMLElement,
   index: number, owned: number, packed?: number) {
-  const [name, effect] = keepsakes[index]
+  const c = game.state.campaign
+  if (panel.meeting === index) return crewView(game, panel, action, look, view, index, packed)
+  const name = keepsakes[index][0]
+  const lesson = taught(c, index)
+  const effect = (lesson ? crewLessons[index][0] + ' · ' : '') + souvenirEffect(c, index)
   const active = packed === index
   const site = sites[index]
   view.classList.add('lh-show-case')
@@ -330,7 +435,7 @@ function keepsakeCase(game: Progression, panel: HomePanel, action: Action, look:
   author.innerHTML = icon('note')
   author.append('Liv’s notebook · ' + site.coordinate)
   note.append(author, node('p', '', inscriptions[index]))
-  view.append(head, shelf, detail, hint, note)
+  view.append(head, shelf, detail, visit(game, panel, look, view, index), hint, note)
   return view
 }
 
@@ -342,6 +447,7 @@ export function homesteadView(game: Progression, panel: HomePanel, action: Actio
   if (isVoyage(panel.keepsake) && panel.keepsake < owned)
     return keepsakeCase(game, panel, action, look, view, panel.keepsake, owned, packed)
   panel.keepsake = undefined
+  panel.meeting = undefined
   const home = state.homestead
   const { active, ranks } = home
   const room = panel.selected ?? active ?? rooms.find(id => homeQuote(state, id, finished)?.ready) ?? 'oven'

@@ -553,6 +553,8 @@ export class World {
   private desk?: THREE.Group
   private keepsake?: ReturnType<typeof campKeepsake>
   private camp?: CampView
+  private landingSize = 0
+  private floatLanding?: (seconds: number) => void
   pond?: PondLife
   private sunlight?: THREE.DirectionalLight
   private campTime = 0
@@ -920,6 +922,7 @@ export class World {
     this.treadGrass()
     turf.update(delta)
     this.camp?.animate(seconds, hero)
+    this.floatLanding?.(seconds)
     this.landmark?.animate(seconds)
     this.beacon?.animate(seconds)
     if (this.trail?.visible && this.sunlight) {
@@ -1304,6 +1307,7 @@ export class World {
     letters = 0,
     homestead?: Homestead,
     souvenir?: number,
+    survivors = 0,
   ) {
     if (this.biome !== 'hideout') return
     const stamp = page && page + (page === 'names' ? Number(surveyor) : letters)
@@ -1323,6 +1327,18 @@ export class World {
     }
     if (this.desk) this.desk.visible = surveyor
     this.camp?.setBuildings(buildings)
+    if (this.camp && this.landingSize !== survivors) {
+      this.landingSize = survivors
+      const root = this.camp
+      // Only a home with a rescued passenger has a jetty. A chapter switch
+      // during a download must never attach geometry to a disposed camp.
+      void import('./crewLanding.ts').then(({ syncLanding }) => {
+        if (root === this.camp && this.landingSize === survivors)
+          this.floatLanding = syncLanding(root, survivors)
+      }, () => {
+        if (root === this.camp && this.landingSize === survivors) this.landingSize = -1
+      })
+    }
     for (const material of this.water) material.uniforms.working.value = buildings.stash >= 1 ? 1 : 0
     this.trimPlots?.(clearedPlots(buildings))
     const names = ['hearth', ...Object.keys(PLOTS)] as House[]
@@ -1443,6 +1459,8 @@ export class World {
     this.desk = undefined
     this.keepsake = undefined
     this.camp = undefined
+    this.landingSize = 0
+    this.floatLanding = undefined
     this.pond = undefined
     this.landmark = this.beacon = undefined
     this.beacons.clear()

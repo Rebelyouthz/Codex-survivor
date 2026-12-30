@@ -21,6 +21,21 @@ A crossing has three signals, two gates and one Keeper. Clear each crossing in o
 
 Every first rescue earns a permanent keepsake, a workshop part and an extra relic token on Hard or two on Eclipse. A replay still pays the normal victory rewards. The first compass is packed for you. Open **Cabin → Home → Keepsake case** to choose one keepsake or leave it at home. It works on original campaign maps too. Revisit the radio messages in **Memory Archive**.
 
+### Lessons at the jetty
+
+Pick a keepsake in the case and tap the rescued passenger's portrait. Carry it on a campaign or voyage to work on that person's lesson. Your progress comes back even after a defeat. Once you finish, choose one of two effects for the item. Switching is free and does not change your cabin room bonus.
+
+| Teacher | While carrying their keepsake | Alternative effect |
+| --- | --- | --- |
+| Eilidh | Complete 4 field objectives | Fill the special meter at each sector crossing |
+| Cem | Gain 18 levels in the field | Pull loose XP from within 7 m each time you level up |
+| Rúnar | Earn 64 marks of manual weapon practice | Start with two extra card banishes |
+| Alva | Land 24 head hits | Slow ordinary enemies for 1.25 seconds with manual head hits |
+| Renzo | Time 5 perfect dodges | Perfect dodges immediately reset the dash |
+| Nura | Time 6 perfect reloads | Perfect reloads raise direct manual damage by 12% for 4 seconds |
+| Bo | Defeat 300 enemies | Recover 3 HP per level gained in the field |
+| Tove | Win 2 maps | Deal 8% more direct manual damage to bosses |
+
 ## Building your deck
 
 Unlocking a card puts it in the pool for future level-ups. It does not fill a slot until you choose it. A card earned during an expedition stays unlocked even if you die.

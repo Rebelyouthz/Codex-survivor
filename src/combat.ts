@@ -1,5 +1,6 @@
 import { afterWarden } from './afterWardens.ts'
 import { Sounding } from './voyageWork.ts'
+import { taught } from './crewLessons.ts'
 import { carried, voyageIndex } from './voyage.ts'
 import { echoes, fusionReady, isManual, schools, type Disciplines, type Echo } from './discipline.ts'
 import { WeaponStudy, targetBonus, type Abilities } from './disciplineBattle.ts'
@@ -2227,7 +2228,12 @@ export class CombatSim {
   readonly eclipse: boolean
   readonly afterIndex?: number
   readonly sounding?: Sounding
+  /** The souvenir is packed once. Only one of its two effects may be active. */
+  readonly souvenir?: number
   readonly keepsake?: number
+  readonly crewLesson?: number
+  private nuraUntil = 0
+  private lightPulse = false
   private nextFlask = 0
   get keeper() { return afterWarden(this.afterIndex, this.stage) }
   get wardenName() { return this.keeper?.name ?? wardenNames[this.stage - 1] }
@@ -2521,6 +2527,7 @@ export class CombatSim {
     if (this.shore === 6) this.tideImage(true)
     this.count('slips')
     if (this.kestrel) this.player.dashCooldown *= 0.5
+    if (this.crewLesson === 4) this.player.dashCooldown = 0
     if (this.attuned === 'time') {
       this.player.dashCooldown = 0
       this.attunedRush = this.tick + 180
@@ -3962,7 +3969,9 @@ export class CombatSim {
     this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
     if (this.route && campaign && !options.trainingOpening) {
       this.afterIndex = voyageIndex(campaign, this.stage)
-      this.keepsake = carried(campaign)
+      this.souvenir = carried(campaign)
+      if (this.souvenir !== undefined && taught(campaign, this.souvenir)) this.crewLesson = this.souvenir
+      else this.keepsake = this.souvenir
     }
     this.eclipse = this.afterIndex !== undefined && this.afterIndex >= 4
     if (this.route && this.afterIndex === undefined && this.stage === 1 && options.ringbreaker)
@@ -4034,7 +4043,7 @@ export class CombatSim {
     this.venom = Math.min(20, Math.max(0, finite(options.affliction ?? 0, 0))) * 0.03
     if (this.perimeter) this.automaticSlots = 0
     this.rerolls = Number(this.skills.includes('second-look')) + (options.rerolls ?? 0) + Number(this.keepsake === 2)
-    this.banishes = profile && this.expedition && !this.perimeter ? 2 : 0
+    this.banishes = profile && this.expedition && !this.perimeter ? (this.crewLesson === 2 ? 4 : 2) : 0
     this.tuning = options.tuning ?? {}
     const cyber = cyberStats(options.implants ?? {}, options.programs)
     this.cyber = cyber
@@ -5030,6 +5039,7 @@ export class CombatSim {
       this.sectorStarted = this.elapsed
       this.player.invulnerable = 2.4
       this.player.health = Math.min(this.player.maxHealth, this.player.health + this.arrivalHeal)
+      if (this.crewLesson === 0 && this.canSpecial) this.charge = 12
       this.hearthWard?.landmark(this.player, this.tick)
       this.securedLoot.essence += 1
       this.refillAmmo(0.2)
@@ -5229,6 +5239,7 @@ export class CombatSim {
       }
       if (this.primed) {
         this.perfectReloads++
+        if (this.crewLesson === 5) this.nuraUntil = this.tick + 240
         if (this.keepsake === 5 && this.tick >= this.nextFlask && player.health < player.maxHealth) {
           this.nextFlask = this.tick + 480
           player.health = Math.min(player.maxHealth, player.health + 3)
@@ -9845,6 +9856,10 @@ export class CombatSim {
       weapon !== 'enemy' && !contact?.powerId && (manual || (source === 'explosion' &&
         (weapon === 'rocket' || weapon === 'mortar')) || (source === 'wire' && weapon === 'foldbow')) ? weapon : undefined
     if (this.keepsake === 3 && manual && zone === 'head') impact *= 1.1
+    if (manual && this.crewLesson !== undefined) {
+      if (this.crewLesson === 5 && this.tick < this.nuraUntil) impact *= 1.12
+      if (this.crewLesson === 7 && enemy.kind === 'boss') impact *= 1.08
+    }
     const technique = trainingWeapon && this.study?.skills[trainingWeapon]
     if (technique && trainingWeapon) {
       const linked = !!technique.link && this.cardLevel(schools[trainingWeapon].partner) > 0
@@ -10167,6 +10182,9 @@ export class CombatSim {
       (manual || source === 'execution' || source === contact?.powerId) &&
       sectionOf(zone, point ?? .52, body) !== 'horn' &&
       countHeadHit(this.hunt, zone, Math.min(paid, beforeHit - enemy.health))
+    if (this.crewLesson === 3 && manual && directHead && enemy.health > 0 &&
+        enemy.kind !== 'boss' && !enemy.gilded)
+      enemy.slowed = Math.max(enemy.slowed ?? 0, this.tick + 75)
     const baseZ = contact?.contactBaseZ ?? enemy.z
     const height = body === 'mothman'
       ? batHeight(enemy, baseZ) + (zone === 'head' ? .06 : zone === 'leg' ? -.08 : 0)
@@ -11330,11 +11348,14 @@ export class CombatSim {
     const radius = this.attractRadius
     const magnet = this.cardLevels['magnet-pill']
     const mods = this.pathRanks['magnet-pill']
-    const pulse = magnet && this.tick >= this.nextMagnet
-    if (pulse) this.nextMagnet = this.tick + magnetTicks(mods)
+    const scheduled = magnet && this.tick >= this.nextMagnet
+    if (scheduled) this.nextMagnet = this.tick + magnetTicks(mods)
+    // A lantern pulse cannot postpone the next Magnet Pill pulse.
+    const pulse = scheduled || this.lightPulse
     const coinRadius = radius + this.pathRank('tooth', 'p3') + .75 * (mods?.p5 ?? 0)
     const runeRadius = radius + (magnet ? magnetReach(this.weight('magnet-pill'), mods) : 0)
-    const wave = pulse ? runeRadius + magnetWave(mods) : runeRadius
+    const wave = Math.max(this.lightPulse ? 7 : 0, scheduled ? runeRadius + magnetWave(mods) : runeRadius)
+    this.lightPulse = false
     let rang = false
     for (let index = this.activePickups.length - 1; index >= 0; index -= 1) {
       const pickup = this.activePickups[index]
@@ -14102,6 +14123,8 @@ export class CombatSim {
   private openCards() {
     this.xp -= this.xpRequired
     this.level += 1
+    if (this.crewLesson === 1) this.lightPulse = true
+    if (this.crewLesson === 6) this.player.health = Math.min(this.player.maxHealth, this.player.health + 3)
     const earned = this.level - 1
     this.xpRequired = this.expedition ? this.levelCost(earned) : Math.round(24 + earned * 10 + earned ** 1.12)
     if (this.expedition) {
