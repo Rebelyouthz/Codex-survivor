@@ -1,3 +1,5 @@
+import { syncHomestead } from './homesteadWorld.ts'
+import type { Homestead } from './homestead.ts'
 import { archiveInlay } from './archiveFloor.ts'
 import { DEPARTURE } from './campDeparture.ts'
 import { bindDrive } from './forgeDrive.ts'
@@ -1265,6 +1267,7 @@ export class World {
     signs: CampSigns = {},
     page: '' | 'names' | 'map' = '',
     letters = 0,
+    homestead?: Homestead,
   ) {
     if (this.biome !== 'hideout') return
     const stamp = page && page + (page === 'names' ? Number(surveyor) : letters)
@@ -1330,6 +1333,7 @@ export class World {
         this.construction.push(group)
       }
     }
+    syncHomestead(this.campStructures.getObjectByName('home'), buildings.home >= 4 ? homestead : undefined)
     // A reset or a different profile may omit buildings that used to stand.
     this.storedHouses.clear()
   }

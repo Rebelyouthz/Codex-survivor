@@ -1,0 +1,184 @@
+import type { Building, Progression, ProgressionState, Resource, RunResult } from './progression.ts'
+
+// A night is a chance to work, not a calendar day. Its only sources are
+// qualifying expedition receipts and a small credit on old profiles.
+export const rooms = ['oven', 'garden', 'loft', 'beacon'] as const
+export type Room = typeof rooms[number]
+export type Homestead = {
+  nights: number
+  ranks: Record<Room, number>
+  active: Room | null
+}
+export type HomeOrder = {
+  kind: 'build' | 'use'
+  room: Room
+  rank: number
+  active: Room | null
+}
+
+type Step = { title: string; cost: Partial<Record<Resource, number>> }
+type Plan = {
+  name: string
+  stat: 'health' | 'speed' | 'rate' | 'damage'
+  unit: string
+  perRank: number
+  station: Building
+  linked: Room
+  chapter: number
+  steps: [Step, Step, Step, Step]
+}
+
+export const homePlans: Record<Room, Plan> = {
+  oven: {
+    name: 'Oven', stat: 'health', unit: ' base HP', perRank: 2,
+    station: 'forge', linked: 'garden', chapter: 1,
+    steps: [
+      { title: 'Baker’s table', cost: { wood: 2 } },
+      { title: 'Brick oven', cost: { stone: 4, scrap: 2 } },
+      { title: 'Herb rail', cost: { wood: 3, ore: 1 } },
+      { title: 'Copper bread bell', cost: { ore: 3, essence: 2 } },
+    ],
+  },
+  garden: {
+    name: 'Garden', stat: 'speed', unit: ' m/s', perRank: 0.04,
+    station: 'shop', linked: 'beacon', chapter: 2,
+    steps: [
+      { title: 'Mint bed', cost: { stone: 2 } },
+      { title: 'Pea trellis', cost: { wood: 3, scrap: 2 } },
+      { title: 'Night garden', cost: { ore: 2, essence: 2 } },
+      { title: 'Sun glass', cost: { scrap: 6, essence: 3 } },
+    ],
+  },
+  loft: {
+    name: 'Loft', stat: 'rate', unit: '% attack speed', perRank: 1,
+    station: 'hatchery', linked: 'oven', chapter: 3,
+    steps: [
+      { title: 'Drying rail', cost: { scrap: 2 } },
+      { title: 'Patchwork quilt', cost: { wood: 3, essence: 1 } },
+      { title: 'Chimes of clay', cost: { stone: 4, ore: 2 } },
+      { title: 'Polar star', cost: { ore: 3, essence: 3 } },
+    ],
+  },
+  beacon: {
+    name: 'Beacon', stat: 'damage', unit: '% base damage', perRank: 1,
+    station: 'questboard', linked: 'loft', chapter: 4,
+    steps: [
+      { title: 'Lamp stand', cost: { wood: 1, scrap: 1 } },
+      { title: 'Signal lantern', cost: { scrap: 4, essence: 1 } },
+      { title: 'Copper cupola', cost: { wood: 4, ore: 2 } },
+      { title: 'Swallow vane', cost: { goldOre: 1, essence: 3 } },
+    ],
+  },
+}
+
+type Finished = (state: ProgressionState, id: Building) => boolean
+const isRoom = (id: unknown): id is Room => typeof id === 'string' && Object.hasOwn(homePlans, id)
+const validCount = (n: unknown) => Number.isSafeInteger(n) && Number(n) > 0 ? Number(n) : 0
+// Total evenings spent upon completing each rank, including rank zero.
+const spent = [0, 1, 2, 3, 5]
+export const homeCapacity = spent[spent.length - 1] * rooms.length
+const empty = () => ({ oven: 0, garden: 0, loft: 0, beacon: 0 })
+export const eveningsLeft = (home: Homestead) =>
+  rooms.reduce((left, id) => left - spent[home.ranks[id]], home.nights)
+
+export function restoreHomestead(raw: unknown, sorties: number, complete: boolean): Homestead {
+  const saved = raw as Partial<Homestead> | undefined
+  const nights = Math.min(homeCapacity, validCount(sorties), raw === undefined ? 4 : validCount(saved?.nights))
+  const home: Homestead = { nights, ranks: empty(), active: null }
+  if (!complete) return home
+  for (const id of rooms) {
+    const n = validCount(saved?.ranks?.[id])
+    if (n < spent.length) home.ranks[id] = n
+  }
+  for (const id of rooms) {
+    if (home.ranks[id] >= 3 && !home.ranks[homePlans[id].linked]) home.ranks[id] = 2
+  }
+  // An impossible allocation has no reliable build order. Keep the earned
+  // nights and the rest of the profile intact instead of inventing a perk.
+  if (eveningsLeft(home) < 0) home.ranks = empty()
+  if (isRoom(saved?.active) && home.ranks[saved.active]) home.active = saved.active
+  return home
+}
+
+/** Campaign victories are normalized after the rest of the profile. Recheck
+ * their gates then, so damaged saves cannot restore a finale from an unseen
+ * chapter. A lost prerequisite leaves all earlier, earned projects in place. */
+export function validateHome(state: ProgressionState, finished: Finished) {
+  const { ranks } = state.homestead
+  for (const id of rooms) {
+    const plan = homePlans[id]
+    if (ranks[id] >= 2 && !finished(state, plan.station)) ranks[id] = 1
+    if (ranks[id] === 4 && state.campaign.cleared.liv < plan.chapter) ranks[id] = 3
+  }
+}
+
+/** Called only once fieldReturn has consumed the shared activity meter and
+ * advanced the sortie counter, inside the original run ID transaction. */
+export function returnHome(state: ProgressionState, result: RunResult) {
+  const { run, activity, stage = 1, id } = result
+  if (!id || !activity || !run || !stage || run.mode !== 'map' + stage) return
+  const h = state.homestead
+  if (h.nights < Math.min(homeCapacity, state.workshop.sorties)) h.nights++
+}
+
+export function homeQuote(state: ProgressionState, room: Room, finished: Finished) {
+  const home = state.homestead
+  const plan = homePlans[room]
+  const rank = home.ranks[room]
+  const step = plan.steps[rank]
+  if (!step) return
+  const cost = Object.entries(step.cost) as [Resource, number][]
+  const nights = spent[rank + 1] - spent[rank]
+  const gate =
+    !finished(state, 'home') ? 'home' :
+    rank === 1 && !finished(state, plan.station) ? plan.station :
+    rank === 2 && !home.ranks[plan.linked] ? plan.linked :
+    rank === 3 && state.campaign.cleared.liv < plan.chapter ? plan.chapter : undefined
+  const ready = !gate && eveningsLeft(home) >= nights && cost.every(([key, n]) => state.resources[key] >= n)
+  return { title: step.title, ready, nights, cost, gate }
+}
+
+/** Re-quote at the moment of spending. Two presses on an old button must
+ * never buy two stages or silently replace a newly selected benefit. */
+export function canFurnish(game: Progression) {
+  return eveningsLeft(game.state.homestead) > 0 &&
+    rooms.some(id => homeQuote(game.state, id, (_, site) => game.buildInfo(site).completed)?.ready)
+}
+
+export function furnishHome(state: ProgressionState, order: HomeOrder, finished: Finished) {
+  if (!order || !isRoom(order.room) || !finished(state, 'home')) return false
+  const home = state.homestead
+  const { room, rank, active } = order
+  if (rank !== home.ranks[room] || active !== home.active) return false
+  if (order.kind === 'use') {
+    if (!rank || active === room) return false
+    home.active = room
+    return true
+  }
+  if (order.kind !== 'build') return false
+  const quote = homeQuote(state, room, finished)
+  if (!quote?.ready) return false
+  for (const [key, n] of quote.cost) state.resources[key] -= n
+  home.ranks[room]++
+  home.active ??= room
+  return true
+}
+
+export function homeBenefit(room: Room, rank: number) {
+  return '+' + homePlans[room].perRank * rank + homePlans[room].unit
+}
+
+export function activeHome(home: Homestead) {
+  const id = home.active
+  return id ? homePlans[id].name + ' · ' + homeBenefit(id, home.ranks[id]) : ''
+}
+
+export function homeBonus(state: ProgressionState) {
+  const bonus = { health: 0, speed: 0, rate: 0, damage: 0 }
+  const { active, ranks } = state.homestead
+  if (active) {
+    const { stat, perRank } = homePlans[active]
+    bonus[stat] = perRank * ranks[active] / (stat === 'rate' || stat === 'damage' ? 100 : 1)
+  }
+  return bonus
+}

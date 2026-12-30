@@ -1,0 +1,218 @@
+/* Liv's cabin. The scene and its four controls are one illustration. Beneath
+   it the work order, current bonus and notebook read from the same receipt. */
+.homestead {
+  container: cabin / inline-size;
+  margin-top: 12px;
+  color: var(--camp-ink);
+  font: 500 14px/1.35 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.homestead :is(h3, p) { margin: 0; }
+.lh-painting {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid #bf955c9e;
+  border-bottom: 0;
+  background: #102b38;
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+}
+.lh-painting > svg { display: block; width: 100%; }
+.lh-top {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  padding-inline: 5px;
+  background: linear-gradient(transparent, #061218db);
+}
+.lh-top span, .lh-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 650 12px/1.15 var(--sans);
+}
+.lh-top span {
+  padding: 5px 7px;
+  color: #ffebbf;
+  background: #07171bcc;
+  border-radius: 4px 4px 0 0;
+}
+.lh-top svg, .lh-author svg { width: 16px; height: 16px; }
+.lh-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #bf955c9e;
+  border-radius: 0 0 4px 4px;
+  background: #0e2226;
+}
+.lh-room {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px 5px;
+  min-height: 53px;
+  padding: 8px 0;
+  color: var(--camp-muted);
+  font: 650 13px/1.15 var(--sans);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.lh-room + .lh-room { border-left: 1px solid #8a9e884a; }
+.lh-room[aria-pressed='true'] {
+  background: linear-gradient(#584730, #322c23);
+  color: #ffe4ab;
+  box-shadow: inset 0 -2px #efb360;
+}
+.lh-room svg { width: 19px; height: 19px; }
+.lh-pips { display: flex; justify-content: center; grid-column: 1 / -1; gap: 4px; }
+.lh-pips i { width: 10px; height: 4px; background: #b6caca40; transform: skewX(-22deg); }
+.lh-pips .lh-full { background: var(--camp-teal); }
+.lh-work {
+  margin-top: 10px;
+  border: 1px solid var(--camp-border);
+  border-radius: 4px;
+  background: linear-gradient(120deg, #1d383a, #102126 82%);
+}
+.lh-detail { padding: 12px; }
+.lh-title, .lh-pack {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.lh-title h3 {
+  color: #fff3da;
+  font: 700 26px/1.08 var(--display);
+}
+.lh-title > span, .lh-pack small, .lh-journal b {
+  color: var(--camp-accent);
+  font: 650 11px/1.2 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: .075em;
+}
+.lh-title > span { flex-shrink: 0; }
+.homestead .lh-benefit { margin-block: 4px 0; color: var(--camp-teal); font-weight: 650; }
+.lh-price { display: flex; gap: 8px; margin-top: 11px; }
+.lh-price > div {
+  padding: 6px 9px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1px 8px;
+  min-width: 0;
+  flex: 1;
+  background: #07161b9e;
+  border-radius: 4px;
+  border: 1px solid #91ada034;
+}
+.lh-price > div:only-child { grid-template-columns: auto 1fr auto; }
+.lh-price > .lh-short { color: #ffc2aa; border-color: #e8936d87; }
+.lh-price .loot-icon { grid-row: span 2; width: 27px; height: 27px; }
+.lh-price > div:only-child .loot-icon { grid-row: auto; }
+.lh-price span { font-size: 13px; font-weight: 650; }
+.lh-price small, .lh-pack small { color: var(--camp-muted); }
+.lh-short small { color: #ffb79b; }
+.homestead .lh-build { margin-top: 10px; width: 100%; min-height: 44px; font-size: 15px; }
+.lh-pack {
+  padding: 10px 12px;
+  min-height: 55px;
+  color: var(--camp-muted);
+  font-size: 13px;
+  border-top: 1px solid var(--camp-border);
+  background: #092022;
+}
+.lh-pack strong, .lh-pack small { display: block; }
+.lh-pack strong { color: var(--camp-teal); margin-top: 3px; }
+.lh-pack button { min-height: 44px; flex-shrink: 0; }
+.homestead .lh-hint, .homestead .lh-earn, .homestead .lh-meter {
+  color: var(--camp-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 10px;
+}
+.homestead .lh-hint { color: #ffe0aa; }
+.homestead .lh-meter { margin-top: 4px; }
+.homestead .lh-earn { padding-inline: 4px; }
+.lh-journal {
+  margin-top: 10px;
+  padding: 0 13px 12px;
+  background: linear-gradient(105deg, #5c403063, #2c262154);
+  border-left: 2px solid #dcb06c;
+}
+.lh-journal .lh-title { min-height: 37px; }
+.lh-read {
+  padding: 3px 0 3px 3px;
+  font: 650 12px/1.35 var(--sans);
+  color: #fae7bc;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.lh-journal b { display: block; margin-block: 10px 3px; }
+.lh-journal .lh-ending { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #dcb06c55; }
+.lh-journal p { font: italic 16px/1.36 Georgia, serif; color: #f5e9d4; }
+@container cabin (max-width: 338px) {
+  .lh-room { min-height: 44px; padding: 6px 0; font-size: 12px; gap: 5px 3px; }
+  .lh-room svg { width: 15px; height: 15px; }
+  .lh-price > div { gap: 2px 6px; padding: 5px; }
+  .lh-price .loot-icon { width: 21px; height: 21px; }
+  .lh-title h3 { font-size: 22px; }
+  .lh-detail, .lh-pack { padding: 9px; }
+  .lh-pack button { padding: 5px 7px; }
+  .lh-journal { padding-inline: 9px; }
+  .lh-title > span { letter-spacing: .04em; }
+}
+@media (max-height: 610px) and (max-width: 420px) {
+  .homestead { margin-top: 6px; }
+  .lh-work { margin-top: 6px; }
+  .lh-work .lh-detail { padding: 7px; }
+  .lh-detail .lh-price, .homestead .lh-build { margin-top: 6px; }
+  .lh-price > div { padding: 3px 6px; }
+  .lh-painting > svg { margin-bottom: -8px; }
+}
+@media (max-height: 610px) and (min-width: 500px) {
+  .homestead {
+    display: grid;
+    grid-template-columns: 44% minmax(0, 1fr);
+    gap: 0 9px;
+    margin-top: 7px;
+  }
+  .lh-painting { align-self: end; }
+  .lh-top { padding-inline: 1px; }
+  .lh-top span { font-size: 11px; padding: 3px 5px; }
+  .lh-tabs { grid-column: 1; grid-row: 2; grid-template-columns: 1fr 1fr; align-self: start; }
+  .lh-room { min-height: 49px; }
+  .lh-room:nth-child(odd) { border-left: none; }
+  .lh-room:nth-child(n+3) { border-top: 1px solid #8a9e884a; }
+  .lh-work { grid-area: 1 / 2 / 3; margin: 0; align-self: center; }
+  .lh-work .lh-detail, .lh-pack { padding: 6px 8px; }
+  .lh-title h3 { font-size: 22px; }
+  .lh-work .lh-title > span { font-size: 10px; }
+  .homestead .lh-benefit { font-size: 12px; }
+  .lh-price { gap: 5px; margin-top: 6px; }
+  .lh-price > div { padding: 3px 5px; gap: 0 5px; }
+  .lh-price .loot-icon { width: 21px; height: 21px; }
+  .lh-price span { font-size: 12px; }
+  .homestead .lh-build { margin-top: 6px; }
+  .lh-pack { font-size: 12px; }
+  .lh-pack small { font-size: 10px; }
+  .lh-pack button { padding: 5px; font-size: 12px; }
+  .lh-journal, .lh-earn { grid-column: 1 / -1; }
+}
+@media (hover: hover) {
+  .lh-room:hover { color: #fff3d4; }
+  .lh-read:hover { color: white; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lh-built .lh-journal { animation: lh-ink .38s ease-out; }
+  .lh-built .lh-room[aria-pressed='true'] .lh-full { animation: lh-ink .34s ease-out; }
+  @keyframes lh-ink { from { opacity: .42; transform: translateY(3px); } }
+}

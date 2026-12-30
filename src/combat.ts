@@ -1,3 +1,5 @@
+import { echoes, fusionReady, isManual, schools, type Disciplines, type Echo } from './discipline.ts'
+import { WeaponStudy, targetBonus, type Abilities } from './disciplineBattle.ts'
 import { countHeadHit, countHunt, emptyHunt } from './huntLedger.ts'
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
@@ -365,6 +367,7 @@ export interface InputFrame {
 
 export interface CombatOptions {
   campaign?: Campaign
+  disciplines?: Disciplines
   stations?: StationRanks
   spell?: { id: SpellId; rank: number }
   trailTier?: number
@@ -2007,6 +2010,7 @@ export class CombatSim {
   private sealed: readonly Deed[]
   /** What this run has counted, and the cards its deeds have opened. */
   readonly hunt = emptyHunt()
+  readonly study?: WeaponStudy
   readonly tally: Tally = emptyTally()
   readonly unsealed: string[] = []
   /** The card a deed has just opened. It is shown in the next hand. */
@@ -3763,6 +3767,7 @@ export class CombatSim {
     return this.canFindArchive && Math.hypot(this.player.x - this.vaultSite.x, this.player.y - this.vaultSite.y) < 1.9
   }
   private transferStock(other: CombatSim) {
+    if (other.study) this.study?.transfer(other.study, this.tick, other.tick)
     Object.assign(other.magazines, this.magazines)
     Object.assign(other.reserves, this.reserves)
     other.player.weapon = this.currentWeapon
@@ -3973,8 +3978,14 @@ export class CombatSim {
     this.goldFlight = new GoldFlight(stream(this.pathSeed ^ 0x747c65dd))
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
     this.discoveries = [...(options.discoveries ?? [])]
-    if (this.expedition && !this.perimeter && !this.pursuit && !options.trainingOpening)
+    if (this.expedition && !this.perimeter && !this.pursuit && !options.trainingOpening) {
       this.trackedPair = options.trackedPair
+      if (options.disciplines) {
+        this.study = new WeaponStudy(options.disciplines)
+        const focus = options.disciplines.focus
+        if (focus && this.study.skills[focus]?.link) this.trackedPair = 'study-' + focus
+      }
+    }
     this.counted = options.deeds ?? {}
     this.sealed =
       options.profileLevel !== undefined && !this.pursuit
@@ -4134,8 +4145,8 @@ export class CombatSim {
       Object.fromEntries(Object.entries(WEAPON_SPECS).map(([id, spec]) => [id, spec[what]])) as Record<WeaponId, number>
     this.magazines = stock('magazine')
     this.reserves = stock('reserve')
-    if (this.skills.includes('sling'))
-      for (const id of Object.keys(this.reserves) as WeaponId[]) this.reserves[id] = Math.ceil(this.reserves[id] * 1.12)
+    if (this.study || this.skills.includes('sling'))
+      for (const id of Object.keys(this.reserves) as WeaponId[]) this.reserves[id] = this.reserveCapacity(id)
     for (const id of Object.keys(this.bonuses) as WeaponId[]) this.magazines[id] += this.bonuses[id]?.magazine ?? 0
     const rawHealth = Math.max(1, finite(options.maxHealth ?? 100, 100) + (gear?.health ?? 0) + cyber.health)
     const health = options.temperHealth ? Math.round(temper(rawHealth, 142, 0.007)) : rawHealth
@@ -4907,7 +4918,12 @@ export class CombatSim {
     if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + ETCH.mend)
     this.cardLevels[id] = choice.nextLevel
     if (choice.worth) this.quality[id] = (this.quality[id] ?? 0) + choice.worth
-    if (this.trackedPair && fused(this.cardLevels, this.trackedPair)) this.trackedPair = undefined
+    if (this.trackedPair) {
+      const plan = this.trackedSchool
+      if (plan ? this.study?.skills[plan]?.fuse ? fusionReady(plan, this.cardLevels) :
+        this.loadout.includes(plan) && this.cardLevel(schools[plan].partner) > 0 : fused(this.cardLevels, this.trackedPair))
+        this.trackedPair = undefined
+    }
     if (id === 'fault' && this.nextFault === 0) this.nextFault = this.kills
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
@@ -5636,6 +5652,7 @@ export class CombatSim {
     const player = this.player
     return (
       lensTime(WEAPON_SPECS[weapon].reload, weapon === 'glassgun' ? this.training.cooling : 0) *
+      (this.study?.skills[weapon]?.reload ? .92 : 1) *
       (this.skills.includes('quick') ? 0.85 : 1) *
       (1 - 0.12 * this.pathRank(weapon, 'reserve')) *
       (1 - 0.03 * this.pathRank('tempo', 'p2')) *
@@ -5669,12 +5686,17 @@ export class CombatSim {
     this.emit('reload', player.x, player.y, player.z, player.reloadTimer)
   }
 
+  private reserveCapacity(id: WeaponId) {
+    const n = WEAPON_SPECS[id].reserve
+    const base = this.study?.skills[id]?.carry ? Math.ceil(n * 1.15 - 1e-8) : n
+    return (this.skills.includes('sling') ? Math.ceil(base * 1.12) : base) +
+      Math.ceil(n * (this.reserveBoost + .06 * this.pathRank('stock', 'p2')) - 1e-8)
+  }
   private refillAmmo(fraction: number) {
     for (const id of this.loadout) {
       const spec = WEAPON_SPECS[id]
       this.reserves[id] = Math.min(
-        (this.skills.includes('sling') ? Math.ceil(spec.reserve * 1.12) : spec.reserve) +
-          Math.ceil(spec.reserve * (this.reserveBoost + 0.06 * this.pathRank('stock', 'p2')) - 1e-8),
+        this.reserveCapacity(id),
         this.reserves[id] + Math.ceil(spec.reserve * fraction),
       )
     }
@@ -5833,7 +5855,8 @@ export class CombatSim {
     const sword = weapon === 'katana'
     const id = sword ? 'blade-rush' : 'rapid-fire'
     const extra = this.cardLevels[id] ? perkRate(this.weight(id), this.pathRanks[id]) : 0
-    return this.attackBlessing * (1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0) +
+    return this.attackBlessing * (this.study?.skills[weapon]?.tempo ? 1.05 : 1) *
+      (1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0) +
       0.04 * this.pathRank('tempo', 'p1') + (sword ? 0.05 * this.pathRank('tempo', 'p5') : 0) + extra)
   }
 
@@ -5906,8 +5929,11 @@ export class CombatSim {
       weapon,
       this.attackElement,
     )
+    const lesson = this.study?.skills[weapon]
     const damage =
       spec.damage *
+      (lesson?.chamber && player.magazine === player.maxMagazine ? 1.16 : 1) *
+      (lesson?.last && player.magazine === 1 ? 1.22 : 1) *
       (this.fieldHero === 'inez' && this.primed && weapon !== 'katana' ? 1 + chamberPercent(this.heroMarks) / 100 : 1) *
       (this.frenzyStacks >= 3 ? 1 + 0.05 * this.pathRank('frenzy', 'p5') : 1) *
       (this.tick < this.breathUntil ? 1 + 0.08 * this.pathRank('two-breaths', 'p5') : 1) *
@@ -6206,8 +6232,9 @@ export class CombatSim {
     const player = this.player
     const tier = this.expedition ? this.specialTier : 1
     if (!tier || player.specialCooldown > 0) return
+    const lesson = this.study?.skills[this.currentWeapon]
     this.charge = 0.5 * this.pathRank('focus', 'p3')
-    player.specialCooldown = this.skillRecovery * (this.expedition ? 0.68 : Math.max(2.8, 6.35 - this.cardLevel('stock') * 0.24)) *
+    player.specialCooldown = this.skillRecovery * (lesson?.special ? .9 : 1) * (this.expedition ? 0.68 : Math.max(2.8, 6.35 - this.cardLevel('stock') * 0.24)) *
       (1 - 0.05 * this.pathRank('focus', 'p4'))
     this.attackTimer = Math.max(this.attackTimer, 0.2)
     this.attackDuration = this.attackTimer
@@ -6233,7 +6260,7 @@ export class CombatSim {
       SPECIALS[weapon][tier - 1],
     )
     const damage =
-      WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon) * (1 + this.weight('stock') * 0.08 + 0.05 * this.pathRank('stock', 'p3') + 0.04 * this.pathRank('focus', 'p5'))
+      (lesson?.power ? 1.12 : 1) * WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon) * (1 + this.weight('stock') * 0.08 + 0.05 * this.pathRank('stock', 'p3') + 0.04 * this.pathRank('focus', 'p5'))
     if (weapon === 'katana') {
       this.swing(damage * (tier === 1 ? 1.85 : 1.22), tier >= 2, true, aimX, aimY)
       if (tier === 3 || (tier === 2 && this.skills.includes('finisher'))) {
@@ -6837,7 +6864,9 @@ export class CombatSim {
       if (!special && player.magazine === player.maxMagazine - (this.dualSMG ? 2 : 1))
         projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1') + 0.2 * Number(fused(this.cardLevels, 'opener')) +
           0.09 * this.pathRank('horizon', 'p5')
-      const reach = (1 + 0.04 * this.strength('horizon') + 0.05 * this.pathRank('horizon', 'p1')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
+      const learned = this.study?.skills[weapon]
+      if (!special && learned?.puncture) projectile.hitsRemaining++
+      const reach = (learned?.swift ? 1.12 : 1) * (1 + 0.04 * this.strength('horizon') + 0.05 * this.pathRank('horizon', 'p1')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
       projectile.vx *= reach
       projectile.vy *= reach
       if (isTrialManual(weapon)) {
@@ -9569,6 +9598,78 @@ export class CombatSim {
     }
   }
 
+  /** React only to direct contact that removed health. Rapid fire and a
+   * cloud of pellets cannot multiply practice, sustain or mastery effects. */
+  private applyStudy(id: WeaponId, skill: Abilities, enemy: Enemy, dx: number, dy: number) {
+    const run = this.study!
+    const p = this.player
+    if (skill.mend && enemy.health <= 0 && p.health < p.maxHealth && run.canMend(id, this.tick))
+      p.health = Math.min(p.maxHealth, p.health + 1)
+    if (skill.guard && p.guard < p.maxGuard && run.ready('guard', id, this.tick, 180))
+      p.guard = Math.min(p.maxGuard, p.guard + 2)
+    if (skill.spark && this.charge < 12 && run.ready('spark', id, this.tick, 180))
+      this.charge = Math.min(12, this.charge + .6)
+    if (skill.dodge && p.dashCooldown > 0 && run.ready('dodge', id, this.tick, 120))
+      p.dashCooldown = Math.max(0, p.dashCooldown - .25)
+    if (skill.push && enemy.kind !== 'boss' && !enemy.temper && enemy.health > 0 && run.ready('push', id, this.tick, 36)) {
+      enemy.knockX += dx * 4
+      enemy.knockY += dy * 4
+    }
+    if (!skill.evolve || this.cardLevel(id) < 3 || (run.echoAt[id] ?? 0) > this.tick || this.finale) return
+    const { effect, union } = schools[id]
+    run.echoAt[id] = this.tick + Math.round(60 * echoes[effect].delay)
+    // Keep the initiating weapon and point. Never close over a pooled enemy,
+    // a mutable attack, or the player's weapon on the later impact frame.
+    const { x, y } = enemy
+    const scale = this.damageScale * this.weaponScale(id)
+    this.defer(1, () => this.studyEcho(id, effect, x, y, scale))
+    if (skill.fuse && fusionReady(id, this.cardLevels))
+      this.defer(13, () => this.studyEcho(id, union, x, y, scale))
+  }
+
+  private studyEcho(id: WeaponId, kind: Echo, x: number, y: number, scale: number) {
+    if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
+    const damage = echoes[kind].force * scale
+    if (kind === 'shock') {
+      const used = this.arcTargets
+      used.clear()
+      for (let n = 0; n < 3; n++) {
+        const foe = this.nearestEnemy(x, y, 4, used)
+        if (!foe) break
+        used.add(foe.id)
+        const d = Math.hypot(foe.x - x, foe.y - y)
+        const dx = (foe.x - x) / (d || 1), dy = (foe.y - y) / (d || 1)
+        x = foe.x
+        y = foe.y
+        const flash = this.emitPower('shock', x, y, foe.z + .7, Math.max(.8, d), dx, dy, 'electric')
+        if (flash) flash.weapon = id
+        this.hit(foe, damage, id, 'electric', dx, dy, 'core', 'school', { powerId: 'shock' })
+        if (this.status !== 'active' || this.finale || this.guardian?.finishing) return
+      }
+      return
+    }
+    const { radius, visual, element } = echoes[kind]
+    const effect = this.emitPower(visual, x, y, .15, radius, 0, 0, element)
+    if (effect) effect.weapon = id
+    for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
+      const foe = this.activeEnemies[i]
+      if (!foe?.active || foe.practiceDummy || foe.gilded) continue
+      const d = Math.hypot(foe.x - x, foe.y - y)
+      if (d > radius + foe.radius || this.origin.blastBlocked?.(x, y, foe.x, foe.y)) continue
+      const dx = (foe.x - x) / (d || 1), dy = (foe.y - y) / (d || 1)
+      if (foe.kind !== 'boss') {
+        if (kind === 'tide') foe.wetUntil = Math.max(foe.wetUntil ?? 0, this.tick + 180)
+        if (kind === 'well' || kind === 'crush') {
+          const force = kind === 'well' ? -d * 4 : 5
+          foe.knockX += dx * force
+          foe.knockY += dy * force
+        }
+      }
+      this.hit(foe, damage, id, element, dx, dy, kind === 'steel' ? 'leg' : 'core', 'school', { powerId: visual })
+      if (this.status !== 'active' || this.finale || this.guardian?.finishing) break
+    }
+  }
+
   private hit(
     enemy: Enemy,
     damage: number,
@@ -9584,7 +9685,8 @@ export class CombatSim {
     bladeStep?: number,
   ) {
     if (!enemy.active || this.finale || this.afterCards?.foe === enemy) return
-    const edge = deliveryEdge(source, contact?.powerId)
+    const echo = source === 'school'
+    const edge = echo && contact?.powerId === 'aura' ? 'ring' : deliveryEdge(source, contact?.powerId)
     if ((edge === 'ring' || edge === 'saw') && (!lowReach(enemy) || (enemy.bug && this.flies.airborne(enemy)))) return
     // A hook has a swept projectile chord and sometimes an explicit outer
     // joint. Keep those, rather than snapping it onto a power's radial site.
@@ -9676,7 +9778,7 @@ export class CombatSim {
     }
     if (contact?.powerId) {
       // Terrain and spells reuse a visual, not the upgrades of its host card.
-      impact *= contact.ground || source === 'spell'
+      impact *= contact.ground || source === 'spell' || echo
         ? this.powerBoost(contact.powerId, 0, 0, true)
         : this.powerBoost(contact.powerId)
       const chord = this.pathRanks.convergence
@@ -9694,6 +9796,15 @@ export class CombatSim {
     // through armour and the full boss budget, including every extra pellet.
     const manual = weapon !== 'enemy' && !contact?.powerId && (source === weapon || source === 'launch' || source === 'air')
     const eligible = !enemy.practiceDummy && !enemy.gilded && (manual || !!contact?.powerId)
+    const trainingWeapon = this.study && !enemy.practiceDummy && !enemy.gilded &&
+      weapon !== 'enemy' && !contact?.powerId && (manual || (source === 'explosion' &&
+        (weapon === 'rocket' || weapon === 'mortar')) || (source === 'wire' && weapon === 'foldbow')) ? weapon : undefined
+    const technique = trainingWeapon && this.study?.skills[trainingWeapon]
+    if (technique && trainingWeapon) {
+      const linked = !!technique.link && this.cardLevel(schools[trainingWeapon].partner) > 0
+      impact *= targetBonus(technique, enemy, this.player.x, this.player.y,
+        this.moveVX ** 2 + this.moveVY ** 2 > .04, zone === 'head', linked)
+    }
     const affinity = eligible ? affinityOf(contact?.powerId ?? weapon) : undefined
     // Conductivity belongs to the target. An ammo jump can use it once,
     // without arming a new wet mark, granting siphon or charging Shock.
@@ -9840,7 +9951,7 @@ export class CombatSim {
         element === 'ice' ? (this.skills.includes('permafrost') ? 2.25 : 1.75) : element === 'fire' ? 1.2 : 2.2
       if (element === 'fire') enemy.statusTime += 0.2 * this.pathRank('linger', 'p2')
       if (element === 'poison') enemy.statusTime += 0.25 * this.pathRank('linger', 'p3')
-      const origin = contact?.ground ?? (source === 'spell' ? source : contact?.powerId ?? weapon)
+      const origin = contact?.ground ?? (source === 'spell' || echo ? source : contact?.powerId ?? weapon)
       if (element === 'ice') {
         enemy.statusTime += 0.15 * this.pathRank('shatterpoint', 'p2')
         if (source === 'glass-path') enemy.statusTime += 0.3 * this.pathRank(source, 'p5')
@@ -10001,6 +10112,10 @@ export class CombatSim {
       if (grouping) point = (enemy.tracks!.anchor + 1) * .5
       else if (contact?.powerId === 'meteor') point = .74
       else if (point === undefined && horned.has(body ?? '')) point = .52
+    }
+    if (trainingWeapon && paid > 0 && beforeHit > enemy.health && this.study) {
+      this.study.contact(trainingWeapon, this.tick)
+      if (technique) this.applyStudy(trainingWeapon, technique, enemy, dx, dy)
     }
     const directHead = zone === 'head' && !enemy.practiceDummy &&
       (manual || source === 'execution' || source === contact?.powerId) &&
@@ -10987,6 +11102,8 @@ export class CombatSim {
     }
     if (this.skills.includes('array')) boost *= 1.08
     if (this.skills.includes('apex') && powerId !== 'shock' && rank >= MAX_RANK) boost *= 1.25
+    const arm = !borrowed && powerId !== 'shock' && this.study?.partners[powerId]
+    if (arm && this.loadout.includes(arm) && this.cardLevel(powerId)) boost *= 1.06
     return !this.profileRun || powerId === 'shock' ? boost : boost * 0.78
   }
 
@@ -11902,6 +12019,10 @@ export class CombatSim {
     let count = 0
     for (const id of SURVIVOR_POWERS)
       if (this.powerLevels[id] > 0 && combinedAuto(this.cardLevels, id)?.[1] !== id) count++
+    // A mastered school can hold one automatic effect on a weapon.
+    // Never refund a second slot for the same card or go below zero.
+    if (count && this.study?.caps.some(id => fusionReady(id, this.cardLevels) &&
+      !combinedAuto(this.cardLevels, schools[id].partner))) count--
     return count
   }
   get solarEclipse() {
@@ -12720,8 +12841,7 @@ export class CombatSim {
     const metric = value(damage) + (sword || w === 'censer' ? ' per swing' : ' per shot') + ' · ' + value(rate) + ' attacks/s'
     rows.push(['Rate', value(rate) + ' attacks/s · ' + value(1 / rate) + ' s apart'])
     if (s.magazine) {
-      const capacity = (this.skills.includes('sling') ? Math.ceil(s.reserve * 1.12) : s.reserve) +
-        Math.ceil(s.reserve * (this.reserveBoost + 0.06 * this.pathRank('stock', 'p2')) - 1e-8)
+      const capacity = this.reserveCapacity(w)
       const reserve = this.loadout.includes(w) ? Math.min(capacity, this.reserves[w] + Math.ceil(s.reserve * 0.28)) : this.reserves[w]
       rows.push(['After pick', this.magazines[w] + '/' + (s.magazine + (this.bonuses[w]?.magazine ?? 0)) + ' loaded · ' +
         reserve + '/' + capacity + ' reserve'], ['Reload', value(reload) + ' s'])
@@ -13510,6 +13630,11 @@ export class CombatSim {
     return this.unlockedManuals.includes(id)
   }
 
+  get trackedSchool() {
+    if (!this.trackedPair?.startsWith('study-')) return
+    const id = this.trackedPair.slice(6)
+    return isManual(id) && this.study?.skills[id]?.link ? id : undefined
+  }
   /** Read the actual draw pool once per atlas opening, without consuming a roll. */
   fusionPool() {
     const { available, manuals, powers, passive } = this.deck()
@@ -13573,7 +13698,7 @@ export class CombatSim {
         return this.player.health < this.player.maxHealth ? '' : 'Full health'
       case 'supply-rounds':
         return (this.canSpecial && this.charge < 12) ||
-          this.loadout.some(w => this.reserves[w] < WEAPON_SPECS[w].reserve) ? '' : 'Full reserves'
+          this.loadout.some(w => this.reserves[w] < this.reserveCapacity(w)) ? '' : 'Full reserves'
       default:
         return ''
     }
@@ -13604,7 +13729,7 @@ export class CombatSim {
       ...[...SEALED_POWERS, ...WILD_POWERS, ...trialPowers, ...SEALED_PASSIVES, ...OMENS, ...EXPEDITION_PERKS].filter(
         (c) => (c.id !== 'hourglass' || this.canDash) &&
           (c.id !== 'wildspark' || this.canSpecial) &&
-          (c.id !== 'crossbrand' || this.automaticCount > 0) &&
+          (c.id !== 'crossbrand' || SURVIVOR_POWERS.some(id => this.powerLevels[id] > 0)) &&
           (c.id !== 'edgewatch' || this.loadout.some((w) => WEAPON_SPECS[w].velocity > 0)) &&
           this.discoveries.some((d) => d.id === c.id),
       ),
@@ -13734,7 +13859,8 @@ export class CombatSim {
     if (synergies.length && chosen[2] !== OVERDRIVE && (again || this.scatter() < 0.5)) chosen[2] = extra(synergies)
     // Track one pair per run, without granting cards automatically. Reuse filtered lists to respect locked
     // discoveries, empty slots, progression gates and the tutorial sidearm.
-    const pin = unisons.find(([key]) => key === this.trackedPair)
+    const plan = this.trackedSchool
+    const pin = plan ? [plan, schools[plan].partner] : unisons.find(([key]) => key === this.trackedPair)
     if (pin && this.level > 2) {
       const ids = [pin[0], pin[1]].sort((a, b) => this.cardLevel(a) - this.cardLevel(b))
       for (const id of ids) {

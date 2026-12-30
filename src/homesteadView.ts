@@ -1,0 +1,392 @@
+import { BUILDINGS, type Building, type Progression } from './progression.ts'
+import {
+  activeHome, eveningsLeft, homeBenefit, homeCapacity, homePlans, homeQuote, rooms, type Homestead, type Room,
+} from './homestead.ts'
+import { affordable, PROVISIONS } from './provisions.ts'
+import { lootIcon } from './rewards.ts'
+import { returnHint } from './workshop.ts'
+import { missions } from './session.ts'
+
+export type HomePanel = { selected?: Room; built?: Room; archive?: boolean }
+type Action = (key: string, label: string, fn: () => unknown, disabled?: boolean) => HTMLButtonElement
+
+// Liv's notebook lives here rather than in the campaign's branching letters.
+// Each entry can be read independently of the order the rooms were finished in.
+const notes: Record<Room, [string, string, string, string]> = {
+  oven: [
+    'I measured the table against my hip. Halfway through sanding, I found myself leaving room for another pair of elbows.',
+    'The first loaf came out black underneath. Inez scraped it over the sink and ate the evidence.',
+    'Sera tied the mint up left-handed. I taught her that knot when my wrist was in plaster.',
+    'Two rings for breakfast. I was still in bed when I heard the second one.',
+  ],
+  garden: [
+    'I planted the mint in a cracked boot. A week ago I would have kept the boot packed.',
+    'Inez lent me a length of aerial wire. The peas are picking up a station from Malmö.',
+    'The moths come out when I light the lamp. Sera has names for the three that keep missing the window.',
+    'We grew a strawberry under the glass in December. I cut it in three with the good knife.',
+  ],
+  loft: [
+    'Three pairs of socks on a rail. I had forgotten the smell of a warm house in wet weather.',
+    'Inez turned the lining of my old field jacket into a quilt. She left the pocket where my hand could find it.',
+    'The chimes keep waking me up. Tonight I heard them through a dream and knew exactly where I was.',
+    'I came in from the ice and followed the little star to my own window. Someone had turned down the quilt.',
+  ],
+  beacon: [
+    'The roof is the only place in camp where I can hear the lake and the kettle at once.',
+    'I asked how long to leave the lamp burning. “Until the last one’s in,” said Inez.',
+    'The rain on the copper sounds just like the roof of the bus shelter where Sera used to wait for me.',
+    'Sera made the swallow face into the wind. I watched it change its mind six times before breakfast.',
+  ],
+}
+const lastPage = 'On the rota by the door, someone has written my name against next Tuesday. Dishes. I leave it there.'
+
+const emblem = {
+  oven: 'M3 21h18V11a9 9 0 0 0-18 0Zm4 0v-9a5 5 0 0 1 10 0v9m-7-3q-1-2 2-6 4 5 1 6ZM3 12h4m10 0h4M12 3v4',
+  garden: 'M12 22v-8Q4 14 2 6q10 0 10 8c0-7 3-10 10-12q0 11-10 12m-5 8h10M7 10l5 4 5-6',
+  loft: 'M1 12 12 2l11 10M5 10v11h14V10M8 16h8v-3a4 4 0 0 0-8 0Zm4-6v6M3 21h18',
+  beacon: 'M3 9 12 4l9 5ZM12 1v3M5 9v10m14 0V9M3 19h18l-3 3H6Zm7-5 2-3 2 3-2 3Z',
+  nights: 'M14 2a10 10 0 1 0 8 14A10 10 0 0 1 14 2Zm4 3v6m-3-3h6',
+  note: 'M3 5q4-3 9 0 5-3 9 0v15q-5-3-9 0-5-3-9 0Zm9 0v15M6 9h3m-3 4h3m6-4h3m-3 4h3',
+}
+const icon = (id: keyof typeof emblem) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+   stroke-linejoin="round" aria-hidden="true"><path d="${emblem[id]}"/></svg>`
+
+const repeat = (count: number, draw: (n: number) => string) => Array.from({ length: count }, (_, n) => draw(n)).join('')
+
+// A single still illustration of the same four elevations as the camp model.
+// Branches paint only the objects actually installed. The empty wall, bare
+// ridge and unplanted soil are intentional, so the first evening is visible.
+function glade() {
+  const pines = (color: string, base: number, count: number) =>
+    `<g fill="${color}">${repeat(count, i =>
+      `<use href="#lh-pine" transform="translate(${Math.round(i * 722 / count)} ${base + i * 7 % 14}) scale(${(i * 13 % 34 + 25) / 50})"/>`,
+    )}</g>`
+  return `<defs>
+    <linearGradient id="lh-sky" x2="0" y2="1">
+      <stop stop-color="#0f2341"/><stop offset=".31" stop-color="#385d77"/>
+      <stop offset=".59" stop-color="#eca779"/><stop offset="1" stop-color="#1b433e"/>
+    </linearGradient>
+    <linearGradient id="lh-lake" x2="0" y2="1">
+      <stop stop-color="#92c8bd"/><stop offset=".41" stop-color="#347d83"/><stop offset="1" stop-color="#112c3b"/>
+    </linearGradient>
+    <linearGradient id="lh-wall" x2="0" y2="1">
+      <stop stop-color="#251b22"/><stop offset=".54" stop-color="#884730"/><stop offset="1" stop-color="#331c24"/>
+    </linearGradient>
+    <linearGradient id="lh-tile" x2=".12" y2="1">
+      <stop stop-color="#713e37"/><stop offset=".72" stop-color="#ad5840"/><stop offset="1" stop-color="#442630"/>
+    </linearGradient>
+    <linearGradient id="lh-pane" x2="0" y2="1">
+      <stop stop-color="#ff9234"/><stop offset=".69" stop-color="#ffd069"/><stop offset="1" stop-color="#fffab6"/>
+    </linearGradient>
+    <radialGradient id="lh-moon">
+      <stop stop-color="#faf5c3" stop-opacity=".85"/><stop offset="1" stop-color="#7cdbf9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lh-amber">
+      <stop stop-color="#ffc144" stop-opacity=".86"/><stop offset=".4" stop-color="#ff9d20" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#ff853a" stop-opacity="0"/>
+    </radialGradient>
+    <path id="lh-pine" d="M0-120-7-91-3-94-16-69-7-74-26-44-13-48-34-21-19-24-39 1-3-2 0 14 4-2 33 0 18-21 29-19 10-48 21-45 8-74 15-69 4-96 7-92Z"/>
+    <path id="lh-star" d="M0-8 2-2 7 0 2 2 0 8-2 2-7 0-2-2Z"/>
+    <path id="lh-leaf" d="M0 0Q-16-13-26-6L-7-1Q-22-9-17-23L-6-10Q-9-16-3-30L2-10Q4-23 13-27L9-10Q14-16 23-11L11-4 19-1Z"/>
+    <pattern id="lh-roof" patternUnits="userSpaceOnUse" width="38" height="22">
+      <path d="M0 0H38V22H0" fill="#46262d"/>
+      <path d="M0 0H18V9L15 11H2L0 9M19 0H37V9L35 11H21L19 9M-9 11H9V20L7 22H0M10 11H28V20L26 22H12L10 20M29 11H38V22H31L29 20" fill="url(#lh-tile)"/>
+    </pattern>
+    <g id="lh-glass">
+      <rect x="-32" y="-25" width="64" height="50" fill="#2b2023"/>
+      <path fill="url(#lh-pane)" d="M-26-20H26V20H-26Z"/>
+      <path d="M0-21V21M-27 0H27" stroke="#743b24" stroke-width="4"/>
+      <path d="M-35-24H35M-35 25H35" stroke="#b17443" stroke-width="5"/>
+      <circle r="64" fill="url(#lh-amber)" opacity=".58"/>
+    </g>
+  </defs>
+  <rect width="720" height="292" fill="url(#lh-sky)"/>
+  <g fill="#e1fff6">
+    ${repeat(37, i => `<circle cx="${i * 167 % 714}" cy="${8 + i * i * 11 % 83}" r="${i % 3 ? 1 : 1.6}"/>`)}
+    <use href="#lh-star" x="143" y="46"/><use href="#lh-star" x="430" y="33"/>
+  </g>
+  <circle cx="570" cy="63" r="95" fill="url(#lh-moon)"/><circle cx="570" cy="63" r="27" fill="#fff3c9"/>
+  <path fill="#40566c" d="M0 116 84 78 132 108 166 94 262 142 385 131 506 82 562 119 621 77 643 89 704 61 720 93V190H0Z"/>
+  <path fill="#819295" d="M31 102 84 78 117 100 89 91 85 105 74 90M470 98 506 82 543 106 506 95 496 101 489 97M587 101 621 77 643 89 620 89 614 97 611 91"/>
+  <path fill="#244757" d="M0 113Q70 83 145 146T435 109Q517 143 588 137L720 79V183H0Z"/>
+  ${pines('#214151', 169, 30)}
+  ${pines('#102f39', 185, 26)}
+  <path d="M0 184H720V292H0Z" fill="url(#lh-lake)"/>
+  <g stroke="#ffe199" stroke-linecap="round" opacity=".8">${repeat(14, i =>
+    `<path d="M${532 + i * 17 % 45} ${186 + i * 5}h${i * 29 % 58 + 12}" stroke-width="${i % 3 + 1}"/>`)}
+  </g>
+  <g fill="#0d2730">
+    <use href="#lh-pine" transform="translate(57 189) scale(1.9)"/>
+    <use href="#lh-pine" transform="translate(125 201) scale(1.43)"/>
+    <use href="#lh-pine" transform="translate(689 178) scale(1.68)"/>
+    <use href="#lh-pine" transform="translate(641 191) scale(.92)"/>
+  </g>
+  <path fill="#204039" d="M0 179Q93 191 189 211L500 221 612 250 720 239V292H0Z"/>
+  <path fill="#0c272b" d="M0 233Q122 218 283 243T720 241V292H0Z"/>
+  <ellipse cx="339" cy="239" rx="211" ry="38" fill="#091f23"/>
+  <ellipse cx="338" cy="246" rx="172" ry="34" fill="url(#lh-amber)" opacity=".42"/>
+  <path fill="#513b37" d="M157 220H508V244H157Z"/>
+  <path fill="url(#lh-wall)" d="M169 137H498V233H169Z"/>
+  <g stroke="#39212a" stroke-width="3">${repeat(7, i => `<path d="M160 ${150 + 12 * i}h346"/>`)}</g>
+  <g fill="#75432e" stroke="#3d2322" stroke-width="2">${repeat(8, i =>
+    `<circle cx="172" cy="${142 + 12 * i}" r="7"/><circle cx="495" cy="${142 + 12 * i}" r="7"/>`)}
+  </g>
+  <use href="#lh-glass" x="349" y="192"/>
+  <path d="M320 163l-16 8v46l16-1M378 163l16 8v46l-16-1" fill="#306457" stroke="#301d22" stroke-width="4"/>
+  <path d="M291 245l33-6h52l22 4-19 6h-61zm-5 17 42-9h40l16 6-14 8h-64zm39 15 32-6h50l37 9-39 9h-66Z" fill="#8f704f" opacity=".65"/>
+  <path d="M171 66H478L523 145H140Z" fill="url(#lh-roof)" stroke="#3d2527" stroke-width="7"/>
+  <path d="M171 65H478L523 144M141 146H524" stroke="#d3975e" stroke-width="4" fill="none"/>
+  <path d="M140 151H525" stroke="#1b2022" stroke-width="7"/>
+  <path d="M191 104V46H222V86L211 103" fill="#675253" stroke="#412e33" stroke-width="4"/>
+  <path d="M183 43H230V53H183Z" fill="#815848" stroke="#482e2c" stroke-width="3"/>
+  <path d="M192 61h14v10h15m-30 11h30M186 43H228" stroke="#b98667" fill="none" stroke-width="3"/>
+  <path d="M207 43C209 32 177 40 170 25S131 20 119 4C165 6 169 8 183 19S227 26 207 43" fill="#d2e6d9" opacity=".29"/>
+  <path d="M304 98 350 57 397 98V135H304Z" fill="#6c3e33" stroke="#431d24" stroke-width="5"/>
+  <path d="M294 102 350 45 409 103 401 112 350 68 302 111Z" fill="#266660" stroke="#152932" stroke-width="5"/>
+  <path d="M294 101 350 46 409 102" fill="none" stroke="#85bea3" stroke-width="3"/>
+  <use href="#lh-glass" transform="translate(350 106) scale(.75)"/> `
+}
+
+function cabin(home: Homestead, selected: Room) {
+  const { oven, garden, loft, beacon } = home.ranks
+  const pin = { oven: [245, 186], garden: [474, 190], loft: [350, 104], beacon: [274, 47] }[selected]
+  return `<svg viewBox="0 0 720 292" aria-hidden="true" focusable="false">${glade()}
+    ${oven ? `
+      <path d="M197 218h90v8h-4v24h-6v-24h-68v24h-7v-24h-5Z" fill="#844630" stroke="#351f22" stroke-width="3"/>
+      <path d="M193 218h97" stroke="#daa15f" stroke-width="6"/>
+      <path d="M258 214q14-18 25 0Z" fill="#eda050"/>
+      <path d="M264 208l2 5m3-8 3 6m3-4 3 5" stroke="#ffe199" stroke-width="2"/>` : ''}
+    ${oven > 1 ? `
+      <path d="M199 215v-24a28 28 0 0 1 56 0v24Z" fill="#af5632" stroke="#45222a" stroke-width="4"/>
+      <path d="M209 214v-22a18 18 0 0 1 36 0v22Z" fill="#331b27"/>
+      <path d="M212 213q-5-7 6-16l3 5q6-7 6-17 19 18 14 28Z" fill="#ff9224"/>
+      <path d="M218 213l9-16 9 16Z" fill="#fffda9"/>
+      <circle cx="226" cy="205" r="52" fill="url(#lh-amber)"/>` : ''}
+    ${oven > 2 ? `
+      <path d="M260 164h42" stroke="#efa45b" stroke-width="4"/>
+      ${['#86b847', '#c57e99', '#749c48'].map((fill, i) =>
+        `<path d="M${266 + i * 14} 165v9" stroke="#d3a666" stroke-width="2"/><path d="M${266 + i * 14} 172l-7 15 5-2 2 6 6-3Z" fill="${fill}"/>`,
+      ).join('')}` : ''}
+    ${oven > 3 ? `
+      <path d="M191 42V27h28v15Z" fill="#391d21" stroke="#cc773a" stroke-width="4"/>
+      <path d="M181 27 206 13 231 27l-4 5h-42Z" fill="#dc7936" stroke="#884125" stroke-width="3"/>
+      <path d="M181 28h50m-26-12V9" stroke="#ffc771" stroke-width="3"/>` : ''}
+    ${garden ? `
+      <path d="M417 223h93l-7 24h-79Z" fill="#995a42" stroke="#5d433f" stroke-width="4"/>
+      <path d="M413 222h99" stroke="#dfa16c" stroke-width="6"/>
+      <g fill="#4a8f4a"><use href="#lh-leaf" x="431" y="221"/><use href="#lh-leaf" x="465" y="220"/><use href="#lh-leaf" x="492" y="221"/></g>` : ''}
+    ${garden > 1 ? `
+      <path d="M436 167v53m49 0v-53m-59 8h70m-70 15h70m-70 14h70" stroke="#d59755" stroke-width="4"/>
+      <path d="M443 216q-21-9-6-21t6-26m15 50q41-19 26-35t13-10" fill="none" stroke="#6b9940" stroke-width="6"/>
+      ${repeat(5, i => `<use href="#lh-leaf" transform="translate(${i % 2 ? 484 : 439} ${210 - i * 8}) scale(.6)" fill="#8faf47"/>`)}` : ''}
+    ${garden > 2 ? `
+      <circle cx="469" cy="193" r="43" fill="url(#lh-amber)"/>
+      ${['#f5bb78', '#ffd6bd', '#f89793', '#ffe4ad', '#e87c7b'].map((fill, i) =>
+        `<circle cx="${431 + i * 15}" cy="${212 - i * 23 % 31}" r="6" fill="${fill}"/>`,
+      ).join('')}
+      <path d="M466 163v10" stroke="#cd8866" stroke-width="3"/>
+      <path d="M466 170l6 10-6 10-6-10Z" fill="#fff9b6"/>` : ''}
+    ${garden > 3 ? `
+      <path d="M417 85h46l19 46h-58Z" fill="#65c8a9" stroke="#532f29" stroke-width="5"/>
+      <path d="M420 86h37l-33 34ZM456 127l16-14 7 15Z" fill="#cbf6d4" opacity=".69"/>
+      <path d="M440 85l13 45m-31-23h50" stroke="#e6af6b" stroke-width="4"/>` : ''}
+    ${loft ? '<path d="M305 128h92" stroke="#e9a658" stroke-linecap="round" stroke-width="6"/>' : ''}
+    ${loft > 1 ? `
+      <path d="M320 125h60v34h-60Z" fill="#be3f38" stroke="#6f2330" stroke-width="3"/>
+      <path d="M325 126v31m50 0v-31M319 156h61" stroke="#edb558" stroke-width="3"/>
+      <path d="M336 130l5 11-5 11-5-11Zm14 0 5 11-5 11-5-11Zm14 0 5 11-5 11-5-11Z" fill="#ffe195"/>` : ''}
+    ${loft > 2 ? '<path d="M309 130v14m82 0v-14" stroke="#dcae67" stroke-width="3"/><path d="M309 140l-6 12h12zm82 0-6 12h12Z" fill="#ffb360"/>' : ''}
+    ${loft > 3 ? '<circle cx="350" cy="62" r="43" fill="url(#lh-amber)"/><use href="#lh-star" fill="#fff7b2" transform="translate(350 62) scale(2.4)"/>' : ''}
+    ${beacon ? '<path d="M252 64V38h42v26M247 37h54m-56 28h57" stroke="#422425" stroke-width="8" fill="none"/><path d="M245 67h57" stroke="#66a792" stroke-width="5"/>' : ''}
+    ${beacon > 1 ? '<rect x="260" y="36" width="27" height="25" fill="url(#lh-pane)"/><path d="M257 49h32" stroke="#8c3d26" stroke-width="3"/><circle cx="274" cy="49" r="68" fill="url(#lh-amber)"/>' : ''}
+    ${beacon > 2 ? '<path d="M241 35 273 18 305 35Z" fill="#30726b" stroke="#163b41" stroke-width="3"/><path d="M242 35h62" stroke="#f4b254" stroke-width="4"/>' : ''}
+    ${beacon > 3 ? '<path d="M273 19V9m-17 7h34" stroke="#ffd167" stroke-width="3"/><path d="M288 8l-9-2-2 2-17-7 6 8-11-3 5 5-4 3 21-1 6-4Z" fill="#ffd675"/>' : ''}
+    <g fill="#3c6549">
+      ${repeat(13, i => `<use href="#lh-leaf" transform="translate(${(i * 43) % 161 + (i % 2 ? 550 : 0)} ${259 + i * 47 % 44}) scale(${(i % 5 + 2) / 3})"/>`)}
+    </g>
+    <path d="M0 223 42 261 78 252 117 281 153 276 243 292H0ZM483 292l62-24 33 12 51-20 27-16 29 6 35-33v75Z" fill="#0b1e26"/>
+    <g fill="#ffe489">
+      ${repeat(11, i => `<circle cx="${(i * 163) % 137 + (i % 2 ? 550 : 28)}" cy="${145 + i * 137 % 125}" r="2"/>`)}
+    </g>
+    <g transform="translate(${pin[0]} ${pin[1]})">
+      <path d="M-16-16v9m0-9h9m23 0H7m9 0v9m0 23V7m0 9H7m-23 0v-9m0 9h9" fill="none" stroke="#221117" stroke-width="6"/>
+      <path d="M-16-16v9m0-9h9m23 0H7m9 0v9m0 23V7m0 9H7m-23 0v-9m0 9h9" fill="none" stroke="#fff4b7" stroke-width="3"/>
+    </g>
+    <g fill="transparent" cursor="pointer">
+      <path data-room="oven" d="M124 140H298V267H124Z"/>
+      <path data-room="garden" d="M410 78H551V268H410Z"/>
+      <path data-room="loft" d="M298 32H410V167H298Z"/>
+      <path data-room="beacon" d="M228 0H298V129H228Z"/>
+    </g>
+  </svg>`
+}
+
+function gateText(gate: Building | Room | number) {
+  if (typeof gate === 'number') return 'Finish chapter ' + gate + ' with Liv · ' + missions[gate - 1].title
+  if (gate in homePlans) return 'Build ' + homePlans[gate as Room].steps[0].title + ' in the ' + homePlans[gate as Room].name + '.'
+  return 'Finish the ' + BUILDINGS[gate as Building].label + ' in camp.'
+}
+
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?: string) {
+  const part = document.createElement(tag)
+  part.className = style
+  if (text) part.textContent = text
+  return part
+}
+
+const finished = (state: Progression['state'], id: Building) => state.buildings[id] === BUILDINGS[id].phases.length
+
+export function homesteadView(game: Progression, panel: HomePanel, action: Action, look: () => void) {
+  const state = game.state
+  const home = state.homestead
+  const { active, ranks } = home
+  const room = panel.selected ?? active ?? rooms.find(id => homeQuote(state, id, finished)?.ready) ?? 'oven'
+  const rank = ranks[room]
+  const plan = homePlans[room]
+  const next = homeQuote(state, room, finished)
+  const nights = eveningsLeft(home)
+  const count = rooms.reduce((n, id) => n + ranks[id], 0)
+  const total = rooms.length * plan.steps.length
+  const view = node('section', 'homestead')
+  view.setAttribute('aria-label', 'Cabin projects')
+  if (panel.built === room) view.classList.add('lh-built')
+  panel.built = undefined
+
+  const select = (id: Room) => {
+    if (room === id) return
+    panel.selected = id
+    panel.archive = false
+    look()
+  }
+
+  const illustration = node('div', 'lh-painting')
+  illustration.innerHTML = cabin(home, room)
+  illustration.addEventListener('click', event => {
+    const id = (event.target as SVGElement).dataset.room
+    if (id && rooms.includes(id as Room)) select(id as Room)
+  })
+  const head = node('div', 'lh-top')
+  const countText = node('span', '', count === total ? 'Home complete' : count + ' / ' + total + ' built')
+  const bank = node('span', '')
+  bank.innerHTML = icon('nights')
+  bank.append(nights + (nights === 1 ? ' evening' : ' evenings'))
+  head.append(countText)
+  if (count < total) head.append(bank)
+  illustration.append(head)
+
+  const tabs = node('div', 'lh-tabs')
+  tabs.setAttribute('role', 'group')
+  tabs.setAttribute('aria-label', 'Choose a part of the cabin')
+  for (const id of rooms) {
+    const project = homePlans[id]
+    const button = node('button', 'lh-room')
+    button.type = 'button'
+    button.dataset.campAction = 'home-' + id
+    button.setAttribute('aria-pressed', String(room === id))
+    button.setAttribute('aria-label', project.name + ', ' + ranks[id] + ' of ' + project.steps.length +
+      ' built' + (active === id ? ', active' : ''))
+    button.innerHTML = icon(id)
+    const pips = node('span', 'lh-pips')
+    pips.setAttribute('aria-hidden', 'true')
+    for (let i = 0; i < project.steps.length; i++) pips.append(node('i', i < ranks[id] ? 'lh-full' : ''))
+    button.append(project.name, pips)
+    button.onclick = () => select(id)
+    tabs.append(button)
+  }
+
+  const work = node('div', 'lh-work')
+  const detail = node('div', 'lh-detail')
+  const step = next ? 'Step ' + (rank + 1) + ' of ' + plan.steps.length : 'Complete'
+  const title = node('div', 'lh-title')
+  title.append(node('h3', '', next?.title ?? plan.name), node('span', '', step))
+  const bonus = !next ? homeBenefit(room, rank) :
+    (rank ? homeBenefit(room, rank) + ' → ' : '') + homeBenefit(room, rank + 1)
+  detail.append(title, node('p', 'lh-benefit', bonus))
+  if (next) {
+    const price = node('div', 'lh-price')
+    for (const [id, need] of next.cost) {
+      const have = state.resources[id]
+      const name = id === 'goldOre' ? 'Gold ore' : id[0].toUpperCase() + id.slice(1)
+      const pill = node('div', have < need ? 'lh-short' : '')
+      pill.innerHTML = lootIcon(id)
+      pill.append(node('span', '', name + ' ×' + need),
+        node('small', '', (have > 9999 ? '9999+' : have) + ' held'))
+      price.append(pill)
+    }
+    detail.append(price)
+    const label = 'Build for ' + next.nights + (next.nights === 1 ? ' evening' : ' evenings')
+    const build = action('home-build-' + room, label, () => {
+      const ok = game.furnish({ kind: 'build', room, rank, active })
+      if (ok) {
+        panel.selected = panel.built = room
+        panel.archive = false
+      }
+      return ok
+    }, !next.ready)
+    build.setAttribute('aria-label', label + ' · ' + next.title)
+    build.classList.add('lh-build')
+    const hint = next.gate ? gateText(next.gate) :
+      nights < next.nights ? 'Earn an evening in the campaign. Losses count and short trips add up.' :
+      !next.ready ? 'Gather the missing supplies in camp or out in the field.' : ''
+    if (hint) detail.append(node('p', 'lh-hint', hint))
+    if (!next.gate && nights < next.nights) detail.append(node('p', 'lh-meter', returnHint(state.workshop)))
+    if (next.ready && state.workshop.packed.length) {
+      const { packed } = state.workshop
+      const stock = { ...state.resources }
+      for (const [id, n] of next.cost) stock[id] -= n
+      const after = affordable(packed, stock)
+      const lost = affordable(packed, state.resources).filter(id => !after.includes(id)).map(id => PROVISIONS[id].title)
+      if (lost.length) detail.append(node('p', 'lh-hint', 'Also uses supplies packed for ' + lost.join(' and ') + '.'))
+    }
+    detail.append(build)
+  }
+  const pack = node('div', 'lh-pack')
+  if (active) {
+    const chosen = node('div', '')
+    chosen.append(node('small', '', 'Active on expeditions'), node('strong', '', activeHome(home)))
+    pack.append(chosen)
+  } else {
+    pack.append(node('span', '', 'Your first build sets your expedition bonus. Use one at a time and switch for free.'))
+  }
+  if (rank && active !== room) {
+    const choose = action('home-use-' + room, 'Use ' + plan.name, () => game.furnish({ kind: 'use', room, rank, active }))
+    choose.setAttribute('aria-label', 'Use ' + plan.name + ' · ' + homeBenefit(room, rank) + ' · Free')
+    choose.classList.add('hideout-secondary')
+    pack.append(choose)
+  }
+  work.append(detail, pack)
+  view.append(illustration, tabs, work)
+  if (rank) {
+    const journal = node('aside', 'lh-journal')
+    const heading = node('div', 'lh-title')
+    const author = node('span', 'lh-author')
+    author.innerHTML = icon('note')
+    author.append('Liv’s notebook')
+    heading.append(author)
+    if (rank > 1 || count === total) {
+      const archive = node('button', 'lh-read', panel.archive ? 'Close notes' : 'All notes · ' + plan.name)
+      archive.type = 'button'
+      archive.dataset.campAction = 'home-notes'
+      archive.setAttribute('aria-expanded', String(!!panel.archive))
+      archive.onclick = () => {
+        panel.archive = !panel.archive
+        panel.selected = room
+        look()
+      }
+      heading.append(archive)
+    }
+    journal.append(heading)
+    if (count === total) journal.append(node('p', 'lh-ending', lastPage))
+    for (let i = rank - 1; i >= 0; i--) {
+      if (!panel.archive && i < rank - 1) break
+      if (panel.archive) journal.append(node('b', '', plan.steps[i].title))
+      journal.append(node('p', '', notes[room][i]))
+    }
+    view.append(journal)
+  }
+  if (next && nights >= next.nights && home.nights < homeCapacity) {
+    view.append(node('p', 'lh-earn', 'Earn an evening for a map objective or enough active time in the campaign, even on a loss.'))
+  }
+  return view
+}

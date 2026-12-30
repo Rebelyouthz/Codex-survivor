@@ -1,3 +1,5 @@
+import { furnishHome, homeBonus, restoreHomestead, returnHome, validateHome, type HomeOrder, type Homestead } from './homestead.ts'
+import { changeSchool, recordPractice, restoreDisciplines, type Disciplines, type Practice, type StudyOrder } from './discipline.ts'
 import type { FieldWeapon } from './fieldWeapons.ts'
 import { campaignFrom, chapterLimit, isHero, winChapter, type Campaign, type CampaignHero } from './campaign.ts'
 import { MODEL, type ModelId } from './makers.ts'
@@ -881,6 +883,8 @@ function cachePrizes(raw: unknown) {
 }
 
 export type ProgressionState = {
+  homestead: Homestead
+  disciplines: Disciplines
   preparation: { hero: boolean; weapon: boolean }
   studies: AttackStudy[]
   workshop: Workshop
@@ -979,6 +983,7 @@ export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
 }
 
 export type RunResult = {
+  practice?: Practice
   /** The optional return at the first passage, distinct from the final sector's Time Relay. */
   safeReturn?: boolean
   /** Campaign field time only. Other modes keep their own reward rules. */
@@ -1255,6 +1260,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const epilogue = sealed && (saved.epilogue === 'names' || saved.epilogue === 'map') ? saved.epilogue : ''
   const marks = record(saved.preparation)
   const state: ProgressionState = {
+    homestead: restoreHomestead(saved.homestead, count(w.sorties), count(buildings.home) >= BUILDINGS.home.phases.length),
+    disciplines: restoreDisciplines(saved.disciplines),
     preparation: { hero: marks.hero === true, weapon: marks.weapon === true },
     workshop: {
       effort: {
@@ -1453,7 +1460,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
   // from normalized victory evidence only. Do not replay loot or invent a time.
   if (state.threat[2] || state.records.map3.time || state.memories.includes('a3-won') || reachedGiza(state))
     state.unlockedStage = 4
+  if (state.disciplines.focus) delete state.workshop.fusion
   state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
+  validateHome(state, isComplete)
   // Old slots did not record entry into Ringbreaker's arena. Keep access
   // when an earlier run is ambiguous, including before versioned saves.
   const legacy = saved.preparation === undefined && (
@@ -1609,6 +1618,7 @@ export class Progression {
     return this.remember('letter-' + index + '-' + option)
   }
   bonuses() {
+    const home = homeBonus(this.#state)
     const bonus = letterBonus(this.#state)
     const worn =
       this.#state.hero.level >= artifactGate
@@ -1616,11 +1626,11 @@ export class Progression {
         : { health: 0, damage: 0, speed: 0, rate: 0, power: undefined }
     const built = (id: Building) => Number(isComplete(this.#state, id))
     return {
-      rate: worn.rate,
+      rate: worn.rate + home.rate,
       power: worn.power,
-      health: worn.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) + 6 * built('hearth') + 5 * built('home') + 3 * built('stash'),
-      damage: worn.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
-      speed: worn.speed + bonus.speed + 0.2 * built('shop'),
+      health: worn.health + home.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) + 6 * built('hearth') + 5 * built('home') + 3 * built('stash'),
+      damage: worn.damage + home.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
+      speed: worn.speed + home.speed + bonus.speed + 0.2 * built('shop'),
     }
   }
 
@@ -1883,6 +1893,10 @@ export class Progression {
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
       const bonus = campaignBonus(state, result)
+      // Actual campaign contact is banked even on a short failed run.
+      // No practice from harvest, practice dummies, standing idle or a retried receipt.
+      if (result.practice && result.id && activity && run && (activity.contact || count(run.kills) > 0))
+        recordPractice(state.disciplines, result.practice, run.time)
       const defeat = result.outcome === 'death' && (activity ? activity.contact || count(run?.kills) > 0 : bonus)
       // Only the fixed level-one award waits for a qualifying expedition.
       // Kills, levels, active time and all field loot still count on short trips.
@@ -1895,6 +1909,7 @@ export class Progression {
       if (bonus) {
         const previous = state.workshop.sorties
         fieldReturn(state, result, isComplete)
+        if (state.workshop.sorties > previous) returnHome(state, result)
         if (result.outcome === 'extract' && result.id && run?.mode === 'map' + stage && state.workshop.sorties > previous)
           state.ledger.extracts = count(state.ledger.extracts + 1)
       }
@@ -2095,10 +2110,23 @@ export class Progression {
     })
   }
 
+  furnish(order: HomeOrder) {
+    return this.#change(state => furnishHome(state, order, isComplete))
+  }
+
+  trainWeapon(order: StudyOrder) {
+    if (!isComplete(this.#state, 'forge')) return false
+    return this.#change(state => {
+      if (!changeSchool(state.disciplines, order)) return false
+      if (state.disciplines.focus) delete state.workshop.fusion
+      return true
+    })
+  }
   setFusion(key?: string) {
     if (!isComplete(this.#state, 'observatory') || (key !== undefined && !isFusionId(key))) return false
     if (this.#state.workshop.fusion === key) return false
     return this.#change((state) => {
+      if (key) delete state.disciplines.focus
       state.workshop.fusion = key
       return true
     })

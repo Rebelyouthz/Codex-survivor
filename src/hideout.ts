@@ -1,3 +1,6 @@
+import { canFurnish } from './homestead.ts'
+import { unspentTraining } from './discipline.ts'
+import { masteryView, type WorkBook } from './disciplineView.ts'
 import { isArchery, arrowName } from './fieldWeapons.ts'
 import { modelIds, traits, partModel, MAKERS, type ModelId } from './makers.ts'
 import { paintPortrait } from './cardPortrait.ts'
@@ -9,6 +12,7 @@ import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
 import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
 import { isAction } from './fieldActions.ts'
+import { homesteadView, type HomePanel } from './homesteadView.ts'
 import { spellSchool } from './spellSchool.ts'
 import { ETCH, openingRank, discoveryRank } from './etching.ts'
 import { unisons, ceiling } from './mastery.ts'
@@ -102,6 +106,7 @@ const TAB_LABELS = {
   guns: 'Weapons',
   mods: 'Mods',
   improve: 'Workbench',
+  mastery: 'Mastery',
   station: 'Training',
   market: 'Materials',
   supply: 'Gear',
@@ -109,6 +114,7 @@ const TAB_LABELS = {
   skills: 'Skills',
   forge: 'Recipes',
   character: 'Attributes',
+  homestead: 'Home',
   pets: 'Companions',
   coffer: 'Chests',
   vault: 'Cards',
@@ -123,9 +129,9 @@ export const HOUSE_TABS: Record<Building, Tab[]> = {
   hearth: ['journal', 'build', 'coffer'],
   questboard: ['vault', 'circuits'],
   observatory: ['etch', 'spells'],
-  home: ['character', 'skills', 'station'],
+  home: ['character', 'skills', 'station', 'homestead'],
   hatchery: ['pets', 'station'],
-  forge: ['forge', 'improve', 'station'],
+  forge: ['forge', 'improve', 'station', 'mastery'],
   shop: ['market', 'supply', 'surgery'],
   stash: ['arsenal', 'outfits', 'guns', 'mods'],
   ripperdoc: ['character', 'station'],
@@ -183,6 +189,7 @@ const TAB_ART: Record<Tab, string> = {
   guns: 'pistol',
   mods: 'optic',
   improve: 'edge',
+  mastery: 'school-point',
   station: 'tempo',
   market: 'weave',
   supply: 'armor',
@@ -190,6 +197,7 @@ const TAB_ART: Record<Tab, string> = {
   skills: 'skill',
   forge: 'forge',
   character: 'attribute',
+  homestead: 'home',
   pets: 'mossling',
   coffer: 'chest',
   vault: 'cards',
@@ -489,6 +497,8 @@ export class HideoutPanel {
   private root: HTMLElement
   private progression: Progression
   private onChange?: (before?: ProgressionState) => void
+  private readonly cabin: HomePanel = {}
+  private readonly workBook: WorkBook = {}
   private station: Building = 'hearth'
   private activeTab: Tab = 'build'
   private message = ''
@@ -527,6 +537,10 @@ export class HideoutPanel {
     if (this.coached) this.progression.remember('guide-' + station)
     this.seen.clear()
     this.shown = ''
+    if (station === 'forge') {
+      this.workBook.weapon = undefined
+      this.workBook.mark = undefined
+    }
     this.station = station
     this.focusSlot = this.socket = this.modTarget = ''
     this.original = false
@@ -663,6 +677,11 @@ export class HideoutPanel {
           tab === 'skills' ? this.openSkills() : this.select(tab),
         )
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
+        if (tab !== this.activeTab && ((tab === 'mastery' && unspentTraining(this.progression.state.disciplines)) ||
+          (tab === 'homestead' && canFurnish(this.progression)))) {
+          button.classList.add('notebook-ready')
+          button.setAttribute('aria-label', serviceName(this.station, tab) + ' · Upgrade ready')
+        }
         navigation.append(button)
       }
     }
@@ -676,6 +695,7 @@ export class HideoutPanel {
       guns: () => this.gearRoom(),
       mods: () => this.gearRoom(),
       improve: () => this.renderInventory(),
+      mastery: () => masteryView(this.progression, this.workBook, this.action.bind(this), () => this.render()),
       station: () => this.renderStation(),
       market: () => this.market(),
       surgery: () => this.counter(),
@@ -683,6 +703,7 @@ export class HideoutPanel {
       skills: () => this.talentBanner(),
       forge: () => this.renderForge(),
       character: () => this.renderCharacter(),
+      homestead: () => homesteadView(this.progression, this.cabin, this.action.bind(this), () => this.render()),
       pets: () => this.renderPets(),
       coffer: () => this.renderCoffer(),
       vault: () => this.renderDeck(),
@@ -726,7 +747,9 @@ export class HideoutPanel {
     const camp = this.root.closest<HTMLElement>('#camp')
     for (const old of camp?.querySelectorAll('.coach-here') ?? []) old.classList.remove('coach-here')
     this.root.querySelector('.coach')?.remove()
-    if (!this.coached || !camp) return
+    // Both notebooks explain themselves. Leave the first-visit prompt
+    // ready on the workbench, but never pin it over a permanent choice.
+    if (!this.coached || !camp || this.activeTab === 'mastery' || this.activeTab === 'homestead') return
     const plan = steps(this.progression.state, this.station, this.seen)
     const index = plan.findIndex((step) => !step.done)
     const step = plan[index]
@@ -1077,6 +1100,8 @@ export class HideoutPanel {
           'parts',
         )
       }
+      case 'mastery':
+      case 'homestead':
       case 'coffer':
         return []
       case 'improve':

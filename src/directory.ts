@@ -1,3 +1,5 @@
+import { canFurnish } from './homestead.ts'
+import { unspentTraining } from './discipline.ts'
 import { canRaise, inUse } from './bench.ts'
 import { comparisonTarget } from './gearComparison.ts'
 import { surgery } from './clinic.ts'
@@ -62,13 +64,15 @@ function waiting(game: Progression, site: Building): string | undefined {
   }
   if (site === 'home') {
     const points = hero.skillPoints + hero.attributePoints
-    return points ? many(points, 'point') + ' to spend' : undefined
+    return points ? many(points, 'point') + ' to spend' : canFurnish(game) ? 'Home project ready' : undefined
   }
   if (site === 'stash') {
     if (comparisonTarget(state)) return 'Compare gear'
     return game.buildInfo('forge').completed && fits(state) ? 'A part to fit' : undefined
   }
   if (site === 'forge') {
+    const marks = unspentTraining(state.disciplines)
+    if (marks) return many(marks, 'mastery point') + ' to spend'
     if (state.inventory.items.some((item) => gearTrio(state, item.id))) return 'Three alike to meld'
     const used = inUse(state)
     return state.inventory.items.some((item) => used.has(item.id) && canRaise(state, item))

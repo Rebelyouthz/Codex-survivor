@@ -1,3 +1,5 @@
+import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
+import { fusionNames } from './pathAtlas.ts'
 import { etchEffect } from './etching.ts'
 import { campaignStories } from './campaignStories.ts'
 import { PETS } from './pets.ts'
@@ -461,6 +463,26 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
+  const lessons: string[] = []
+  let points = 0
+  for (const id of schoolIds) {
+    const old = before.disciplines.weapons[id]?.practice ?? 0
+    const now = after.disciplines.weapons[id]?.practice ?? 0
+    if (now <= old) continue
+    const rank = schoolPoints(now)
+    points += rank - schoolPoints(old)
+    lessons.push(fusionNames[id] + ' ' + (thresholds[rank] ? now + '/' + thresholds[rank] : 'complete'))
+  }
+  if (lessons.length) result.push({
+    key: 'school-point', amount: points || 1, rarity: points ? 'Rare' : 'Common',
+    label: points === 1 ? 'Mastery point' : points ? 'Mastery points' : 'Weapon practice',
+    detail: 'Forge → Mastery · ' + lessons.join(' · '),
+  })
+  const evenings = after.homestead.nights - before.homestead.nights
+  if (evenings > 0) result.push({
+    key: 'home-evening', label: 'Cabin evening', amount: evenings,
+    detail: 'Spend at Cabin → Home', rarity: 'Uncommon',
+  })
   add('token', 'Artifact Token', after.coffer.tokens - before.coffer.tokens, 'Epic')
   add('ward-key', 'Chest Key', after.coffer.keys - before.coffer.keys, 'Rare')
   const sealed = after.coffer.chests.reduce((total, n, i) => total + Math.max(0, n - before.coffer.chests[i]), 0)

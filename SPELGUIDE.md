@@ -10,6 +10,15 @@ Unlocking a card puts it in the pool for future level-ups. It does not fill a sl
 - **Cards won by deeds** lists the closest goals first. Opening three war chests earns Rune Shell. Open nine in total for Scarab Swarm. Survive twelve minutes across expeditions for Fen Breath.
 - **Spell school** lets you keep a bound reload spell while using an active card in the relic action slot. Bring Foxfire, Rime Thorns or Storm Thread to rank II to unlock Dragon Breath, Ice Gate or Storm Step respectively. Learn all three spells for Blood Lantern and master all three for Zenith.
 
+### Bring something home
+
+- **Cabin → Home** lets you furnish the oven, garden, loft and beacon. Earn an evening when a campaign return counts towards the workshop, even on a loss. You can save evenings before finishing the Cabin. Each project has four visible steps. The first three each cost one evening and the last costs two. Each also needs materials. Inspect the room for the exact cost and its next requirement.
+- **Choose one benefit** before leaving. The oven adds base health, the garden improves movement, the loft increases attack speed and the beacon boosts base damage. Switching is free. The first project starts working as soon as you build it. Look at the bottom of the packing list to check which one you are taking.
+- **Forge → Mastery** records practice separately for all 39 manual weapons. Land damaging hits to earn up to one mark per weapon every half second, capped at 80 per weapon and expedition. A defeat still banks your practice. Replacing, dismantling or upgrading a weapon keeps your training. Your six points arrive at 6, 28, 72, 152, 280 and 460 marks.
+- **Plan a build** by selecting a weapon and tapping a technique. Spend a point to learn it or return a point for free. Return dependent techniques first. To reach Fusion, learn both first techniques, either second technique, Evolution and Synergy. The other second technique is an alternative to Fusion.
+- **Use it in battle** by ranking the weapon to 3 to activate its evolution. For example, a Warden Pistol with Evolution triggers an arc every 3.5 s on hit. Learn Synergy and carry Chain Lightning with it to give both attacks +6% damage. With Fusion learned, bring both cards to rank 8 for Blue Hour. A shockwave follows the arc 0.2 s later. You can free one additional automatic slot per build. A card already in a fused automatic pair keeps its shared cost.
+- **Track the pair** from Synergy or Fusions. From level 3, the lower eligible rank gets priority. The normal unlocks, bans and slot limits apply. A pin at the Forge replaces your Star Lens pin. Changing the pin during a run affects only that run.
+
 ### New fusions
 
 Max both cards in a row during one expedition to trigger its fusion.

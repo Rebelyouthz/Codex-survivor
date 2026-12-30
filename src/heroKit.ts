@@ -92,6 +92,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     veteranControls: profile.veteranControls,
     discoveries: discoveriesFor(profile),
     trackedPair: profile.workshop.fusion,
+    disciplines: profile.disciplines,
     deeds: profile.deeds,
     stations: profile.workshop.stations,
     spell: prepareSpell(profile.workshop.grimoire),

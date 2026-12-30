@@ -1,3 +1,4 @@
+import { activeHome } from './homestead.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
@@ -59,7 +60,7 @@ import { Finds } from './finds.ts'
 import { Pack } from './pack.ts'
 import { GOODS, bankedOnLoss } from './goods.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
-import { openAtlas } from './pathAtlas.ts'
+import { openAtlas, schoolNotice } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
@@ -1020,7 +1021,7 @@ function updateMission() {
 function refreshBuildings(): void {
   const state = progression.state
   campBearing.layout(state.buildings, state.hero.level >= artifactGate)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length)
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length, state.homestead)
 }
 
 function refreshCamp(): void {
@@ -3192,6 +3193,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       secured,
       tally: sim.tally,
       hunt: journey ? sim.hunt : undefined,
+      practice: journey ? sim.study?.practice : undefined,
       unsealed: sim.unsealed,
     })
     if (!granted) throw new Error('Rejected expedition receipt')
@@ -3552,7 +3554,7 @@ function showCards(redrawn = false): void {
   if (!sim) return
   const run = sim
   if (run.cardChoices[0]?.kind === 'calling') return showCrossroads(run)
-  const capacity = run.solarEclipse ? ' · Auto ' + run.automaticCount + '/' + run.automaticSlots : ''
+  const capacity = run.solarEclipse || run.study?.caps.length ? ' · Auto ' + run.automaticCount + '/' + run.automaticSlots : ''
   showModal(
     'cards',
     `<header class="hand-title"><h2 id="modal-heading" aria-live="polite">Level up</h2>
@@ -3578,7 +3580,9 @@ function useHandMode(target: HTMLButtonElement) {
   if (!card) return true
   if (handMode === 'listen') {
     const fusion = completion(run.cardLevels, card.id, card.nextLevel)
-    narrator.say(fusion ? card.title + '. ' + fusion[3] : card.description, 'Narrator', false)
+    const advance = schoolNotice(run, card)
+    narrator.say((fusion ? card.title + '. ' + fusion[3] : card.description) +
+      (advance ? '. ' + advance.kind + '. ' + advance.text : ''), 'Narrator', false)
     return true
   }
   const index = run.cardChoices.indexOf(card)
@@ -4130,6 +4134,7 @@ function provisionRow(): string {
   const { state } = progression
   if (!progression.buildInfo('home').completed) return ''
   const packed = affordable(state.workshop.packed, state.resources)
+  const home = activeHome(state.homestead)
   return (
     '<section class="provisions" aria-label="Pack for the trip"><header><b>Pack for the trip</b><small><span id="pack-count">' +
     packed.length +
@@ -4154,7 +4159,7 @@ function provisionRow(): string {
         '</span></button>'
       )
     }).join('') +
-    '</div></section>'
+    '</div>' + (home ? '<div class="ms-home-bonus">Cabin · ' + home + '</div>' : '') + '</section>'
   )
 }
 /** Only the marks change, so the thumb and the focus stay where they are. */
@@ -4401,7 +4406,15 @@ document.addEventListener('click', async (event) => {
       title, caption, detail, art: lootIcon(target.dataset.card!),
     })
     const paired = spokenCard && completion(sim.cardLevels, spokenCard.id, spokenCard.nextLevel)
+    const advance = spokenCard && schoolNotice(sim, spokenCard)
     closeModal()
+    if (advance) {
+      const title = paired ? paired[2] + ' + ' + advance.title : advance.title
+      narrator.say(title + '. ' + (paired ? paired[3] + '. ' : '') + advance.text + (choice ? '. ' + choice.text : ''))
+      note(title, advance.kind, advance.text)
+      updateHud()
+      return
+    }
     if (paired) {
       narrator.say(paired[2] + '. ' + paired[3] + (choice ? ' ' + choice.text : ''))
       note(paired[2], 'Fusion', paired[3])
