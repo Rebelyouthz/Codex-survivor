@@ -4,6 +4,7 @@ import { DEEDS, type Deed } from './arsenal.ts'
 import { deckCard } from './combat.ts'
 import type { ProgressionState } from './progression.ts'
 import { lootIcon } from './rewards.ts'
+import { sealedMark } from './honours.ts'
 
 const FAMILY = { manual: 'Manual', power: 'Automatic', stat: 'Passive', weapon: 'Passive' } as const
 export const family = (id: string) => isTerrainPower(id) || isTrialTerrain(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
@@ -55,7 +56,7 @@ function deedItem({ deed, won, part }: Entry, state: ProgressionState) {
   const summary = make('summary')
   const art = make('i', 'seal-art')
   art.setAttribute('aria-hidden', 'true')
-  art.innerHTML = lootIcon(won ? deed.card : 'lock')
+  art.innerHTML = won ? lootIcon(deed.card) : sealedMark(deed.count)
   const info = make('span', 'seal-info')
   info.append(make('small', '', card ? family(deed.card) + ' · ' + rarity : 'Unopened seal'),
     make('b', '', card?.title ?? 'Undiscovered'))

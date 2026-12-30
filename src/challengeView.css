@@ -147,4 +147,5 @@ dialog.quest-wall {
   margin-bottom:8px; border-color:#af8d5659; background:#0b161a; color:#e4e6d9; font-size:16px;
 }
 .quest-pair .quest-medal { width:32px; flex:none }
+.quest-pair[data-badge=open] .quest-medal { filter:saturate(.38) brightness(.82) }
 .quest-pair small { display:block; font-size:10px }

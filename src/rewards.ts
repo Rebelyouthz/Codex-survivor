@@ -2478,7 +2478,6 @@ const aliases: Record<string, string> = {
   experience: 'xp',
   backpack: 'bag',
   chest: 'chest-common',
-  fragment: 'fragments',
   pet: 'mossling',
   machineGun: 'machinegun',
   rocket: 'launcher',

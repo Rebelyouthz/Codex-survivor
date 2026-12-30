@@ -39,7 +39,7 @@ const pairs = [
   ['The Price of Blood', 'dawn', 'blood-price'],
   ['Line of Steel', 'cuts', 'coil'],
   ['Heart of the Web', 'silk', 'spool'],
-].map(([title, left, right]) => ({ title, goals: [byId.get(left)!, byId.get(right)!] }))
+].map(([title, left, right], stamp) => ({ title, stamp, goals: [byId.get(left)!, byId.get(right)!] }))
 
 export function achievements(s: ProgressionState) {
   return pairs.map(pair => {

@@ -3759,7 +3759,7 @@ function showStudies(page: JournalPage) {
   modalContent.querySelector<HTMLElement>('.study')?.focus({ preventScroll: true })
 }
 
-function showJournal(page: JournalPage = 'Map') {
+function showJournal(page: JournalPage = 'Map', clue?: string) {
   if (!sim || screen === 'intro') return
   const active = sim
   const rescue = eliasObjective(progression, active, rescuePod)
@@ -3783,8 +3783,8 @@ function showJournal(page: JournalPage = 'Map') {
   )
   const body = modalContent.querySelector('.log-body')!
   if (page === 'Challenges') {
-    bindJournalGoals(body, progression, active)
     awards.history(body)
+    bindJournalGoals(body, progression, active, clue)
   }
   if (page === 'Map') {
     if (active.needleActive || (active.canFindArchive && progression.vaultProgress(active.stage))) {
@@ -4504,7 +4504,7 @@ document.addEventListener('click', async (event) => {
     return
   }
   if (target.dataset.log && modalKind === 'logbook') {
-    showJournal(target.dataset.log as JournalPage)
+    showJournal(target.dataset.log as JournalPage, target.dataset.findGoal)
     return
   }
   if (modalKind === 'archive' && target.dataset.shelf) {

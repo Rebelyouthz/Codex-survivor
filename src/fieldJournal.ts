@@ -1,5 +1,6 @@
 import { isStation, stationFor, giftAt } from './farStations.ts'
 import { shelves } from './challenges.ts'
+import { contractMark, contractSuffix, pairMark, sealedMark, supplyPrize, trialMark } from './honours.ts'
 import { achievements, goalValue, medallion, readyGoals, trackedProgress } from './medallions.ts'
 import { CHALLENGES, ITEMS, contracts, type Contract, type Progression } from './progression.ts'
 import { deckCard, type CombatSim } from './combat.ts'
@@ -7,8 +8,8 @@ import { BREEDS, SPECIES } from './bestiary.ts'
 import { describeAttack } from './lessonAttack.ts'
 import { legSpeed } from './weaverDamage.ts'
 import { endingOptions, scenes } from './story.ts'
-import { TRIALS } from './champions.ts'
-import { shelfOrder } from './deeds.ts'
+import { TRIALS, TRIAL_IDS } from './champions.ts'
+import { deedProgress, shelfOrder } from './deeds.ts'
 import { missions } from './session.ts'
 import { wardenNames } from './wardens.ts'
 import { campaignLabel, chapterCount, storyNames } from './campaign.ts'
@@ -153,12 +154,12 @@ function challengeShelf(profile: Progression, sim?: CombatSim) {
       const gift = goal.prize
       const reward = gift.kind === 'arm' ? 'Card · ' + deckCard(gift.id)!.title :
         gift.kind === 'item' ? gift.rarity + ' · ' + ITEMS[gift.id].label :
-        gift.amount + ' ' + (gift.amount === 1 ? gift.kind.replace(/s$/, '') : gift.kind)
+        supplyPrize(gift).label
       const status = owned ? 'Earned' : ready.includes(goal) ? 'Claim in camp' :
         value === goal.target ? 'On return' : value + ' / ' + goal.target
       const title = `${medallion(goal)}<span><b>${goal.title}</b><span>${goal.task}</span><em>${reward}</em></span>`
       const line = owned || (ready.includes(goal) && goal.id !== tracked?.goal.id)
-        ? `<article class="seal-goal">${title}<small>${status}</small></article>`
+        ? `<article class="seal-goal" tabindex="-1" data-filed-goal="${goal.id}">${title}<small>${status}</small></article>`
         : `<button type="button" class="seal-goal" data-track-goal="${goal.id}" aria-pressed="${s.ledger.tracked === goal.id}">
              ${title}<small>${status}<span>${s.ledger.tracked === goal.id ? 'Untrack' : 'Track'}</span></small></button>`
       return { owned, rank: goal.id === tracked?.goal.id ? 2 : rank, line }
@@ -168,12 +169,23 @@ function challengeShelf(profile: Progression, sim?: CombatSim) {
       ${goals.map(g => g.line).join('')}</details>`
   })
   return `<h3>Challenge Board · ${s.ledger.claimed.length} / ${CHALLENGES.length}</h3>
-    <p>Track one goal in the field. Claim prizes at the board in camp.${ready.length ? ' Ready to claim · ' + ready.length : ''}</p>
+    <p>Track one goal in the field. Claim prizes in Camp → Challenges.${ready.length ? ' Ready to claim · ' + ready.length : ''}</p>
     <p class="seal-focus" role="status">${tracked ? 'Tracking · ' + tracked.goal.title : ''}</p>${groups.join('')}`
 }
 
 /** Toggle only the relevant controls so an open group and its scroll position survive pin changes. */
-export function bindJournalGoals(body: Element, profile: Progression, sim?: CombatSim) {
+export function bindJournalGoals(body: Element, profile: Progression, sim?: CombatSim, clue?: string) {
+  // A pair in the log can point to either half. Reading the requirement
+  // never replaces a tracked goal or claims a prize.
+  if (clue && CHALLENGES.some(g => g.id === clue)) {
+    const row = body.querySelector<HTMLElement>(`[data-track-goal="${clue}"], [data-filed-goal="${clue}"]`)
+    const group = row?.closest('details')
+    if (row && group) {
+      group.open = true
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'center', inline: 'nearest' })
+    }
+  }
   body.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-track-goal]')
     if (!button) return
@@ -213,17 +225,24 @@ function headRecord(profile: Progression, sim?: CombatSim) {
   </section>`
 }
 
-function insignia(profile: Progression) {
+function insignia(profile: Progression, sim?: CombatSim) {
   const s = profile.state
   const badges = achievements(s)
   return `<h3>Paired medals · ${badges.filter(b => b.earned).length} / ${badges.length}</h3>
-    <p>Claim both medals at the Challenge Board to earn a cosmetic badge.</p>
-    ${badges.sort((a,b) => b.count - a.count).map(({title, goals, count, earned}) => {
-      const medals = goals.map(g => `<span class="${s.ledger.claimed.includes(g.id) ? 'won' : ''}">${medallion(g)}</span>`)
-      return `<article class="seal-pair ${earned ? 'complete' : ''}">
-        <div class="seal-art">${medals.join('')}</div>
-        <div><b>${title}</b><p>${goals.map(g => (s.ledger.claimed.includes(g.id) ? '✓ ' : '') + g.title).join(' + ')}</p></div>
-        <small>${earned ? 'Earned' : count + ' / 2'}</small></article>`
+    <p>Open a badge to find its two goals. Claim both in Camp → Challenges to earn the badge.</p>
+    ${badges.sort((a,b) => b.count - a.count).map(pair => {
+      const { title, goals, count, earned } = pair
+      const medals = goals.map(g => {
+        const value = goalValue(s,g,sim)
+        const state = s.ledger.claimed.includes(g.id) ? 'Claimed' : g.read(s) >= g.target ? 'Claim in camp'
+          : value === g.target ? 'On return' : value + ' / ' + g.target
+        return `<button type="button" class="seal-goal" data-log="Challenges" data-find-goal="${g.id}">
+          ${medallion(g)}<span><b>${g.title}</b><span>${g.task}</span></span><small>${state} ›</small></button>`
+      })
+      return `<details class="seal-pair ${earned ? 'complete' : ''}">
+        <summary>${pairMark(pair)}<span><b>${title}</b><span>${goals.map(g =>
+          (s.ledger.claimed.includes(g.id) ? '✓ ' : '') + g.title).join(' + ')}</span></span>
+          <small>${earned ? 'Earned' : count + ' / 2'}</small></summary>${medals.join('')}</details>`
     }).join('')}`
 }
 
@@ -270,9 +289,9 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
         '<h3>Contracts · Claim at the hearth</h3>' +
         keys
           .sort((a, b) => rank(a) - rank(b))
-          .map((k) => row(contracts[k].title, voyage && k === 'echoes'
+          .map((k) => row(contracts[k].title, (voyage && k === 'echoes'
             ? 'Original campaign · Recover the notes in sector two.'
-            : contracts[k].goal, ['Ready', 'Open', 'Claimed'][rank(k)]))
+            : contracts[k].goal) + contractSuffix(s, k), ['Ready', 'Open', 'Claimed'][rank(k)], contractMark(k)))
           .join('') + (voyage ? '</details>' : '')
       )
     }
@@ -284,12 +303,12 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
         (trial
           ? row(
               TRIALS[trial.id].name,
-              Math.floor(trial.progress) + ' / ' + trial.goal + ' · ' + TRIALS[trial.id].unit,
-              Math.ceil(trial.left / 60) + ' s',
+              TRIALS[trial.id].line + ' ' + Math.floor(trial.progress) + ' / ' + trial.goal + ' · ' + TRIALS[trial.id].unit,
+              Math.ceil(trial.left / 60) + ' s', trialMark(trial.id),
             )
           : '<p>Find an altar in a sector to begin a timed trial.</p>') +
-        Object.values(TRIALS)
-          .map((t) => row(t.name, t.line, t.seconds + ' s'))
+        TRIAL_IDS.filter(id => id !== trial?.id)
+          .map(id => row(TRIALS[id].name, TRIALS[id].line, TRIALS[id].seconds + ' s', trialMark(id)))
           .join('')
       )
     }
@@ -297,7 +316,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
       const deeds = shelfOrder(s)
       return (
         headRecord(profile, sim) +
-        insignia(profile) +
+        insignia(profile, sim) +
         '<h3>Card unlocks · ' +
         deeds.filter((d) => d.won).length +
         ' / ' +
@@ -308,8 +327,8 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
             row(
               won ? deckCard(deed.card)!.title : 'Unopened seal',
               deed.text,
-              won ? 'Unlocked' : Math.min(s.deeds[deed.count], deed.goal) + ' / ' + deed.goal,
-              lootIcon(won ? deed.card : 'lock'),
+              won ? 'Unlocked' : deedProgress(deed, s.deeds[deed.count]).value,
+              won ? lootIcon(deed.card) : sealedMark(deed.count),
             ),
           )
           .join('')

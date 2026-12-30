@@ -427,11 +427,20 @@
 .log-body .seal-goal[aria-pressed=true] { box-shadow: inset 3px 0 #70e3bf; background: #193736 }
 #modal-content .log-body .seal-focus { color: #96e5c7; margin: 6px 0 }
 .log-body .seal-focus:empty { display: none }
-.log-body .seal-pair { box-sizing: border-box }
-.log-body .seal-art { flex: 0 0 62px; display: flex; align-items: center }
-.log-body .seal-art > span { width: 37px; border-radius: 50%; filter: saturate(.35) brightness(.65) }
-.log-body .seal-art > span + span { margin: 12px 0 0 -12px }
-.log-body .seal-art > .won { filter: none; box-shadow: 0 0 0 1px #e6bc70; z-index: 1 }
+.log-body .seal-goal:focus, .log-body .seal-pair summary:focus-visible {
+  outline: 2px solid #e6bc70; outline-offset: -2px;
+}
+.log-body .seal-pair summary {
+  display:flex; align-items:center; gap:9px; cursor:pointer; padding:9px 5px;
+  color:#ffeabc; border-bottom:1px solid #425451;
+}
+.log-body .seal-pair summary::-webkit-details-marker { display:none }
+.log-body .seal-pair summary .quest-medal { width:52px; flex:none }
+.log-body .seal-pair:not(.complete) summary .quest-medal { filter:saturate(.38) brightness(.82) }
+.log-body .seal-pair summary b { font:600 19px/1.1 var(--display) }
+.log-body .seal-pair summary b + span { display:block; font-size:13px; color:#bfd0cb; margin-top:3px }
+.log-body .seal-pair summary small::after { content:' ▾' }
+.log-body .seal-pair[open] summary small::after { content:' ▴' }
 .log-body .seal-pair.complete { background: linear-gradient(100deg, #3d3426, #192624) }
 .log-body .seal-pair.complete small { color: #98e3be }
 
@@ -584,4 +593,15 @@
   #modal:has(.voyage-map) {
     padding-block: 4px;
   }
+}
+/* A shrunken landscape screen still needs room to see and track a whole
+   citation. Fit the full set of tabs on a single row at phone widths. */
+@media (orientation: landscape) and (max-height: 450px) {
+  #modal-content[data-view='logbook'] { padding-block: 7px; }
+  #modal-content .log-head h2 { font-size: clamp(24px, 3.5vw, 29px); }
+  .log-tabs { margin-block: 6px; grid-template-columns: repeat(6, auto); }
+  .log-tabs button { font-size: clamp(12px, 2.26vw, 14px); min-height: 36px; }
+  #modal-content .log-actions { margin-top: 5px; }
+  .log-actions button { min-height: 36px; }
+  .log-body button.seal-goal { padding: 8px 5px; }
 }

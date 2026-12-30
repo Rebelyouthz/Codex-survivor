@@ -642,13 +642,13 @@ export const contracts = {
   mastery: {
     coins: 18,
     title: 'A Body That Remembers',
-    goal: 'Learn four skills in the Memory Weave',
+    goal: 'Learn four skills at Cabin → Skill Tree.',
     reward: { scrap: 6, essence: 4 },
   },
   echoes: {
     coins: 24,
     title: 'Three Lost Voices',
-    goal: 'Break the Echo Shard in sector two of every map',
+    goal: 'Break the Echo Shard in sector two of each of the first three original maps.',
     reward: { ore: 12, essence: 8 },
   },
   apprentice: {
@@ -715,7 +715,7 @@ export const contracts = {
   merchant: {
     coins: 6,
     title: 'Witness on the West Trail',
-    goal: 'Speak to Inez at the edge of the woods',
+    goal: 'Speak to the Wanderer on the west trail.',
     reward: { wood: 4, ore: 2 },
   },
   forge: {

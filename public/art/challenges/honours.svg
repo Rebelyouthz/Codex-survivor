@@ -1,0 +1,626 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="896" height="1024" viewBox="0 0 896 1024">
+<title>Eight honours, nineteen camp contracts, eight field trials and sixteen deed seals</title>
+<defs>
+  <linearGradient id="gold" x2=".28" y2="1">
+    <stop stop-color="#fff4b0"/><stop offset=".23" stop-color="#f8ad46"/><stop offset=".51" stop-color="#ffe390"/>
+    <stop offset=".75" stop-color="#be7029"/><stop offset=".93" stop-color="#f9b743"/><stop offset="1" stop-color="#8b4022"/>
+  </linearGradient>
+  <linearGradient id="brass" x2=".82" y2=".7">
+    <stop stop-color="#ffeaaa"/><stop offset=".27" stop-color="#c27937"/><stop offset=".48" stop-color="#804420"/>
+    <stop offset=".68" stop-color="#e5a84c"/><stop offset="1" stop-color="#613727"/>
+  </linearGradient>
+  <linearGradient id="silver" x2=".27" y2="1">
+    <stop stop-color="#fcfffc"/><stop offset=".36" stop-color="#a1c9da"/><stop offset=".58" stop-color="#62829b"/>
+    <stop offset=".79" stop-color="#cae8ec"/><stop offset="1" stop-color="#537393"/>
+  </linearGradient>
+  <linearGradient id="coral" x2=".42" y2="1">
+    <stop stop-color="#fff59a"/><stop offset=".34" stop-color="#ff8231"/><stop offset=".66" stop-color="#ef3546"/><stop offset="1" stop-color="#761730"/>
+  </linearGradient>
+  <linearGradient id="aqua" x2=".3" y2="1">
+    <stop stop-color="#fcffe1"/><stop offset=".3" stop-color="#71fffa"/><stop offset=".6" stop-color="#09bcbf"/><stop offset="1" stop-color="#155181"/>
+  </linearGradient>
+  <linearGradient id="violet" x2=".3" y2="1">
+    <stop stop-color="#ffeadf"/><stop offset=".3" stop-color="#ecaaff"/><stop offset=".6" stop-color="#9956fc"/><stop offset="1" stop-color="#52209f"/>
+  </linearGradient>
+  <radialGradient id="sea"><stop stop-color="#1b8192"/><stop offset=".66" stop-color="#11364d"/><stop offset="1" stop-color="#090e1b"/></radialGradient>
+  <radialGradient id="indigo"><stop stop-color="#7654ad"/><stop offset=".66" stop-color="#302153"/><stop offset="1" stop-color="#110f20"/></radialGradient>
+  <radialGradient id="claret"><stop stop-color="#b92d34"/><stop offset=".66" stop-color="#56172a"/><stop offset="1" stop-color="#1b0e1e"/></radialGradient>
+  <radialGradient id="malachite"><stop stop-color="#27896a"/><stop offset=".66" stop-color="#104338"/><stop offset="1" stop-color="#061723"/></radialGradient>
+  <radialGradient id="umber"><stop stop-color="#b96122"/><stop offset=".66" stop-color="#642f1c"/><stop offset="1" stop-color="#1e101d"/></radialGradient>
+  <style>
+    .g{fill:url(#gold)}.b{fill:url(#brass)}.s{fill:url(#silver)}.r{fill:url(#coral)}.a{fill:url(#aqua)}.v{fill:url(#violet)}
+    .k{fill:#130f21}.h{fill:#fff6c1}.w{fill:#edffff}.d{fill:#68262e}
+    .cut{stroke:#100f1f;stroke-width:2;stroke-linejoin:round}
+    .wire,.rim,.glint,.ink,.blue{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+    .wire{stroke:#fcd477}.rim{stroke:url(#gold)}.glint{stroke:#fffae8}.ink{stroke:#171522}.blue{stroke:#91fffc}
+  </style>
+  <path id="star" d="M0-12 2-3 10 0 2 2 0 12-2 2-10 0-2-3Z" class="h"/>
+  <g id="gem">
+    <path d="M0-11 9 0 0 11-9 0Z" class="g cut"/>
+    <path d="M0-7 6 0 0 7-6 0Z" class="a"/><path d="M0-7 0 0-6 0Z" class="w"/>
+  </g>
+  <g id="stud">
+    <circle r="4" class="g cut"/><circle r="1.6" cx="-1" cy="-1" class="h"/>
+  </g>
+  <g id="base">
+    <circle r="60.5" stroke="#1b1214" stroke-width="3" class="b"/>
+    <circle r="60" class="rim"/><circle r="55" class="k" stroke="#6b422c" stroke-width="2"/>
+    <circle r="51"/><circle r="51" class="rim"/>
+    <path d="M-49-25Q-34-54-7-55M32 44Q51 31 54 8" class="wire"/>
+    <path d="M-48-10Q-43-36-14-47M20 45Q45 33 48 10" class="glint" opacity=".27"/>
+  </g>
+  <g id="contract">
+    <use xlink:href="#base"/>
+    <path d="M-23-50-8-56 0-51 8-56 23-50 9-51 0-46-9-51ZM-23 50-8 56 0 51 8 56 23 50 9 51 0 46-9 51Z" class="g"/>
+    <path d="M-56-14-51 0-56 14-59 0ZM56-14 51 0 56 14 59 0Z" class="g"/>
+    <use xlink:href="#stud" x="-55"/><use xlink:href="#stud" x="55"/>
+    <use xlink:href="#star" transform="translate(-36 -40) scale(.71)"/>
+  </g>
+  <g id="knurl">
+    <path d="M1-60 13-54 21-55 12-50Z" class="g"/>
+    <path d="M23-54 30-45 38-42 28-43Z" class="b"/>
+  </g>
+  <g id="quarter"><use xlink:href="#knurl"/><use xlink:href="#knurl" transform="rotate(45)"/></g>
+  <g id="honour">
+    <use xlink:href="#base"/>
+    <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/>
+    <use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+    <circle r="48.5" fill="none" stroke="#c28c54" stroke-width="1" stroke-dasharray="1 4"/>
+    <path d="M-27-48-18-54-10-47 0-61 10-47 18-54 27-48 12-46 0-39-12-46Z" class="g cut"/>
+    <use xlink:href="#gem" y="-50"/>
+    <use xlink:href="#gem" transform="translate(0 53) scale(.78)"/>
+    <use xlink:href="#stud" x="-55"/><use xlink:href="#stud" x="55"/>
+    <use xlink:href="#star" transform="translate(-39 -36) scale(.84)"/>
+    <use xlink:href="#star" transform="translate(37 42) scale(.6)"/>
+  </g>
+  <g id="trial">
+    <use xlink:href="#base"/>
+    <path d="M-21-51H21L51-21V21L21 51H-21L-51 21V-21Z" stroke="url(#silver)" fill="none" stroke-width="4"/>
+    <path d="M-15-57 0-50 15-57 0-42ZM-15 57 0 50 15 57 0 42ZM-57-15-50 0-57 15-42 0ZM57-15 50 0 57 15 42 0Z" class="g"/>
+    <use xlink:href="#stud" x="39" y="-39"/><use xlink:href="#stud" x="39" y="39"/>
+    <use xlink:href="#stud" x="-39" y="-39"/><use xlink:href="#stud" x="-39" y="39"/>
+  </g>
+  <g id="drop">
+    <path d="M0-28C-2-15-19-4-19 9A19 19 0 0 0 19 9C19-4 3-14 0-28Z" class="r" stroke="#ffb164" stroke-width="2"/>
+    <path d="M0-18C-7-3-19 3-12 14L-5 5Z" class="h"/>
+    <path d="M14 4Q13 17 2 21Q18 20 14 4Z" fill="#ffae7e"/>
+  </g>
+  <g id="blade">
+    <path d="M-33 10Q-2 7 30-27L31-20Q24-2-26 20Z" class="s cut"/>
+    <path d="M31-24Q21-6-27 17Q5 7 25-11Z" class="w"/>
+    <path d="M-30-2-34 1-24 26-19 23ZM-31 13-45 18-42 25-28 19Z" class="g cut"/>
+  </g>
+  <g id="sealed">
+    <circle r="60" class="k" stroke="#674c3d" stroke-width="3"/>
+    <path d="M0-57 14-50 29-51 37-38 51-31 50-16 58 0 50 15 51 30 37 37 29 51 14 50 0 58-15 51-30 52-37 38-52 30-50 16-58 0-51-15-52-30-38-37-29-52-15-50Z" class="b" stroke="#db9759" stroke-width="2"/>
+    <circle r="46"/><circle r="46" stroke="#261422" stroke-width="5" fill="none"/>
+    <circle r="43" stroke="#f8cb81" stroke-width="2" fill="none"/>
+    <path d="M-31-30Q-18-43 0-43" class="glint"/>
+    <use xlink:href="#stud" x="-52"/><use xlink:href="#stud" x="52"/>
+    <use xlink:href="#star" transform="translate(-28 -34) scale(.7)"/>
+    <circle cy="41" r="18" class="g cut"/>
+    <path d="M-5 41A8 8 0 1 1 5 41L8 51H-8Z" class="k"/>
+  </g>
+  <g id="round">
+    <path d="M-35-9H11L36 0 11 9H-35Z" class="g cut"/>
+    <path d="M10-9Q29-6 36 0Q29 7 10 9Z" class="r cut"/>
+    <path d="M-30-8V8" class="ink"/>
+    <path d="M-25-4H7M15-4 26-2" class="glint"/>
+  </g>
+</defs>
+<!-- A double die for a pair of claimed medals. -->
+<g id="pair-red-saw" transform="translate(64 64)" fill="url(#claret)">
+  <use xlink:href="#honour"/>
+  <g transform="rotate(-12)">
+    <path d="M-1-42 5-33 20-37 21-26 36-22 31-13 43-1 33 4 38 20 26 20 20 36 11 31-1 43-7 32-22 37-22 26-37 20-32 10-43 0-33-5-38-22-27-22-20-37-11-32Z" class="s cut"/>
+    <circle r="30" class="r" stroke="#551329" stroke-width="4"/>
+    <path d="M0-29Q-19-20-9-5M29 0Q20-19 5-9M0 29Q19 20 9 5M-29 0Q-20 19-5 9" class="ink" style="stroke-width:6"/>
+    <path d="M0-27Q-18-17-7-6M27 0Q17-18 6-7M0 27Q18 17 7 6M-27 0Q-17 18-6 7" class="wire"/>
+  </g>
+  <g transform="rotate(42)">
+    <path d="M0-50-8-29-6 16H6L8-29Z" class="s cut"/>
+    <path d="M0-45-6-29-4 15H0Z" class="w"/>
+    <path d="M-6 20H6V38H-6Z" class="d cut"/>
+    <path d="M-23 23-19 14-4 12 0 7 4 12 19 14 23 23 4 20 0 26-4 20ZM-9 37 0 32 9 37 0 43Z" class="g cut"/>
+    <use xlink:href="#gem" transform="translate(0 16) scale(.63)"/>
+  </g>
+  <use xlink:href="#star" x="30" y="-25"/>
+</g>
+<g id="pair-eye" transform="translate(192 64)" fill="url(#malachite)">
+  <use xlink:href="#honour"/>
+  <circle r="34" class="rim" style="stroke-width:4"/>
+  <path d="M0-39V-27M0 27V39M-26-26-18-19M26-26 18-19M-26 26-19 19M26 26 19 19" class="wire" style="stroke-width:4"/>
+  <path d="M-47 0Q-4-50 47 0Q4 47-47 0Z" class="g cut"/>
+  <path d="M-39 0Q0-34 39 0Q0 35-39 0Z" class="w" stroke="#362536" stroke-width="3"/>
+  <circle r="20" class="a cut"/>
+  <path d="M0-19A19 19 0 0 0 0 19L5 0Z" class="r"/>
+  <path d="M0-18Q-16 0 0 18Q16 0 0-18Z" class="k"/>
+  <path d="M-35-9Q0-37 34-8" class="glint"/>
+  <use xlink:href="#star" transform="translate(9 -10) scale(.95)"/>
+</g>
+<g id="pair-canopy" transform="translate(320 64)" fill="url(#sea)">
+  <use xlink:href="#honour"/>
+  <circle r="26" fill="#192c59" stroke="#9cd5ff" stroke-width="2"/>
+  <path d="M-3 28C-37 22-42-5-39-29Q-29-18-17-15Q-2-10-3 28Z" class="s cut"/>
+  <path d="M-37-21Q-16-3-7-5L-9 4Q-24 0-37-21ZM-37-6Q-25 5-7 7L-8 15Q-32 8-37-6ZM-32 8-8 18-7 24Q-20 20-32 8Z" class="a cut"/>
+  <path d="M4 23Q0-13 18-18L33-31Q31-20 44 2Q33-3 34 12Q19 5 17 20Z" class="r cut"/>
+  <path d="M6 20Q11-4 32-29L19 17M33 8 31-21" class="wire"/>
+  <path d="M0-37 8-4 22 2 7 8 0 37-7 8-22 2-8-4Z" class="g cut"/>
+  <path d="M0-26 0 3-17 2-6-2ZM0 25 0 3 17 2 5 6Z" class="h"/>
+  <use xlink:href="#star" transform="translate(-12 -24) scale(.65)"/>
+</g>
+<g id="pair-bone-road" transform="translate(448 64)" fill="url(#indigo)">
+  <use xlink:href="#honour"/>
+  <path d="M18-34C-42-45-46 36 19 32C-20 56-55 11-35-21Q-17-45 18-34Z" class="s"/>
+  <path d="M0-37Q-40-26-28 12Q-44-31 0-37Z" class="w"/>
+  <g transform="translate(7 5)">
+    <path d="M-21 2C-29-29 25-32 23 0L19 14 12 17 11 26 2 30-10 27-12 17-20 14Z" fill="#f3d9a1" class="cut"/>
+    <path d="M-18 2Q-22-10-9-15L10-16Q-5-11-9 1L-14 3Z" class="h"/>
+    <path d="M-17 0Q-16 19-2 6ZM17 0Q16 19 2 6ZM0 10-4 17 4 17ZM-9 22-6 21-7 29ZM0 22 2 21 1 29ZM8 21 10 21 8 27Z" class="k"/>
+    <path d="M-23-33-9-23 1-38 10-23 23-33 18-11Q0-14-18-11Z" class="g cut"/>
+    <path d="M-15-17H15" class="wire"/>
+    <use xlink:href="#gem" transform="translate(1 -23) scale(.7)"/>
+  </g>
+  <use xlink:href="#star" transform="translate(35 -7) scale(.6)"/>
+</g>
+<g id="pair-choir" transform="translate(576 64)" fill="url(#indigo)">
+  <use xlink:href="#honour"/>
+  <path d="M-21-26Q-24-11-13-3L-29 20Q-48 12-36-16Q-29 0-21-26ZM21-26Q24-11 13-3L29 20Q48 12 36-16Q29 0 21-26Z" class="v cut"/>
+  <path d="M-31-5-37-9-35 0ZM-29-3-26-6-24-1ZM31-5 37-9 35 0ZM29-3 26-6 24-1Z" class="k"/>
+  <circle cy="-27" r="8" class="k" stroke="url(#gold)" stroke-width="5"/>
+  <path d="M-30 20C-14 9-27-24 0-24S15 9 30 20Z" class="g cut"/>
+  <path d="M-19 13Q-18-20 1-21Q-8-13-5 14ZM12 14Q16-2 7-14L22 14Z" class="b"/>
+  <path d="M-15-3Q-13-16-3-18L-8-4Z" class="h"/>
+  <ellipse rx="30" ry="7" cy="21" class="k" stroke="#fac465" stroke-width="3"/>
+  <path d="M0 12 9 23 0 38-9 23Z" class="v cut"/>
+  <path d="M0 14V27L-6 23Z" class="w"/>
+  <use xlink:href="#star" transform="translate(0 -3) scale(.88)"/>
+</g>
+<g id="pair-dawn" transform="translate(704 64)" fill="url(#claret)">
+  <use xlink:href="#honour"/>
+  <path d="M-29-5C-52-5-33 26-14 16M29-5C52-5 33 26 14 16" class="rim" style="stroke-width:5"/>
+  <path d="M-28-9Q-25 13-6 18L-6 27-24 33 0 38 24 33 6 27 6 18Q25 13 28-9Z" class="g cut"/>
+  <path d="M-22-1Q-13 19 0 12Q16 13 22-2Q0 4-22-1ZM-2 19V28L-14 33H9L2 28V19Z" class="d"/>
+  <ellipse cy="-9" rx="28" ry="6" class="d" stroke="#ffdb78" stroke-width="3"/>
+  <use xlink:href="#drop" transform="translate(0 -18) scale(.72)"/>
+  <use xlink:href="#gem" transform="translate(0 6) scale(.91)"/>
+  <use xlink:href="#star" x="-26" y="-8"/>
+  <use xlink:href="#star" transform="translate(24 -24) scale(.56)"/>
+</g>
+<g id="pair-cuts" transform="translate(832 64)" fill="url(#malachite)">
+  <use xlink:href="#honour"/>
+  <path d="M-28-25C-32 26 41-15 29 19S-31 34-29 9 41 16 28-26" class="ink" style="stroke-width:16"/>
+  <path d="M-28-25C-32 26 41-15 29 19S-31 34-29 9 41 16 28-26" class="rim" style="stroke-width:11"/>
+  <use xlink:href="#blade" transform="translate(-3 -2) scale(-.91 .91) rotate(-17)"/>
+  <use xlink:href="#blade" transform="translate(3 -2) scale(.91) rotate(-17)"/>
+  <path d="M-22 13Q0-5 22 13L13 7 0-2-13 7Z" class="b"/>
+  <use xlink:href="#gem" transform="scale(1.17)"/>
+  <use xlink:href="#star" transform="translate(22 -28) scale(.66)"/>
+</g>
+<g id="pair-silk" transform="translate(64 192)" fill="url(#indigo)">
+  <use xlink:href="#honour"/>
+  <path d="M0-39V39M42 0H-42M-29-28 29 28M29-28-29 28M0-30Q9-19 23-23Q20-7 33 0Q17 7 23 22Q10 19 0 30Q-10 19-23 22Q-17 7-33 0Q-20-7-23-23Q-9-19 0-30Z" class="blue" opacity=".6"/>
+  <path d="M-8 0-24-17-17-33M-8 4-32-7-36-20M-9 8-27 8-36 25M-7 11-18 17-16 32M8 0 24-17 17-33M8 4 32-7 36-20M9 8 27 8 36 25M7 11 18 17 16 32" class="rim" style="stroke-width:4"/>
+  <path d="M0 1C-30-10-12-36 0-22C12-36 30-10 0 1ZM0-1 14 11 10 24 0 34-10 24-14 11Z" class="g cut"/>
+  <path d="M0-4C-19-11-10-29 0-17C10-29 19-11 0-4Z" class="r"/>
+  <path d="M0 5 10 12 0 28-10 12Z" class="v"/>
+  <path d="M0 6V15L-9 12Z" class="w"/>
+  <use xlink:href="#star" transform="translate(-7 -16) scale(.55)"/>
+</g>
+<!-- The hearth contracts. -->
+<g id="contract-timebreak" transform="translate(192 192)" fill="url(#indigo)">
+  <use xlink:href="#contract"/>
+  <circle r="35" class="wire" opacity=".7"/>
+  <path d="M-23-32H23C22-4 3-8 3 2S24 12 23 32H-23C-24 12-3 11-3 2S-22-5-23-32Z" class="a cut"/>
+  <path d="M-17-25H17Q15-9 0-5Q-16-9-17-25ZM-17 26Q-11 13-1 8Q12 13 17 26Z" fill="#192d5a"/>
+  <path d="M-13-19H12L1-7ZM-14 26 0 16 15 26Z" class="g"/>
+  <rect x="-28" y="-36" width="56" height="8" rx="3" class="g cut"/>
+  <rect x="-28" y="28" width="56" height="8" rx="3" class="g cut"/>
+  <path d="M-39-2-9-6-12-1 12-9 9-3 40-7 6 6 8 1-17 8-14 3Z" class="w"/>
+</g>
+<g id="contract-streak" transform="translate(320 192)" fill="url(#umber)">
+  <use xlink:href="#contract"/>
+  <path d="M-40 19-16-20-20 1 4-24 3-11 27-27 4 25-11 36 2 20-28 35Z" class="r"/>
+  <g transform="rotate(-42)">
+    <rect x="-44" y="-12" width="41" height="24" rx="12" class="ink" style="stroke-width:13"/>
+    <rect x="3" y="-12" width="41" height="24" rx="12" class="ink" style="stroke-width:13"/>
+    <rect x="-44" y="-12" width="41" height="24" rx="12" class="rim" style="stroke-width:8"/>
+    <rect x="3" y="-12" width="41" height="24" rx="12" class="rim" style="stroke-width:8"/>
+    <path d="M-15 0H15" class="ink" style="stroke-width:13"/>
+    <path d="M-15 0H15" class="wire" style="stroke-width:8"/>
+    <path d="M-15-2H15" class="glint"/>
+  </g>
+  <use xlink:href="#star" x="30" y="-25"/>
+</g>
+<g id="contract-mastery" transform="translate(448 192)" fill="url(#sea)">
+  <use xlink:href="#contract"/>
+  <path d="M-34 28Q-18 29-8 12L-11 0-31-10-12-7-17-22-4-10 0-30 6-7 15-15 12-5 31-10 12 2 7 11 19 25 36 26 23 34 9 23 0 38-10 24-19 34Z" class="g cut"/>
+  <path d="M-7 21Q3 15-1-1L1-17M2 5 19-6" class="glint"/>
+  <use xlink:href="#gem" transform="translate(0 -29) scale(1.34)"/>
+  <use xlink:href="#gem" x="-29" y="-13"/><use xlink:href="#gem" x="29" y="-13"/>
+  <use xlink:href="#gem" x="0" y="9"/>
+  <path d="M-37 12Q-28 4-18 12Q-26 20-37 12ZM37 12Q28 4 18 12Q26 20 37 12Z" class="a"/>
+</g>
+<g id="contract-echoes" transform="translate(576 192)" fill="url(#indigo)">
+  <use xlink:href="#contract"/>
+  <path d="M-43-6Q-47 20-24 30M-36 0Q-39 16-21 25M43-6Q47 20 24 30M36 0Q39 16 21 25" class="blue"/>
+  <path d="M-30-25-10-14-6 28-29 7ZM30-25 10-14 6 28 29 7Z" class="a cut"/>
+  <path d="M-30-24-20-10-28 6ZM30-24 20-10 28 6Z" class="w"/>
+  <path d="M0-42 14-13 8 25 0 39-8 26-14-11Z" class="v cut"/>
+  <path d="M0-40-10-8 0 21Z" class="w"/>
+  <path d="M11-11 7 24 0 35 0 10Z" fill="#532ba2"/>
+  <use xlink:href="#star" transform="translate(-9 -10) scale(.8)"/>
+</g>
+<g id="contract-apprentice" transform="translate(704 192)" fill="url(#umber)">
+  <use xlink:href="#contract"/>
+  <g transform="rotate(-23)">
+    <path d="M-10 7Q-12 24 1 20Q11 19 9 4" class="rim" style="stroke-width:4"/>
+    <path d="M-38-11H-29L-22-4-13-13 36-14 39-4 30 1 6 4-8 8Q-15 11-16 31L-34 26-26 7-28-1Z" class="g cut"/>
+    <path d="M-29 23-22 8-15 9-20 26Z" class="d"/>
+    <path d="M-15-14H11V4H-15Z" class="b cut"/>
+    <path d="M-11-9H6M-11-3H6M14-10H33" class="glint" style="stroke-width:3"/>
+    <use xlink:href="#stud" x="-23" y="18"/>
+  </g>
+  <path d="M18 5 34 16 17 11ZM5-28-4-39 0-26ZM10 15 17 37 15 17Z" class="r"/>
+  <use xlink:href="#star" x="30" y="-24"/>
+</g>
+<g id="contract-tuning" transform="translate(832 192)" fill="url(#sea)">
+  <use xlink:href="#contract"/>
+  <path d="M-9-41H9L11-32 19-29 27-33 38-21 32-14 34-7 42-5V10L32 12 28 19 33 27 21 38 13 31 7 34 5 42H-10L-12 32-19 29-27 33-38 21-32 13-34 7-42 5V-10L-32-12-30-20-34-27-21-38-14-32-10-33Z" class="g cut"/>
+  <circle r="26" fill="#16333f" class="cut"/><circle r="22" class="rim"/>
+  <g transform="rotate(42)">
+    <path d="M-16-22-6-10 5-12 12-22Q28-6 7 6V31L0 39-7 31V6Q-25-7-16-22Z" class="s cut"/>
+    <path d="M-2 2V25" class="glint"/>
+    <circle r="4" cy="30" class="k"/>
+  </g>
+  <use xlink:href="#star" transform="translate(14 -14) scale(.7)"/>
+</g>
+<g id="contract-archive" transform="translate(64 320)" fill="url(#malachite)">
+  <use xlink:href="#contract"/>
+  <g transform="rotate(10)"><rect x="-27" y="-34" width="54" height="70" rx="6" class="b cut"/></g>
+  <g transform="rotate(-8)">
+    <path d="M-28-34H16L28-21V33H-28Z" class="g cut"/>
+    <path d="M-22-28H9V-15H21V25H-22Z" fill="#102741"/>
+    <path d="M-22-21H2M-22 17H8M-5 23H21" class="wire"/>
+    <path d="M-37 3H-21L-15-5-7 9-1-16 5 6 10-1 14 2H36" class="blue" style="stroke-width:5"/>
+  </g>
+  <use xlink:href="#star" transform="translate(30 -11) scale(.7)"/>
+</g>
+<g id="contract-passage" transform="translate(192 320)" fill="url(#indigo)">
+  <use xlink:href="#contract"/>
+  <path d="M-35 22V-4A35 35 0 1 1 35-4V22L23 31H-23Z" class="s cut"/>
+  <path d="M-32-12-21-10M-22-28-13-20M22-28 13-20M32-12 21-10M-35 9H35M-35 17H35" class="ink"/>
+  <path d="M-21 30V-4A21 21 0 1 1 21-4V30Z" class="r cut"/>
+  <circle cy="-3" r="13" class="h"/>
+  <path d="M-20 24V-6L-3 6 3 3 10 5 21-8V23Z" fill="#653652"/>
+  <path d="M-10 41-1 10 9 12 26 34Z" class="g"/>
+  <path d="M0 10 2 38 9 38Z" class="h"/>
+  <path d="M-32 25-7 23 12 6 8 35-14 29Z" fill="#3a2a3a" opacity=".3"/>
+  <use xlink:href="#gem" x="0" y="-32"/>
+</g>
+<g id="contract-hearth" transform="translate(320 320)" fill="url(#umber)">
+  <use xlink:href="#contract"/>
+  <path d="M-30 18Q-42 9-31-12L-25 0Q-21-11-22-19L-16-11Q-2-26-8-43Q14-36 14-10L22-20Q23-6 30 1L35-7Q40 13 24 20Z" class="r cut"/>
+  <path d="M-14 17Q-28 6-14-8L-11 0Q2-13 1-27Q16-9 11 3L22-1Q25 12 11 21Z" class="h"/>
+  <path d="M-27 34 32 12 36 22-20 41ZM-34 10 31 30 24 38-36 20Z" class="b cut"/>
+  <path d="M-31 13 20 30M24 18 30 15" class="wire"/>
+  <use xlink:href="#stud" x="25" y="33"/><use xlink:href="#stud" x="-23" y="35"/>
+  <use xlink:href="#star" transform="translate(24 -27) scale(.63)"/>
+</g>
+<g id="contract-rescue" transform="translate(448 320)" fill="url(#sea)">
+  <use xlink:href="#contract"/>
+  <path d="M-25 34-4-10H4L25 34H14L0 5-14 34Z" class="s cut"/>
+  <path d="M-33 32H33L28 38H-28Z" class="g cut"/>
+  <path d="M-8 15 11 25M8 15-11 25" class="glint" style="stroke-width:3"/>
+  <circle cy="-12" r="13" class="g cut"/>
+  <circle cy="-12" r="7" class="r"/>
+  <path d="M-19-28Q-33-12-19 4M19-28Q33-12 19 4M-28-33Q-48-12-29 11M28-33Q48-12 29 11" class="blue" style="stroke-width:4"/>
+  <use xlink:href="#star" transform="translate(-3 -14) scale(.67)"/>
+</g>
+<g id="contract-cache" transform="translate(576 320)" fill="url(#indigo)">
+  <use xlink:href="#contract"/>
+  <path d="M-30 30-40 8-20 1-3 17 20 4 41 13 29 33 0 42Z" class="s cut"/>
+  <path d="M-38 10-19 11 0 35 17 17 37 15 28 30 1 39-25 29Z" fill="#455475"/>
+  <path d="M-2 34-8 14 2 0 11 17Z" class="a cut"/>
+  <g transform="rotate(42)">
+    <path d="M-6-38H6V38H-6Z" class="b cut"/>
+    <path d="M-3-17V31" class="wire"/>
+    <path d="M-35-14Q-31-31-6-31L-3-36H3L7-31Q27-29 35-12L0-21Z" class="s cut"/>
+    <path d="M-27-23Q-5-36 25-23Q-3-28-27-23Z" class="w"/>
+    <use xlink:href="#stud" x="0" y="-25"/>
+  </g>
+  <use xlink:href="#star" transform="translate(-17 -14) scale(.83)"/>
+</g>
+<g id="contract-deadeye" transform="translate(704 320)" fill="url(#sea)">
+  <use xlink:href="#contract"/>
+  <circle r="33" fill="none" stroke="#6c8c9a" stroke-width="5" stroke-dasharray="2 7"/>
+  <path d="M-32-3A32 32 0 0 1-4-32L-5-19Q-20-17-20-3Z" class="g"/>
+  <path d="M-38 8A40 40 0 0 0 15 35L16 43 33 25 11 22 14 28A34 34 0 0 1-38 8Z" class="a cut"/>
+  <g transform="rotate(24)">
+    <path d="M-10-12Q-10-32 0-40Q10-33 10-12Z" class="r cut"/>
+    <path d="M-13-15H13V17L15 22H-15L-13 17Z" class="g cut"/>
+    <path d="M-5-33-7-19M-6-10V13" class="glint" style="stroke-width:4"/>
+    <path d="M-13 15H13" class="ink"/>
+  </g>
+  <use xlink:href="#star" transform="translate(-21 -22) scale(.8)"/>
+</g>
+<g id="contract-timber" transform="translate(832 320)" fill="url(#malachite)">
+  <use xlink:href="#contract"/>
+  <path d="M-38 25-31 16-31-1-12 5-9 22-4 31-23 27Z" class="b cut"/>
+  <ellipse cx="-21" cy="3" rx="11" ry="5" class="g cut"/>
+  <g transform="translate(7 -11) rotate(59)">
+    <path d="M-4-4H5L7 29-8 30Z" class="g cut"/>
+    <path d="M0-36-17-12H-9L-23 0-13 1-27 16 27 16 11 2 22 2 9-12 17-11Z" fill="#47cf98" class="cut"/>
+    <path d="M0-36 0 14-21 14-11 8 0 7 0-1-17-1-8-7 0-7Z" fill="#9bffb5"/>
+    <path d="M0-33 4-11 2-9 12-1 0-4 20 14 0 16Z" fill="#148566"/>
+  </g>
+  <path d="M-17-34-23-18-29-26ZM-37-22-29-9-41-16ZM0 25 38 11 20 29 32 29 6 36Z" class="g"/>
+</g>
+<g id="contract-hunt" transform="translate(64 448)" fill="url(#indigo)">
+  <use xlink:href="#contract"/>
+  <path d="M-20 30Q-20 11-2 0Q-7-28-41-28L-33-21Q-47-10-36 10Q-29-1-23 20Z" class="v cut"/>
+  <path d="M20 30Q20 11 2 0Q7-28 41-28L33-21Q47-10 36 10Q29-1 23 20Z" class="r cut"/>
+  <path d="M-24 18Q-11 2-33-21L-9-2M24 18Q11 2 33-21L9-2" class="wire"/>
+  <path d="M-13-15-3-9H3L13-15 10-1 0 33-10-1Z" class="k" stroke="#fdd790" stroke-width="2"/>
+  <path d="M-8-4 0 0-5 3ZM8-4 0 0 5 3Z" fill="#ff6552"/>
+  <path d="M-24 31-10 28-16 36ZM24 31 10 28 16 36Z" class="s"/>
+  <use xlink:href="#star" transform="translate(0 -29) scale(.79)"/>
+</g>
+<g id="contract-merchant" transform="translate(192 448)" fill="url(#indigo)">
+  <use xlink:href="#contract"/>
+  <path d="M-38 18Q-31-39-5-40Q25-43 31-6L38 19Q20 39-16 37Z" class="v cut"/>
+  <path d="M-27 19Q-21-26 5-27L30 20 0 37Z" class="k"/>
+  <path d="M-9-3Q6-15 7-25L19-4 18 10 4 18-9 11Z" fill="#eb9262"/>
+  <path d="M4-9 8-21 17-3 10-6 7 4Z" fill="#ffdfa1"/>
+  <path d="M-12 0-2-2-4 2ZM20-2H12L18 2ZM-3 10H11L6 13Z" class="k"/>
+  <path d="M-22 8Q-4 22 15 15L5 33-13 28Z" class="v"/>
+  <path d="M-27-8Q-12-38 9-32Q24-29 30-8" class="wire"/>
+  <g transform="translate(21 20)"><circle r="16" class="g cut"/><circle r="10" class="b cut"/>
+    <path d="M0-9 6 0 0 9-6 0Z" class="h"/></g>
+  <use xlink:href="#gem" transform="translate(-18 -20) scale(.76)"/>
+</g>
+<g id="contract-forge" transform="translate(320 448)" fill="url(#umber)">
+  <use xlink:href="#contract"/>
+  <path d="M-41 0H38L32 14 18 17 12 27 25 31 26 38H-21V31L-10 27-16 16Q-36 13-41 0Z" class="s cut"/>
+  <path d="M-36 3H33V7H-32Z" class="h"/>
+  <path d="M-13 14H25L4 17 1 29-8 25Z" fill="#47506a"/>
+  <g transform="translate(-5 -20) rotate(-23)">
+    <path d="M0-5H41V4H0Z" class="b cut"/>
+    <path d="M-15-13H8V11H-15Z" class="g cut"/>
+    <path d="M-11-8H6M13-1H37" class="glint"/>
+  </g>
+  <path d="M-36-7-22-3-37-19ZM22-11 12-3 30-8Z" class="r"/>
+  <use xlink:href="#star" transform="translate(-11 -2) scale(1.3)"/>
+</g>
+<g id="contract-survey" transform="translate(448 448)" fill="url(#malachite)">
+  <use xlink:href="#contract"/>
+  <path d="M-41 13-23-16 3-27 33-7 40 17 15 35-19 36Z" class="s cut"/>
+  <path d="M-37 14-19 18-3-1 15-10 31 0 36 14 11 31-22 30Z" fill="#394460"/>
+  <path d="M-18 17-25-10-10-28 1-22 4-36 16-40 24-19 17-2 33-6 28 12 2 26Z" class="g cut"/>
+  <path d="M-24-9-11-27-6-11-16 13ZM2-21 8-34 15-38 10-9ZM-2 15 16 0 28-3 14 14Z" class="h"/>
+  <path d="M-9-24 0-14-6 15-4-10ZM17-39 22-17 8 3 14-23ZM14 13 1 23-5 19Z" fill="#a45821"/>
+  <use xlink:href="#star" x="-14" y="-20"/>
+  <use xlink:href="#star" transform="translate(27 11) scale(.68)"/>
+</g>
+<g id="contract-questboard" transform="translate(576 448)" fill="url(#sea)">
+  <use xlink:href="#contract"/>
+  <path d="M-30-13H30V31L22 38H-25Z" class="b cut"/>
+  <path d="M-42-10 0-38 41-10 38-5 0-26-39-5Z" class="g cut"/>
+  <path d="M-23-6H23V28H-23Z" class="k"/>
+  <g transform="rotate(9)"><path d="M-21-13H11V22H-21Z" class="h cut"/>
+    <path d="M-15-4H5M-15 3H1M-15 10H-4" class="ink"/>
+    <use xlink:href="#stud" x="-4" y="-10"/>
+  </g>
+  <path d="M-6 27 17-8 37-19 31 0 22 6 23 10 4 14Z" class="a cut"/>
+  <path d="M-5 26 29-10" class="glint"/>
+</g>
+<g id="contract-home" transform="translate(704 448)" fill="url(#claret)">
+  <use xlink:href="#contract"/>
+  <path d="M-28-7V28H28V-7M17-20V-34H25V-13Z" class="b cut"/>
+  <path d="M-39-8 0-39 40-7 36 1 0-24-36 1Z" class="g cut"/>
+  <path d="M-17-8H17V16H-17Z" class="r cut"/>
+  <path d="M-12-4H-3V6H-12ZM3-4H12V6H3Z" class="h"/>
+  <path d="M-23 6Q-28-2-20-8M20 6Q14 2 22-7" class="glint"/>
+  <path d="M-25 15C-48 7-36 35-22 28M25 15C48 7 36 35 22 28" class="rim" style="stroke-width:4"/>
+  <path d="M-30 11H-3L-6 32Q-16 40-24 32ZM3 11H30L24 32Q16 40 6 32Z" class="s cut"/>
+  <path d="M-28 17H-5M4 17H28" class="wire" style="stroke-width:4"/>
+  <use xlink:href="#star" transform="translate(0 -21) scale(.58)"/>
+</g>
+<!-- The eight rules on the altar stones. -->
+<g id="trial-toll" transform="translate(832 448)" fill="url(#claret)">
+  <use xlink:href="#trial"/>
+  <path d="M-23-23C-15-6-21 7-14 19L-29 12-36-16ZM23-23C15-6 21 7 14 19L29 12 36-16Z" class="s cut"/>
+  <path d="M-32-12-24-9-21 10ZM32-12 24-9 21 10Z" class="w"/>
+  <use xlink:href="#drop" transform="scale(1.23)"/>
+  <path d="M-13 22Q0 35 14 17Q10 30 0 30Q-10 30-13 22Z" class="r"/>
+  <use xlink:href="#star" transform="translate(-8 4) scale(.66)"/>
+</g>
+<g id="trial-steel" transform="translate(64 576)" fill="url(#sea)">
+  <use xlink:href="#trial"/>
+  <path d="M-31-9-14-17-25-24-14-35-9-20 1-32 1-12Z" class="a"/>
+  <path d="M-27 4-20-4-38 1ZM13 7 32 4 17 14ZM17 18 31 16 22 26ZM6 17 10 34 15 26Z" class="g"/>
+  <g transform="rotate(-13)">
+    <path d="M-19 6Q21-7 38-27Q30-4-12 17Z" class="s cut"/>
+    <path d="M-17 11Q12 1 32-17Q17 2-17 14Z" class="w"/>
+    <path d="M-32 13-21 7-14 18-31 27-36 19Z" class="b cut"/>
+    <path d="M-28 1-22-3-7 24-14 27Z" class="g cut"/>
+    <path d="M-31 14-27 21M-25 12-22 18" class="glint"/>
+  </g>
+  <use xlink:href="#star" transform="translate(17 -14) scale(.87)"/>
+</g>
+<g id="trial-unscathed" transform="translate(192 576)" fill="url(#malachite)">
+  <use xlink:href="#trial"/>
+  <path d="M0-38Q14-26 33-27Q37 17 0 41Q-37 17-33-27Q-14-26 0-38Z" class="g cut"/>
+  <path d="M0-29Q11-21 26-21Q25 12 0 31Q-25 12-26-21Q-11-21 0-29Z" class="a cut"/>
+  <path d="M0-27Q13-19 24-19L0-4-21-19Z" class="w"/>
+  <path d="M0-9 21-16Q14 12 0 25Z" fill="#126d96"/>
+  <path d="M-3-17 3-17 4-6 14-6 14 2 4 2 4 13-4 13-4 2-14 2-14-6-4-6Z" class="h cut"/>
+  <use xlink:href="#star" transform="translate(30 -20) scale(1.08)"/>
+</g>
+<g id="trial-circle" transform="translate(320 576)" fill="url(#indigo)">
+  <use xlink:href="#trial"/>
+  <path d="M-36 18-38-4-29-12-18-8-19 16ZM36 18 38-4 29-12 18-8 19 16Z" class="s cut"/>
+  <path d="M-20 24-17-27-4-37 13-33 20 24Z" class="a cut"/>
+  <path d="M-6-33-12 19H4L13-24 0-18Z" fill="#204174"/>
+  <path d="M0-27 9-9 0 6-10-9Z" class="wire" style="stroke-width:3"/>
+  <ellipse rx="39" ry="15" cy="18" class="rim" style="stroke-width:6"/>
+  <path d="M-33 25Q-10 36 28 28L4 40Z" class="h"/>
+  <use xlink:href="#star" transform="translate(26 8) scale(.88)"/>
+</g>
+<g id="trial-marked" transform="translate(448 576)" fill="url(#claret)">
+  <use xlink:href="#trial"/>
+  <path d="M-12-26Q-1-42 14-28L18-15H-11Z" class="r cut"/>
+  <path d="M-29 10Q-31-27 0-27Q31-27 29 10L20 30 10 33 0 20-9 33-20 30Z" class="g cut"/>
+  <path d="M-22-3 0 3 22-3 20 6 6 10V32L0 40-6 32V10L-20 6Z" class="k"/>
+  <path d="M-18 2-8 5-11 7ZM18 2 8 5 11 7Z" fill="#ff685b"/>
+  <path d="M-15-15 0-33 15-15 0 0Z" class="r" stroke="#ffe29d" stroke-width="2"/>
+  <path d="M0-23V-8M-7-15H7" class="glint"/>
+  <path d="M-38-18-22-9-30-26ZM38-18 22-9 30-26Z" class="w"/>
+</g>
+<g id="trial-lights" transform="translate(576 576)" fill="url(#indigo)">
+  <use xlink:href="#trial"/>
+  <circle r="30" fill="#28195c" stroke="#ac7bec" stroke-width="3"/>
+  <path d="M0-30 21 21-30 0 21-21 0 30-21-21 30 0-21 21Z" fill="none" stroke="#a678f1" stroke-width="2"/>
+  <use xlink:href="#star" y="-30"/><use xlink:href="#star" y="30"/>
+  <use xlink:href="#star" x="30"/><use xlink:href="#star" x="-30"/>
+  <use xlink:href="#star" x="-21" y="-21"/><use xlink:href="#star" x="-21" y="21"/>
+  <use xlink:href="#star" x="21" y="-21"/><use xlink:href="#star" x="21" y="21"/>
+  <use xlink:href="#gem" transform="scale(1.27)"/>
+</g>
+<g id="trial-ferry" transform="translate(704 576)" fill="url(#sea)">
+  <use xlink:href="#trial"/>
+  <path d="M-37 19Q-20 7 1 16T38 18Q18 32-3 24T-37 19ZM-27 30Q-17 24 2 29T30 29Q23 39 5 37T-27 30Z" class="a"/>
+  <path d="M-37-4Q-4 7 37-8Q18 25-16 13Z" class="b cut"/>
+  <path d="M-34-1Q-8 9 29-2" class="wire" style="stroke-width:4"/>
+  <path d="M18-32 23-26-4 12-6 20-18 33-26 26Z" class="s cut"/>
+  <use xlink:href="#star" x="-24" y="-17"/>
+  <use xlink:href="#star" transform="translate(-4 -25) scale(1.24)"/>
+  <use xlink:href="#star" x="26" y="-17"/>
+</g>
+<g id="trial-snare" transform="translate(832 576)" fill="url(#umber)">
+  <use xlink:href="#trial"/>
+  <path d="M-36 28-29 6-22 17-12 5-7 23 11 7 13 23 35 11 28 33Z" class="s cut"/>
+  <path d="M-27 31H24V37H-27Z" class="b cut"/>
+  <g transform="rotate(19)">
+    <path d="M-25-22V3H28Q45-9 28-22Z" class="b cut"/>
+    <path d="M-17-17H27M-17-3H9" class="wire"/>
+    <ellipse cx="-25" cy="-10" rx="9" ry="13" class="g cut"/>
+    <ellipse cx="-25" cy="-10" rx="4" ry="7" class="ink"/>
+    <path d="M14-22V4M20-22V4" class="ink" style="stroke-width:4"/>
+  </g>
+  <path d="M-5-25-2-36 1-28 6-34 7-19Z" class="r"/>
+  <use xlink:href="#star" transform="translate(20 9) scale(.85)"/>
+</g>
+<!-- Sealed cards show their objective, never the undiscovered card. -->
+<g id="seal-bullets" transform="translate(64 704)" fill="url(#sea)">
+  <use xlink:href="#sealed"/>
+  <use xlink:href="#round" transform="translate(-4 -10) rotate(-23)"/>
+  <use xlink:href="#round" transform="translate(5 8) rotate(-23) scale(.8)"/>
+</g>
+<g id="seal-cuts" transform="translate(192 704)" fill="url(#claret)">
+  <use xlink:href="#sealed"/>
+  <path d="M-26-19Q19-36 29-7Q13-25-26-19ZM25-21Q30 11 12 23Q44 13 25-21Z" class="r"/>
+  <use xlink:href="#blade" transform="translate(6 -7) rotate(-12) scale(.88)"/>
+  <use xlink:href="#star" transform="translate(16 -16) scale(.68)"/>
+</g>
+<g id="seal-burned" transform="translate(320 704)" fill="url(#claret)">
+  <use xlink:href="#sealed"/>
+  <path d="M-8-38Q9-35 16-11L21-22Q40 11 8 24Q-27 24-29 1L-21-19-18-6Q-2-19-8-38Z" class="r cut"/>
+  <path d="M-12 16Q-2 0 1-21L10-5 14-9Q24 16 4 23Z" class="h"/>
+  <path d="M-4 15 2 3 8 22Z" class="r"/>
+</g>
+<g id="seal-field" transform="translate(448 704)" fill="url(#malachite)">
+  <use xlink:href="#sealed"/>
+  <path d="M-34-4-12-12-21-30 1-23 20-30 17-11 31-8 22 15 3 23-25 16Z" class="s cut"/>
+  <path d="M-32-3-3-10-12 5 21 3 3 22-25 16Z" fill="#435979"/>
+  <path d="M-24-9-11-3-21 2-1 5-6 21 14-2 3-8 16-20 1-17 4-38-10-21Z" class="g cut"/>
+  <path d="M-3-22-9-9 7-5-7 9-1 0-17-4Z" class="h"/>
+</g>
+<g id="seal-dead" transform="translate(576 704)" fill="url(#indigo)">
+  <use xlink:href="#sealed"/>
+  <path d="M-31 9-14-1 16-1 31 9 20 17 7 8-7 8-20 17Z" class="s cut"/>
+  <path d="M-24-4C-32-46 33-46 24-4L21 6 11 9 10 19-9 19-12 9-21 6Z" fill="#ffe5aa" class="cut"/>
+  <path d="M-18-12Q-19 6-4-5Q-4-16-18-12ZM18-12Q19 6 4-5Q4-16 18-12ZM0-2-5 6H5ZM-7 11V19L-4 20ZM2 9V19H5Z" class="k"/>
+</g>
+<g id="seal-trials" transform="translate(704 704)" fill="url(#sea)">
+  <use xlink:href="#sealed"/>
+  <path d="M-32 19-27 10H-20L-18-6H18L21 10H27L33 19Z" class="s cut"/>
+  <path d="M-30-15H30L26-5H-26Z" class="g cut"/>
+  <path d="M-18 11H17M-9-3V12M8-3V12" class="ink"/>
+  <path d="M0-39 6-30 17-25 6-21 0-11-6-21-17-25-6-30Z" class="h"/>
+</g>
+<g id="seal-flyers" transform="translate(832 704)" fill="url(#indigo)">
+  <use xlink:href="#sealed"/>
+  <path d="M-25 19Q-19-4-34-17Q-12-11-6-19L31-28Q30-19 22-13L34-16Q27-2 16 1L24 0Q8 23-25 19Z" class="s cut"/>
+  <path d="M-19 14Q-14-7-7-6L21-20-7 0 25-9 1 6 14 5Z" class="a"/>
+  <path d="M-12 6 17-11M-9 10 17 2" class="ink"/>
+</g>
+<g id="seal-champions" transform="translate(64 832)" fill="url(#umber)">
+  <use xlink:href="#sealed"/>
+  <path d="M-35-19-15-10 0-33 15-10 35-19 25 16H-23Z" class="g cut"/>
+  <path d="M-28-10-14 1-9-3-10 12-21 10ZM28-10 14 1 9-3 10 12 21 10Z" class="b"/>
+  <rect x="-26" y="12" width="52" height="7" rx="3" class="g cut"/>
+  <use xlink:href="#gem" transform="translate(0 -5) scale(1.48)"/>
+</g>
+<g id="seal-powers" transform="translate(192 832)" fill="url(#indigo)">
+  <use xlink:href="#sealed"/>
+  <circle cy="-6" r="22" class="rim" style="stroke-dasharray:29 6;stroke-width:5"/>
+  <ellipse rx="39" ry="12" cy="-6" transform="rotate(-23)" class="blue"/>
+  <path d="M0-41 7-13 32-6 6 0 0 24-6 0-32-6-7-13Z" class="v cut"/>
+  <path d="M0-23 6-7 0 8-6-7Z" class="w"/>
+</g>
+<g id="seal-slips" transform="translate(320 832)" fill="url(#sea)">
+  <use xlink:href="#sealed"/>
+  <path d="M-36 9Q-14-37 26-29Q-7-17-19 12ZM-26 20Q-11-6 26-11Q-2-1-8 15Z" class="a"/>
+  <path d="M17-35 39-17-2 21 0-3Z" class="s cut"/>
+  <path d="M0 13 34-18 22-25 8-3Z" class="w"/>
+  <path d="M6 17Q21 12 33-5L28 14Z" class="g"/>
+</g>
+<g id="seal-wardens" transform="translate(448 832)" fill="url(#claret)">
+  <use xlink:href="#sealed"/>
+  <path d="M-31-12-26-25Q0-43 26-25L31-12V7L13 19H-13L-31 7Z" class="k" stroke="#ecad56" stroke-width="3"/>
+  <path d="M-25 6V-14Q-15-28 0-28T25-14V6L17 11V-10Q5-28-12-16V8Z" class="g"/>
+  <path d="M-19-6H-5L0-17 5-6H19L15 0H5L0 21-5 0H-15Z" class="g cut"/>
+  <path d="M-16 1-7 3-15 7ZM16 1 7 3 15 7Z" fill="#ff7855"/>
+</g>
+<g id="seal-chain" transform="translate(576 832)" fill="url(#sea)">
+  <use xlink:href="#sealed"/>
+  <g transform="translate(0 -5) rotate(-27)">
+    <rect x="-35" y="-13" width="32" height="26" rx="12" class="rim" style="stroke-width:8"/>
+    <rect x="3" y="-13" width="32" height="26" rx="12" class="rim" style="stroke-width:8"/>
+    <path d="M-16 0H16" class="ink" style="stroke-width:13"/>
+    <path d="M-16 0H16" class="glint" style="stroke-width:7"/>
+  </g>
+  <use xlink:href="#star" transform="translate(15 -26) scale(.64)"/>
+</g>
+<g id="seal-chests" transform="translate(704 832)" fill="url(#malachite)">
+  <use xlink:href="#sealed"/>
+  <path d="M-28 16V-17Q-26-27-15-27H15Q26-27 28-17V16Z" class="b cut"/>
+  <path d="M-29-11H29V-2H-29ZM-24-26H-16V13H-24ZM16-26H24V13H16Z" class="g"/>
+  <path d="M-29-2H29M-29 14H29" class="ink" style="stroke-width:4"/>
+  <use xlink:href="#gem" transform="translate(0 -6) scale(1.31)"/>
+</g>
+<g id="seal-seconds" transform="translate(832 832)" fill="url(#indigo)">
+  <use xlink:href="#sealed"/>
+  <path d="M-9-39H9V-27H-9Z" class="g cut"/>
+  <circle r="27" cy="-5" class="k" stroke="url(#gold)" stroke-width="6"/>
+  <circle r="21" cy="-5" stroke-dasharray="2 9" stroke="#ffd484" stroke-width="3" fill="none"/>
+  <path d="M2-20V-5L-10 3" class="glint" style="stroke-width:5"/>
+  <use xlink:href="#stud" y="-5"/>
+</g>
+<g id="seal-coins" transform="translate(64 960)" fill="url(#umber)">
+  <use xlink:href="#sealed"/>
+  <path d="M-33-4H6V14H-33Z" class="g cut"/>
+  <ellipse rx="19" ry="6" cx="-13" cy="-5" class="b cut"/>
+  <path d="M-31 4H5M-31 10H5" class="ink"/>
+  <circle cx="10" cy="-9" r="23" class="g cut"/>
+  <circle cx="10" cy="-9" r="16" class="b cut"/>
+  <path d="M10-24 22-9 10 6-2-9Z" class="h"/>
+  <use xlink:href="#star" transform="translate(24 -23) scale(.74)"/>
+</g>
+<g id="seal-level" transform="translate(192 960)" fill="url(#sea)">
+  <use xlink:href="#sealed"/>
+  <path d="M-30-15 0-36 29-15 21-9 0-21-21-9ZM-30 3 0-18 30 3 22 10 0-2-22 10Z" class="a cut"/>
+  <path d="M-25 17 0 0 25 17 16 21 0 12-16 21Z" class="g cut"/>
+</g>
+</svg>

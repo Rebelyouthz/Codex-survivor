@@ -73,6 +73,7 @@ import { openTree } from './constellation.ts'
 import { isTrialPower } from './trialArms.ts'
 import { CIRCUITS, tuneCosts, type Skill } from './talents.ts'
 import { lootIcon } from './rewards.ts'
+import { contractMark, contractSuffix } from './honours.ts'
 import {
   carried,
   STANDS,
@@ -208,27 +209,6 @@ const TAB_ART: Record<Tab, string> = {
   journal: 'questboard',
   circuits: 'meteor',
 }
-const MISSION_ART: Record<keyof typeof contracts, string> = {
-  timebreak: 'slip',
-  streak: 'crescendo',
-  mastery: 'skill',
-  echoes: 'fragments',
-  passage: 'nova',
-  apprentice: 'sun',
-  tuning: 'optic',
-  archive: 'fragments',
-  hearth: 'hearth',
-  rescue: 'rift',
-  cache: 'stone',
-  hunt: 'sparkwing',
-  merchant: 'shop',
-  forge: 'forge',
-  survey: 'goldOre',
-  timber: 'wood',
-  deadeye: 'pistol',
-  questboard: 'questboard',
-  home: 'home',
-}
 const RARITY_LABELS = {
   Common: 'Common',
   Uncommon: 'Uncommon',
@@ -327,14 +307,14 @@ function section(title: string, description = '', icon = '') {
   return view
 }
 
-function row(title: string, description: string, icon: string, state = 'ready') {
+function row(title: string, description: string, icon: string | HTMLElement, state = 'ready') {
   const view = element('article', 'hideout-item')
   view.dataset.state = state
   const text = element('div', 'hideout-text')
   text.append(element('strong', '', title))
   if (description) text.append(element('span', 'hideout-detail', description))
   const actions = element('div', 'hideout-actions')
-  view.append(art(icon), text, actions)
+  view.append(typeof icon === 'string' ? art(icon) : icon, text, actions)
   return { view, text, actions }
 }
 
@@ -1616,26 +1596,12 @@ export class HideoutPanel {
         const mission = contracts[key]
         const done = this.progression.state.claimed.includes(key)
         const ready = this.progression.questReady(key)
-        const suffix =
-          key === 'timebreak'
-            ? ' · ' + Math.min(3, state.perfectDodges) + '/3'
-            : key === 'streak'
-              ? ' · ' + Math.min(55, state.bestChain) + '/55'
-              : key === 'mastery'
-                ? ' · ' + Math.min(4, state.hero.skills.length) + '/4'
-                : key === 'echoes'
-                  ? ' · ' + [1, 2, 3].filter((s) => state.memories.includes('a' + s + '-shard')).length + '/3'
-                  : key === 'deadeye'
-                    ? ' · ' + Math.min(5, state.perfectReloads) + '/5'
-                    : key === 'timber'
-                      ? ' · ' + Math.min(3, state.timberHits) + '/3'
-                      : key === 'hunt'
-                        ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
-                        : ''
+        const medal = element('span', 'hideout-art')
+        medal.innerHTML = contractMark(key)
         const item = row(
           mission.title,
-          mission.goal + suffix,
-          MISSION_ART[key],
+          mission.goal + contractSuffix(state, key),
+          medal,
           done ? 'done' : ready ? 'ready' : 'locked',
         )
         if (!done) {

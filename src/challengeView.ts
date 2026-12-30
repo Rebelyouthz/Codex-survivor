@@ -1,4 +1,5 @@
 import './challengeView.css'
+import { pairMark, supplyPrize } from './honours.ts'
 import { CHALLENGES, ITEMS, type Progression, type ProgressionState } from './progression.ts'
 import { shelves, marketOffers, ranks, sold, type Goal, type Prize } from './challenges.ts'
 import { achievements, medallion, readyGoals } from './medallions.ts'
@@ -9,8 +10,6 @@ import { isWear } from './sets.ts'
 import { GEAR } from './equipment.ts'
 import { lootIcon } from './rewards.ts'
 
-const units = { coins:'coins', tokens:'tokens', parts:'precision parts', weave:'weave',
-  alloy:'alloy', couplings:'fitting kits', essence:'essence' }
 function gift(prize: Prize) {
   if (prize.kind === 'arm') {
     const card = trialArm(prize.id)!
@@ -24,9 +23,7 @@ function gift(prize: Prize) {
     return {label: ITEMS[id].label, tag: prize.rarity + ' · ' + slot,
       text: isWear(id) ? gearGuide(id, prize.rarity) : traits(id as ModelId, GEAR.edge), key:id}
   }
-  const label = units[prize.kind]
-  return { label: prize.amount + ' ' + (prize.amount === 1 ? label.replace(/s$/,'') : label),
-    tag: 'Camp supply', key: prize.kind, text:'' }
+  return { ...supplyPrize(prize), tag: 'Camp supply', text:'' }
 }
 const owned = (s: ProgressionState,g: Goal) => s.ledger.claimed.includes(g.id)
 const ratio = (s: ProgressionState,g: Goal) => Math.min(1,g.read(s)/g.target)
@@ -77,9 +74,9 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       <div class="quest-line"><i style="width:${100*count/g.target}%"></i></div>
       <div class="quest-gift"><span>${lootIcon(prize.key)}</span><div><small>${prize.tag}</small><b>${prize.label}</b></div></div>
       ${prize.text ? '<p class="quest-description">'+prize.text+'</p>' : ''}
-      ${pair && partner ? `<button class="quest-pair" data-partner="${partner.id}">
-        ${medallion(partner)}<span><small>${pair.title} · ${pair.earned ? 'Earned' : pair.count + ' / 2'}</small>
-        Pair with ${partner.title} ›</span></button>` : ''}
+      ${pair && partner ? `<button class="quest-pair" data-badge="${pair.earned ? 'earned' : 'open'}" data-partner="${partner.id}">
+        ${pairMark(pair)}<span><small>${pair.title} · ${pair.earned ? 'Badge earned' : pair.count + ' / 2'}</small>
+        Pair with ${partner.title} · ${owned(s,partner) ? 'Claimed' : ratio(s,partner) === 1 ? 'Ready' : partner.read(s) + ' / ' + partner.target} ›</span></button>` : ''}
       ${!earned && !ready && g.sheet === 0 ? '<small>Story hunts count when you return to camp.</small>' : ''}
       ${!earned && ready && pinned ? '<button data-board="track" aria-pressed="true">Stop tracking</button>' : ''}
       </div>
@@ -196,7 +193,8 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
               return
             }
           }
-          message = 'Received · '+gift(g.prize).label
+          const badge = achievements(p.state).find(a => a.earned && a.goals.includes(g))
+          message = 'Received · ' + gift(g.prize).label + (badge ? ' · Badge earned · ' + badge.title : '')
           collected = true
           shelf = g.sheet
         }

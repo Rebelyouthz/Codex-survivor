@@ -133,10 +133,18 @@ export function fieldAwards(hud: HTMLElement) {
       const section = document.createElement('details')
       section.className = 'award-history'
       section.innerHTML = '<summary>Field log · '+queue.log.length+'</summary>'
-      for (const item of queue.log) {
-        const row = document.createElement('p')
-        row.textContent = item.title+' · '+item.detail
-        section.append(row)
+      // A toast can be suppressed by danger. Reuse its exact image when
+      // the player opens the log, without building any hidden SVG trees.
+      section.ontoggle = () => {
+        if (!section.open) return
+        section.ontoggle = null
+        for (const item of queue.log) {
+          const row = document.createElement('article')
+          row.innerHTML = '<i aria-hidden="true">' + item.art + '</i><div><b></b><p></p></div>'
+          row.querySelector('b')!.textContent = item.title
+          row.querySelector('p')!.textContent = item.detail
+          section.append(row)
+        }
       }
       body.prepend(section)
     },
