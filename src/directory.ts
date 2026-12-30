@@ -5,7 +5,7 @@ import { comparisonTarget } from './gearComparison.ts'
 import { surgery } from './clinic.ts'
 import { looseWrap, purpose } from './coach.ts'
 import { artifactGate, utcDay } from './coffer.ts'
-import { buildAdvice, phaseCost } from './field.ts'
+import { buildAdvice, firstFitting, phaseCost } from './field.ts'
 import { BUILDINGS, contracts, gearTrio, ITEMS, petTrio, VAULT_COST } from './progression.ts'
 import type { Building, Contract, Implant, Progression, ProgressionState } from './progression.ts'
 import { COUPLING_COST } from './spoils.ts'
@@ -99,6 +99,11 @@ export function campNotice(game: Progression, site: Building): Notice | undefine
     if (target) return { label: 'A part to fit', target }
   }
   if (site === 'forge') {
+    const fit = firstFitting(game)
+    // Let the doorway lesson open Parts. A badge targeting another tab
+    // would suppress that lesson even while a tracked house waits for it.
+    if (fit?.step === 'repair') return { label: 'Fit Grip Wrap · Free repair' }
+    if (fit?.step === 'craft') return { label: 'Craft Grip Wrap' }
     const marks = unspentTraining(state.disciplines)
     if (marks) return { label: many(marks, 'mastery point') + ' to spend', target: { tab: 'mastery' } }
     const trio = state.inventory.items.find(item => gearTrio(state, item.id))

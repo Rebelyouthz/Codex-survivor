@@ -1,4 +1,4 @@
-import { buildAdvice, phaseCost } from './field.ts'
+import { buildAdvice, firstFitting, phaseCost } from './field.ts'
 import { BUILDINGS, type Progression } from './progression.ts'
 
 export function readinessLines(progression: Progression) {
@@ -11,7 +11,7 @@ export function readinessLines(progression: Progression) {
   }
   return [
     hero ? '✓ Liv trained' : where('home', 'Learn a skill or spend an attribute point'),
-    weapon ? '✓ Weapon ready' : where('forge', progression.gripRepair ? 'Fit Grip Wrap · Free repair' : 'Fit Grip Wrap or raise your blade to Lv 2 · 2 scrap + 1 precision part'),
+    weapon ? '✓ Weapon ready' : firstFitting(progression)?.line ?? where('forge', 'Fit a mod or raise a weapon to Lv 2'),
   ]
 }
 

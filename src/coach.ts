@@ -19,12 +19,18 @@ export const purpose: Record<Building, string> = {
   observatory: 'Raise cards and learn spells',
 }
 
+/** Teach the fitting on the blade that will actually leave camp. */
+export function gripBlade({ items, equipped }: ProgressionState['inventory']) {
+  return items.find(i => i.id === equipped.melee && i.kind === 'katana') ??
+    items.find(i => i.kind === 'katana')
+}
+
 /** A rare field drop may cost more than the new Forge has supplied.
  * Guide the player only to a grip they can actually fit in Gear. */
 export function looseWrap({ buildings, inventory, workshop }: ProgressionState) {
   if (workshop.calibrated || !workshop.couplings || buildings.forge !== BUILDINGS.forge.phases.length) return
   const wrap = inventory.items.find(i => i.kind === 'wrap' && COUPLING_COST[i.rarity] <= workshop.couplings)
-  if (wrap && inventory.items.some(i => i.kind === 'katana')) return wrap
+  if (wrap && gripBlade(inventory)) return wrap
 }
 
 /**
@@ -86,7 +92,7 @@ export function steps(state: ProgressionState, site: Building, seen: ReadonlySet
       return [
         {
           text: workshop.parts
-            ? 'Forge a Grip Wrap for your katana.'
+            ? 'Fit your first mod to open the Mission House path.'
             : 'Bring a precision part home from an expedition.',
           buttons: workshop.parts ? ['forge-wrap', 'filter-parts', 'tab-forge'] : [],
           done:

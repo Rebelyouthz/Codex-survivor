@@ -19,10 +19,38 @@ import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
-import { BUILDINGS, EQUIPMENT_SLOTS, IMPLANTS, ITEMS, RARITIES, SKILLS, type Item, type Pet, type ProgressionState, type Resource } from './progression.ts'
+import { BUILD_GAINS, BUILDINGS, EQUIPMENT_SLOTS, IMPLANTS, ITEMS, RARITIES, SKILLS, type Building, type Item, type Pet, type ProgressionState, type Resource } from './progression.ts'
 import { deckCard, STARTER_CARDS } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
+
+// Keep changing stats on the receipt. Spoken lines are keyed to exact
+// recordings and should still make sense when replayed years later.
+export function buildingRewards(site: Building): Reward[] {
+  const { home, forge, questboard, shop } = BUILD_GAINS
+  const opens: Record<Building, string> = {
+    hearth: 'Claim supplies in Quests. Trade death echoes here for points.',
+    home: '+' + home.skillPoints + ' skill point · Spend in Skills · Furnish rooms in Home',
+    stash: 'Compare equipment and fit weapon parts in Mods.',
+    forge: forge.parts + ' precision parts, ' + forge.couplings + ' fitting kits, ' +
+      forge.weave + ' Anchor silk and ' + forge.alloy + ' Star alloy',
+    shop: 'Barter for building materials.',
+    questboard: questboard.essence + ' essence · Decode a signal in Cards.',
+    observatory: 'Card levels, fusions and reload spells',
+    hatchery: 'Companions and eggs',
+    ripperdoc: 'Implants',
+  }
+  const rewards: Reward[] = [{ key: site, label: BUILDINGS[site].label, amount: 1, rarity: 'Legendary', detail: opens[site] }]
+  const permanent = (key: string, detail: string) => {
+    rewards.push({ key, label: 'Lasting bonus', amount: 1, rarity: 'Epic', detail })
+  }
+  if (site === 'hearth' || site === 'home' || site === 'stash')
+    permanent('heart', '+' + BUILD_GAINS[site].health + ' base HP · smaller gains above 142 HP')
+  else if (site === 'forge' || site === 'questboard')
+    permanent('strength', '+' + BUILD_GAINS[site].damage * 100 + '% damage on every expedition')
+  else if (site === 'shop') permanent('agility', '+' + shop.speed + ' speed rating on every expedition')
+  return rewards
+}
 
 export const introSteps = [
   { target: 'antenna', zone: 'RADIO SHADOW', goal: 'Power up the fallen antenna', use: 'Connect the radio' },
@@ -174,7 +202,7 @@ export const scenes: Record<string, Scene> = {
     ],
     [
       'Sera',
-      'We can change what comes back with you. Make a grip wrap at the forge and take it to Gear and fit it to the katana in Mods. Your hand will remember a little faster.',
+      'We can change what comes back with you. Once the Forge is running, make a Grip Wrap. Open Mods in Gear and fit it to your katana. Your hand will remember a little faster.',
     ],
   ),
   'return-4': page(
@@ -187,7 +215,7 @@ export const scenes: Record<string, Scene> = {
     ],
     [
       'Liv',
-      'Three Echo Shards are enough to tell the voices apart. At the Mission House we can turn one of them into a power that appears in your deck.',
+      'I can hear a voice beneath the static now. At the Mission House we can spend three essence to decode a signal and add a power card to the deck.',
     ],
   ),
   'return-5': page(
@@ -219,16 +247,16 @@ export const scenes: Record<string, Scene> = {
   hearth: page(
     'THE HEARTH / Two Cups',
     2,
-    'Claim the reward at the hearth',
+    'Open Quests',
     ['Sera', "Look at the rim of your cup. That's the mark my first tooth left. I thought you'd thrown it out."],
     ['Liv', 'I brought it from home. I was only going to be gone nine minutes.'],
     [
       'Sera',
-      "Your hand is shaking like mine did after my first return. That's a death echo. At the hearth, trade each echo for one skill point or two attribute points. Build the Cabin to spend them.",
+      "Your hand is shaking. Mine did too. If you bring a death echo home, trade it here for one skill point or two attribute points. Build the Cabin to spend them.",
     ],
     [
       'Sera',
-      "The fire stabilizes the Anchor. Next run you'll have 12 more health. Claim your supplies by the fire. The footing for our cabin needs five stones.",
+      "The fire steadies the Anchor. Claim our supplies in Quests. We need five stones to lay the cabin footing.",
     ],
   ),
   trader: page(
@@ -247,39 +275,39 @@ export const scenes: Record<string, Scene> = {
   forge: page(
     'THE FORGE / A Name in the Steel',
     2,
-    'Go to the Fire',
+    'Open Recipes',
     [
       'Liv',
       'As the iron heats up, a name emerges on the blade. Inez was there when Meridian sent me away. She stood on the other side of the glass.',
     ],
     [
       'Sera',
-      "You'll deal ten percent more damage on the next run. Claim your reward, craft a grip wrap, then fit it in Gear before going back out. We can build the Mission House when you return. I need an antenna that can reach beneath the stones.",
+      "Make a Grip Wrap here. Open Mods in Gear and fit it to your katana before you head out. When the Mission House is up, its antenna will reach beneath the stones.",
     ],
   ),
   questboard: page(
     'THE MISSION HOUSE / Frequency 17',
     2,
-    'Open the journal at the hearth',
+    'Open Cards',
     [
       'Sera',
       'You can hear seventeen versions of your own voice. Someone recorded all your last words. In the final recording you tell me to look for three songs in the rock.',
     ],
     [
       'Liv',
-      "A vein at each site. We'll take them one at a time. The signal gives us another five percent damage on the next run.",
+      "A vein at each site. We'll take them one at a time.",
     ],
   ),
   home: page(
     'THE CABIN / The Doorframe',
     2,
-    'Go to the hearth',
+    'Visit the Cabin',
     ['Liv', 'She stands against the doorframe so I can mark how tall she is. I have to stand on tiptoe.'],
-    ['Sera', "Write today's date. We can start counting from here. You'll have ten more health when you leave."],
+    ['Sera', "Write today's date. We can start counting from here."],
   ),
-  stash: page('THE ARMORY / Name Tags', 2, 'Continue to build', [
+  stash: page('THE ARMORY / Name Tags', 2, 'Check your gear', [
     'Sera',
-    "I've labeled every crate. The top one says Liv's Things. They'll stay there until you decide to move them. You'll have six extra health on your next trip.",
+    "I've labeled every crate. The top one says Liv's Things. They'll stay there until you decide to move them.",
   ]),
   shop: page('THE TRADING POST / A Green Cloth', 3, 'Continue', [
     'Inez',

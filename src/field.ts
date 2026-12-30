@@ -51,10 +51,31 @@ function shortfalls(stock: Progression, cost: Cost) {
   return (Object.keys(cost) as Resource[]).filter((k) => stock.state.resources[k] < cost[k]!)
 }
 
+/** A level-two weapon opens the relay, but only a real fitting opens the
+ * next pair of buildings. Teach the route which earns both milestones. */
+export function firstFitting(game: Progression) {
+  const state = game.state
+  if (state.workshop.calibrated || state.buildings.forge !== BUILDINGS.forge.phases.length) return
+  if (game.gripRepair) return { step: 'repair', line: 'Forge · Fit Grip Wrap · Free repair' } as const
+  if (looseWrap(state)) return { step: 'fit', line: 'Gear → Mods · Fit Grip Wrap on Katana' } as const
+  if (!state.workshop.parts) {
+    if (!state.claimed.includes('forge'))
+      return { step: 'claim', line: 'Hearth · Claim “' + contracts.forge.title + '” for a Grip Wrap part' } as const
+    return { step: 'trip', line: 'Next expedition · Bring back 1 precision part for a Grip Wrap' } as const
+  }
+  const cost = ITEMS.wrap.cost
+  if (shortfalls(game, cost).length)
+    return { step: 'gather', line: 'Gather for Grip Wrap · ' + phaseCost(game, cost) } as const
+  return state.workshop.couplings
+    ? { step: 'craft', line: 'Forge → Parts · Craft Grip Wrap, then fit in Gear → Mods' } as const
+    : { step: 'craft', line: 'Forge → Parts · Craft Grip Wrap, then use Free repair' } as const
+}
+
 /** An earlier reward or a different unfinished house doesn't block an otherwise legal phase. */
 export function buildAdvice(stock: Progression, site: Building) {
   const info = stock.buildInfo(site)
-  const lock =
+  const next = info.lock === lessons.forge && firstFitting(stock)
+  const lock = next ? next.line :
     info.lock || (info.blockedBy.length ? 'Requires ' + info.blockedBy.map((k) => BUILDINGS[k].label).join(' + ') : '')
   const missing = shortfalls(stock, info.cost)
   const state = info.completed ? 'open' : lock ? 'locked' : missing.length ? 'gather' : 'next'

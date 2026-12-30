@@ -188,7 +188,7 @@ import { playRecall, recallLine, recallMarkup, type RecallReport } from './recal
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
 import { burst, revealRewards, rewardCount, rewardTint, shareOut, lootIcon, type Reward } from './rewards'
-import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince, victoryScene } from './story'
+import { scenes, buildingRewards, chapterKey, canReturn, endingOptions, introSteps, rewardsSince, victoryScene } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
 import { turf } from './turf.ts'
 
@@ -5564,34 +5564,6 @@ function updateField(p: Location, dt: number, interact: boolean) {
     next = 'Next · ' + planLabel(campErrand)
   changeText('work-next', next)
   return !!tree || !!person || !!departing || !!n || machine || !!aim
-}
-/** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
-function buildingRewards(site: Building): Reward[] {
-  const lasting: Partial<Record<Building, string>> = {
-    hearth: '+6 base HP · smaller gains above 142 HP',
-    home: '+5 base HP · smaller gains above 142 HP',
-    stash: '+3 base HP · smaller gains above 142 HP',
-    forge: '+10% damage on every expedition',
-    questboard: '+5% damage on every expedition',
-    shop: '+0.2 speed rating on every expedition',
-  }
-  const opens: Record<Building, string> = {
-    hearth: 'The camp plan and the journal',
-    home: 'Memory Weave · +1 skill point · choose your first skill',
-    forge: 'Recipes · 2 precision parts, 1 Anchor silk and 1 Star alloy',
-    shop: 'Barter for building materials',
-    questboard: '3 essence · decode your first signal card',
-    stash: 'Your equipment and backpack',
-    observatory: 'Card levels, fusions and reload spells',
-    hatchery: 'Companions and eggs',
-    ripperdoc: 'Implants',
-  }
-  return [
-    { key: site, label: BUILDINGS[site].label, amount: 1, rarity: 'Legendary', detail: 'Opens: ' + opens[site] },
-    ...(lasting[site]
-      ? [{ key: 'heart', label: 'Lasting bonus', amount: 1, rarity: 'Epic', detail: lasting[site] }]
-      : []),
-  ]
 }
 
 function fieldAward(k: Resource, amount: number) {

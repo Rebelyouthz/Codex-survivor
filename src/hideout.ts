@@ -42,7 +42,7 @@ import {
   tuneGate,
 } from './workshop.ts'
 import { runSpeed } from './handling.ts'
-import { looseWrap, needsGuide, steps } from './coach.ts'
+import { gripBlade, looseWrap, needsGuide, steps } from './coach.ts'
 import { buildAdvice } from './field.ts'
 import {
   firmware,
@@ -544,7 +544,7 @@ export class HideoutPanel {
       this.socket = 'wrap'
       this.selectedItem = lesson.id
       this.revealSelected = true
-      this.modTarget = this.progression.state.inventory.items.find((i) => i.kind === 'katana')?.id ?? ''
+      this.modTarget = gripBlade(this.progression.state.inventory)!.id
     }
     if (!lesson && station === 'stash' && target?.tab === 'mods') {
       const part = this.progression.state.inventory.items.find(i => i.id === target.item)
@@ -751,6 +751,9 @@ export class HideoutPanel {
     // Both notebooks explain themselves. Leave the first-visit prompt
     // ready on the workbench, but never pin it over a permanent choice.
     if (!this.coached || !camp || this.activeTab === 'mastery' || this.activeTab === 'homestead') return
+    // The part on the bench already has the direct preview or repair action.
+    // A competing Go button would send Liv outside before the fitting.
+    if (this.activeTab === 'forge' && (this.progression.gripRepair || looseWrap(this.progression.state))) return
     const plan = steps(this.progression.state, this.station, this.seen)
     const index = plan.findIndex((step) => !step.done)
     const step = plan[index]
@@ -787,7 +790,7 @@ export class HideoutPanel {
     )
     let cues = step.buttons
     if (this.activeTab === 'mods' && step.buttons.includes('socket-wrap')) {
-      const blade = this.progression.state.inventory.items.find((i) => i.kind === 'katana')
+      const blade = gripBlade(this.progression.state.inventory)
       if (blade && this.modTarget !== blade.id) {
         title.textContent = 'Choose Katana to fit its Grip Wrap.'
         cues = ['pick-' + blade.id, 'mod-target']
@@ -1962,14 +1965,18 @@ export class HideoutPanel {
     } else if (!w.calibrated) {
       const wrap = looseWrap(this.progression.state)
       const step = row(
-        wrap ? '02 · Return to Gear & Inventory' : '01 · Craft a Grip Wrap',
+        wrap ? '02 · Fit the Grip Wrap' : '01 · Craft a Grip Wrap',
         wrap
-          ? 'Open Mods. Your Grip Wrap is ready to preview on the katana. Compare with Original and tap Fit Grip Wrap.'
-          : 'Craft under Parts · 1 precision part, 1 wood and 2 scrap. Install with 1 fitting kit.',
+          ? 'Compare with Original in Gear → Mods. Tap Fit Grip Wrap to keep it on the katana.'
+          : w.couplings
+            ? '1 precision part, 1 wood and 2 scrap. Keep 1 fitting kit for Gear → Mods.'
+            : '1 precision part, 1 wood and 2 scrap. With your katana equipped, the first repair is free.',
         'wrap',
         'ready',
       )
-      if (!wrap && this.category !== 'parts')
+      if (wrap && this.go && this.progression.buildInfo('stash').completed)
+        step.actions.append(choice('preview-grip', 'Preview in Gear →', undefined, () => this.go?.('stash', 'mods')))
+      else if (!wrap && this.category !== 'parts')
         step.actions.append(choice('guide-wrap', 'Parts', undefined, () => this.showCategory('parts')))
       bench.append(step.view)
     }
@@ -2014,7 +2021,8 @@ export class HideoutPanel {
         'Use fitting kits to install weapon parts in Gear & Inventory → Mods. You can remove parts for free.',
       rune: 'Set runes under Gear & Inventory → Mods. Each item takes one.',
     }
-    bench.append(element('p', 'hideout-muted', hint[this.category]))
+    if (this.category !== 'parts' || w.calibrated)
+      bench.append(element('p', 'hideout-muted', hint[this.category]))
     // Clothing hangs by family, the ones she can sew first. A buried family is one line until a piece is found.
     const rail = keys(ITEMS).filter((id) => categoryOf(id) === this.category)
     if (this.category === 'armor') {

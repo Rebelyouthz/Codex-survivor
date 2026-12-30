@@ -37,7 +37,8 @@
   scrollbar-color: #b98a4a transparent;
   scrollbar-width: thin;
 }
-#modal-content.desk .camp-list button:focus-visible {
+#modal-content.desk .camp-list button:focus-visible,
+#modal-content.desk .camp-board:focus-visible {
   outline-offset: -3px;
 }
 #modal-content.desk[data-view='directory'] .modal-actions {

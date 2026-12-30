@@ -162,6 +162,17 @@ export type Building =
 type BuildingPhase = { label: string; cost: Supply }
 type BuildingSpec = { label: string; requires: Building[]; phases: BuildingPhase[] }
 
+// A house grants stock or points once. Its stat bonus applies to every
+// expedition. The construction receipt reads these same amounts.
+export const BUILD_GAINS = {
+  hearth: { health: 6 },
+  home: { health: 5, skillPoints: 1 },
+  stash: { health: 3 },
+  forge: { damage: 0.1, parts: 2, couplings: 2, weave: 1, alloy: 1 },
+  questboard: { damage: 0.05, essence: 3 },
+  shop: { speed: 0.2 },
+} as const
+
 export const BUILDINGS: Record<Building, BuildingSpec> = {
   hearth: {
     label: 'Hearth',
@@ -1726,12 +1737,15 @@ export class Progression {
         ? attunement(this.#state.coffer)
         : { health: 0, damage: 0, speed: 0, rate: 0, power: undefined }
     const built = (id: Building) => Number(isComplete(this.#state, id))
+    const { hearth, home: cabin, stash, forge, questboard, shop } = BUILD_GAINS
     return {
       rate: worn.rate + home.rate,
       power: worn.power,
-      health: worn.health + home.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) + 6 * built('hearth') + 5 * built('home') + 3 * built('stash'),
-      damage: worn.damage + home.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
-      speed: worn.speed + home.speed + bonus.speed + 0.2 * built('shop'),
+      health: worn.health + home.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) +
+        hearth.health * built('hearth') + cabin.health * built('home') + stash.health * built('stash'),
+      damage: worn.damage + home.damage + bonus.damage +
+        forge.damage * built('forge') + questboard.damage * built('questboard'),
+      speed: worn.speed + home.speed + bonus.speed + shop.speed * built('shop'),
     }
   }
 
@@ -1849,14 +1863,15 @@ export class Progression {
       if (!pay(state, info.cost)) return false
       state.buildings[id]++
       if (isComplete(state, id)) {
-        if (id === 'home') state.hero.skillPoints++
+        const { home, forge, questboard } = BUILD_GAINS
+        if (id === 'home') state.hero.skillPoints += home.skillPoints
         if (id === 'forge') {
-          state.workshop.parts += 2
-          state.workshop.couplings += 2
-          state.workshop.weave++
-          state.workshop.alloy++
+          state.workshop.parts += forge.parts
+          state.workshop.couplings += forge.couplings
+          state.workshop.weave += forge.weave
+          state.workshop.alloy += forge.alloy
         }
-        if (id === 'questboard') addStock(state, { essence: 3 })
+        if (id === 'questboard') addStock(state, { essence: questboard.essence })
       }
       return true
     })
