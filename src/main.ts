@@ -5,7 +5,7 @@ import { readyGoals, trackedProgress, displayedMedal, medallion } from './medall
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
-import { HAND_HEAL, LANDMARK_HEAL, WARD_HITS, WARD_SECONDS } from './hearthWard.ts'
+import { HAND_HEAL, LANDMARK_HEAL, REPLY_SECONDS, REPLY_SHARE, WARD_HITS, WARD_SECONDS } from './hearthWard.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { CampResidents } from './campResidents.ts'
@@ -1603,19 +1603,23 @@ function readinessLines() {
   ]
 }
 
-const wardSummary = 'Restore ' + HAND_HEAL + ' HP on a level pick and ' + LANDMARK_HEAL + ' extra at stairs and boss entrances.'
-const wardHint = 'After a wound, up to ' + WARD_HITS + ' follow-up hits within ' + WARD_SECONDS +
+const hitBackHint = 'At half HP or less, hit back with a manual weapon within ' + REPLY_SECONDS +
+  's to regain ' + REPLY_SHARE * 100 + '% of the last wound.'
+const wardSummary = '+' + HAND_HEAL + ' HP per level pick, +' + LANDMARK_HEAL + ' at stairs and boss entrances.'
+const wardHint = 'Up to ' + WARD_HITS + ' follow-up hits within ' + WARD_SECONDS +
   's of the last hit deal 75% less damage (50% in duels).'
 
 function readinessPanel(deploy = false) {
   const state = progression.state
+  const opening = deploy && !state.campaign.cleared.liv && threatOf(1) === 0
   if (prepared(state)) {
-    if (!deploy || state.campaign.cleared.liv || threatOf(1) > 0) return ''
+    if (!opening) return ''
     return '<section class="next-step"><div><small>HEARTH WARD · UNTIL YOU CLEAR STONEHENGE</small>' +
-      '<span>' + wardSummary + ' ' + wardHint + '</span></div></section>'
+      '<span>' + wardSummary + ' ' + wardHint + ' ' + hitBackHint + '</span></div></section>'
   }
   return '<section class="next-step"><div><small>SALISBURY · BEFORE THE STAIRS</small>' +
-    readinessLines().map((line) => '<span>' + line + '</span>').join('<br>') + '</div></section>'
+    readinessLines().map((line) => '<span>' + line + '</span>').join('<br>') +
+    (opening ? '<br><span>' + hitBackHint + '</span>' : '') + '</div></section>'
 }
 
 function showReturnRelay() {
@@ -3138,9 +3142,9 @@ function paintWard(run: CombatSim) {
   if (charges) {
     if (lifeRail.dataset.ward !== String(charges)) lifeRail.dataset.ward = String(charges)
   } else if (lifeRail.dataset.ward) delete lifeRail.dataset.ward
-  const gain = run.hearthWard?.recovery(run.tick) ?? 0
-  if (gain) {
-    const stamp = '+' + gain + ' HP'
+  const gain = run.hitBack?.recovery(run.tick) ?? 0
+  const stamp = run.hitBack?.prompt(run.tick) ? 'Hit back' : gain ? '+' + gain + ' HP' : ''
+  if (stamp) {
     if (healthNumber.dataset.mend !== stamp) healthNumber.dataset.mend = stamp
   } else if (healthNumber.dataset.mend) delete healthNumber.dataset.mend
 }
@@ -3816,9 +3820,10 @@ function showPause(background = false, reportOnly = false): void {
       report.append(row)
     }
     if (sim.hearthWard) section('Hearth Ward · First Stonehenge clear', [
-      { text: wardSummary }, { text: wardHint },
+      { text: wardSummary }, { text: wardHint }, { text: hitBackHint },
       { text: 'Diamonds remaining · ' + sim.hearthWard.charges(sim.tick), active: !!sim.hearthWard.charges(sim.tick) },
     ])
+    else if (sim.hitBack) section('Hit back · Stonehenge', [{ text: hitBackHint }])
     const carried = screen === 'run' ? trayEntries(sim, compactGraphics) : []
     for (const [kind, title] of [
       ['manual', 'Manual · you strike'],

@@ -8,12 +8,57 @@ export const WARD_HITS = 3
 export const HAND_HEAL = 15
 export const LANDMARK_HEAL = 30
 
-export class HearthWard {
+export const REPLY_SECONDS = 1.5
+export const REPLY_SHARE = 0.2
+
+/** Liv can answer one real wound at low health, even before training.
+ * Store only the unshielded HP lost after all reductions and damage floors. */
+export class HitBack {
+  private hurtAt = 0
+  private recoverable = 0
+  private restored = 0
+  private showUntil = 0
+
+  record(player: Player, before: number, tick: number) {
+    this.hurtAt = tick
+    this.recoverable = player.health > 0 && player.health <= player.maxHealth / 2
+      ? Math.max(0, before - player.health) * REPLY_SHARE : 0
+  }
+
+  private pending(tick: number) {
+    return this.recoverable > 0 && tick > this.hurtAt && tick - this.hurtAt <= REPLY_SECONDS * 60
+  }
+
+  /** Don't flash a new prompt if a shot is already connecting. */
+  prompt(tick: number) {
+    return tick - this.hurtAt >= 8 && this.pending(tick)
+  }
+
+  answer(player: Player, tick: number) {
+    if (!this.pending(tick)) return
+    this.mend(player, this.recoverable, tick)
+    this.recoverable = 0
+  }
+
+  recovery(tick: number) {
+    return tick < this.showUntil ? this.restored : 0
+  }
+
+  protected mend(player: Player, amount: number, tick: number) {
+    if (player.health <= 0 || player.health >= player.maxHealth) return
+    const before = Math.ceil(player.health)
+    player.health = Math.min(player.maxHealth, player.health + amount)
+    const gained = Math.ceil(player.health) - before
+    if (!gained) return
+    this.restored = gained
+    this.showUntil = tick + 72
+  }
+}
+
+export class HearthWard extends HitBack {
   private remaining = 0
   private until = 0
   private lastRank = 1
-  private restored = 0
-  private showUntil = 0
 
   charges(tick: number) {
     return tick < this.until ? this.remaining : 0
@@ -37,19 +82,5 @@ export class HearthWard {
 
   landmark(player: Player, tick: number) {
     this.mend(player, LANDMARK_HEAL, tick)
-  }
-
-  recovery(tick: number) {
-    return tick < this.showUntil ? this.restored : 0
-  }
-
-  private mend(player: Player, amount: number, tick: number) {
-    if (player.health <= 0 || player.health >= player.maxHealth) return
-    const before = Math.ceil(player.health)
-    player.health = Math.min(player.maxHealth, player.health + amount)
-    const gained = Math.ceil(player.health) - before
-    if (!gained) return
-    this.restored = gained
-    this.showUntil = tick + 72
   }
 }

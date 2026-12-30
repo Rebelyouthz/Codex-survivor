@@ -8,7 +8,7 @@ import { countHeadHit, countHunt, emptyHunt } from './huntLedger.ts'
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
 import { chamberPercent, hardDamage, hardPace, eclipseDamage, eclipsePace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
-import { HearthWard } from './hearthWard.ts'
+import { HearthWard, HitBack } from './hearthWard.ts'
 import { Shafts } from './shafts.ts'
 import { Burrow, denizens, type Denizen } from './burrow.ts'
 import {
@@ -1946,6 +1946,7 @@ export class CombatSim {
   // Only a live renderer can defer the encounter while media streams.
   ringBodyReady = true
   readonly hearthWard?: HearthWard
+  readonly hitBack?: HitBack
   finale?: WardenFinale
   private finaleAvailable: boolean
   // The level pulse can cross 5%. Pick the earned card first, then start
@@ -4071,11 +4072,13 @@ export class CombatSim {
     this.grit = Math.min(20, Math.max(0, finite(options.grit ?? 0, 0)))
     this.luck = Math.min(32, Math.min(20, Math.max(0, finite(options.luck ?? 0, 0))) + (gear?.luck ?? 0))
     this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
-    // Only the prepared, first story crossing. Standalone duels and legacy
+    // Only the first story crossing. Standalone duels and legacy
     // sessions with no preparation record never opt into first-clear aid.
     if (this.guardian && this.profileRun && this.expedition && !this.trainingOpening &&
-        !this.hard && !this.threat && !options.campaign?.cleared.liv && options.preparationBlocked === false)
-      this.hearthWard = new HearthWard()
+        !this.hard && !this.threat && !options.campaign?.cleared.liv && typeof options.preparationBlocked === 'boolean') {
+      if (!options.preparationBlocked) this.hearthWard = new HearthWard()
+      this.hitBack = this.hearthWard ?? new HitBack()
+    }
     if (this.trainingOpening) this.xpRequired = 12
     else if (this.expedition) this.xpRequired = this.levelCost(0)
     if (profile && this.expedition && this.skills.includes('keen')) this.cardLevels.katana = 1
@@ -9854,9 +9857,12 @@ export class CombatSim {
     // through armour and the full boss budget, including every extra pellet.
     const manual = weapon !== 'enemy' && !contact?.powerId && (source === weapon || source === 'launch' || source === 'air')
     const eligible = !enemy.practiceDummy && !enemy.gilded && (manual || !!contact?.powerId)
-    const trainingWeapon = this.study && !enemy.practiceDummy && !enemy.gilded &&
+    // A shell burst or a tether can be the weapon's only damaging contact.
+    // Use the same delivery test for the first-clear recovery and weapon practice.
+    const directWeapon = (this.study || this.hitBack) && !enemy.practiceDummy && !enemy.gilded &&
       weapon !== 'enemy' && !contact?.powerId && (manual || (source === 'explosion' &&
         (weapon === 'rocket' || weapon === 'mortar')) || (source === 'wire' && weapon === 'foldbow')) ? weapon : undefined
+    const trainingWeapon = this.study ? directWeapon : undefined
     if (this.keepsake === 3 && manual && zone === 'head') impact *= 1.1
     if (manual && this.crewLesson !== undefined) {
       if (this.crewLesson === 5 && this.tick < this.nuraUntil) impact *= 1.12
@@ -10082,6 +10088,7 @@ export class CombatSim {
     const beforeHit = enemy.health
     const paid = Math.max(0, Math.min(impact, beforeHit))
     enemy.health -= impact
+    if (directWeapon && paid > 0 && beforeHit > enemy.health) this.hitBack?.answer(this.player, this.tick)
     if (eligible && paid > 0) {
       const levels = this.cardLevels, paths = this.pathRanks
       const half = enemy.health + impact < .5 * enemy.maxHealth
@@ -11025,6 +11032,7 @@ export class CombatSim {
     if (damage > 0) this.contactTick = this.tick
     player.health = Math.max(floor, health - damage)
     if (player.health < health) {
+      this.hitBack?.record(player, health, this.tick)
       this.omens.streak = 0
       if (this.cardLevels.galeheart && player.health > 0) {
         const radius = this.omens.gust(this.tick,player.x,player.y,this.activeEnemies,

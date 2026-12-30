@@ -103,6 +103,10 @@ Navigate with the D-pad or LS, select with A, go back with B, cycle with LB/RB a
 
 Open the map from the minimap, **M** or Pause. The journal includes story replays, quests, challenges, achievements and a codex. Select the pack for equipment and options.
 
+**Hit back** helps Liv until her first Stonehenge victory. If a wound leaves you at half health or below, land a manual weapon hit within 1.5 seconds to recover 20% of the health lost in that hit. A new wound replaces the previous chance. A shotgun blast pays once. Automatic attacks do not count.
+
+When the village has prepared you for the stairs, **Hearth Ward** also softens up to three follow-up hits within three seconds of a wound. Pick a level card to recover 15 HP. The stairs and boss entrances give an extra 30 HP.
+
 At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker punches through the ground and rises under the gate. The field pauses until his boot lands. Keep moving until he commits, then leave the marked circle. From half health he attacks faster and each new impact sends out a second, expanding ring. Dash through it, or move beyond its reach. The centre is safe once the stone has hit. When all six stones have fallen, watch for his fists.
 
 At 5% health, press the right stick **R3**, press **F** or tap the shrinking ring once for each move. Vault onto his back, break the stone, strike the open collar and fire through the visor. If you miss, a longer window opens for that move. Collect the glowing chest before following the arrow onto the stair treads.
