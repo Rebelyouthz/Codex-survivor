@@ -2424,6 +2424,10 @@ export class CombatSim {
   }
   private trainingRecoveryDropped = false
   private readonly cadenceDebt: Partial<Record<WeaponId, number>> = {}
+  // Level-up surges advance the scene clock while held triggers are paused.
+  // Holstered weapons must use the same time base as the one in hand.
+  private weaponTick = 0
+  private readonly holstered: Partial<Record<WeaponId, { until: number; duration: number }>> = {}
   private attackTimer = 0
   private drawingSince = -1
   get spearCharge() {
@@ -3832,6 +3836,12 @@ export class CombatSim {
     other.salvageCoins = this.salvageCoins
     // Ammo moves with its charge, perfect-reload shot and lens. A held
     // wind-up, unlike a loaded round, does not cross the doorway.
+    // Solving the entrance and leaving the vault each grant a fresh draw.
+    // The frozen surface must not reinstate a recovery from before the puzzle.
+    other.attackTimer = 0
+    other.attackDuration = 1
+    Object.assign(other.cadenceDebt, this.cadenceDebt)
+    for (const weapon of other.loadout) delete other.holstered[weapon]
     other.charge = this.charge
     other.primed = this.primed
     other.glassHeat = this.glassHeat
@@ -5248,6 +5258,7 @@ export class CombatSim {
   }
 
   private advanceTimers() {
+    this.weaponTick++
     if (this.dodgeWindow > 0) this.dodgeWindow--
     if (this.focusTicks > 0) this.focusTicks--
     const player = this.player
@@ -5644,6 +5655,10 @@ export class CombatSim {
 
   private equip(weapon: WeaponId) {
     if (weapon === this.currentWeapon) return
+    // A fresh weapon can fire quickly. A put-away barrel still has to cycle.
+    const stored = this.holstered[this.currentWeapon] ??= { until: 0, duration: 0 }
+    stored.until = this.weaponTick + Math.ceil((this.attackTimer - 1e-9) / STEP)
+    stored.duration = this.attackDuration
     if (weapon !== 'katana' && this.steady) {
       this.steady = false
       this.steadyUntil = this.tick + 24
@@ -5658,6 +5673,11 @@ export class CombatSim {
     this.reloadRack = false
     this.primed = false
     this.attackTimer = Math.min(this.attackTimer, 0.09 - 0.02 * this.pathRank('tempo', 'p3') - (weapon === 'katana' ? 0 : 0.01 * this.pathRank('rapid-fire', 'p5')))
+    const previous = this.holstered[weapon]
+    if (previous && previous.until > this.weaponTick) {
+      this.attackTimer = Math.max(this.attackTimer, (previous.until - this.weaponTick) * STEP)
+      this.attackDuration = Math.max(this.attackTimer, previous.duration)
+    }
     this.katanaChain = 0
     this.syncWeapon()
   }
@@ -5993,6 +6013,7 @@ export class CombatSim {
         ) ?? this.loadout.find((candidate) => candidate === 'katana')
       if (!backup) return
       this.equip(backup)
+      if (this.attackTimer > 0) return
       weapon = backup
       if (weapon !== 'katana' && player.magazine <= 0) {
         this.startReload()
@@ -11746,6 +11767,13 @@ export class CombatSim {
       out.left = reloading ? player.reloadTimer : own ? this.attackTimer : 0
       out.total = reloading ? this.reloadDuration : this.attackDuration
       out.phase = out.left > 0 ? 'wait' : 'ready'
+    } else if (isManual(id)) {
+      const stored = this.holstered[id]
+      if (stored && stored.until > this.weaponTick) {
+        out.left = (stored.until - this.weaponTick) * STEP
+        out.total = Math.max(out.left, stored.duration)
+        out.phase = 'wait'
+      }
     } else if (id === 'dash' || id === 'cinder-step') {
       out.left = player.dashCooldown
       out.total = Math.max(this.dashWait, out.left)
