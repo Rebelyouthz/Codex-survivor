@@ -63,6 +63,8 @@
 }
 /* The first picture of a place: shut from the start, and gone when there is something to see. */
 #crossing.opening {
+  pointer-events: auto;
+  touch-action: none;
   animation: none;
   background: radial-gradient(ellipse at center, #1c3535, #060f15 75%);
 }

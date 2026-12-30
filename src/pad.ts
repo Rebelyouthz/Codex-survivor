@@ -74,7 +74,7 @@ function layer() {
     dialogs[dialogs.length - 1] ??
     document.querySelector<HTMLElement>('.studio-ident') ??
     document.querySelector<HTMLElement>('#modal:not([hidden])') ??
-    document.querySelector<HTMLElement>('#camp:not([hidden]), #main-menu:not([hidden]):not([inert])')
+    document.querySelector<HTMLElement>('#camp:not([hidden]):not([inert]), #main-menu:not([hidden]):not([inert])')
   )
 }
 

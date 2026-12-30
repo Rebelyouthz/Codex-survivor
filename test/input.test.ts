@@ -637,3 +637,45 @@ test('only lifting the right thumb emits a single reload timing gesture', (conte
     assert.equal(input.sample().releaseAim, false)
   }
 })
+
+test('closing a travel story cannot arm the world through its cover, or vice versa', (context) => {
+  const { input, surface, touch, controls } = glass()
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }))
+  const pad = { buttons, axes: [0, 0, 0, 0], connected: true, index: 0 }
+  pads = [pad]
+  context.after(() => { pads = []; input.dispose() })
+  touch('pointerdown', 1, 770, 300)
+  touch('pointermove', 1, 770, 260)
+  assert.ok(input.sample().attack)
+  input.setCovered(true)
+  input.setEnabled(false)
+  input.setEnabled(true)
+  assert.equal(controls.hidden, true)
+  fire(windowEvents, 'keydown', { code: 'KeyE' })
+  fire(surface, 'pointerdown', { pointerType: 'mouse', button: 0 })
+  buttons[0].pressed = buttons[6].pressed = buttons[11].pressed = true
+  pad.axes[2] = 1
+  assert.ok(!input.sample().attack && !input.sample().interact)
+
+  input.setCovered(false)
+  fire(windowEvents, 'keydown', { code: 'KeyE', repeat: true })
+  touch('pointerup', 1, 770, 260)
+  const opened = input.sample()
+  assert.ok(!opened.attack && !opened.interact && !opened.reload && !opened.rite)
+  buttons[0].pressed = buttons[6].pressed = buttons[11].pressed = false
+  pad.axes[2] = 0
+  input.sample()
+  buttons[6].pressed = true
+  assert.ok(input.sample().attack)
+
+  input.setEnabled(false)
+  input.setCovered(true)
+  input.setCovered(false)
+  assert.equal(controls.hidden, true)
+  fire(windowEvents, 'keydown', { code: 'KeyE' })
+  assert.ok(!input.sample().interact)
+  input.setEnabled(true)
+  fire(windowEvents, 'keyup', { code: 'KeyE' })
+  fire(windowEvents, 'keydown', { code: 'KeyE' })
+  assert.ok(input.sample().interact)
+})

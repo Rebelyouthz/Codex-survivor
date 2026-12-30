@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Crossing, LATE, OPENS, RESERVE, VEIL } from '../src/crossing.ts'
+import { Arrival, Crossing, LATE, OPENS, RESERVE, VEIL } from '../src/crossing.ts'
 
 const STAIRS = 4.8,
   dt = 1 / 60
@@ -88,4 +88,32 @@ test('a place that never comes is announced, and then given up on', () => {
   // Whoever is in charge now draws what there is, and the cover opens on it.
   walk(way, 0)
   assert.equal(way.left, 0)
+})
+
+test('a late first picture and a replacement arrival each own their entire reveal', () => {
+  const events: boolean[] = []
+  const arrival = new Arrival(on => events.push(on))
+  arrival.hold()
+  arrival.step(30000)
+  assert.ok(arrival.covered)
+  arrival.reveal(30000, false)
+  arrival.step(30419)
+  assert.ok(arrival.covered)
+  arrival.hold()
+  arrival.step(30420)
+  assert.ok(arrival.covered)
+  arrival.reveal(30500, false)
+  arrival.step(30919)
+  assert.ok(arrival.covered)
+  arrival.step(30920)
+  assert.equal(arrival.covered, false)
+  arrival.step(40000)
+  assert.deepEqual(events, [true, true, false])
+  arrival.hold()
+  arrival.reveal(50000, true)
+  assert.equal(arrival.covered, false)
+  arrival.hold()
+  arrival.end()
+  arrival.reveal(60000, false)
+  assert.equal(arrival.covered, false)
 })

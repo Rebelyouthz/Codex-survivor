@@ -419,8 +419,10 @@
 }
 /* The first radio message can play while the GPU prepares the shoreline.
    Keep the actual words and Continue button above the sector cover. */
-#crossing.opening:not(.open, [hidden]) ~ #modal:has(.story-box) {
+#crossing.opening:not([hidden]) ~ #modal {
   z-index: 21;
+}
+#crossing.opening:not(.open, [hidden]) ~ #modal:has(.story-box) {
   background: radial-gradient(ellipse at center, #193134, #060f15 75%);
   backdrop-filter: none;
 }

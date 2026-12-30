@@ -139,6 +139,8 @@ export class GameInput {
   private readonly surface: HTMLElement
   private readonly aimAt: (clientX: number, clientY: number) => Vector
   private enabled = false
+  private requested = false
+  private covered = false
   private hasTouch = false
   private mouse: Vector | null = null
   private mouseButtons = 0
@@ -182,7 +184,20 @@ export class GameInput {
     this.setEnabled(false)
   }
 
+  // A radio story may open and close while the new scene is still loading.
+  // Its controls and the arrival cover must release the field independently.
   setEnabled(enabled: boolean): void {
+    this.requested = enabled
+    this.syncEnabled()
+  }
+
+  setCovered(covered: boolean): void {
+    this.covered = covered
+    this.syncEnabled()
+  }
+
+  private syncEnabled(): void {
+    const enabled = this.requested && !this.covered
     if (this.enabled !== enabled) {
       this.clear()
       this.enabled = enabled
@@ -386,7 +401,8 @@ export class GameInput {
     }
     if (heldKeys.has(event.code)) {
       event.preventDefault()
-      this.keys.add(event.code)
+      // A held key that began behind a cover is not a new press.
+      if (!event.repeat) this.keys.add(event.code)
     }
   }
 

@@ -73,7 +73,7 @@ import { lockStart } from './chamber.ts'
 import { type CardChoice } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
-import { Crossing, RESERVE } from './crossing.ts'
+import { Arrival, Crossing, RESERVE } from './crossing.ts'
 import {
   Backdrop,
   buildShaders,
@@ -185,7 +185,7 @@ import { playRecall, recallLine, recallMarkup, type RecallReport } from './recal
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
 import { burst, revealRewards, rewardTint, shareOut, lootIcon, type Reward } from './rewards'
-import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
+import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince, victoryScene } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
 import { turf } from './turf.ts'
 
@@ -463,14 +463,12 @@ function coverPlace(kicker: string, place: string) {
   cover.innerHTML = `<div><small>${kicker}</small><h2>${place}</h2><p class="crossing-wait" hidden></p></div>`
   cover.className = 'opening'
   cover.hidden = false
+  arrival.hold()
 }
 function uncoverPlace() {
-  const cover = element('crossing')
-  if (!cover.classList.contains('opening')) return
-  cover.classList.add('open')
-  setTimeout(() => {
-    if (cover.classList.contains('open')) cover.hidden = true
-  }, 420)
+  if (!arrival.covered) return
+  element('crossing').classList.add('open')
+  arrival.reveal(performance.now(), calmMotion.matches)
 }
 actors.hunter.warm = (body) => {
   const maps = new Set<THREE.Texture>()
@@ -853,6 +851,12 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
   const position = screen === 'intro' ? introPosition : sim?.player
   return { x: aimTarget.x - (position?.x ?? 0), y: aimTarget.z - (position?.y ?? 0) }
 })
+const arrival = new Arrival(covered => {
+  // Story, rewards and the loading error's Retry remain above the surface.
+  hud.inert = camp.inert = covered
+  controller.setCovered(covered)
+  if (!covered) element('crossing').hidden = true
+})
 const campCall = new CampCall()
 const featDock = new FeatDock(element('feat-dock'), (slot) => controller.button(slot))
 const reloadButton = element<HTMLButtonElement>('reload-weapon')
@@ -884,6 +888,7 @@ function showScreen(next: Screen): void {
   trackEcho = false
   element('echo-track').hidden = true
   way.end()
+  arrival.end()
   leaveShaft()
   hiddenUntilReady = false
   element('crossing').className = ''
@@ -3515,8 +3520,9 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       }
     })
   }
-  if (journey && finalOutcome === 'victory')
-    playScene(campaignScene(previousState.campaign, chapterKey(stage, 'won')), () => {
+  const resolution = journey && finalOutcome === 'victory' && victoryScene(previousState.campaign, stage)
+  if (resolution)
+    playScene(resolution, () => {
       if (stage === 3 && !previousState.campaign.voyage && previousState.campaign.hero === 'liv') showEnding(showLoot)
       else showLoot()
     })
@@ -4410,12 +4416,20 @@ document.addEventListener(
 document.addEventListener('click', async (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
   if (!target || target.disabled || claiming || (way.left && !modalKind)) return
+  if (arrival.covered && !modal.contains(target) && !target.closest('dialog[open]')) return
   const arm = target.dataset.drill
-  if (arm && isManual(arm) && panelOpen && !studio && panel.contains(target)) {
+  if (arm && isManual(arm)) {
+    const owner = moves
+    // Importing can outlive a visit. Never borrow the renderer while the
+    // first picture still needs it or after the player left this panel.
+    const available = () => owner === moves && screen === 'camp' && settling === 'no' && !arrival.covered &&
+      panelOpen && !camp.hidden && panel.contains(target) && !studio && !modalKind && !claiming &&
+      !halted && !contextLost && !document.hidden && !document.querySelector('dialog[open]')
+    if (!available()) return
     target.disabled = true
     try {
       const { MasteryStudio } = await import('./masteryStudio.ts')
-      if (!panelOpen || studio || modalKind || !panel.contains(target) || document.querySelector('dialog[open]')) return
+      if (!available()) return
       const { hero, disciplines } = progression.state
       studio = new MasteryStudio(target, arm, disciplines, target.dataset.pair === 'true',
         hero.level >= 3 || hero.skills.includes('finisher'), actors, audio, leaveStudio)
@@ -4613,7 +4627,7 @@ document.addEventListener('click', async (event) => {
         if (book && saved.length) return showStudies(book as JournalPage)
         if (sketch !== undefined) pendingYard = sketch === 'latest' ? extra : saved[Number(sketch)]
         else pendingYard = target.dataset.basic === 'true' ? basicGuard : (practiceMove ?? basicGuard)
-        if (settling !== 'no' && (book || modalKind === 'recall')) target.textContent = 'Preparing…'
+        if ((arrival.covered || settling !== 'no') && (book || modalKind === 'recall')) target.textContent = 'Preparing…'
       }
       break
     case 'recall-sera':
@@ -4847,6 +4861,7 @@ document.addEventListener('click', async (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]')) return
+  if ((arrival.covered && !modalKind) || (event.code === 'Escape' && event.repeat)) return
   if (yard) return yard.key(event)
   if (claiming || modalKind === 'ending' || (way.left && !modalKind)) return
   if (modalKind === 'cards') {
@@ -5979,7 +5994,7 @@ function keepBackground(now: number) {
 }
 
 bindGame(storageTrouble, (index) => {
-  if (halted || claiming || modalKind || panelOpen || way.left || screen === 'menu') return
+  if (halted || claiming || modalKind || panelOpen || way.left || arrival.covered || screen === 'menu') return
   if (index === 9) {
     showPause()
     return
@@ -6013,6 +6028,7 @@ function follow(delta: number, rate: number) {
 function frame(now: number): void {
   requestAnimationFrame(frame)
   padMenus.update(now)
+  arrival.step(now)
   const frameTime = now - previous
   const delta = pace.step(frameTime)
   // The fight is always itself between two pictures, whatever way the last one ended.
@@ -6037,7 +6053,7 @@ function frame(now: number): void {
     gauge.rest()
     return
   }
-  if (pendingYard && settling === 'no' && modalKind && sim?.perimeter) {
+  if (pendingYard && settling === 'no' && !arrival.covered && modalKind && sim?.perimeter) {
     yard = new PracticeYard(
       modalContent, actors, pendingYard, (attempt) => audio.play(attempt.events), leaveYard,
       progression.state.hero.skills.includes('mirror'),
@@ -6060,7 +6076,7 @@ function frame(now: number): void {
     gauge.rest()
     return
   }
-  const activeWorld = !modalKind && !claiming && !way.left && !panelOpen && settling === 'no'
+  const activeWorld = !modalKind && !claiming && !way.left && !panelOpen && settling === 'no' && !arrival.covered
   if (phone) {
     if (!activeWorld) phone.suspend()
     else if (phone.sample(frameTime)) applyGraphics()
@@ -6083,7 +6099,7 @@ function frame(now: number): void {
     impactFreeze = Math.max(0, impactFreeze - delta)
     if (way.left && !modalKind) advancePassage(active, delta)
     // Nothing moves before its place can be seen.
-    else if (!modalKind && !panelOpen && !claiming && settling !== 'no') campaignBeats(active)
+    else if (!modalKind && !panelOpen && !claiming && (settling !== 'no' || arrival.covered)) campaignBeats(active)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
       accumulator += delta * (active.guardian?.cinematic || active.finale || active.burrow.grip.active ? 1 : active.timeScale)

@@ -68,3 +68,31 @@ export class Crossing {
     return this.holding && this.held > RESERVE
   }
 }
+
+/** A named arrival has no stairs. Keep the world asleep until its first
+ * picture and the short reveal. A replacement cancels the old deadline. */
+export class Arrival {
+  private opensAt = 0
+  private readonly block: (on: boolean) => void
+  constructor(block: (on: boolean) => void) {
+    this.block = block
+  }
+  get covered() { return this.opensAt !== 0 }
+  hold() {
+    this.opensAt = Infinity
+    this.block(true)
+  }
+  reveal(now: number, instant: boolean) {
+    if (this.opensAt !== Infinity) return
+    if (instant) this.end()
+    else this.opensAt = now + OPENS * 1000
+  }
+  step(now: number) {
+    if (this.covered && now >= this.opensAt) this.end()
+  }
+  end() {
+    if (!this.covered) return
+    this.opensAt = 0
+    this.block(false)
+  }
+}

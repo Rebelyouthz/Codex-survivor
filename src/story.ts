@@ -2,7 +2,8 @@ import { afterStories } from './afterStory.ts'
 import { crewLessons, crewNames } from './crewLessons.ts'
 import { dishes, madePlate } from './breakfast.ts'
 import { cabinPatterns } from './cabinPatterns.ts'
-import { keepsakes, rescued } from './voyage.ts'
+import { keepsakes, rescued, voyageIndex } from './voyage.ts'
+import { campaignScene, type Campaign } from './campaign.ts'
 import { schoolIds, schoolPoints, thresholds } from './discipline.ts'
 import { fusionNames } from './pathAtlas.ts'
 import { etchEffect } from './etching.ts'
@@ -447,6 +448,12 @@ for (const [i, l] of letters.entries()) {
 }
 export function chapterKey(stage: number, beat: 'entry' | 'veil' | 'vault' | 'boss' | 'shard' | 'won') {
   return 'a' + stage + '-' + beat
+}
+/** Called with the log from before settlement. Original chapter victories
+ * still lead to their endings. Each rescue stays replayable in the archive. */
+export function victoryScene(before: Campaign, stage: number) {
+  if (before.voyage && voyageIndex(before, stage) !== rescued(before)) return
+  return campaignScene(before, chapterKey(stage, 'won'))
 }
 export function endingOptions(memories: readonly string[]) {
   const endings = [

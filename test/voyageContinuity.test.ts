@@ -6,6 +6,7 @@ import { readyGoals, trackedProgress } from '../src/medallions.ts'
 import { journalText } from '../src/fieldJournal.ts'
 import { chapterCount } from '../src/campaign.ts'
 import { rescued } from '../src/voyage.ts'
+import { victoryScene } from '../src/story.ts'
 
 function returnTrip(index: number, id = 'nine-' + index, victory = true, kills = 184): RunResult {
   const stage = index % 4 + 1
@@ -121,4 +122,27 @@ test('an earlier interrupted final recording can be recovered, but no unfinished
   assert.equal(value(early, 'door'), 0)
   assert.equal(value(early, 'arrows'), 0)
   assert.ok(!early.state.memories.includes('soundings-a1-won'))
+})
+
+test('each passenger comes home in person once while the original stories and rescue recordings stay replayable', () => {
+  const p = new Progression(home)
+  for (let i = 0; i < 8; ++i) {
+    if (i === 0 || i === 4) assert.ok(p.chooseVoyage(i ? 'eclipse' : 'soundings', 'sera'))
+    const stage = i % 4 + 1
+    const key = (i < 4 ? 'soundings' : 'eclipse') + '-a' + stage + '-won'
+    assert.ok(p.finishRun(returnTrip(i, 'loss-' + i, false)))
+    assert.equal(victoryScene(p.state.campaign, stage), key)
+    assert.ok(p.finishRun(returnTrip(i)))
+    assert.equal(victoryScene(p.state.campaign, stage), undefined)
+    assert.ok(p.finishRun(returnTrip(i, 'repeat-' + i)))
+    assert.equal(p.state.memories.filter(k => k === key).length, 1)
+  }
+  const saved = new Progression(p.state)
+  assert.ok(saved.chooseVoyage('eclipse', 'inez'))
+  assert.equal(victoryScene(saved.state.campaign, 4), undefined)
+  assert.match(journalText('Storyline', saved), /data-memory="eclipse-a4-won"/)
+  assert.ok(saved.chooseCampaign('liv', false))
+  assert.equal(victoryScene(saved.state.campaign, 3), 'a3-won')
+  assert.ok(saved.chooseCampaign('inez', true))
+  assert.equal(victoryScene(saved.state.campaign, 1), 'inez-a1-won')
 })
