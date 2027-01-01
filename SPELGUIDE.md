@@ -30,6 +30,14 @@ Complete the first signal. Follow the road towards the first gate. The blue numb
 
 Win the chapter and open the reply in the Nest for two essence and a new stitch in Liv’s coat. Each place pays once. A failed trip leaves the letter tied for another try. Read all three replies in any order for the family’s last exchange.
 
+### High Water
+
+Read all three replies, then visit **Camp → Nest → High Water**. Your expedition pet leads the rescue. A pet at home can stand in, or Sera takes the lead. Everyone keeps their normal assignment.
+
+Start at the upper bank. Tap a glowing neighbour to step. Use the side arrows to have Kindle blow a raft left or right, carrying everyone on it. Split rafts share a rope. At the mill, the two blue rows move in opposite directions. Collect every fox cub and reach the gold pier at the bottom. Keyboard players can step with the arrow keys, press **Z** to undo and steer rows 1–4 with the number keys. Hold Shift to blow right.
+
+Each crossing keeps your shortest route. Replay to meet par in 8, 10 and 14 moves. There is no timer or entry fee. Complete all three to unlock **Brook patrol**. Switch it on, close the menu and watch Kindle follow the stream from the falls to the mill. Rest her in the same menu. Reduced motion keeps her at the nest. Her saddle and expedition flight stay available either way.
+
 ## Rescue Nine
 
 Finish **The Fourth Knock** as Liv. Choose **The Lost Hours** in the story selector on the title screen or at Expedition. You can play as Liv, Sera or Inez. The three travellers share the rescue log and the things they bring home. Their original Story and Hard chapter records remain independent.

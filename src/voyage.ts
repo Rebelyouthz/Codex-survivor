@@ -1,3 +1,4 @@
+import { restoreWater, type WaterLog } from './nestFlood.ts'
 import { restoreLetters, type Letters } from './aeriePost.ts'
 import { SOCOTRA, eyries, flightLog, isAerie, watchLimit } from './aerie.ts'
 import { doorsAt, isStation, stationFor, stationPrefix, stations, type Station } from './farStations.ts'
@@ -35,6 +36,7 @@ export type ShipsLog = {
   mounted?: boolean
   firewatch?: number
   letters?: Letters
+  water?: WaterLog
   stations?: Partial<Record<Station, RecordPage>>
   carrying?: number
   lessons?: CrewBook
@@ -127,6 +129,7 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
     const nights = read((raw as ShipsLog).firewatch, watchLimit(care))
     if (nights) log.firewatch = nights
     restoreLetters(log, (raw as ShipsLog).letters)
+    restoreWater(log, (raw as ShipsLog).water)
     if (care === eyries.length && (raw as ShipsLog).mounted === true) log.mounted = true
   }
   return log.pages.length || log.aerie?.length ? log : undefined

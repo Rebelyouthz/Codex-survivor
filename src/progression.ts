@@ -1,5 +1,6 @@
 import { eyries, isAerie, flightLog, nestLevel, nestWatches, readyToFly, watchPrizes, type AerieIndex } from './aerie.ts'
 import type { NestWatch } from './nestWatch.ts'
+import { boarding, canPatrol, crossed } from './nestFlood.ts'
 import { hasPost, letterPrize, tieLetter, WindLetter } from './aeriePost.ts'
 import { canSing, type CallForm } from './nightCalls.ts'
 import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
@@ -1780,6 +1781,27 @@ export class Progression {
       if (!hasPost(c) || !isAerie(site) || c.log?.letters?.[site] !== 'sealed') return false
       c.log.letters[site] = 'read'
       addStock(state, { essence: letterPrize })
+      return true
+    })
+  }
+  /** Keep only the best verified route. A late save cannot displace a
+   * shorter result or award another rescue. Patrol is a separate choice. */
+  ferryHome(index:number, path:string) {
+    return this.#change(({campaign}) => {
+      if (!boarding(campaign,index) || !crossed(index,path)) return false
+      const water = campaign.log!.water ??= {routes:[]}
+      const best = water.routes[index]
+      if (best && best.length <= path.length) return false
+      water.routes[index] = path
+      return true
+    })
+  }
+  brookPatrol(enabled:boolean) {
+    return this.#change(({campaign}) => {
+      const water = campaign.log?.water
+      if (!water || typeof enabled !== 'boolean' || !canPatrol(campaign) || !!water.patrol === enabled) return false
+      if (enabled) water.patrol = true
+      else delete water.patrol
       return true
     })
   }

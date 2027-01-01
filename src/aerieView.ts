@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { SOCOTRA, DANAKIL, TIANMEN, SKY_TICKS } from './aerie.ts'
+import { nestX, nestZ, overBrook, wingSeconds } from './aeriePatrol.ts'
 import { AerieHoops } from './aerieHoops.ts'
 import type { Letters } from './aeriePost.ts'
 import { contactShadow } from './contactShadow.ts'
@@ -10,7 +11,7 @@ import type { LivRig } from './livRig.ts'
 import type { GameSound } from './sound.ts'
 
 const smooth = T.MathUtils.smoothstep
-const nestX = -2.22, nestZ = 1.18
+
 // One surface with advected turbulence in its own coordinates. No light,
 // particles or second bloom pass. The 4 KiB field is shared by all breaths.
 function emberField() {
@@ -83,6 +84,7 @@ function kindleFire() {
   return cone
 }
 export class AerieView {
+  private lap = 0
   private hoops?: AerieHoops
   private hem = 0
   private coat?: number[]
@@ -146,7 +148,7 @@ export class AerieView {
   }
 
   update(s:CombatSim | undefined, camera:T.PerspectiveCamera, dt:number,
-      open:boolean, nest:number, care:number, calm:boolean, sound:GameSound, letters?:Letters){
+      open:boolean, nest:number, care:number, calm:boolean, sound:GameSound, letters?:Letters, patrol=false){
     const changed = s !== this.previous
     const inCamp = !!s?.inCamp && nest > 0
     const age = s?.flightAge ?? -1
@@ -154,6 +156,7 @@ export class AerieView {
     const landmark = !!s && !!chapter && (chapter===SOCOTRA || chapter===DANAKIL || chapter===TIANMEN)
       && s.phase === 3 && !s.bossSpawned && !s.finale && s.status !== 'dead'
     this.previous = s
+    if (!inCamp || changed || !patrol || open || calm) this.lap=0
     if (changed) {
       this.lastFlight=-1
       this.wake=-10
@@ -211,6 +214,31 @@ export class AerieView {
       crackEgg(shell,cracked)
     }
     if(dragon.visible) {
+      if (inCamp && c===3 && patrol && !calm && !open && !waking) {
+        const before=this.lap
+        this.lap=(this.lap+Math.min(.06,dt))%33
+        const elapsed=this.lap-1.8
+        if (elapsed>=0 && elapsed<wingSeconds) {
+          if (before<1.8) sound.sky('wing')
+          const u=elapsed/wingSeconds
+          const t=u*u*(3-2*u)
+          overBrook(dragon.position,t)
+          const look=overBrook(this.target,t+.018)
+          const behind=overBrook(this.seat,t-.018)
+          const heading=Math.atan2(look.x-behind.x,look.z-behind.z)
+          const bank=Math.atan2(look.x-dragon.position.x,look.z-dragon.position.z)-heading
+          const blend=smooth(u,0,.12)*(1-smooth(u,.87,1))
+          const turn=heading-.97
+          dragon.rotation.set(0,.97+Math.atan2(Math.sin(turn),Math.cos(turn))*blend,
+            -.36*blend*Math.sin(bank*2),'YXZ')
+          dragon.scale.setScalar(.66-.11*blend)
+          body.pose(this.clock,1,'fly')
+          this.shade.position.set(dragon.position.x,.023+.11*blend,dragon.position.z)
+          this.shade.scale.set(1.8-.64*blend,1,1.18-.48*blend)
+          return
+        }
+        if (before<1.8+wingSeconds && elapsed>=wingSeconds) sound.sky('alight')
+      }
       const rest = !open && inCamp && Math.hypot(s.player.x-x,s.player.y-z)>4.4
       dragon.position.set(x,.04,z)
       dragon.rotation.set(0,.97,0)

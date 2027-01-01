@@ -170,6 +170,7 @@ import { audio, settings, session, paintMission, title, pickChapter, pickOptiona
 import { crossingReturn, missionRecord } from './missionRecord.ts'
 import { campaignScene, chapterLimit, heroNames } from './campaign.ts'
 import { bondActions, bondMessages, isAerie, nestLevel, nestWatches, readyToFly, SOCOTRA } from './aerie.ts'
+import { canPatrol, floodOpen } from './nestFlood.ts'
 import { hasPost, newLetter, packedLetter } from './aeriePost.ts'
 import './aerie.css'
 import {
@@ -1848,7 +1849,7 @@ function nestButton() {
   const c = progression.state.campaign
   if (c.cleared.liv !== 4) return ''
   const count = nestLevel(c), care = c.log?.care ?? 0
-  const next = hasPost(c) ? (newLetter(c) ? 'Sera’s reply' : 'Sera’s letters') : pendingWatch(c)
+  const next = floodOpen(c) ? (canPatrol(c) ? 'Brook patrol' : 'High Water') : hasPost(c) ? (newLetter(c) ? 'Sera’s reply' : 'Sera’s letters') : pendingWatch(c)
   const label = count === 0 ? 'A Borrowed Sky' :
     'Nest · ' + (care < count ? bondActions[care] : next ?? care + '/3')
   return '<button class="sky-link" data-action="' + (count ? 'sky-nest' : 'sky-route') + '">' +
@@ -1897,11 +1898,14 @@ function showNest() {
   const defend = nights ? '<button data-action="sky-watch">Defend camp · ' +
     (hasPost(c) ? 'Replay The Ninth Light' : pendingWatch(c) ?? 'Replay') + '</button>' : ''
   const post = hasPost(c) ? '<button data-action="sky-post">' + (newLetter(c) ? 'Open Sera’s reply' : 'Sera’s letters') + '</button>' : ''
+  const flood = floodOpen(c) ? '<button data-action="sky-water">' +
+    (canPatrol(c) ? 'Brook patrol · ' + (c.log?.water?.patrol ? 'On' : 'Off') + ' · Replay' :
+      'High Water · ' + (c.log?.water?.routes.length ?? 0) + '/3 crossings') + '</button>' : ''
   const badge = care < 2 ? lootIcon('sky-' + count) :
     '<span class="nest-portrait">' + portraitMarkup('kindle') + '</span>'
   showModal('sky-nest','<div class="nest-head">' + badge +
     '<div><small>A BORROWED SKY · BOND ' + care + ' / 3</small><h2 id="modal-heading">' + name + '</h2></div></div>' +
-    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button>' + post + defend + '</div>')
+    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button>' + flood + post + defend + '</div>')
   if (care < 1) narrator.once(firstGuide.egg)
   else if (care >= 3) narrator.once(firstGuide.flight)
   if (!kindle) void prepareNest().then(() => {
@@ -4970,6 +4974,20 @@ document.addEventListener('click', async (event) => {
     case 'sky-nest':
       showNest()
       break
+    case 'sky-water': {
+      if (!sim?.inCamp || modalKind !== 'sky-nest' || !floodOpen(progression.state.campaign)) break
+      try {
+        const { highWater } = await import('./nestFloodView.ts')
+        if (target.isConnected && modalKind === 'sky-nest' && floodOpen(progression.state.campaign)) {
+          showModal('sky-water','')
+          highWater(modalContent, progression, audio)
+        }
+      } catch {
+        if (modalContent.dataset.view === 'sky-water') showNest()
+        toast('Could not reach the brook. Try again.')
+      }
+      break
+    }
     case 'sky-post': {
       if (!sim?.inCamp || modalKind !== 'sky-nest' || !hasPost(progression.state.campaign)) break
       try {
@@ -6859,7 +6877,8 @@ function frame(now: number): void {
     const active = !way.left && !panelOpen && (screen === 'camp' || screen === 'run') ? sim : undefined
     const c = progression.state.campaign
     kindle.update(active, camera, delta, modalKind === 'sky-nest',
-      active?.inCamp ? nestLevel(c) : 0, c.log?.care ?? 0, calmMotion.matches, audio, c.log?.letters)
+      active?.inCamp ? nestLevel(c) : 0, c.log?.care ?? 0, calmMotion.matches, audio, c.log?.letters,
+      !!c.log?.water?.patrol && !modalKind)
   }
   camera.updateMatrixWorld()
   if (awards.queue.busy) {
