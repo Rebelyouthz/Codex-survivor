@@ -10,7 +10,7 @@ import { fieldArmNames } from './fieldArms.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { mountedWeapon } from './discipline.ts'
-import { HAND_HEAL, LANDMARK_HEAL, REPLY_SECONDS, REPLY_SHARE, WARD_HITS, WARD_SECONDS } from './hearthWard.ts'
+import { DUEL_STOCK, HAND_HEAL, LANDMARK_HEAL, REPLY_SECONDS, REPLY_SHARE, WARD_HITS, WARD_REDUCTION, WARD_SECONDS } from './hearthWard.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { CampResidents } from './campResidents.ts'
@@ -1676,7 +1676,8 @@ let relayShown = false
 
 const hitBackHint = 'At half HP or less, hit back with a manual weapon within ' + REPLY_SECONDS +
   's to regain ' + REPLY_SHARE * 100 + '% of the last wound.'
-const wardSummary = '+' + HAND_HEAL + ' HP per level pick, +' + LANDMARK_HEAL + ' at stairs and boss entrances.'
+const wardSummary = WARD_REDUCTION * 100 + '% less incoming damage. +' + HAND_HEAL +
+  ' HP per pick, +' + LANDMARK_HEAL + ' at stairs and bosses. Duels top one reserve up to ' + DUEL_STOCK * 100 + '%.'
 const wardHint = 'Up to ' + WARD_HITS + ' follow-up hits within ' + WARD_SECONDS +
   's of the last hit deal 75% less damage (50% in duels).'
 
@@ -2961,7 +2962,11 @@ function updateHud(): void {
   if (ammoPanel.dataset.element !== affinity) ammoPanel.dataset.element = affinity
   const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)
   ammoPanel.toggleAttribute('data-low', lowAmmo)
-  const fill = player.reloadTimer > 0 ? sim.reloadProgress : player.magazine / (player.maxMagazine || 1)
+  // The sword reuses the magazine's footprint and fill, so the current
+  // cut and recovery never obscure the target or create another HUD row.
+  const blade = sim.currentWeapon === 'katana'
+  if (ammoPanel.hasAttribute('data-blade') !== blade) ammoPanel.toggleAttribute('data-blade', blade)
+  const fill = blade ? sim.readiness : player.reloadTimer > 0 ? sim.reloadProgress : player.magazine / (player.maxMagazine || 1)
   const filled = fill.toFixed(3)
   if (ammoPanel.dataset.filled !== filled) {
     ammoPanel.dataset.filled = filled
@@ -2970,8 +2975,8 @@ function updateHud(): void {
   changeText('weapon-label', sim.dualSMG ? 'DUAL SMG' : weaponNames[sim.currentWeapon].toUpperCase())
   changeText(
     'ammo',
-    sim.currentWeapon === 'katana'
-      ? '∞'
+    blade
+      ? sim.bladeIndex ? sim.bladeIndex + ' / ' + sim.swordLength : '∞'
       : sim.currentWeapon === 'glassgun'
         ? sim.glassHeat + '° · ' + player.magazine + '/' + player.reserve
         : sim.spearCharge
@@ -2993,8 +2998,8 @@ function updateHud(): void {
                 : 'LOCK ') +
           Math.floor(sim.reloadProgress * 100) +
           '%'
-        : sim.currentWeapon === 'katana'
-          ? 'MELEE'
+        : blade
+          ? sim.bladeLabel
           : lowAmmo
             ? 'RELOAD'
             : affinity !== 'physical' && (sim.ammo === 'standard' || sim.ammo === 'physical' || sim.intrinsicElement)
@@ -3219,7 +3224,7 @@ function updateHud(): void {
         ? 'Walk through the arch'
         : 'Next · ' + paths[sim.stage - 1].rooms[a.room + 1]
       : a.archive
-        ? 'Wax seals · ' + a.intact + ' / 3'
+        ? (sim.chalkWard ? 'Seal ward · ' : 'Wax seals · ') + a.intact + ' / 3'
         : a.name + ' · ' + left + ' left'
     guide = a.clear
       ? !a.armed
@@ -3228,7 +3233,7 @@ function updateHud(): void {
       : a.archive
         ? a.intact < 3
           ? 'Stand on red between waves to mend'
-          : 'Lure charges away from the seals'
+          : sim.chalkWard ? 'Guard the seals to soften hits' : 'Lure charges away from the seals'
         : paths[sim.stage - 1].danger[a.room] + ' · ' + a.room + ' fragments secured'
     if (a.glass && !a.clear) {
       goal = 'Mirrors · ' + a.reflected + ' / 2'
@@ -6122,6 +6127,10 @@ function exploreIntro(delta: number, now: number) {
   changeText('clock', (introStep + 1) + ' / ' + introSteps.length)
   changeText('phase', step.zone)
   changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
+  if (introStep >= 2) {
+    changeText('ammo', chase && pursuit?.bladeIndex ? pursuit.bladeIndex + ' / ' + pursuit.swordLength : '∞')
+    changeText('weapon-detail', chase && pursuit ? pursuit.bladeLabel : '3 CUTS')
+  }
   controller.updateHud({
     near,
     weapon: chase ? 'katana' : 'none',
@@ -6171,8 +6180,8 @@ function exploreIntro(delta: number, now: number) {
                 'Level 1 · ' +
                 Math.round(spec.damage * GEAR.base) +
                 ' damage · ' +
-                spec.cadence +
-                ' s per swing · 2.08 m reach · 3-hit chain',
+                spec.cadence.toFixed(2) +
+                ' s average per swing · 2.08 m reach · 3-hit chain',
             },
           ],
           inspect,

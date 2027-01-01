@@ -158,8 +158,11 @@ test('the campaign map is a few minutes of fighting, not a sprint between marker
   const { pilotStep } = await import('../scripts/pilot.ts')
   const lengths: number[] = []
   for (let seed = 101; seed < 105; seed++) {
-    const s = new CombatSim({ seed, route: true, expedition: true, maxHealth: 400 })
-    const step = pilotStep(s, seed, 'expert')
+    // A long-run clock needs the sidearm available on the first prepared trip.
+    // The starter blade alone can now run out of damage before the second sector.
+    const starter = 'pistol'
+    const s = new CombatSim({ seed, route: true, expedition: true, maxHealth: 400, starter, unlockedManuals: [starter] })
+    const step = pilotStep(s, seed, 'expert', { starter })
     let second = 0
     for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(s.status); i++) {
       step(i)

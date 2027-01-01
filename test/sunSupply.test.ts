@@ -1,3 +1,4 @@
+import { SunBlade } from '../src/sunBlade.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SunRack, finishFraction, finishInput, sunHealth, sunWaves, sunHall } from '../src/sunCombat.ts'
@@ -22,8 +23,10 @@ function align(walk: SunWalk, index: number) {
 function route(gear: CombatOptions, cache: boolean) {
   const rack = new SunRack(gear)
   const blade = gear.starter === 'katana'
-  let attempts = 0, spent = 0, cuts = 0
+  let attempts = 0, spent = 0
+  const sword = new SunBlade(gear)
   function fight(room: number) {
+    sword.reset()
     for (const role of room === 1 ? sunHall(cache ? 2 : 1) : sunWaves[room]) {
       let hp: number = sunHealth[role]
       const threshold = role === 'king' ? hp * finishFraction : 0
@@ -32,7 +35,7 @@ function route(gear: CombatOptions, cache: boolean) {
         if (rack.reload) rack.step(rack.reload)
         if (blade) {
           assert.ok(rack.useBlade(true, false))
-          hp -= rack.active.damage(false, ++cuts % 3 === 0, 2)
+          if (sword.advance(1 / 60, true)) hp -= rack.active.damage(false, sword.step, 2)
           continue
         }
         assert.equal(rack.useBlade(false, true), false, 'ran dry before ' + role)

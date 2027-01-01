@@ -1,4 +1,5 @@
 import type { CombatEvent, WeaponId } from './combat.ts'
+import { plainCutStep } from './impactMotion.ts'
 
 // All parameters are shared by the live flinch and the captured death pose.
 // Velocity and lift are world units per second, rotation is in radians.
@@ -119,6 +120,14 @@ const reflected = response(.71, .26, 2.92, .37, .82, 5.2)
 const conductive = response(.41, .18, .4, .11, .26, 6.4)
 const embers = response(.21, .22, .43, .18, .12, 6)
 const collapse = response(0, .35, 0, 0, 0, 6)
+// A backhand checks the shoulder. A cut through the legs takes the feet
+// sideways. A committed chop folds the spine down, without launching a body.
+const cuts: Partial<Record<number, typeof manual.katana>> = {
+  2: response(1.19, .29, 3.8, .68, 1.53, 5.3),
+  4: response(1.48, .39, 3.45, .35, .91, 5.5),
+  6: response(1.25, .39, 3.64, .21, 2.03, 4.2),
+  7: response(1.64, .44, 3.25, .12, 1.04, 5.9),
+}
 export function reaction(e: CombatEvent) {
   if (e.lingering) return collapse
   if (e.source === 'rockfall') return fallingStone
@@ -130,6 +139,7 @@ export function reaction(e: CombatEvent) {
   if (e.source === 'pool' || e.source === 'embers') return embers
   if (e.source === 'nails') return manual.nailer
   if (e.source === 'pet') return e.element === 'electric' ? manual.storm : e.element === 'ice' ? manual.shard : bite
+  if (e.bladeStep) return cuts[plainCutStep(e)] ?? manual[e.weapon]
   return manual[e.weapon]
 }
 export function bladeContact(e: CombatEvent) {
@@ -176,9 +186,11 @@ export function impactBeat(events: readonly CombatEvent[]) {
  */
 export function bladeStop(e: CombatEvent, events: readonly CombatEvent[]) {
   const base = e.source === 'launch' ? 0.07 : e.source === 'air' ? 0.078 : e.type === 'kill' ? 0.06 : 0.044
+  const step = plainCutStep(e)
+  const accent = step === 7 ? .023 : step === 4 ? .012 : step === 2 ? -.009 : step === 6 ? -.004 : 0
   let fallen = 0
   for (const other of events) if (other.type === 'kill' && bladeContact(other)) fallen++
-  return Math.min(0.1, base + 0.008 * Math.max(0, Math.min(4, fallen) - 1))
+  return Math.min(0.1, base + accent + 0.008 * Math.max(0, Math.min(4, fallen) - 1))
 }
 export type Fall =
   | 'kneel'
@@ -215,6 +227,18 @@ function bladeFall(e: CombatEvent, seed: number): Fall {
   const hard = e.source === 'air' || e.source === 'launch'
   const part = roll < (hard ? 7 : 4)
   const kind = e.enemyKind
+  const step = plainCutStep(e)
+  if (step === 6 && e.zone === 'leg') {
+    if (kind === 'wing') return roll < 12 ? 'spiral' : 'flail'
+    if (kind === 'boss' || kind === 'brute') return roll < 12 ? 'kneel' : 'hinge'
+    if (kind === 'ram') return roll < 14 ? 'sweep' : 'topple'
+    return part ? 'sever' : roll < 11 ? 'sweep' : roll < 16 ? 'stumble' : 'kneel'
+  }
+  if (step === 7 && (e.zone === 'core' || e.zone === 'head')) {
+    if (kind === 'wing') return roll < 8 ? 'cleave' : 'slam'
+    if (kind === 'boss' || kind === 'brute') return roll < 11 ? 'hinge' : 'slam'
+    return roll < 9 ? 'cleave' : roll < 14 ? 'slam' : e.zone === 'head' ? 'snap' : 'kneel'
+  }
   if (!hard && e.zone === 'core' && e.bladeCut === 'stab') {
     if (kind === 'wing') return roll < 12 ? 'spiral' : 'slam'
     if (kind === 'ram' || kind === 'brute' || kind === 'boss') return roll < 10 ? 'hinge' : 'stumble'

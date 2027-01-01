@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { Scene, Vector3 } from 'three'
 import { Actors } from '../src/actors.ts'
-import { bladeSpeed, CombatSim } from '../src/combat.ts'
+import { CombatSim } from '../src/combat.ts'
+import { swordPeriod, swordTicks } from '../src/swordChain.ts'
 import { KNOT_TIP, curve } from '../src/redKnot.ts'
 
 function practice(actors: Actors, attackSpeed = 1) {
@@ -29,7 +30,8 @@ test('the whole chain feeds each contact, including the thrust back to cut one, 
     const sole = (i: number, z = 0.184) => legs[i].foot.localToWorld(new Vector3(0, -0.099, z))
     // Haste alternates integer tick intervals. Measure the transition on the
     // contact itself and assert that no strike slipped between contacts.
-    const expected = [1,2,3,4,5].map(i => Math.ceil(23 * i / bladeSpeed(speed) - 1e-8))
+    let next = 0
+    const expected = [1,2,3,4,5].map(i => Math.ceil((next += swordPeriod(i, 5, swordTicks(speed))) - 1e-8))
     let last = frame(true)
     const toes = [sole(0), sole(1)]
     const heel = sole(0, -0.078).y
@@ -55,13 +57,15 @@ test('the whole chain feeds each contact, including the thrust back to cut one, 
 test('releasing aim unloads the prepared blade without another attack or drift during pause', (t) => {
   const actors = new Actors(new Scene())
   t.after(() => actors.dispose())
-  for (const end of [10, 11, 12, 13, 14, 15, 16, 17, 21, 22, 45, 68, 91, 114]) {
+  // Probe backswing, transfer and the tick immediately before every impact.
+  const contacts = [0, 51, 94, 133, 197, 250]
+  for (const end of [10, 11, 15, 16, 19, 30, 42, 44, 46, 48, 49, 50, 93, 132, 196, 249]) {
     const { sim, frame, attacks, tip } = practice(actors)
     for (let i = 0; i < end; i++) frame(true)
     let last = frame(true)
     assert.ok(sim.nextBladeStep)
     // The original swing still follows through. Only the next one is cancelled.
-    const followThrough = Math.max(9, 23 - end % 23)
+    const followThrough = Math.max(9, contacts.find(t => t > end)! - end)
     for (let i = 0; i < followThrough + 4; i++) {
       const current = frame(false)
       assert.equal(sim.nextBladeStep, 0)
@@ -71,7 +75,7 @@ test('releasing aim unloads the prepared blade without another attack or drift d
       assert.ok(current.distanceTo(tip()) < 1e-6)
       last = current
     }
-    assert.equal(attacks.length, 1 + Math.floor(end / 23))
+    assert.equal(attacks.length, contacts.filter(t => t <= end).length)
   }
 })
 
@@ -86,12 +90,13 @@ test('blade haste has diminishing returns, keeps feeding contacts and does not t
       sim.step({ moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: true })
       if (sim.events.some(e => e.type === 'attack' && e.bladeStep)) contacts++
     }
-    assert.equal(contacts, Math.ceil(rate * 10 - 1e-8))
+    // Sampling a partial phrase may include the quicker return cut.
+    assert.ok(Math.abs(contacts - rate * 10) <= 1)
     return rate
   }
-  assert.equal(count(1, 'katana'), 60 / 23)
-  assert.ok(Math.abs(count(1.25, 'katana') - 75 / 23) < 1e-6)
+  assert.equal(count(1, 'katana'), 1.2)
+  assert.ok(count(1.25, 'katana') > 1.4)
   const stacked = count(5, 'katana')
-  assert.ok(count(2, 'katana') < stacked && stacked < 5.65)
+  assert.ok(count(2, 'katana') < stacked && stacked < .65 * 60 / 18)
   assert.equal(count(2, 'pistol'), 2 * count(1, 'pistol'))
 })

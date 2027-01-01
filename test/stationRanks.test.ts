@@ -87,7 +87,7 @@ test('sword cadence carries partial ticks and preserves the three-strike cycle',
   const s = new CombatSim({ primary: 'katana', stations: { home: { rank: 3, mode: 'return' } } })
   s['spawnTimer'] = Infinity
   const seen: number[] = []
-  for (let i = 0; i < 212; i++) {
+  for (let i = 0; i < 450; i++) {
     s.step({ ...frame, attack: true })
     for (const e of s.events)
       if (e.type === 'attack') {
@@ -95,7 +95,10 @@ test('sword cadence carries partial ticks and preserves the three-strike cycle',
         seen.push(s.tick)
       }
   }
-  assert.equal(seen[10]! - seen[0]!, 203)
+  // Three complete phrases plus one forehand. Quick return takes
+  // 12% off the 50 tick mean and still carries the fractional recovery.
+  assert.equal(seen[9]! - seen[0]!, 396)
+  assert.equal(seen[10]! - seen[0]!, 441)
 })
 test('the recovery lab and whistle post affect actual timers and isolate the two clinic modes', () => {
   const make = (stations: StationRanks) =>

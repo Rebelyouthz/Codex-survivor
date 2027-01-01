@@ -13,7 +13,7 @@ import { countHeadHit, countHunt, emptyHunt, creditedToWeapon } from './huntLedg
 import { EXPEDITION_PERKS, heartRate, magnetReach, magnetTicks, magnetWave, perkMetric, perkRate } from './expeditionPerks.ts'
 import { tepeMove, tepeSpace } from './tepePlan.ts'
 import { chamberPercent, hardDamage, hardPace, eclipseDamage, eclipsePace, pulseDamage, type Campaign, type CampaignHero } from './campaign.ts'
-import { HearthWard, HitBack } from './hearthWard.ts'
+import { DUEL_STOCK, HearthWard, HitBack, WARD_REDUCTION } from './hearthWard.ts'
 import { Shafts } from './shafts.ts'
 import { Burrow, denizens, type Denizen } from './burrow.ts'
 import {
@@ -245,6 +245,7 @@ import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
 import { convergenceRadius, maceForce, Warden, wardenBoltRadius, wardenHints, wardenNames, wardenReach, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
+import { MIN_SWORD_TICKS, SWORD_GRACE, SWORD_POWER, SWORD_TICKS, swordBeats, swordChainLength, swordPeriod, swordSide, swordTicks, swordTransfer } from './swordChain.ts'
 import {
   BLADE_STEP,
   REAP_REST,
@@ -971,13 +972,9 @@ interface WeaponSpec {
 const FULL_BORE = 1.16
 const PARTING_SHOT = 1.22
 
-/** Apply fitted rates to the same whole-tick baseline as a bare weapon. */
-// The first 30% of haste applies in full. Above that the blade needs a
-// recovery arc even when several independent haste buffs overlap. A new
-// speed rank always helps, but cannot collapse an entire swing into 3 ticks.
-export function bladeSpeed(raw: number) {
-  const extra = raw - 1.3
-  return extra <= 0 ? raw : 1.3 + extra / (1 + extra / .86)
+/** All sources of haste must go through the same recovery curve. */
+export function bladeSpeed(raw: number, school = 0) {
+  return SWORD_TICKS / swordTicks(raw, school)
 }
 
 export function cadenceTicks(interval: number, speed: number, quicker = 0) {
@@ -1039,7 +1036,7 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   },
   prism: { damage: 42, cadence: 0.44, magazine: 8, reserve: 80, reload: 0.86, velocity: 47, pellets: 1, spread: 0 },
   frost: { damage: 17, cadence: 0.38, magazine: 9, reserve: 90, reload: 0.94, velocity: 24, pellets: 3, spread: 0.18 },
-  katana: { damage: 26, cadence: 23 / 60, magazine: 0, reserve: 0, reload: 0, velocity: 0, pellets: 0, spread: 0 },
+  katana: { damage: 26 * SWORD_POWER, cadence: SWORD_TICKS / 60, magazine: 0, reserve: 0, reload: 0, velocity: 0, pellets: 0, spread: 0 },
   pistol: {
     damage: 27,
     cadence: 0.2,
@@ -2543,6 +2540,7 @@ export class CombatSim {
   private weaponTick = 0
   private readonly holstered: Partial<Record<WeaponId, { until: number; duration: number }>> = {}
   private attackTimer = 0
+  private dryFallback?: WeaponId
   private drawingSince = -1
   get spearCharge() {
     return this.drawingSince < 0 ? 0 : Math.min(1, (this.tick - this.drawingSince) / 12)
@@ -2717,7 +2715,27 @@ export class CombatSim {
   private hunter?: Enemy
   // Visual anticipation only. Never queue another attack after the aim stick is released.
   nextBladeStep = 0
+  readonly swordLength: number
+  private lastForm: Cut = ''
+  get bladeIndex() {
+    return this.currentWeapon === 'katana' && this.weaponTick <= this.followUntil
+      ? this.katanaChain || this.swordLength : 0
+  }
+  get bladeLabel() {
+    const index = this.bladeIndex
+    if (!index) return this.swordLength + ' CUTS'
+    switch (this.lastForm) {
+      case 'draw': return 'DRAW'
+      case 'crosscut': return 'REVERSAL'
+      case 'plunge': return 'PLUNGE'
+      case 'spin': return 'ORBIT'
+      case 'rising': return 'RISE'
+      case 'stab': return 'THRUST'
+      default: return swordBeats[index - 1].short
+    }
+  }
   private katanaChain = 0
+  private followUntil = -1
   private frostCuts = 0
   private readonly sword = new SwordInput()
   private lastCut = -100
@@ -2788,7 +2806,10 @@ export class CombatSim {
     p.aimX = (enemy.x - p.x) / d
     p.aimY = (enemy.y - p.y) / d
     p.invulnerable = Math.max(p.invulnerable, 0.42)
-    this.attackTimer = this.attackDuration = p.specialCooldown = 0.38
+    p.specialCooldown = .38
+    // Executing an elite is a separate action. Never shorten the recovery
+    // of the ordinary cut that left the target vulnerable.
+    if (this.attackTimer < .38) this.attackTimer = this.attackDuration = .38
     this.emit('attack', p.x, p.y, 1, 2.1, p.aimX, p.aimY, 'katana', 'electric', 'head', enemy.kind, 'execution')
     this.hit(enemy, enemy.health * 2 + 1, 'katana', 'physical', p.aimX, p.aimY, 'head', 'execution')
     this.vulnerable = undefined
@@ -3954,6 +3975,7 @@ export class CombatSim {
     Object.assign(other.magazines, this.magazines)
     Object.assign(other.reserves, this.reserves)
     other.player.weapon = this.currentWeapon
+    other.dryFallback = this.dryFallback
     other.player.health = this.player.health
     other.player.maxGuard = this.player.maxGuard
     other.player.guard = this.player.guard
@@ -3978,6 +4000,10 @@ export class CombatSim {
     // The frozen surface must not reinstate a recovery from before the puzzle.
     other.attackTimer = 0
     other.attackDuration = 1
+    other.katanaChain = 0
+    other.followUntil = -1
+    other.lastCut = -100
+    other.sword.reset()
     Object.assign(other.cadenceDebt, this.cadenceDebt)
     for (const weapon of other.loadout) delete other.holstered[weapon]
     other.charge = this.charge
@@ -4005,6 +4031,12 @@ export class CombatSim {
   }
   // The surface is frozen while the vault is occupied. No new hand may interrupt its puzzle.
   private bankedBase = 0
+  // Vault simulations have no route of their own. Read difficulty from the
+  // surface options they carry across the entrance, not the vault's zero tier.
+  get chalkWard() {
+    return !!this.passage?.archive && this.passage.stage === 1 &&
+      !this.origin.campaign?.hard && !(Number(this.origin.threat) > 0)
+  }
   get vaultBar() {
     return Math.min(this.xpRequired, this.bankedBase + this.xp)
   }
@@ -4229,6 +4261,7 @@ export class CombatSim {
     this.favorite = options.favorite ?? (this.route && this.study ? options.disciplines?.opener : undefined)
     this.bonuses = options.bonuses ?? {}
     this.skills = options.skills ?? []
+    this.swordLength = swordChainLength(this.skills)
     this.relayRecovery =
       1 - 0.02 * ['relay', 'duplex', 'trinity', 'array'].filter((id) => this.skills.includes(id)).length
     const profile = options.profileLevel !== undefined
@@ -4577,7 +4610,17 @@ export class CombatSim {
     this.goldFlight.active = false
     this.rift = null
     this.nextRift = Math.max(this.nextRift, this.tick + 330)
-    this.hearthWard?.landmark(this.player, this.tick)
+    if (this.hearthWard) {
+      this.hearthWard.landmark(this.player, this.tick)
+      // First prepared crossing only. One reserve floor per duel. Never
+      // switch a deliberately drawn sword or load rounds into the chamber.
+      const gun = this.dryFallback ?? (this.currentWeapon !== 'katana'
+        ? this.currentWeapon : this.loadout.find(id => id !== 'katana'))
+      if (gun) {
+        this.reserves[gun] = Math.max(this.reserves[gun], Math.ceil(DUEL_STOCK * this.reserveCapacity(gun)))
+        this.syncWeapon()
+      }
+    }
     return boss
   }
 
@@ -4841,7 +4884,7 @@ export class CombatSim {
         undefined,
         'stab',
       )
-      this.swing(82 * this.damageScale * this.weaponScale('katana'), false, true, this.stabX, this.stabY)
+      this.swing(82 * SWORD_POWER * this.damageScale * this.weaponScale('katana'), false, true, this.stabX, this.stabY)
       this.stabTick = 0
     }
     // Finish cycling the final shot even if the player lifts the aim thumb.
@@ -4885,7 +4928,7 @@ export class CombatSim {
         else if (this.canSpecial) this.special(input)
       }
       if (input.attack && !this.oneHand && this.currentWeapon === 'katana')
-        this.sword.sample(this.tick, this.player.aimX, this.player.aimY, this.skills)
+        this.sword.sample(this.tick, this.player.aimX, this.player.aimY, this.skills, Math.ceil(this.attackTimer * 60 - 1e-8))
       const firing = this.oneHand ? auto : input.attack
       if ((this.currentWeapon !== 'sunspike' && this.currentWeapon !== 'longbow') || this.player.reloadTimer > 0) this.drawingSince = -1
       if (firing || this.drawingSince >= 0) {
@@ -5598,15 +5641,30 @@ export class CombatSim {
     }
   }
 
+  private restoredWeapon() {
+    const id = this.dryFallback
+    if (id && this.currentWeapon === 'katana' && this.loadout.includes(id) &&
+        this.reserves[id] >= WEAPON_SPECS[id].magazine + (this.bonuses[id]?.magazine ?? 0)) return id
+  }
+
+  private ordinaryForm(step: number, linked: boolean): Cut {
+    if (step === 3) return 'rising'
+    if (step === 5) return 'stab'
+    return !linked && this.weaponTick - this.lastCut >= 60 && this.skills.includes('iaido') ? 'draw' : ''
+  }
+
   private autoAim() {
     const p = this.player
-    const target = this.nearestEnemy(
-      p.x,
-      p.y,
-      this.currentWeapon === 'katana' ? 2.45 : this.currentWeapon === 'shotgun' ? 10 :
-        this.currentWeapon === 'saltshot' ? .42 + trialSpecs.saltshot.velocity * saltFlight(this.pathRank('saltshot','technique')) :
-        this.currentWeapon === 'cindermaw' ? .42 + trialSpecs.cindermaw.velocity * coalFlight(this.pathRank('cindermaw','technique')) : 14,
-    )
+    // A refilled gun can be drawn while the target is still at range. Work,
+    // manual switches and an unfinished swing continue to take precedence.
+    const weapon = (!this.attackTimer && this.restoredWeapon()) || this.currentWeapon
+    const blade = weapon === 'katana'
+    const linked = this.weaponTick <= this.followUntil
+    const range = blade ? this.bladeReach(this.ordinaryForm(linked ? this.katanaChain + 1 : 1, linked)) :
+      weapon === 'shotgun' ? 10 :
+      weapon === 'saltshot' ? .42 + trialSpecs.saltshot.velocity * saltFlight(this.pathRank('saltshot','technique')) :
+      weapon === 'cindermaw' ? .42 + trialSpecs.cindermaw.velocity * coalFlight(this.pathRank('cindermaw','technique')) : 14
+    const target = this.nearestEnemy(p.x, p.y, range, undefined, blade)
     if (!target || !target.active) return false
     const dx = target.x - p.x,
       dy = target.y - p.y
@@ -5718,7 +5776,8 @@ export class CombatSim {
     if (this.keepsake === 4) player.dashCooldown /= 1.1
     this.dashWait = player.dashCooldown
     player.blocking = false
-    this.attackTimer = Math.min(this.attackTimer, 0.075)
+    // A dodge can trigger the learned draw cut, but cannot bypass normal recovery.
+    if (this.currentWeapon !== 'katana') this.attackTimer = Math.min(this.attackTimer, 0.075)
     const sand = this.cardLevel('hourglass')
     if (sand) {
       const reach = (5.5 + 0.65 * this.pathRank('hourglass', 'p2')) * this.area
@@ -5815,7 +5874,7 @@ export class CombatSim {
           const x = this.dashVX / speed,
             y = this.dashVY / speed
           this.emit('attack', player.x, player.y, 1, 1.3, x, y, 'katana', this.attackElement, 'core', undefined, 'draw')
-          this.swing(24 * this.damageScale * this.weaponScale('katana'), false, false, x, y, 'draw')
+          this.swing(24 * SWORD_POWER * this.damageScale * this.weaponScale('katana'), false, false, x, y, 'draw')
         }
         if (this.skills.includes('backdraft')) this.shockwave(2.4, 11 * this.damageScale)
       }
@@ -5895,7 +5954,11 @@ export class CombatSim {
     this.equip(next)
   }
 
-  private equip(weapon: WeaponId) {
+  private equip(weapon: WeaponId, emptyRack = false) {
+    // An intentional switch, including the player explicitly picking the
+    // sword again, cancels the automatic return to a dry weapon.
+    this.dryFallback = emptyRack && weapon === 'katana' && this.currentWeapon !== 'katana'
+      ? this.currentWeapon : undefined
     if (weapon === this.currentWeapon) return
     // A fresh weapon can fire quickly. A put-away barrel still has to cycle.
     const stored = this.holstered[this.currentWeapon] ??= { until: 0, duration: 0 }
@@ -5921,6 +5984,8 @@ export class CombatSim {
       this.attackDuration = Math.max(this.attackTimer, previous.duration)
     }
     this.katanaChain = 0
+    this.followUntil = -1
+    this.sword.reset()
     this.syncWeapon()
   }
 
@@ -5998,7 +6063,7 @@ export class CombatSim {
     if (this.prestige.reverse) guns.reverse()
     if (guns.length < 2) {
       if (this.prestige.rank >= 2 && !this.player.reserve) {
-        this.equip('katana')
+        this.equip('katana', true)
         return true
       }
       return false
@@ -6013,7 +6078,7 @@ export class CombatSim {
     }
     const first = guns.find((id) => this.reserves[id] > 0)
     if (!first) {
-      this.equip('katana')
+      this.equip('katana', true)
       return true
     }
     this.equip(first)
@@ -6250,7 +6315,7 @@ export class CombatSim {
       (this.bonuses[weapon]?.speed ?? 1) * this.attackBlessing * (this.study?.skills[weapon]?.tempo ? 1.05 : 1) *
       (1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0) +
       0.04 * this.pathRank('tempo', 'p1') + (sword ? 0.05 * this.pathRank('tempo', 'p5') : 0) + extra)
-    return sword ? bladeSpeed(raw) : raw
+    return sword ? bladeSpeed(raw, this.training.return) : raw
   }
 
   private openingVolley(projectile: boolean) {
@@ -6262,6 +6327,13 @@ export class CombatSim {
   private attack() {
     const player = this.player
     if (this.attackTimer > 0 || player.reloadTimer > 0) return
+    // Finish the cut before drawing the gun. Reload normally and wait for
+    // enough rounds for a fitted magazine to avoid repeated tiny reloads.
+    const back = this.restoredWeapon()
+    if (back) {
+      this.equip(back)
+      if (this.attackTimer > 0) return
+    }
     let weapon = this.currentWeapon
     if (weapon !== 'katana' && player.magazine <= 0) {
       if (this.cycleGuns()) return
@@ -6274,7 +6346,7 @@ export class CombatSim {
           (candidate) => candidate !== 'katana' && (this.magazines[candidate] > 0 || this.reserves[candidate] > 0),
         ) ?? this.loadout.find((candidate) => candidate === 'katana')
       if (!backup) return
-      this.equip(backup)
+      this.equip(backup, true)
       if (this.attackTimer > 0) return
       weapon = backup
       if (weapon !== 'katana' && player.magazine <= 0) {
@@ -6297,10 +6369,13 @@ export class CombatSim {
     const speed = this.manualSpeed(weapon)
     const interval = this.baseInterval(weapon)
     this.attackTimer = interval
-    const quicker = weapon === 'katana' ? this.training.return : 0
-    if (speed !== 1 || quicker) {
+    const sword = weapon === 'katana'
+    const linked = sword && this.weaponTick <= this.followUntil
+    const step = linked ? this.katanaChain + 1 : 1
+    if (speed !== 1 || sword) {
       // Only a shot moves this fraction. Idling or reloading never accrues more.
-      const period = cadenceTicks(interval, speed, quicker)
+      const mean = cadenceTicks(interval, speed)
+      const period = sword ? swordPeriod(step, this.swordLength, mean) : mean
       const exact = period - (this.cadenceDebt[weapon] ?? 0)
       const ticks = Math.max(1, Math.ceil(exact - 1e-8))
       this.cadenceDebt[weapon] = period <= 1 ? 0 : Math.max(0, ticks - exact)
@@ -6338,37 +6413,27 @@ export class CombatSim {
       this.weaponScale(weapon) *
       (counter ? (this.skills.includes('counter') ? 2.45 : 1.65) : 1)
     if (weapon === 'katana') {
-      const rest = this.tick - this.lastCut
-      this.lastCut = this.tick
-      if (rest > 42) this.katanaChain = 0
-      const step = this.katanaChain + 1
-      this.katanaChain = step % (this.skills.includes('fifth') ? 5 : this.skills.includes('fourth') ? 4 : 3)
       const gesture = this.sword.take(this.tick)
-      const cut: Cut =
-        gesture ||
-        (step === 3 ? 'rising' : step === 5 ? 'stab' : rest >= 60 && this.skills.includes('iaido') ? 'draw' : '')
-      const weight =
-        cut === 'stab'
-          ? 1.8
-          : cut === 'crosscut'
-            ? 1.55
-            : cut === 'plunge'
-              ? 1.4
-              : cut === 'rising'
-                ? 1.18
-                : step === 2
-                  ? 1.08
-                  : 1
+      const cut = gesture || this.ordinaryForm(step, linked)
+      this.lastForm = cut
+      this.lastCut = this.weaponTick
+      const recovery = Math.ceil(this.attackTimer * 60 - 1e-8)
+      // Keep the 19-tick grace *after* recovery. A flat 42-tick timeout
+      // would break the swing chain every time Liv starts a heavier stroke.
+      this.followUntil = this.weaponTick + recovery + SWORD_GRACE
+      this.katanaChain = step % this.swordLength
+      const weight = gesture === 'crosscut' ? 1.55 : gesture === 'plunge' ? 1.4 :
+        gesture === 'rising' ? 1.36 : gesture === 'spin' ? 1 : swordBeats[step - 1].weight
       if (strikeEvent) {
         strikeEvent.bladeStep = step
-        strikeEvent.bladePeriod = Math.ceil(this.attackTimer * 60 - 1e-8) / 60
+        strikeEvent.bladePeriod = recovery / 60
         strikeEvent.message = cut || undefined
-        strikeEvent.power = Math.max(strikeEvent.power, weight)
+        strikeEvent.power = counter ? Math.max(1.7, weight) : weight
       }
       this.stepIn(cut)
       const bearing = Math.atan2(player.aimY, player.aimX)
       const mirror =
-        this.hasForm('katana') && rest < 42 && Math.cos(bearing - this.previousCut) < 0.45
+        this.hasForm('katana') && linked && Math.cos(bearing - this.previousCut) < 0.45
           ? new Set<number>()
           : undefined
       this.previousCut = bearing
@@ -6378,7 +6443,7 @@ export class CombatSim {
           ay = -player.aimY
         this.defer(7, () => {
           if (this.dashTimer > 0 || this.currentWeapon !== 'katana') return
-          this.emit('attack', player.x, player.y, 0.7, 0.6, ax, ay, 'katana', 'physical')
+          this.emit('attack', player.x, player.y, 0.7, 0.6, ax, ay, 'katana', 'physical', 'core', undefined, 'mirror')
           for (const e of [...this.activeEnemies]) {
             const u = e.x - player.x,
               v = e.y - player.y,
@@ -7019,6 +7084,19 @@ export class CombatSim {
     }
   }
 
+  /** Contact, single-stick acquisition and the weapon sheet use the same
+   * arc. Step-in remains positional assistance, never a guaranteed range. */
+  private bladeReach(cut: Cut, special = false) {
+    const reach = 1 + 0.4 * (this.area - 1)
+    return (
+      (this.skills.includes('reachblade') ? 0.48 : 0) +
+      this.pathRank('katana', 'signature') * 0.3 +
+      (!special && !cut && fused(this.cardLevels, 'katana') ? 0.25 : 0) +
+      (special ? 4.1 : cut === 'stab' ? 3.45 : cut === 'draw' ? 2.68 : cut === 'spin' ? 2.6 : 2.08) * reach +
+      (this.cardLevel('edge') >= 3 ? 0.46 : 0) + 0.1 * this.pathRank('edge', 'p5') + 0.12 * (this.pathRank('span', 'p2') + this.pathRank('blade-rush', 'p2'))
+    )
+  }
+
   private risingGuard = 0
   private swing(
     damage: number,
@@ -7039,13 +7117,7 @@ export class CombatSim {
     // The blade lands at the end of the step in.
     const px = player.x + this.lungeX * this.lungeTicks,
       py = player.y + this.lungeY * this.lungeTicks
-    const reach = 1 + 0.4 * (this.area - 1)
-    const radius =
-      (this.skills.includes('reachblade') ? 0.48 : 0) +
-      this.pathRank('katana', 'signature') * 0.3 +
-      (!special && !cut && fused(this.cardLevels, 'katana') ? 0.25 : 0) +
-      (special ? 4.1 : cut === 'stab' ? 3.45 : cut === 'draw' ? 2.68 : cut === 'spin' ? 2.6 : 2.08) * reach +
-      (this.cardLevel('edge') >= 3 ? 0.46 : 0) + 0.1 * this.pathRank('edge', 'p5') + 0.12 * (this.pathRank('span', 'p2') + this.pathRank('blade-rush', 'p2'))
+    const radius = this.bladeReach(cut, special)
     const baseDot =
       cut === 'spin'
         ? -1
@@ -7119,19 +7191,16 @@ export class CombatSim {
       // Contact height follows the blade path and the foe's position in the arc.
       // Use the step before wrapping so learning a longer chain never changes strikes 1–3.
       const offset = directionX * aimY - directionY * aimX
-      const edge = (step % 2 ? 1 : -1) * offset
+      const edge = swordSide(step) * offset
+      const low = !cut && step === 6
+      const cleave = !cut && step === 7
       const zone =
-        finisher || descending
-          ? 'head'
-          : launch || (step === 1 && edge < -0.54)
-            ? 'leg'
-            : cut === 'stab'
-              ? 'core'
-              : edge > 0.62 || step === 4
-                ? 'head'
-                : step === 1 || edge < -0.46
-                  ? 'arm'
-                  : 'core'
+        finisher || descending ? 'head'
+          : launch || low || (step === 1 && edge < -0.54) ? 'leg'
+          : cut === 'stab' ? 'core'
+          : cleave ? (edge > .24 ? 'head' : 'core')
+          : edge > .62 || step === 4 ? 'head'
+          : step === 1 || edge < -.46 ? 'arm' : 'core'
       const fragile = enemy.swarm || (enemy.shrike && !enemy.crippled)
       // A sentry braces against ordinary swings. Preserve criticals, counters,
       // aerial follow-ups and specials, and let sufficiently good steel break through.
@@ -7142,14 +7211,23 @@ export class CombatSim {
         !descending &&
         !launch &&
         (enemy.kind === 'grunt' || enemy.kind === 'shooter' || enemy.kind === 'wing')
-      const force = braced ? 0.91 * Math.min(26, damage) + 0.46 * Math.max(0, damage - 26) : damage
+      const transfer = swordTransfer(step, edge, facing, cut)
+      const delivered = damage * transfer
+      const threshold = WEAPON_SPECS.katana.damage
+      const force = braced ? .91 * Math.min(threshold, delivered) + .46 * Math.max(0, delivered - threshold) : delivered
       if (launch && enemy.kind !== 'boss') enemy.liftSpeed = enemy.kind === 'brute' ? 3.25 : 6.5
       const push =
-        (special ? 8.2 : launch ? 4.4 : step === 2 || step === 4 ? 4.1 : 3.1) *
+        (special ? 8.2 : launch ? 4.4 : low ? 2.7 : cleave ? 5.3 :
+          cut === 'stab' ? 4.8 : step === 4 ? 4.1 : step === 2 ? 2.9 : 3.1) * transfer *
         (1 + 0.45 * this.pathRank('katana', 'lunge')) *
         (enemy.kind === 'boss' ? 0.3 : enemy.kind === 'brute' ? 0.62 : 1)
-      enemy.knockX = directionX * push * (breaker ? 1.25 : 1)
-      enemy.knockY = directionY * push * (breaker ? 1.25 : 1)
+      // Transfer the transverse component of a cut without rotating the
+      // target's contact point, which still belongs to the blade arc.
+      const rake = !step || cut === 'stab' || cut === 'plunge' || launch ? 0 :
+        -swordSide(step) * (low ? .36 : cleave ? .15 : .23)
+      const impulse = push * (breaker ? 1.25 : 1)
+      enemy.knockX = (directionX + directionY * rake) * impulse
+      enemy.knockY = (directionY - directionX * rake) * impulse
       if (ash && enemy.statusElement === 'fire' && enemy.statusTime >= 0.4) {
         enemy.statusTime -= 0.4
         ash = false
@@ -7161,7 +7239,7 @@ export class CombatSim {
           y: enemy.y,
           u,
           v,
-          damage: damage * 0.075,
+          damage: delivered * .075,
           skip: bodyKey(enemy),
           end: this.tick + 60,
         })
@@ -7181,8 +7259,8 @@ export class CombatSim {
         // The attacking edge moves from high to low on the return.
         // Record its point before the cosmetic strike cycle advances.
         { breaker, point:zone === 'head' ? (descending ? .78 : .18 + .62*Math.max(0,edge)) :
-          zone === 'leg' ? (launch ? .38 : .85 + .31*edge) :
-          zone === 'arm' ? .58 - .36*edge : cut === 'stab' ? .68 : .48 + .42*edge },
+          zone === 'leg' ? (launch ? .38 : low ? .68 + .14*edge : .85 + .31*edge) :
+          zone === 'arm' ? .58 - .36*edge : cleave ? .77 + .26*edge : cut === 'stab' ? .68 : .48 + .42*edge },
         (step % 2 ? -1 : 1) * (0.44 + 0.39 * Math.abs(offset)),
         cut || undefined,
         step || undefined,
@@ -11349,11 +11427,12 @@ export class CombatSim {
   private parry(power: number) {
     this.answer(power)
     if (this.origin.patterns?.katana?.guard && this.currentWeapon === 'katana') this.breakerUntil = this.tick + 72
-    this.attackTimer = Math.max(0, this.attackTimer - this.gem(5))
+    const remaining = this.currentWeapon === 'katana' ? (this.lastCut + MIN_SWORD_TICKS - this.weaponTick) * STEP : 0
+    this.attackTimer = Math.max(0, remaining, this.attackTimer - this.gem(5))
     const player = this.player
     this.parryTimer = 0
     this.parrySpent = true
-    this.counterTimer = this.cyber.rebound ? 1.15 : 0.8
+    this.counterTimer = Math.max(this.cyber.rebound ? 1.15 : .8, this.currentWeapon === 'katana' ? this.attackTimer + .1 : 0)
     player.guard = Math.min(player.maxGuard, player.guard + (this.cyber.rebound ? 18 : 10) + 4 * this.pathRank('keeper-oath','p3'))
     if (this.watch === 6) {
       this.garbAct('daybreak', player.x, player.y, 3, 'fire')
@@ -11491,6 +11570,9 @@ export class CombatSim {
       return
     }
     if (this.trial?.id === 'unscathed') this.endTrial(false)
+    // Only the prepared first crossing has a ward. Scale incoming force
+    // before block and armour, keeping the wound/charge rules separate.
+    if (this.hearthWard) damage *= 1 - WARD_REDUCTION
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
       BALANCE.incoming * (this.eclipse ? eclipseDamage : this.hard ? hardDamage : 1) * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
@@ -11502,7 +11584,11 @@ export class CombatSim {
       damage *= 0.35 + 0.65 * t * t * (3 - 2 * t)
     }
     if (this.route) damage *= ROUTE_DAMAGE[this.stage - 1]
-    if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
+    // The first archive is accessible with just the starting blade. Its
+    // three seals grant protection as long as Liv keeps them intact.
+    const chalkWard = this.chalkWard
+    if (this.passage) damage *= chalkWard ? (this.passage.intact === 3 ? .26 : .4)
+      : this.passage.archive ? .7 : .55
     if (this.tick < this.risingGuard && this.currentWeapon === 'katana') damage *= 0.55
     if (this.tick < this.breathUntil) damage *= 0.65 - 0.05 * this.pathRank('two-breaths', 'p2')
     if (this.stillTicks === this.steadyTicks) damage *= 1 - 0.04 * this.pathRank('still-hand', 'p4')
@@ -11604,7 +11690,7 @@ export class CombatSim {
     // Give Liv room to escape a second overlapping hit in the first expedition.
     // Keep trial, tutorial, Threat and the Warden's own attack windows intact.
     const recovery = this.stoneCrossfire && !this.threat && !this.trainingOpening && !this.trial && !this.bossSpawned
-    player.invulnerable = recovery ? .77 : .44
+    player.invulnerable = recovery || chalkWard ? .77 : .44
     this.combo = Math.floor(this.combo / 2)
     this.multiplier = Math.max(1, this.multiplier - 2)
     const dir = Math.hypot(dx, dy) || 1
@@ -13542,7 +13628,7 @@ export class CombatSim {
   }
 
   private manualRate(w: WeaponId) {
-    const ticks = cadenceTicks(this.baseInterval(w), this.manualSpeed(w), w === 'katana' ? this.training.return : 0)
+    const ticks = cadenceTicks(this.baseInterval(w), this.manualSpeed(w))
     return 60 / Math.max(w === 'sunspike' || w === 'longbow' ? 13 : 1, ticks)
   }
 
@@ -13559,11 +13645,11 @@ export class CombatSim {
     const rows: string[][] = []
     const degrees = (radians: number) => value(radians * 180 / Math.PI) + '°'
     if (sword) {
-      const reach = 2.08 * (1 + 0.4 * (this.area - 1)) + (this.skills.includes('reachblade') ? 0.48 : 0) +
-        0.3 * sig + (paired ? 0.25 : 0) + (this.cardLevel('edge') >= 3 ? 0.46 : 0) +
-        0.1 * this.pathRank('edge', 'p5') + 0.12 * (this.pathRank('span', 'p2') + this.pathRank('blade-rush', 'p2'))
+      const reach = this.bladeReach('')
       const arc = Math.acos(0.16 - 0.24 * tech - (paired ? 0.13 : 0)) + (this.pathRank('edge', 'p2') + this.pathRank('blade-rush', 'p3')) * Math.PI / 72
-      rows.push(['First cut', metres(reach) + ' reach · ' + degrees(2 * arc) + ' sweep'])
+      rows.push(['First cut', metres(reach) + ' reach · ' + degrees(2 * arc) + ' sweep'],
+        ['Chain', this.swordLength + ' cuts · ' + value(this.swordLength / rate) + ' s'],
+        ['Finisher', swordBeats[this.swordLength - 1].name + ' · ' + value(base * swordBeats[this.swordLength - 1].weight) + ' damage'])
     } else if (w === 'flame') {
       const reach = (4.7 + 1.4 * tech + Number(paired)) *
         (1 + 0.04 * this.strength('horizon') + 0.05 * this.pathRank('horizon', 'p1')) * (1 + 0.5 * (this.area - 1))
@@ -13649,7 +13735,7 @@ export class CombatSim {
       if (twin) rows.push(['Twin Fire', 'Every sixth pair arcs for 35% within 4 m'])
     }
     const metric = value(damage) + (sword || w === 'censer' ? ' per swing' : ' per shot') + ' · ' + value(rate) + ' attacks/s'
-    rows.push(['Rate', value(rate) + ' attacks/s · ' + value(1 / rate) + ' s apart'])
+    rows.push([sword ? 'Mean rate' : 'Rate', value(rate) + ' attacks/s · ' + value(1 / rate) + ' s apart'])
     if (s.magazine) {
       const capacity = this.reserveCapacity(w)
       const reserve = this.loadout.includes(w) ? Math.min(capacity, this.reserves[w] + Math.ceil(s.reserve * 0.28)) : this.reserves[w]
@@ -14303,15 +14389,15 @@ export class CombatSim {
     }
   }
 
-  private nearestEnemy(x: number, y: number, range: number, ignored?: ReadonlySet<number>) {
-    let bestDistance = range * range
+  private nearestEnemy(x: number, y: number, range: number, ignored?: ReadonlySet<number>, touchBody = false) {
+    let bestDistance = touchBody ? Infinity : range * range
     let target: Enemy | undefined
     for (const enemy of this.activeEnemies) {
       if (ignored?.has(enemy.id)) continue
       const dx = enemy.x - x
       const dy = enemy.y - y
       const distance = dx * dx + dy * dy
-      if (distance > bestDistance) continue
+      if (distance > bestDistance || (touchBody && distance > (range + enemy.radius) ** 2)) continue
       bestDistance = distance
       target = enemy
     }

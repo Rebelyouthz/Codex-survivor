@@ -1,4 +1,5 @@
 import { transfer } from './woundTrack.ts'
+import { plainCutStep } from './impactMotion.ts'
 import type { CombatEvent, PowerEffectId, WeaponId } from './combat.ts'
 
 export type Contact = Pick<CombatEvent, 'weapon' | 'power' | 'powerId' | 'primed' | 'source'>
@@ -80,6 +81,12 @@ export function surfacePitch(e: CombatEvent) {
       case 'rising': return 1.10
       case 'stab': return 1.17
       case 'draw': return 1.22
+    }
+    switch (plainCutStep(e)) {
+      case 2: return 1.13
+      case 4: return .92
+      case 6: return .98
+      case 7: return .82
     }
   }
   if (e.source && e.source !== e.weapon) return 1

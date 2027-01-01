@@ -1,4 +1,5 @@
 import { KNOT_GRIP } from './redKnot.ts'
+import { swordPlane } from './swordMotion.ts'
 import type { CampaignHero } from './campaign.ts'
 import { signal, type CircuitRanks } from './clinic.ts'
 import { family, gem, type Outfit } from './outfit.ts'
@@ -1751,9 +1752,15 @@ export class LivRig {
     const blend = params.cutBlend ?? 1
     const swing = blend * smoothstep(t, 0, 0.15) * (1 - smoothstep(t, 0.6, 1))
     const path = smoothstep(t, 0.087, 0.574)
-    const arc = side * lerp(1.38, -1.42, path) * (step === 4 ? 0.61 : 1)
-    const heave = swing * (path - 0.5) * (params.rising ? 1 : step === 2 ? -0.12 : step === 4 ? -1.09 : -0.65)
+    const plane = swordPlane(params.rising ? 3 : step === 5 && !stab ? 1 : step)
+    const arc = side * lerp(plane.yaw, -plane.yaw - .04, path)
+    const heave = swing * ((path - .5) * plane.incline + plane.bias)
     const weight = 1 - ready
+    // The sweep is lowered with the knees, keeping both hands in reach.
+    // Rise out of that stance to chamber the descending shoulder blow.
+    const low = (step === 6 ? swing * weight : 0) + (next === 6 ? ready : 0)
+    const highGuard = next === 7 ? ready : 0
+    const cleave = step === 7 ? swing * weight : 0
     // The first cut starts at t=.30 on its contact frame. Keep the glove on
     // that contact while the pelvis and ribs continue transferring weight.
     const loadCut = swing * smoothstep(t, .195, .397)
@@ -1776,10 +1783,10 @@ export class LivRig {
       stroke * 0.43 -
       windup * 0.11 +
       0.16 * thrust * weight +
-      0.22 * driveCut -
-      0.058 * ready
-    const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.109, 0.487)), lead * 0.6, ready)
-    const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.099, 0.457)), lead * 0.27, ready)
+      (0.22 + .08 * cleave) * driveCut -
+      0.058 * ready + .15 * low - .09 * highGuard
+    const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.109, 0.487)), lead * 0.6, ready) + .09 * highGuard
+    const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.099, 0.457)), lead * 0.27, ready) + .07 * highGuard
     const drop =
       stop * 0.11 +
       Math.max(0, -heave) * weight * 0.19 +
@@ -1787,7 +1794,7 @@ export class LivRig {
       0.085 * guard +
       0.066 * loadCut * weight +
       0.09 * thrust * weight +
-      0.084 * stroke
+      0.084 * stroke + .092 * low + .044 * cleave * loadCut
 
     hips.position.set(
       sway * 0.012 + steps.hipOut * LEG * on - 0.036 * bank + 0.031 * side * loadCut * weight,
@@ -1957,7 +1964,7 @@ export class LivRig {
       left.quaternion.copy(right.quaternion)
     } else if (sword) {
       const lilt = 0.047 * drive
-      const high = next === 3 ? -0.26 : next === 2 || next === 5 ? 0 : next === 4 ? 0.37 : 0.22
+      const { guard: high, coil } = swordPlane(next)
       right.position.set(0.095 + 0.066 * run - 0.028 * transfer, 1.097 + 0.74 * level + 0.038 * run, 0.466 - lilt - 0.045 * run)
       right.position.lerp(
         this.point.set(
@@ -1967,10 +1974,12 @@ export class LivRig {
         swing,
       )
       right.position.lerp(this.point.set(0.025, 1.29 + level, 0.763), thrust)
-      right.position.lerp(this.point.set(lead * 0.29, 1.253 + level + high, 0.38), ready)
+      // Retract the thrust down its own line. A lateral chamber would put
+      // the point outside the intended target just before extension.
+      right.position.lerp(this.point.set(lead * (next === 5 ? .13 : .29), 1.253 + level + high, 0.38), ready)
       right.rotation.set(
         lerp(lerp(lerp(-0.15 + lilt, -heave * 1.29, swing), -0.07, thrust), -high * 1.45, ready),
-        lerp(lerp(0.17, arc, swing) * (1 - thrust), lead * (next === 5 ? 0.11 : next === 4 ? 0.61 : 1.26), ready),
+        lerp(lerp(0.17, arc, swing) * (1 - thrust), lead * coil, ready),
         lerp(lerp(0.56, -arc * 0.34, swing), -lead * 0.31, ready),
         'YXZ',
       )

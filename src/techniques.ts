@@ -11,8 +11,14 @@ export class SwordInput {
   private queued: Cut = ''
   private horizontal = -100
   private side = 0
-  sample(tick: number, x: number, y: number, skills: readonly string[]) {
+  reset() {
+    this.last = this.horizontal = -100
+    this.arc = this.until = 0
+    this.queued = ''
+  }
+  sample(tick: number, x: number, y: number, skills: readonly string[], recovery = 0) {
     if (tick - this.last > 7) {
+      this.queued = ''
       this.arc = 0
       this.since = tick
       this.x = this.y = 0
@@ -36,7 +42,9 @@ export class SwordInput {
     }
     if (move && (this.queued !== 'spin' || tick > this.until)) {
       this.queued = move
-      this.until = tick + 19
+      // A quick gesture can finish before a heavy blade has recovered.
+      // Keep at most one, and drop it after an actual break in aiming.
+      this.until = tick + Math.max(19, recovery)
       this.horizontal = -100
     }
     if (Math.abs(x) > 0.84) {

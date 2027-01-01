@@ -169,8 +169,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
             ' damage × ' +
             (weapon.pellets || 1) +
             ' · ' +
-            weapon.cadence +
-            ' s per attack' +
+            (card.id === 'katana' ? weapon.cadence.toFixed(2) + ' s average per cut' : weapon.cadence + ' s per attack') +
             (weapon.magazine
               ? ' · ' +
                 weapon.magazine +

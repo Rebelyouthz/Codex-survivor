@@ -6,6 +6,7 @@ import { echoes, schools, techniques, type Disciplines } from './discipline.ts'
 import { MasteryDrill, drillPlan, stripWeapon, type Specimen, type Trigger } from './masteryDrill.ts'
 import { labels, lessons, postProof, type Lesson } from './postProof.ts'
 import { fusionNames } from './pathAtlas.ts'
+import { swordBeats } from './swordChain.ts'
 import { arrowName, isArchery } from './fieldWeapons.ts'
 import { TrainingFloor } from './trainingFloor.ts'
 import { TargetRack } from './targetRack.ts'
@@ -80,7 +81,7 @@ export class MasteryStudio {
       (specialOpen || !['special','power'].includes(schools[arm][m])))
     this.skill = Math.max(0, this.learned.findIndex(m => m === origin.dataset.lesson))
     const menu = plan.modes.filter(mode => mode !== 'pair' || partnerOpen)
-    this.trial = new MasteryDrill(arm, book, false, menu.at(-1)!, 'burst', kit)
+    this.trial = new MasteryDrill(arm, book, false, menu.at(-1)!, arm === 'katana' ? 'cycle' : 'burst', kit)
     const box = this.box
     box.className = 'mr-studio'
     box.setAttribute('aria-labelledby','mr-weapon')
@@ -152,10 +153,11 @@ export class MasteryStudio {
       btn.dataset.trigger = trigger
       const cast = arm === 'chakram' || arm === 'sunspike'
       const one = arm === 'katana' ? 'Slice' : arm === 'censer' ? 'Swing' : cast ? 'Cast' : 'Fire'
-      const series = arm === 'katana' ? '6 cuts' : isArchery(arm) ? 'Quiver' :
+      const series = arm === 'katana' ? 'Combo' : isArchery(arm) ? 'Quiver' :
         cast || arm === 'glassgun' || arm === 'censer' || arm === 'foldbow' ? 'Cycle' : 'Full mag'
       btn.textContent = trigger === 'special' ? 'Special II' : trigger === 'cycle' ? series : one
-      if (trigger === 'cycle') btn.title = arm === 'katana' ? 'Six cuts' : 'Shoot until the first reload and let it finish'
+      if (trigger === 'cycle') btn.title = arm !== 'katana' ? 'Shoot until the first reload and let it finish' :
+        this.trial.chainLength === 3 ? 'Play the three-hit combo twice' : 'Play all ' + this.trial.chainLength + ' cuts'
       btn.onclick = () => this.start(this.trial.mode, trigger)
       this.shots.push(btn)
       controls.insertBefore(btn, this.distance)
@@ -193,7 +195,7 @@ export class MasteryStudio {
     box.showModal()
     this.detach = actors.borrowStage(this.floor.scene)
     this.prime()
-    this.shots[0].focus({preventScroll:true})
+    this.shots.find(btn => btn.dataset.trigger === this.trial.trigger)!.focus({preventScroll:true})
   }
 
   private start(mode: Specimen, trigger: Trigger) {
@@ -283,8 +285,9 @@ export class MasteryStudio {
       paired ? 'Synergy · +6%' : d.mode === 'stock' ? 'No school skills' : 'Trained')
     const reply = echoes[family.effect].title + ' → ' + echoes[family.union].title + ' · 0.2 s'
     const blade = this.arm === 'katana'
+    const stroke = blade && d.bladeStep ? d.bladeStep + '/' + d.chainLength + ' · ' + swordBeats[d.bladeStep - 1].name : ''
     const cycle = d.trigger !== 'cycle' ? '' : d.filledAt ? d.volleys + ' volleys · ready ' + score(d.filledAt / 60) + ' s' :
-      blade ? d.volleys + ' cuts · ' + score(d.lastShot / 60) + ' s' :
+      blade ? d.done ? d.volleys + ' cuts · ' + d.rate.toFixed(2) + '/s' : stroke || 'Ready' :
       d.sim.player.reloadTimer ? 'Reload · ' + d.reload.toFixed(2) + ' s' :
       d.sim.player.magazine + ' loaded · ' + d.stock + ' spare'
     write(this.detail, d.done && !d.hits ? 'Miss · try the closer line' :

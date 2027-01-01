@@ -12,8 +12,8 @@ test('Giza shot reactions keep the original contact even when the first death cu
   // Neither a shot nor the companion's pistol proxy inherits the last blade step.
   assert.equal(sunTarget('pistol', 3).zone, 'core')
   assert.deepEqual(sunTarget('katana', 1), { zone: 'arm', part: 'right' })
-  assert.deepEqual(sunTarget('katana', 2), { zone: 'leg', part: 'legL' })
-  assert.deepEqual(sunTarget('katana', 3), { zone: 'head', part: 'head' })
+  assert.deepEqual(sunTarget('katana', 2), { zone: 'core', part: 'body' })
+  assert.deepEqual(sunTarget('katana', 3), { zone: 'leg', part: 'legL' })
 })
 
 test('Giza opens one finish exactly at 5% and charges only the HP lost before and during execution', () => {

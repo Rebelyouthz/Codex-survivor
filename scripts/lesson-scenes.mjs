@@ -1,8 +1,13 @@
+import { lessons } from '../src/lessons.ts'
 import { pairedLesson } from './prestige-scenes.mjs'
 import { PINE_STRENGTH, LANDING } from '../src/timber.ts'
 // Fixed 60 Hz simulation. Never sample the render machine's wall clock.
 export function setup(CombatSim, id) {
   if (['twin-grip', 'rolling-belt', 'crossfire', 'last-click'].includes(id)) return pairedLesson(CombatSim, id)
+  // A gesture belongs in the buffer just before its actual contact. The
+  // same frame drives the in-game seek control and the recording fixture.
+  const linked = ['fourth', 'fifth', 'crescendo', 'crosscut', 'spin', 'risingcut', 'plunge'].includes(id)
+  const contact = linked ? lessons[id][0] : 0
   const guard = ['block', 'counter', 'mirror'].includes(id)
   const dash = ['dash', 'wake', 'slide', 'backdraft', 'drawcut', 'rush', 'afterimage', 'slip'].includes(id)
   const cover = ['forester', 'splinter', 'salvage', 'quarry'].includes(id)
@@ -24,7 +29,8 @@ export function setup(CombatSim, id) {
     ...(id === 'quarry' ? ['splinter', 'salvage'] : []),
     ...(id === 'lodestone' ? ['gather'] : []),
     ...(guard ? ['block'] : []),
-    ...(id === 'fifth' ? ['fourth'] : []),
+    ...(['fifth', 'crosscut', 'plunge'].includes(id) ? ['fourth'] : []),
+    ...(id === 'spin' ? ['fourth', 'fifth', 'crosscut'] : []),
     ...(id === 'backdraft' ? ['drawcut'] : []),
   ]
   const s = new CombatSim({
@@ -52,6 +58,7 @@ export function setup(CombatSim, id) {
     s.magazines.shotgun = 0
   }
   s.caches.length = s.chests.length = 0
+  if (linked) s.traps.length = 0 // keep field props off the training floor
   const enemy = (x, y = 0, kind = 'brute', hp = 240, cd = 8) => {
     s.spawnEnemy(kind, 2)
     const e = s.activeEnemies.at(-1)
@@ -120,7 +127,9 @@ export function setup(CombatSim, id) {
     const first = enemy(
       id === 'iaido' ? 2.78 : id === 'reachblade' ? 2.68 : 0.87,
       0,
-      'brute',
+      // A regular dummy has the same airtime as a standard foe. The heavy
+      // dummy settles before a follow-up can demonstrate an aerial catch.
+      linked ? 'grunt' : 'brute',
       id === 'finisher' ? 78 : id === 'execution' ? 44 : 270,
     )
     if (id === 'cautery') {
@@ -130,20 +139,16 @@ export function setup(CombatSim, id) {
     }
     if (['spin', 'crosscut', 'crescendo'].includes(id)) enemy(-2.39, 0.18)
   }
-  const len =
+  const len = linked ? contact + 58 :
     {
       backlash: 179,
       forester: 153,
       shelter: 140,
       carousel: 175,
       quick: 132,
-      fourth: 123,
-      fifth: 138,
-      plunge: 128,
       block: 125,
       mirror: 121,
       counter: 133,
-      crescendo: 114,
       afterimage: 130,
     }[id] || 100
   function step(t) {
@@ -156,21 +161,14 @@ export function setup(CombatSim, id) {
       }
     if (id === 'slip' && t === 19) s.spawnProjectile(6.7, 0, 0.68, -1, 0, 19, 13, false, 'enemy', 'fire', 0.15, 2, 1)
     let a = 0
-    if (id === 'spin') a = Math.PI * 2 * Math.max(0, Math.min(1, (t - 19) / 16))
-    if (id === 'crosscut' && t >= 28) a = Math.PI
-    if (id === 'risingcut' && t >= 26 && t < 30) a = -Math.PI / 2
-    if (id === 'plunge' && t >= 59 && t < 64) a = Math.PI / 2
-    const stop =
+    if (id === 'spin') a = Math.PI * 2 * Math.max(0, Math.min(1, (t - contact + 16) / 16))
+    if (id === 'crosscut' && t >= contact - 10) a = Math.PI
+    if (id === 'risingcut' && t >= contact - 11 && t < contact - 7) a = -Math.PI / 2
+    if (id === 'plunge' && t >= contact - 11 && t < contact - 7) a = Math.PI / 2
+    const stop = linked ? contact + 1 :
       {
         carousel: 59,
         backlash: 36,
-        fourth: 78,
-        fifth: 94,
-        risingcut: 47,
-        plunge: 80,
-        crescendo: 63,
-        spin: 47,
-        crosscut: 47,
         'dual-wield': 46,
       }[id] || 22
     const attack =
@@ -210,6 +208,8 @@ export function setup(CombatSim, id) {
     step,
     cover,
     prop,
+    linked,
+    coverFrame: linked ? contact + 4 : undefined,
     pull,
     wide:
       pull ||

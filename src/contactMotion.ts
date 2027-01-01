@@ -1,5 +1,5 @@
 import type { CombatEvent, HitZone } from './combat.ts'
-import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
+import { impactTransfer, impactWeight, plainCutStep, transfers, type Transfer } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { transfer } from './woundTrack.ts'
 import { electricRound } from './electric.ts'
@@ -141,6 +141,7 @@ export class ContactMotion {
   load: Load = 'other'
   reflex: Reflex = 'plain'
   cut: CombatEvent['bladeCut']
+  private stroke = 0
   zone: HitZone = 'core'
   private section: CombatEvent['section']
   private point = .5
@@ -158,6 +159,7 @@ export class ContactMotion {
   node = 1
 
   read(e: CombatEvent, along: number, across: number, seed: number, distance = e.pelletTravel) {
+    this.stroke = plainCutStep(e)
     // A delayed collapse can reuse a rig that was just shot. Clear its
     // previous contact without imparting another impulse to the ragdoll.
     if (e.lingering) {
@@ -232,6 +234,8 @@ export class ContactMotion {
   get pace() {
     if (this.cut === 'stab') return .88
     if (this.cut === 'spin' || this.cut === 'plunge') return 1.12
+    if (this.stroke === 6) return 1.09
+    if (this.stroke === 7) return .93
     return this.load === 'scatter' ? .86 + .42 * this.transfer : this.load === 'shaft' ? .88 : 1
   }
 
@@ -292,7 +296,8 @@ export class ContactMotion {
       // loads the pelvis instead. A weak knee gives again as it takes weight.
       const sweep = force * (boot ? .24 : site === 'shin' ? .15 : .04)
       swing(p,thigh,thigh+1,0,0,1,this.along*sweep)
-      swing(p,thigh,thigh+1,1,0,0,-this.across*sweep)
+      const scythe = this.stroke === 6 ? side * (.28*force - .11*follow) : 0
+      swing(p,thigh,thigh+1,1,0,0,scythe - this.across*sweep)
       if (leg > .47) {
         const bend = knee ? .72 : site === 'thigh' ? .51 : boot ? .21 : .37
         kneeBend += bend*force + (.08 + (knee ? .42 : .18)*this.strain)*follow
@@ -406,9 +411,23 @@ export class ContactMotion {
         swing(p, 1, 15, 0, 0, 1, -.28 * kick)
         swing(p, 2, 15, 1, 0, 0, side * .24 * pull)
         if (leg > .47) kneeBend += .78 * kick
+      } else if (this.stroke === 6 && this.zone === 'leg') {
+        // The shin moves under the supporting leg first. The shoulders
+        // counterbalance until the opposite knee accepts the load.
+        swing(p, 1, 15, 1, 0, 0, side * (.31 * kick - .18 * pull))
+        swing(p, 2, 15, 0, 1, 0, -.49 * twist * pull)
+        if (to[side > 0 ? 4 : 5] > .47) freeBend += .52 * pull
+      } else if (this.stroke === 7 || this.stroke === 4) {
+        // The shoulder gives before the trunk and the hand lags behind.
+        // A shorter return comes from the opposite side of the body.
+        const drive = this.stroke === 7 ? 1 : .7
+        swing(p, 3, 15, 1, 0, 0, side * drive * (.41 * kick + .12 * pull))
+        swing(p, 1, 15, 0, 0, 1, -drive * (.11 * kick + .38 * pull))
+        if (struck > .37) curl += .39 * drive * pull
+        if (leg > .47) kneeBend += .48 * drive * pull
       } else {
         const spin = this.cut === 'spin'
-        const turn = spin ? .92 : this.cut === 'draw' ? .68 : .48
+        const turn = spin ? .92 : this.cut === 'draw' ? .68 : this.stroke === 2 ? .6 : .48
         swing(p, 2, 15, 0, 1, 0, -turn * twist * pull)
         swing(p, 4, 5, 0, 1, 0, .34 * twist * kick)
         if (spin && other > .18) swing(p, free, free + 3, 0, 1, 0, .51 * twist * pull)

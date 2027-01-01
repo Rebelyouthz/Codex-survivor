@@ -108,7 +108,7 @@ import {
 } from './progression.ts'
 import { CHALLENGES } from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
-import { cadenceTicks, type AmmoId } from './combat.ts'
+import { bladeSpeed, cadenceTicks, type AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
   build: 'Camp plan',
@@ -399,8 +399,8 @@ export function weaponStats(
       : row('Damage', spec.damage * now.damage, previous.damage * bare.damage, (v) => pellets + number(v)),
     row(
       item.kind === 'katana' ? 'Swings' : 'Fire rate',
-      60 / cadenceTicks(spec.cadence, now.speed),
-      60 / cadenceTicks(previous.cadence, bare.speed),
+      60 / cadenceTicks(spec.cadence, item.kind === 'katana' ? bladeSpeed(now.speed) : now.speed),
+      60 / cadenceTicks(previous.cadence, baseline.kind === 'katana' ? bladeSpeed(bare.speed) : bare.speed),
       (v) => number(v) + ' /s',
       true,
     ),

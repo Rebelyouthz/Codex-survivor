@@ -30,7 +30,7 @@ function fitted(kind: Gun, part: Part) {
   return { s, bench: rows.find(r => r.label === 'Fire rate')!.value }
 }
 
-test('all bare schools retain the original fixed tick interval', () => {
+test('bare weapons match the stated interval over a shot or one complete sword chain', () => {
   for (const id of schoolIds) {
     const s = new CombatSim({ primary: id, seed: 103, profileLevel: 1 })
     s['spawnTimer'] = s['nextRift'] = Infinity
@@ -38,11 +38,12 @@ test('all bare schools retain the original fixed tick interval', () => {
     const ticks = Math.ceil(60 * WEAPON_SPECS[id].cadence - 1e-8)
     assert.equal(s['tabletWeapon'](id).rate, 60 / ticks, id)
     const shots: number[] = []
-    for (let frame = 0; frame < 100 && shots.length < 2; frame++) {
+    const intervals = id === 'katana' ? 3 : 1
+    for (let frame = 0; frame <= Math.max(99, intervals * ticks) && shots.length <= intervals; frame++) {
       s.step(firing)
       if (s.events.some(e => e.type === 'attack' && e.weapon === id)) shots.push(frame)
     }
-    assert.equal(shots[1] - shots[0], ticks, id)
+    assert.equal(shots[intervals] - shots[0], ticks * intervals, id)
   }
 })
 

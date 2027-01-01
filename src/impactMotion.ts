@@ -1,5 +1,13 @@
 import type { CombatEvent } from './combat.ts'
 
+// A gesture replaces the numbered strike. Effects, launches and airborne
+// follow-ups have their own impulse even if the event also carries a step.
+export function plainCutStep(e: Partial<CombatEvent>) {
+  if (!e.bladeStep || e.weapon !== 'katana' || e.bladeCut || e.powerId || e.lingering ||
+      (e.source && e.source !== 'katana')) return 0
+  return e.bladeStep
+}
+
 export function directWeapon(e: Partial<CombatEvent>) {
   if (e.lingering) return
   // Contact effects inherit the equipped weapon for rendering. A pet bite,

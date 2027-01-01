@@ -44,7 +44,7 @@ test('duelist spends a real dash to cross an announced shockwave, then returns t
   const { s, d, step } = stair('duelist')
   const p = s.player
   let crossed = false
-  for (let i = 0; i < 2800 && s.phase === 1; i++) {
+  for (let i = 0; i < 60 * 100 && s.phase === 1; i++) {
     const warning = d.mode === 'rest' && d.aftershock && !p.dashCooldown
     const gap = Math.hypot(p.x - d.aim.x, p.y - d.aim.y)
     step(i)

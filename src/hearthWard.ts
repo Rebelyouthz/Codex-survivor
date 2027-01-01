@@ -7,6 +7,8 @@ export const WARD_SECONDS = 3
 export const WARD_HITS = 3
 export const HAND_HEAL = 15
 export const LANDMARK_HEAL = 30
+export const WARD_REDUCTION = .20
+export const DUEL_STOCK = .75
 
 export const REPLY_SECONDS = 1.5
 export const REPLY_SHARE = 0.2

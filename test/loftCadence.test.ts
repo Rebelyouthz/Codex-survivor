@@ -32,7 +32,9 @@ test('steady fire pays the exact camp rate over time including half a loft bonus
     }
     assert.ok(frames.length>4, primary)
     assert.ok(frames.at(-1)!-frames[0]>210, primary)
-    for (let i=1;i<frames.length;i++)
+    // The blade alternates intervals. Compare the first beats of successive phrases.
+    const spacing = primary === 'katana' ? 3 : 1
+    for (let i=spacing;i<frames.length;i+=spacing)
       assert.equal(frames[i] - frames[0], Math.ceil(i * period / 1.005 - 1e-8), primary+' '+i)
   }
 })

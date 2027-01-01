@@ -193,6 +193,21 @@ export class GameSound {
   private sample(key: string, event: CombatEvent) {
     const assets = this.assets
     if (!assets) return false
+    if (event.type === 'attack' && event.weapon === 'katana' && event.bladeStep &&
+        !event.powerId && !event.lingering && (!event.source || event.source === 'katana')) {
+      if (!this.levels.effects) return true
+      // The event arrives on contact. Trim the leading air on the long draw
+      // and the two loud thrust takes. One voice follows the whole sweep.
+      const stroke = event.message ? undefined : steel[event.bladeStep]
+      const clip = stroke?.clip ?? this.take(key)
+      const thrust = clip === 'katana-stab-2' || clip === 'katana-stab-3'
+      const rate = stroke?.rate ?? (key === 'katana-rise' ? 1.06 : 1)
+      const pace = Math.min(.058, Math.max(0, .14 * (.88 - (event.bladePeriod ?? .88))))
+      return assets.effect(clip, thrust ? .30 : stroke?.level ?? .49, .065, false, {
+        group:'blade', voices:2, offset:clip === 'katana' ? .184 : 0,
+        rate:rate * (.973 + .054*Math.random() + pace),
+      })
+    }
     const signature = event.type === 'attack' ? SIGNATURES[event.weapon] : undefined
     if (event.type === 'power' && event.powerId === 'meteor') {
       // One sonic approach and a separate contact. A cluster arrives at
@@ -1634,6 +1649,17 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
   viper: { voices: 3, brass: 0, shell: 1 },
   shard: { voices: 3, brass: 0, shell: 1 },
   storm: { voices: 3, brass: 0, shell: 1 },
+}
+
+// The return has a bright, short attack. The low sweep has a longer wash
+// and the shoulder blow uses the darkest steel. Rising and thrust have
+// dedicated banks selected by the gesture, even outside the usual sequence.
+const steel: Partial<Record<number, { clip:string, rate:number, level:number }>> = {
+  1: { clip:'katana-4', rate:1, level:.46 },
+  2: { clip:'katana-2', rate:1.10, level:.37 },
+  4: { clip:'katana', rate:.98, level:.49 },
+  6: { clip:'katana-5', rate:.94, level:.42 },
+  7: { clip:'katana-3', rate:.86, level:.49 },
 }
 
 /** Dedicated weapon recordings. Only use the synthesized foley on a cold load. */

@@ -8,6 +8,9 @@ import {
 import { knowsManual, previewOpening } from './manualLoadout.ts'
 import { fusionNames } from './pathAtlas.ts'
 import { lootIcon } from './rewards.ts'
+import { standing } from './heroKit.ts'
+import { swordBeats, swordChainLength, swordPeriod } from './swordChain.ts'
+import { SKILLS } from './talents.ts'
 import type { WeaponId } from './combat.ts'
 import type { Progression } from './progression.ts'
 
@@ -55,6 +58,47 @@ export function masteryNeed(arm: WeaponId, mark: Mark, learned: readonly Mark[])
     ].filter(Boolean).join(' + ')
     default: return ''
   }
+}
+
+// Sword forms use permanent skill points, separate from this weapon's marks.
+export function swordProgress(skills: readonly string[]) {
+  const count = swordChainLength(skills)
+  const next = (['fourth', 'fifth', 'crosscut', 'spin'] as const)[count - 3]
+  const move = count === 3 ? 'air catch' : count === 4 ? 'long thrust' : swordBeats.at(count)?.name
+  return { count, next: next && SKILLS[next], move }
+}
+
+function strikeGuide(game: Progression) {
+  const guide = make('details', 'ms-chain')
+  const { count, next, move } = swordProgress(game.state.hero.skills)
+  const opener = make('summary', '')
+  const title = make('strong', '', count + '-hit combo')
+  const marks = make('span', 'ms-beats')
+  marks.setAttribute('aria-hidden', 'true')
+  for (let i = 0; i < swordBeats.length; i++) marks.append(make('i', i < count ? 'learned' : ''))
+  opener.append(title, marks, make('span', 'ms-next', next ?
+    'Next · ' + next.label + ' → ' + move : 'All seven cuts learned'))
+  guide.append(opener)
+  // Reading the equipped stats builds a simulation. Only do that on demand.
+  guide.ontoggle = () => {
+    if (!guide.open || guide.childElementCount > 1) return
+    const rate = standing(game).attacksPerSecond('katana')
+    const table = make('table', '')
+    const columns = table.createTHead().insertRow()
+    for (const label of ['Cut', 'Power', 'To next cut']) columns.append(make('th', '', label))
+    const body = table.createTBody()
+    for (let i = 0; i < count; i++) {
+      const beat = swordBeats[i]
+      const row = body.insertRow()
+      row.append(make('th', '', (i + 1) + ' · ' + beat.name))
+      row.insertCell().textContent = '×' + beat.weight.toFixed(2)
+      row.insertCell().textContent = (swordPeriod(i + 1, count, 60 / rate) / 60).toFixed(2) + ' s'
+    }
+    const note = make('p', '', 'Hold Attack to link the cuts. Power is relative to the base hit. Aim and armour affect damage.')
+    guide.append(table, note)
+    if (next) guide.append(make('b', '', 'Cabin → Skills → ' + next.label + ' · ' + next.cost + ' SP'))
+  }
+  return guide
 }
 
 export function masteryView(game: Progression, panel: WorkBook, act: Action, render: () => void) {
@@ -138,6 +182,8 @@ export function masteryView(game: Progression, panel: WorkBook, act: Action, ren
   meter.append(make('span', '', points + '/' + thresholds.length + ' earned · ' + learned.length + ' spent'), bar,
     make('span', '', target ? practice + '/' + target + ' marks' : 'Practice complete'))
   banner.append(pick, counter, meter)
+  if (arm === 'katana' && game.buildInfo('home').completed && game.buildInfo('forge').completed)
+    banner.append(strikeGuide(game))
   page.append(banner)
 
   const grid = make('div', 'ms-graph')

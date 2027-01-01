@@ -71,6 +71,8 @@ import {
   type FallenActor,
   type Severed,
 } from './foes.ts'
+import { swordSide } from './swordChain.ts'
+import { swordBeat, swordPlane } from './swordMotion.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { convergenceRadius, maceCore, maceRadius, wardenReach } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
@@ -1201,8 +1203,10 @@ export class Actors {
   private readonly footfall = new THREE.Vector3()
   private bladeStep = 0
   private bladeAt = -100
+  private autoCutHeading?: number
   private loadedStep = 0
   private loadedAt = -100
+  private loadingSince = -100
   private bladePeriod = 0.3
   private strike = 0
   private recoil = 0
@@ -1360,6 +1364,7 @@ export class Actors {
     this.seenTick = -1
     this.loadedStep = 0
     this.bladeAt = -100
+    this.autoCutHeading = undefined
     this.bladeStep = this.strike = 0
     this.flourish = this.plunge = this.stabbing = 0
     this.travel.clear()
@@ -3186,17 +3191,20 @@ export class Actors {
       const cut = event.bladeCut
       const stab = cut === 'stab'
       const rising = event.source === 'launch' || cut === 'rising'
-      const down = event.source === 'air' || cut === 'plunge'
+      const basic = !cut && event.source === 'katana'
+      const low = basic && event.bladeStep === 6
+      const down = event.source === 'air' || cut === 'plunge' || (basic && event.bladeStep === 7)
       // The point spits back, a spin carries fluid tangentially and a
       // crosscut takes it up over the return shoulder.
-      const side = event.eccentricity && Math.abs(event.eccentricity) > .05
-        ? Math.sign(event.eccentricity) : this.facingRight ? 1 : -1
-      const pull = stab ? 0 : rising ? .35 : down ? .48 : cut === 'spin' ? 2.45 : cut === 'draw' ? 1.72 : 1.15
+      const side = !cut && event.bladeStep ? swordSide(event.bladeStep) :
+        event.eccentricity && Math.abs(event.eccentricity) > .05
+          ? Math.sign(event.eccentricity) : this.facingRight ? 1 : -1
+      const pull = stab ? 0 : rising ? .35 : down ? .48 : low ? 1.55 : cut === 'spin' ? 2.45 : cut === 'draw' ? 1.72 : 1.15
       const l = stab ? -1 : Math.sqrt(1 + pull * pull)
       const sx = (dx - side * pull * dy) / l, sy = (dy + side * pull * dx) / l
-      const climb = rising ? 1.5 : down ? -.72 : stab ? .1 : cut === 'crosscut' ? .72 : cut === 'spin' ? .03 : .24
+      const climb = rising ? 1.5 : down ? -.72 : low ? .05 : stab ? .1 : cut === 'crosscut' ? .72 : cut === 'spin' ? .03 : .24
       const length = (stab ? wound.entry : wound.exit) * scale * (cut === 'spin' ? 1.16 : down ? .62 : .9)
-      const width = wound.width * scale * (stab ? .27 : cut === 'draw' ? .64 : 1)
+      const width = wound.width * scale * (stab ? .27 : low || cut === 'draw' ? .64 : 1)
       if (!killed) {
         this.gore.fan(event.x, event.y, event.z, sx, sy, climb, width, length, stab ? .16 : .27, tone)
         this.gore.lay('fan', event.x + sx * .3, event.y + sy * .3, sx, sy, width * 1.25, length * 1.15, 10, tone, down ? .06 : .13)
@@ -3273,6 +3281,7 @@ export class Actors {
       this.flare.muzzle('harpoon', x + event.dx * 0.5, y + event.dy * 0.5, 1.12, event.dx, event.dy, 0.72, 3.1, 0.16, tint, 0.8)
       return
     }
+    let shedHeight = .78, shedLean = .2, shedSweep = 2.5
     if (this.flourish) {
       arc(0.94, 2.72, 1.3, 6.1, 0.1, tint, 0.8, 0.28)
       arc(0.7, 2.2, 0.8, 5.4, -0.2, this.bloodied > 0.2 ? FLESH : GOLD, 0.5, 0.32)
@@ -3280,16 +3289,26 @@ export class Actors {
       arc(0.9, 2.3, 1, 2.6, 0.9, tint, 0.8)
       arc(0.9, 2.3, 1, -2.6, -0.9, tint, 0.8, life * 1.25)
     } else if (this.rising) {
-      arc(0.5, 2.36, 1.25, 2.7, 1.5, tint, 0.9, life * 1.2)
-      arc(0.42, 2, 0.6, 2.4, 1.3, STEEL, 0.4, life * 1.4)
+      arc(.98, 2.36, 1.25, -2.44, -.87 * way, tint, .9, life * 1.2)
+      arc(.91, 2, .6, -2.22, -.8 * way, STEEL, .4, life * 1.4)
+      shedHeight = .91
+      shedLean = -.8 * way
+      shedSweep = -2.22
     } else {
       const step = this.bladeStep
-      const lean = step === 4 ? 0.95 : step === 2 ? -0.5 : 0.34
-      arc(step === 4 ? 1.18 : step === 2 ? 0.98 : 0.83, step === 2 ? 2.24 : 2.14, 1.05, step === 2 ? 3 : 2.7, lean, tint, 0.75)
+      // The strip grows from its first vertex. The glove travels from
+      // +yaw to -yaw on the forehand and from -yaw to +yaw on the return.
+      const plane = swordPlane(this.plunge ? 4 : step === 5 ? 1 : step)
+      const low = step === 6 && !this.plunge
+      shedSweep = -2 * plane.yaw
+      shedHeight = 1.09 + 2 * plane.bias - (low ? .1 : 0)
+      shedLean = -plane.incline * .88 * way
+      arc(shedHeight, step === 2 ? 2.24 : 2.14, low ? .83 : 1.05,
+        shedSweep, shedLean, tint, step === 7 ? .84 : .75)
     }
     if (this.bloodied > 0.15 && this.effects.blood > 0) {
       // What is left on the steel flies off along the stroke.
-      arc(0.78, 1.95, 0.5, 2.5, 0.2, FLESH, 0.1, life * 1.35)
+      arc(shedHeight, 1.95, .5, shedSweep, shedLean, FLESH, .1, life * 1.35)
     }
   }
 
@@ -4071,6 +4090,13 @@ export class Actors {
             this.light.intensity = 36
             break
           }
+          if (event.weapon === 'katana' && event.message === 'mirror') {
+            // The afterimage belongs behind Liv. It must not reset her
+            // hands, stance, recovery clock or the trail on the live blade.
+            this.flare.arc('blade', event.x, event.y, .94, Math.atan2(event.dx, event.dy),
+              2.1, .7, this.facingRight ? 1.57 : -1.57, -.17, .17, STEEL, .53)
+            break
+          }
           this.rising = event.message === 'rising'
           this.stabbing = event.message === 'stab' || event.message === 'execution' ? 1 : 0
           this.flourish = event.message === 'spin' ? 1 : 0
@@ -4090,8 +4116,20 @@ export class Actors {
                 : this.bladeStep
                   ? this.bladeStep % 2 === 1
                   : !this.facingRight
+            // A gesture replaces the cut but keeps the chain's handedness.
+            // In particular, a rising gesture on six must not crouch to sweep.
+            if (event.weapon === 'katana' && this.bladeStep) {
+              if (this.rising) this.bladeStep = 3
+              else if (this.plunge) this.bladeStep = 4
+              else if (this.flourish) this.bladeStep = 2
+              else if (event.message === 'crosscut') this.bladeStep = 1
+            }
             this.trail.clear(event.element === 'physical' ? STEEL : elementTint[event.element])
-            if (event.weapon === 'katana') this.stroke(event, Math.atan2(event.dx, event.dy))
+            if (event.weapon === 'katana') {
+              const heading = Math.atan2(event.dx, event.dy)
+              this.autoCutHeading = sim.oneHand && this.bladeStep ? heading : undefined
+              this.stroke(event, heading)
+            }
           }
           break
         }
@@ -4297,10 +4335,14 @@ export class Actors {
       }
   }
 
-  private walk(dt: number, heading: number) {
+  private walk(dt: number, heading: number, autoBlade = false) {
     const delta = heading - this.yaw
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
-    this.yaw += turn * (1 - Math.exp(-dt * (this.recoil > 0.55 || this.strike > 0.38 ? 42 : 24)))
+    const change = turn * (1 - Math.exp(-dt * (this.recoil > 0.55 || this.strike > 0.38 ? 42 : 24)))
+    // A target can appear directly behind Liv. Pivot into contact faster
+    // than she turns back into guard, without a single-frame about-face.
+    const limit = dt * (this.autoCutHeading === undefined ? 30 : 48)
+    this.yaw += autoBlade ? THREE.MathUtils.clamp(change, -limit, limit) : change
     const speed = Math.hypot(this.velocityX, this.velocityY)
     const amount = Math.min(1, speed)
     // Follow the velocity, not stick deflection. The difference between the
@@ -4497,8 +4539,15 @@ export class Actors {
     const flail = weapon === 'censer'
     const relic = weapon === 'sun' || weapon === 'storm'
     const profile = sword ? undefined : relic ? relicProfiles[weapon] : gunProfiles[weapon]
-    const beat = THREE.MathUtils.clamp((sim.tick - sim.behind - this.bladeAt) / (60 * this.bladePeriod), 0, 1)
-    if (!sword && !flail) this.bladeAt = -100
+    const clock = sim.tick - sim.behind
+    const period = 60 * this.bladePeriod
+    const beat = sword && this.bladeStep
+      ? swordBeat(clock - this.bladeAt, period, this.bladeStep)
+      : THREE.MathUtils.clamp((clock - this.bladeAt) / period, 0, 1)
+    if (!sword && !flail) {
+      this.bladeStep = 0
+      this.bladeAt = -100
+    }
     this.strike = (sword || flail) && !this.stabbing ? (1 - beat) * 0.7 : 0
     this.stabbing = sword && this.stabbing ? (1 - beat) * 0.58 : 0
     if (weapon !== this.shotWeapon) {
@@ -4515,8 +4564,13 @@ export class Actors {
     this.hitTilt *= Math.exp((-dt * 9) / (1 - sim.training.footing))
     this.dash = Math.max(0, this.dash - dt * 5)
     const firing = this.queued && this.pendingShot
-    const heading = firing ? Math.atan2(firing.dx, firing.dy) : Math.atan2(player.aimX, player.aimY)
-    const stride = this.walk(dt, heading)
+    // Auto aim may lose a defeated target on the next tick. Finish the
+    // physical stroke towards the contact while the sim seeks a new target.
+    // walk() still damps both turns, including a full reversal.
+    const autoBlade = sim.oneHand && sword && !player.blocking && !this.dash && this.dodge.p < 0
+    if (!autoBlade || !this.bladeStep || beat >= .37) this.autoCutHeading = undefined
+    const heading = firing ? Math.atan2(firing.dx, firing.dy) : this.autoCutHeading ?? Math.atan2(player.aimX, player.aimY)
+    const stride = this.walk(dt, heading, autoBlade)
     this.flourish = Math.max(0, this.flourish - dt * 3.8)
     this.plunge = Math.max(0, this.plunge - dt * 4.5)
     const resting = sim.inCamp && this.stand.weight === 0
@@ -4565,24 +4619,24 @@ export class Actors {
     // Feed the loaded blade into the next contact over the end of the current
     // beat. Only the pose anticipates it. Damage, trails and hit-stop still
     // follow the actual attack event, even when the combo is interrupted.
-    const clock = sim.tick - sim.behind
     const chamber = sword && this.bladeStep && beat < 1 ? sim.nextBladeStep : 0
     // Release the loaded pose over six simulation ticks if the player lets
     // go. An actual new cut, weapon swap or dodge takes priority immediately.
     if (!sword || this.loadedAt <= this.bladeAt || this.dash || this.dodge.p >= 0) this.loadedStep = 0
-    if (chamber && beat > 0.35 && !this.dash && this.dodge.p < 0) {
+    if (chamber && beat > .25 && !this.dash && this.dodge.p < 0) {
+      if (this.loadedStep !== chamber || clock - this.loadedAt >= 6) this.loadingSince = clock
       this.loadedStep = chamber
       this.loadedAt = clock
     }
     const blend = this.loadedStep ? 1 - THREE.MathUtils.smoothstep(clock - this.loadedAt, 0, 6) : 0
     const loaded = blend > 0 ? this.loadedStep : 0
-    const loadingBeat = loaded ? (this.loadedAt - this.bladeAt) / (60 * this.bladePeriod) : 0
-    // On a very quick chain seven and eight tick beats can alternate.
-    // Carry a little more of the turn before contact on the shorter beats
-    // so the hand doesn't have to snap to the hit pose on the last tick.
-    const follow = loaded ? THREE.MathUtils.smoothstep(this.bladePeriod * 60, 4, 9) : 1
-    const release = Math.max(0, (loadingBeat - 0.66) / 0.34)
-    const incoming = release > 0
+    const loadingBeat = loaded ? swordBeat(this.loadedAt - this.bladeAt, period, this.bladeStep) : 0
+    // On a late re-press, give her up to 200ms to lift the pommel out of
+    // follow-through. Retain the old arc until the grip is loaded or the
+    // edge is already close to neutral in the last few ticks of recovery.
+    const coil = loaded ? THREE.MathUtils.smoothstep(this.loadedAt - this.loadingSince, 0, 12) : 0
+    const release = Math.max(0, (loadingBeat - .66) / .34)
+    const incoming = release > 0 && (coil === 1 || release > .58)
     const poseStep = incoming ? loaded : flail && this.bladeStep === 3 ? 4 : this.bladeStep
     // Use the very same strike and thrust phases as the simulation's contact frame.
     const poseStrike = incoming ? (loaded === 5 ? 0 : 0.7) : this.strike
@@ -4657,8 +4711,8 @@ export class Actors {
       rising: incoming ? loaded === 3 : this.rising,
       bladeStep: poseStep,
       chamber: loaded,
-      preparation: blend * (incoming ? 1 - release ** (1.04 + 0.61 * follow) : THREE.MathUtils.smoothstep(loadingBeat, 0.35, 0.66)),
-      cutBlend: incoming ? blend : 1,
+      preparation: blend * Math.min(coil, THREE.MathUtils.smoothstep(loadingBeat, .27, .66)) * (1 - release ** 1.65),
+      cutBlend: incoming ? blend * coil : 1,
       strike: poseStrike,
       facingRight: incoming ? loaded % 2 === 1 : this.facingRight,
       stab: poseThrust,
@@ -4785,7 +4839,9 @@ export class Actors {
     this.aimTip.scale.setScalar(player.reloadTimer > 0 ? 0.24 + 0.76 * reload : 1)
     this.reticle.visible = this.stand.weight < 0.2
     const reach = sword ? 1.48 : relic ? 2.8 : 2.4
-    this.reticle.position.set(player.x + player.aimX * reach, 0.085, player.y + player.aimY * reach)
+    if (autoBlade)
+      this.reticle.position.set(player.x + Math.sin(this.yaw) * reach, 0.085, player.y + Math.cos(this.yaw) * reach)
+    else this.reticle.position.set(player.x + player.aimX * reach, 0.085, player.y + player.aimY * reach)
     this.reticle.rotation.y = this.yaw + (relic ? sim.elapsed * (weapon === 'sun' ? 2.8 : -1.3) : 0)
     const bloom = sword ? 0.36 * this.strike : this.recoil * (profile?.recoil ?? 0) * 2.45
     this.reticle.scale.setScalar(relic ? 1.35 + this.recoil * 0.67 : 1 + bloom)

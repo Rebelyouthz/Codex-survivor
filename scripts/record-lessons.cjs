@@ -132,13 +132,15 @@ const fs = require('node:fs'),
         t = 0
         sceneData = setup(CombatSim, name)
         dial.visible = !!sceneData.rank
-        scene.fog = sceneData.rank ? new T.FogExp2(0x0c1e26, 0.042) : null
+        // The camera tilts up for airborne forms. Fade only the far edge of the stage.
+        scene.fog = sceneData.rank ? new T.FogExp2(0x0c1e26, 0.042) :
+          sceneData.linked ? new T.Fog(0x26373e, 9.5, 35) : null
         scene.background.setHex(sceneData.rank ? 0x0c1e26 : 0x26373e)
         pine.visible = id === 'forester'
         wall.visible = sceneData.cover && !pine.visible
         reach.visible = sceneData.pull
         window.log = []
-        return sceneData.len
+        return [sceneData.len, sceneData.coverFrame]
       }
       window.frame = () => {
         const { s, step, wide } = sceneData
@@ -153,14 +155,17 @@ const fs = require('node:fs'),
           window.log.push([t, e.type, e.message || e.bladeStep || '', Math.round(e.power * 10) / 10])
         const center = ['crosscut', 'spin', 'crescendo', 'wake'].includes(name) ? -1 : 0
         const high = ['finisher', 'risingcut', 'plunge', 'fifth', 'fourth', 'crescendo'].includes(name)
+        // The airborne practice dummy rises above Liv's head. Keep its top
+        // and the planted feet in frame even at the apex of the launcher.
+        const airborne = high && sceneData.linked
         const moving = name === 'rush' || name === 'slide' || name === 'afterimage'
         const focus = moving ? s.player.x * 0.44 : center
         cam.position.set(
           focus + (wide ? 0.89 : 1.04) + 0.24 * Math.sin(t * 0.022),
           wide ? 4.1 : 3.26,
-          (wide ? 7.04 : 5.82) - (0.24 * t) / sceneData.len,
+          (wide ? 7.04 : airborne ? 6.37 : 5.82) - (0.24 * t) / sceneData.len,
         )
-        cam.lookAt(focus, high ? 1.34 : 1.13, 0)
+        cam.lookAt(focus, airborne ? 1.58 : high ? 1.34 : 1.13, 0)
         if (sceneData.rank) {
           const u = t / sceneData.len,
             side = sceneData.rank === 3
@@ -249,7 +254,7 @@ const fs = require('node:fs'),
     })
     for (const id of process.argv.slice(2)) {
       const start = Date.now(),
-        len = await p.evaluate((id) => window.start(id), id)
+        [len, coverFrame] = await p.evaluate((id) => window.start(id), id)
       const file = 'public/media/' + id
       const ff = spawn(
         'ffmpeg',
@@ -295,7 +300,7 @@ const fs = require('node:fs'),
       ff.stdin.end()
       if ((await done)[0] !== 0) throw Error(id)
       fs.renameSync(file + '.part.mp4', file + '.mp4')
-      const still = { 'twin-grip': 22, 'rolling-belt': 42, crossfire: 28, 'last-click': 48 }[id] ?? 0
+      const still = coverFrame ?? { 'twin-grip': 22, 'rolling-belt': 42, crossfire: 28, 'last-click': 48 }[id] ?? 0
       execFileSync('ffmpeg', [
         '-v',
         'error',

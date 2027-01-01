@@ -82,10 +82,12 @@ export function practice(T, scene, actor) {
     return { root, body, bag, arm, head, last: 0 }
   }
   for (let i = 0; i < 4; i++) targets.push(make())
-  for (const batch of actor.foes.batches) batch.visible = false
   actor.effects.blood = 0
-  actor.impacts.visible = false
   return (s, t) => {
+    // sync restores nonempty batches every tick. Hide the source rigs
+    // and their wounds after sync so only the practice targets appear.
+    for (const batch of actor.foes.batches) batch.visible = false
+    actor.impacts.visible = false
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i],
         { root, body, bag, arm, head } = target

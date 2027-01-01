@@ -199,19 +199,19 @@ export const SKILLS = {
   },
   fifth: {
     label: 'Last word',
-    desc: 'End a five-hit chain with a long thrust for 80% extra damage.',
+    desc: 'Add a long thrust for 80% extra damage on the fifth hit.',
     requires: ['fourth'],
     cost: 2,
   },
   crosscut: {
     label: 'Reversal',
-    desc: 'Flick directly across the aim stick during a chain for a heavy return cut.',
+    desc: 'Flick across the aim stick for a heavy return cut. With Last word, add a sixth cut that sweeps the legs.',
     requires: ['fourth'],
     cost: 2,
   },
   spin: {
     label: 'Red orbit',
-    desc: 'Sweep the aim stick through three quarters of a circle to cut in every direction.',
+    desc: 'Turn aim through ¾ of a circle to cut all around you. Your seventh cut cleaves down from the shoulder.',
     requires: ['fifth', 'crosscut'],
     cost: 3,
   },

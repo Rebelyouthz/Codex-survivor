@@ -842,6 +842,10 @@
   transform: scaleX(var(--mag-fill, 0));
   transition: transform 85ms linear;
 }
+#hud .weapon[data-blade]::after {
+  transition: none;
+  background: #f2c78a;
+}
 #hud .weapon #reload-weapon {
   position: absolute;
   inset: 0;

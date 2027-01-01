@@ -149,3 +149,31 @@ test('the last point protected by Blood Moon cannot prime, spend or extend a war
   assert.equal(ward.charges(s.tick), 3)
   assert.equal(ward.charges(s.tick + 90), 0)
 })
+
+test('one first-clear reserve floor on duel entry respects selection, higher stock and chamber', () => {
+  for (const kind of ['brute','boss'] as const) for (const threat of [0,1]) for (const reserve of [0,100]) {
+    const s = crossing({threat})
+    s['reserves'].pistol = reserve
+    const loaded = s['magazines'].pistol
+    assert.ok(s['beginDuel'](kind,6))
+    assert.equal(s.currentWeapon,'katana')
+    assert.equal(s['reserves'].pistol,threat ? reserve : Math.max(reserve,81))
+    assert.equal(s['magazines'].pistol,loaded)
+    s['reserves'].pistol = 2
+    for (let i=0;i<10;i++) s.step({moveX:0,moveY:0,aimX:1,aimY:0,attack:false})
+    assert.equal(s['reserves'].pistol,2)
+  }
+})
+
+test('the first prepared crossing softens even a single hit without spending a follow-up charge', () => {
+  function loss(preparationBlocked: boolean) {
+    const s = crossing({preparationBlocked})
+    s.tick = 10000
+    const hp = s.player.health
+    s.player.invulnerable = 0
+    s['hurt'](20, false)
+    if (!preparationBlocked) assert.equal(s.hearthWard!.charges(s.tick), 3)
+    return hp - s.player.health
+  }
+  assert.ok(Math.abs(loss(false) / loss(true) - .8) < 1e-8)
+})

@@ -1,4 +1,4 @@
-import { responseIndex, impactTransfer } from './impactMotion.ts'
+import { responseIndex, impactTransfer, plainCutStep } from './impactMotion.ts'
 import { armRemaining, crownLoss, intensity, transfer } from './woundTrack.ts'
 import type { CombatEvent } from './combat.ts'
 import type { Species } from './bestiary.ts'
@@ -1604,6 +1604,39 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
             up: 4.8,
           }),
       )()
+    // Keep the five recorded responses in phase with the physical fall.
+    // With no captured response the same seed still produces the same fall.
+    const step = plainCutStep(e)
+    if (step === 6 && zone === 'leg') {
+      const variant = e.responseVariant === undefined ? Math.floor(r() * 5) : responseIndex(e)
+      const tilt = -lean * span(1.7, 2.45)
+      // The exact cut position is resolved on the struck shin by plan().
+      const low = { cuts:[cut(leg, shin)], up:0, spin:tilt }
+      switch (variant) {
+        case 0: return blade('heel caught', { ...low, clip:'dieSlip', hold:.28, forward:1.55, slide:.62 })
+        case 1: return blade('knee buckles', { ...low, clip:'dieKnees', hold:.53, forward:.46, spin:tilt*.3 })
+        case 2: return blade('support swept away', { ...low, clip:'dieFall', hold:.22, forward:1.1, tumble:-2.3 })
+        case 3: return blade('turn on the far foot', { ...low, clip:'dieSpin', hold:.33, forward:.69, spin:tilt*1.72 })
+        default: return blade('slip past the ankle', { ...low, forward:1.24, tumble:-3.2, slide:.8 })
+      }
+    }
+    if (step === 7 && (zone === 'core' || zone === 'head')) {
+      const variant = e.responseVariant === undefined ? Math.floor(r() * 5) : responseIndex(e)
+      const delay = span(.045, .12)
+      const height = zone === 'head' ? .79 : .6
+      const diagonal = { x:.08, y:1, z:lean*span(.83,1.27), height, delay, part:span(1.35,1.93) }
+      // A shoulder can give while the weight of the torso carries on down.
+      // Keep that low drive even when the killing cut parts the body.
+      const down = { up:0, forward:.85, tumble:-1.64, spin:-.66*lean }
+      switch (variant) {
+        case 0: return blade('cleave from high guard', { ...down, slice:diagonal, stand:delay })
+        case 1: return blade('shoulder folds', { ...down, clip:'dieKnees', hold:.48,
+          cuts:zone === 'head' ? [cut(LIMB.head,neck)] : [cut(arm,upperArm)] })
+        case 2: return blade('cut through the collar', { ...down, slice:diagonal, cuts:[cut(arm,upperArm)], spin:-1.65*lean })
+        case 3: return blade('driven forward', { ...down, clip:'dieFall', hold:.25, forward:1.42, tumble:-2.53 })
+        default: return blade('peel from the far hip', { ...down, slice:diagonal, stand:delay, spin:1.92*lean, forward:.31 })
+      }
+    }
     // A thrust has no lateral edge travel. A draw or spin cuts almost
     // level, while a crosscut follows the leading shoulder through the torso.
     // Keep launch and airborne reactions above, including the plunge.

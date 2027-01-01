@@ -2,6 +2,7 @@ import { CombatSim, type CombatOptions, type WeaponId } from './combat.ts'
 import { discoveryRank, openingRank } from './etching.ts'
 import { weaponBonuses } from './equipment.ts'
 import { schools, type Disciplines } from './discipline.ts'
+import { swordChainLength } from './swordChain.ts'
 
 export type Specimen = 'stock' | 'techniques' | 'pair'
 export type Trigger = 'burst' | 'special' | 'cycle'
@@ -47,6 +48,8 @@ export class MasteryDrill {
   readonly stock: number
   readonly reload: number
   private readonly triggerCount: number
+  readonly chainLength: number
+  bladeStep = 0
   private finishingAt = 0
   private dryAt = 0
   private reloadingAt = 0
@@ -82,7 +85,11 @@ export class MasteryDrill {
     this.rate = rate()
     this.stock = sim.player.reserve
     this.reload = reload()
-    this.triggerCount = id === 'katana' ? 6 : Math.ceil(sim.player.maxMagazine / (sim.dualSMG ? 2 : 1))
+    this.chainLength = id === 'katana' ? swordChainLength(kit?.skills ?? []) : 0
+    // Repeat the starter combo to show the return from the launcher. Longer
+    // forms play once, ending on the last learned cut rather than a fixed six.
+    this.triggerCount = this.chainLength === 3 ? 6 : this.chainLength ||
+      Math.ceil(sim.player.maxMagazine / (sim.dualSMG ? 2 : 1))
     this.targets = targets
     this.posts = targets.map(({ x, y, id, health }) =>
       ({ x, y, id, hp: health, last: -100, force: 0, count: 0, damage: 0 }))
@@ -97,7 +104,8 @@ export class MasteryDrill {
 
   private advanceOne() {
     const { sim, input } = this
-    input.attack = this.trigger === 'cycle' ? !this.dryAt : this.trigger === 'burst' && sim.tick < firingTicks
+    input.attack = this.trigger === 'cycle' ? !this.dryAt :
+      this.trigger === 'burst' && (this.chainLength ? this.volleys === 0 : sim.tick < firingTicks)
     input.special = this.trigger === 'special' && !sim.tick
     sim.step(input)
     if (sim.study?.seals[sim.currentWeapon] && this.evolution < 0) this.evolution = sim.tick
@@ -125,6 +133,7 @@ export class MasteryDrill {
     let write = 0
     for (const event of sim.events) {
       if (event.type === 'attack' || event.type === 'special') {
+        if (this.chainLength && event.bladeStep) this.bladeStep = event.bladeStep
         this.volleys++
         this.firstShot ||= sim.tick
         this.lastShot = sim.tick

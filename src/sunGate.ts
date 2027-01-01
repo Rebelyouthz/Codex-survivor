@@ -1,3 +1,5 @@
+import { SunBlade } from './sunBlade.ts'
+import { swordBeats, swordSide } from './swordChain.ts'
 import { Responses } from './anatomy.ts'
 import { JUMP_METRES } from './electric.ts'
 import { outfit } from './outfit.ts'
@@ -113,6 +115,9 @@ export async function openSunGate(
  #sun-gate .sunfoot button{pointer-events:auto;font-size:clamp(11px,1.3vw,14px);padding:14px 10px;min-height:53px}
  #sun-gate .sunfoot>div:last-child{display:flex;align-items:stretch;gap:5px;min-width:0}
  #sun-gate .sunfoot button[data-key=KeyK]{min-width:0;overflow-wrap:anywhere;text-wrap:balance}
+ #sun-gate .sunfoot button[data-key=KeyJ]{width:6.4em;min-width:6.4em;padding:7px 4px;letter-spacing:0;white-space:nowrap}
+ #sun-gate .suncut{display:block;font:600 10px/1.26 monospace;letter-spacing:0;color:#b9ebe2;margin-top:3px}
+ #sun-gate .suncut:not([hidden])+em,#sun-gate[data-duel] .suncut{display:none}
  #sun-gate .sunfoot em{display:block;font:10px monospace;color:#c4c5c6;margin-top:3px}
  #sun-gate .sunstick{border:1px solid #b0ddd890;border-radius:50%;width:84px;height:84px;position:relative;background:#13292e96;pointer-events:auto;display:grid;place-items:center}
  #sun-gate .sunstick span{border-radius:50%;width:37px;height:37px;background:#ffeac691;position:absolute}
@@ -176,7 +181,7 @@ export async function openSunGate(
  <div class="sunfoot"><div><div class="sunline"><i></i></div><div class="sunstick"><span></span></div></div><div>
  <button data-key="Space">Dodge<em>SPACE</em></button>
  <button data-key="KeyK">Pistol<em>K</em></button>
- <button data-key="KeyJ">Blade<em>J</em></button>
+ <button data-key="KeyJ">Blade<i class="suncut" hidden></i><em>J</em></button>
  </div></div>
  <div class="sunpanel"><small>MERIDIAN · GIZA</small><b>The Sun Gate</b><p>Opening the passage…</p><button hidden>Enter</button></div>`
   document.body.appendChild(dlg)
@@ -256,6 +261,17 @@ export async function openSunGate(
     const hero = new LivRig(),
       sword = new T.Group(),
       trail = new BladeTrail()
+    const blade = new SunBlade(gear)
+    const stroke: CombatEvent[] = []
+    const cutLabel = get('.suncut')
+    let shownCut = 0
+    function showCut(step: number) {
+      if (step === shownCut) return
+      shownCut = step
+      cutLabel.hidden = !step
+      bladeKey.firstChild!.textContent = step ? swordBeats[step - 1].short : 'Blade'
+      if (step) cutLabel.textContent = step + '/' + blade.length
+    }
     let rack = new SunRack(gear)
     const inventory = game?.state.inventory
     if (game) hero.dress(outfit(game.state.inventory), game.state.clinic.ranks)
@@ -394,14 +410,11 @@ export async function openSunGate(
       chapter = 0,
       t = 0,
       gait = 0,
-      attack = 0,
       leftYaw: number | undefined,
       shot = 0,
       dash = 0,
       wait = 0,
       iframes = 0,
-      combo = 0,
-      swing = false,
       clear = false,
       rumble = 0
     type Duel = {
@@ -435,8 +448,9 @@ export async function openSunGate(
       foot.visible = true
       iframes = 1.1
       player.y = 0
-      shot = attack = dash = 0
-      swing = false
+      shot = dash = 0
+      blade.reset()
+      showCut(0)
       velocity.setScalar(0)
     }
     let still = 0
@@ -730,8 +744,9 @@ export async function openSunGate(
       velocity.set(0, 0, 0)
       if (place === 0) hp = kit.health
       else if (n === 1 || place === 1) hp = Math.min(kit.health, hp + 28)
-      dash = shot = wait = attack = combo = 0
-      swing = false
+      dash = shot = wait = 0
+      blade.reset()
+      showCut(0)
       iframes = 0.5
       player.set(0, 0, 5.6)
       hero.root.rotation.y = Math.PI
@@ -960,18 +975,33 @@ export async function openSunGate(
         pos = a.root.position,
         origin = conductor?.actor.root.position,
         dir = companion?.angle ?? Math.atan2(pos.x - (origin ?? player).x, pos.z - (origin ?? player).z)
-      const heavy = !companion && (execute || combo === 3) && !bullet
+      const step = bullet || companion || execute ? 0 : blade.step
+      const angle = step ? dir - hero.root.rotation.y : 0
+      const edge = swordSide(step) * Math.sin(angle)
+      const heavy = !companion && !bullet && (execute || step === 3 || step === 5 || step === 7)
       const distance = player.distanceTo(origin ?? pos),
         boss = a.role === 'king',
         element = companion?.element ?? (bullet ? kit.element : kit.blade)
       const mat = elements[element]
-      const damage = companion?.damage ?? kit.damage(bullet, heavy, distance, kit.precision) * scale
+      const damage = companion?.damage ?? kit.damage(bullet, step, distance, kit.precision, angle) * scale
       const weapon = companion ? 'pistol' : bullet ? firearm : 'katana'
       const hit = sunDamage(e, damage, boss, execute)
       if (!hit) return
-      const step = bullet || companion ? 0 : combo
-      const { zone, part } = sunTarget(weapon, step, execute)
-      sound.sunHit(weapon, damage)
+      const { zone, part } = sunTarget(weapon, step, execute, edge)
+      const height = boss ? (execute ? 3.16 : 1.98) :
+        !step ? 1.15 : zone === 'leg' ? .38 : zone === 'head' ? 1.65 : step === 7 ? 1.37 : 1.15
+      const contact: CombatEvent = {
+        type:'hit', x:pos.x, y:pos.z, z:height, dx:Math.sin(dir), dy:Math.cos(dir), power:damage,
+        weapon, element, source: companion ? 'pet' : conductor ? 'round-arc' : step === 3 ? 'launch' : weapon,
+        round: bullet && !conductor ? kit.round : undefined, priorPasses,
+        pelletTravel: bullet && kit.spread ? distance : undefined,
+        zone, trauma: hit.trauma, targetId: foes.indexOf(e),
+        bladeStep:step || undefined, bladeCut:step === 3 ? 'rising' : step === 5 ? 'stab' : undefined,
+        eccentricity:step ? -swordSide(step) * (.44 + .39 * Math.abs(edge)) : undefined,
+      }
+      responses.stamp(contact, !hit.hp)
+      if (step) stroke.push(contact)
+      else sound.sunHit(weapon, damage)
       e.hp = hit.hp
       if (hit.opensFinish || execute) {
         endRite()
@@ -1017,7 +1047,7 @@ export async function openSunGate(
             boss,
             distance,
             ++seed,
-            !!origin,
+            !!origin, edge, step ? contact.responseVariant : undefined,
           )
         : undefined
       e.demise = plan
@@ -1025,16 +1055,12 @@ export async function openSunGate(
       if (blood > 0 && !origin && !plan?.frost) {
         if (execute || (lethal && !plan?.cuts.length && part !== 'body'))
           a.detach(part, scene, dir + (bullet ? 0.34 : -1.3))
-        if (!plan?.char) spray.emit(pos, boss ? (execute ? 3.16 : 2) : 1.31, dir, execute ? 82 : lethal ? 34 : 7)
+        const sweep = step === 5 ? Math.PI : step ? -swordSide(step) * (step === 6 ? 1 : heavy ? .4 : .84) : 0
+        if (!plan?.char) spray.emit(pos, step || execute ? height : boss ? 2 : 1.31, dir + sweep, execute ? 82 : lethal ? 34 : 7)
       }
-      e.spin = plan ? clamp(plan.spin, -3, 3) * 0.51 : (bullet ? 0.12 : heavy ? 1.32 : -0.58) * (e.turn % 2 ? 1 : -1)
-      const contact: Partial<CombatEvent> & Pick<CombatEvent,'weapon'|'element'> = {
-        weapon, element, source: companion ? 'pet' : conductor ? 'round-arc' : weapon,
-        round: bullet && !conductor ? kit.round : undefined, priorPasses,
-        pelletTravel: bullet && kit.spread ? distance : undefined,
-        zone, trauma: hit.trauma, targetId: foes.indexOf(e),
-      }
-      responses.stamp(contact, lethal)
+      e.spin = plan ? clamp(plan.spin, -3, 3) * .51 : step ?
+        -swordSide(step) * (step === 5 ? .09 : step === 6 ? 1.05 : heavy ? .89 : .58) :
+        (bullet ? .12 : heavy ? 1.32 : -.58) * (e.turn % 2 ? 1 : -1)
       a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal, contact)
       if (lethal) {
         pack?.kill()
@@ -1086,7 +1112,7 @@ export async function openSunGate(
       for (let i = 0; i < (lethal ? 22 : 7); i++) {
         const spark = sparks.emit(mat, 0.2 + 0.04 * (i % 6))
         spark.position.copy(pos)
-        spark.position.y = a.role === 'king' ? (execute ? 3.16 : 1.98) : 1.15
+        spark.position.y = height
         spark.velocity.set(Math.sin(i * 7) * 3, (element === 'fire' ? 5 : 1) + (i % 4), Math.cos(i * 7) * 3)
       }
       if (companion) return
@@ -1313,7 +1339,7 @@ export async function openSunGate(
       dash = Math.max(0, dash - dt)
       wait = Math.max(0, wait - dt)
       shot = Math.max(0, shot - dt)
-      attack = Math.max(0, attack - dt)
+      const attack = blade.busy
       if (!wait && down('Space', 'ShiftLeft')) {
         thrust.copy(motion)
         if (!thrust.lengthSq()) thrust.set(Math.sin(hero.root.rotation.y), 0, Math.cos(hero.root.rotation.y))
@@ -1334,27 +1360,24 @@ export async function openSunGate(
         rack.step(dt)
         syncWeapon()
       }
-      if (!dash && !attack && !shot) {
-        const fire = !walk && !!down('KeyK')
-        if (rack.useBlade(!!down('KeyJ', 'KeyF'), fire)) {
-          combo = (combo % 3) + 1
-          attack = 0.45
-          swing = true
-          sound.sunCue('katana')
-        } else if (fire && (volley = rack.fire())) {
-          shot = kit.period
-          sound.sunCue(firearm)
-        }
+      const fire = !walk && !!down('KeyK')
+      const pressed = !dash && !shot && rack.useBlade(!!down('KeyJ', 'KeyF'), fire)
+      const contactFrame = blade.advance(dt, pressed)
+      if (!dash && !blade.busy && !shot && !pressed && fire && (volley = rack.fire())) {
+        shot = kit.period
+        blade.holster()
+        sound.sunCue(firearm)
       }
+      showCut(blade.active && blade.age >= 0 && !shot ? blade.step : 0)
       const yaw = hero.root.rotation.y
       const goal =
-        target && (shot || attack || !pace)
+        target && (shot || blade.busy || pressed || !pace)
           ? Math.atan2(target.x - player.x, target.z - player.z)
           : pace
             ? Math.atan2(velocity.x, velocity.z)
             : yaw
       const turn = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw))
-      hero.root.rotation.y += turn * (1 - Math.exp(-dt * (shot ? 48 : attack ? 28 : 17)))
+      hero.root.rotation.y += turn * (1 - Math.exp(-dt * (shot ? 48 : blade.busy ? 28 : 17)))
       const sin = Math.sin(hero.root.rotation.y),
         cos = Math.cos(hero.root.rotation.y)
       const other =
@@ -1375,7 +1398,7 @@ export async function openSunGate(
         const delta = p ? Math.atan2(p.x - player.x, p.z - player.z) - goal : -0.055
         leftYaw = volley.left ? Math.atan2(Math.sin(delta), Math.cos(delta)) : undefined
       }
-      const loading = !!rack.reload && !attack
+      const loading = !!rack.reload && !blade.busy && !pressed
       gun.visible = shot > 0 || loading
       if (off) off.visible = gun.visible
       const label = rack.empty ? 'Empty · Blade' : gunName + ' ' + (rack.reload ? '↻' : kit.ammo + '/' + kit.reserve)
@@ -1401,8 +1424,7 @@ export async function openSunGate(
         profile: gun.visible ? profile : undefined,
         dash: dash / 0.22,
         recoil: shot / kit.period,
-        strike: attack / 0.45,
-        bladeStep: combo,
+        ...(!gun.visible && blade.pose()),
         hit: Math.max(0, iframes - 0.49) * 4,
       })
       if (off && gun.visible) {
@@ -1422,7 +1444,7 @@ export async function openSunGate(
           leftYaw === undefined ? 0 : shot / kit.period,
         )
       }
-      trail.update(hero.right, dt, attack > 0.11 && attack < 0.38)
+      trail.update(hero.right, dt, !gun.visible && blade.trail)
       foot.position.copy(player)
       foot.position.y = 0.045
       foot.material.color.setHex(iframes > 0.35 ? 0xff5523 : wait ? 0x77a4b3 : 0x83ffdd)
@@ -1464,18 +1486,21 @@ export async function openSunGate(
           if (strength && d < 13) impact(other, true, strength)
         }
       }
-      const contactFrame = swing && attack <= 0.32
       if (contactFrame) {
-        swing = false
+        const step = blade.step
+        stroke.push({ type:'attack', weapon:'katana', source:'katana', element:kit.blade,
+          x:player.x, y:player.z, z:1, zone:'core', dx:sin, dy:cos, power:swordBeats[step-1].weight,
+          bladeStep:step, bladePeriod:blade.period/60, message:step === 3 ? 'rising' : step === 5 ? 'stab' : undefined })
+        const thrust = step === 5
         for (const e of live) {
           const delta = temp.subVectors(e.actor.root.position, player)
-          if (
-            delta.length() < (e.actor.role === 'king' ? 3.26 : 2.63) &&
-            delta.normalize().dot(thrustFront.set(Math.sin(hero.root.rotation.y), 0, Math.cos(hero.root.rotation.y))) >
-              -0.22
-          )
+          if (delta.length() < (e.actor.role === 'king' ? 3.26 : 2.63) + blade.reach + (thrust ? 1.37 : 0) &&
+            delta.normalize().dot(thrustFront.set(sin, 0, cos)) > (thrust ? .68 : -.22))
             impact(e, false)
         }
+        // One transient per sweep, even if several guards were hit.
+        sound.play(stroke)
+        stroke.length = 0
       }
       if (pack && !duel) {
         const pressed =

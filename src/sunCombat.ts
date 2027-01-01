@@ -1,3 +1,4 @@
+import { SWORD_POWER, swordBeats, swordSide, swordTransfer } from './swordChain.ts'
 import { canJump, JUMP_METRES, JUMP_CARRY } from './electric.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { MAX_PASSES, remainingEnergy } from './penetration.ts'
@@ -40,6 +41,9 @@ export function jackalStep(u: number, contact: number) {
 }
 const dualPower = 0.9
 const twinPower = 0.75
+// The temple has its own health scale. A centred opening phrase keeps
+// 75% of the former 29 + 29 + 49 before equipment bonuses.
+const bladePower = (29 + 29 + 49) * SWORD_POWER / swordBeats.slice(0,3).reduce((sum,b) => sum + b.weight,0)
 
 // The chamber estimate only credits direct hits at 7 m. Round up per target
 // before allowing for 80% accuracy. The finishing move consumes no ammunition.
@@ -108,8 +112,13 @@ export function sunKit(kit: CombatOptions) {
     traces: spread ? (field || gun === 'shotgun' ? pattern.count : 3) : 1,
     carry,
     health: Math.round(Math.min(165, Math.max(100, kit.maxHealth ?? 100))),
-    damage(bullet: boolean, heavy: boolean, distance: number, precision = 1) {
-      if (!bullet) return (heavy ? 49 : 29) * bonus('katana')
+    damage(bullet: boolean, step: number | false, distance: number, precision = 1, angle = 0) {
+      if (!bullet) {
+        const n = step || 1
+        const share = swordTransfer(n, swordSide(n) * Math.sin(angle), Math.cos(angle), n === 5 ? 'stab' : '')
+        return bladePower * swordBeats[n - 1].weight * share *
+          bonus('katana') * (kit.skills?.includes('keen') ? 1.14 : 1)
+      }
       const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086 * width * precision)) : 1
       return power * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
     },
@@ -132,10 +141,14 @@ const targets = {
   leg: { zone: 'leg', part: 'legL' },
   head: { zone: 'head', part: 'head' },
 } as const
-export function sunTarget(weapon: WeaponId, combo: number, execute = false) {
+export function sunTarget(weapon: WeaponId, combo: number, execute = false, edge = 0) {
   if (execute) return targets.head
   if (weapon !== 'katana') return targets.core
-  return combo === 3 ? targets.head : combo === 2 ? targets.leg : targets.arm
+  if (combo === 3 || combo === 6 || (combo === 1 && edge < -.54)) return targets.leg
+  if (combo === 5) return targets.core
+  if (combo === 7) return edge > .24 ? targets.head : targets.core
+  if (combo === 4 || edge > .62) return targets.head
+  return combo === 1 || edge < -.46 ? targets.arm : targets.core
 }
 
 export function sunDamage(foe: { hp: number; max: number }, damage: number, boss: boolean, execute = false) {
@@ -160,13 +173,18 @@ export function sunDeath(
   distance: number,
   seed: number,
   conducted = false,
+  edge = 0,
+  responseVariant?: number,
 ) {
-  const side = Math.sin(dir - heading)
-  const { zone } = sunTarget(weapon, combo, boss)
+  const slash = weapon === 'katana' && !boss && combo
+  const side = slash ? -swordSide(combo) * (.44 + .39 * Math.abs(edge)) : Math.sin(dir - heading)
+  const { zone } = sunTarget(weapon, combo, boss, edge)
   return planDemise(
     {
       type: 'kill',
-      source: conducted ? 'round-arc' : undefined,
+      source: conducted ? 'round-arc' : slash && combo === 3 ? 'launch' : undefined,
+      bladeCut: slash ? combo === 3 ? 'rising' : combo === 5 ? 'stab' : undefined : undefined,
+      responseVariant,
       targetId: seed,
       x: 0,
       y: 0,

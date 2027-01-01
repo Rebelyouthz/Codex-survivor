@@ -167,7 +167,7 @@ Max both cards in a row during one expedition to trigger its fusion.
 
 Defeat the fourth campaign boss to unlock **05 · Giza**. Your saved victory counts. Six areas form one expedition. Align two mirrors on the plateau. Go west for a canal chart or east for an extra magazine and dodge the fire lanes. After the Hall, you can descend immediately or trace three birds on the rain terrace, bind two posts and cut the net. Choose who leads and stay together through the north arch. In the shaft, align both outer seals before using the optional centre receiver. Recovered records persist even on defeat. Deliver them once from Missions → Survey records. The first clear of the Hall of Wings awards a Rare chest and key. Defeat the Anunnaki for an Epic chest, a key and one token on your first victory. Open these chests back at camp.
 
-Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for a three-cut combo, K or X for your equipped firearm, and Space or LB to dodge. Attacks aim at the closest enemy. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Use × to leave the expedition. When the king staggers, release the attack button, then choose Sever or Shatter. Missing the window returns you to combat.
+Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for your learned Red Knot combo, K or X for your equipped firearm, and Space or LB to dodge. Liv turns toward the nearest foe before the first cut. Hold to link all three to seven strikes at the tempo you earned in camp. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Use × to leave the expedition. When the king staggers, release the attack button, then choose Sever or Shatter. Missing the window returns you to combat.
 
 For on-device timing, enable **Show frame rate** in Settings before entering Giza. After leaving, open **How the last run ran**. Each room and boss phase has its own row. The percentage counts frames longer than 17 ms. Lower is better. Reports stay on this device.
 
@@ -201,7 +201,7 @@ Open the map from the minimap, **M** or Pause. The journal includes story replay
 
 **Hit back** helps Liv until her first Stonehenge victory. If a wound leaves you at half health or below, land a manual weapon hit within 1.5 seconds to recover 20% of the health lost in that hit. A new wound replaces the previous chance. A shotgun blast pays once. Automatic attacks do not count.
 
-When the village has prepared you for the stairs, **Hearth Ward** also softens up to three follow-up hits within three seconds of a wound. Pick a level card to recover 15 HP. The stairs and boss entrances give an extra 30 HP.
+Once you have trained Liv and improved a weapon, **Hearth Ward** reduces incoming damage by 20% until your first Stonehenge victory. The ward also softens up to three follow-up hits within three seconds of a wound. Pick a level card to recover 15 HP. Stairs and boss entrances restore 30 HP. At Ringbreaker and the Warden, one carried gun gets at least 75% of its reserve capacity. You still need to reload it.
 
 At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker punches through the ground and rises under the gate. The field pauses until his boot lands. Keep moving until he commits, then leave the marked circle. From half health he attacks faster and each new impact sends out a second, expanding ring. Dash through it, or move beyond its reach. The centre is safe once the stone has hit. When all six stones have fallen, watch for his fists.
 
@@ -291,15 +291,32 @@ Both spiders rear up before striking. A direct shot between the raised hooks or 
 
 ## Red Knot · sword forms
 
-Hold attack for a diagonal opening cut, a level return and a rising third strike. In **Memory Weave → Sword forms**, **Second draw** adds a descending fourth cut for airborne targets. **Last word** finishes the sequence with a narrow, long thrust. Keep the target in front for the thrust. Leave more than 0.7 seconds between swings to restart the chain. Crescendo triggers on every third regular swing even when you know the longer forms.
+Hold Attack for three cuts in 2.5 seconds with the starting blade. The opening diagonal hits at full power, the quick return at 90% and the rising cut at 136%. Aim through the centre of your target for full force. The edge of the arc deals less damage, especially on the side where you start the cut. Allow the blade to recover, then leave another third of a second to start over. Crescendo keeps counting every third regular swing across combos.
 
-An ordinary sentry takes two clean opening cuts with starter gear. The smaller, copper-red runners close in groups of three. Catch them with one sweep. An airborne bronze Shrike also falls to a single katana hit. Its dive still carries it forward as it falls. Ordinary ranged flyers are sturdier.
+Open **Forge → Mastery → Red Knot** and expand the combo to see the timing and power of every cut with your current equipment. Learn permanent moves in **Cabin → Skills → Sword forms**.
+
+| Cut | Technique | Effect |
+| --- | --- | --- |
+| 4 | Second draw | Catch an airborne target on the descent for double damage. |
+| 5 | Last word | Face the target directly for a long thrust at 180% power. |
+| 6 | Last word and Reversal | Sweep the legs with a fast low cut at 90% power. |
+| 7 | Red orbit | Bring the blade down across the shoulder at 152% power. |
+
+The weapon panel shows the current cut and its position in the combo. The thin line fills as the blade recovers. In one-hand mode Liv waits until the next cut can reach an enemy. Long Arc and the fifth thrust let her strike from farther away.
+
+Quick return shortens recovery. Haste has diminishing returns beyond the first 20% bonus. Even at maximum speed there are at least 28 simulation ticks between regular contacts.
+
+Copper-red runners close in groups of three. Line them up so one combo catches the whole group. Leave space for a diving Shrike to slide past you when it falls.
 
 The angle and height of a strike affect the wound and the way a foe falls. Expect stumbles, knee drops, twisting falls and partial cuts more often than full splits. A launcher or airborne finish has a higher chance to separate the body. Remains linger for up to 8.5 seconds on a quiet field and fade sooner as the fight gets crowded.
 
 Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
 
 Every run begins with the katana in hand. Under **Gear & Inventory → Weapons**, choose a primary gun. Reserve Holster lets you bring a forged spare or a bare blueprint. The Mirror Aisle reward adds another slot for a forged gun. Leave slots empty to save room for weapon cards. To travel with just the blade, **Stow** the primary and clear both holsters.
+
+If your last gun runs dry, Liv draws Red Knot. Once you recover a full magazine's worth of ammunition she finishes the current cut and reloads the gun on your next attack. Choosing the blade yourself keeps it drawn.
+
+In the Chalk Archive on the normal first crossing, the three seals soften incoming hits. A broken seal weakens the ward. Stand on the red mark between waves to mend it before you lose a second seal.
 
 Each slot takes a different weapon family. Select a gun in the bag to change its ammunition. Standard rounds use its fitted rune. An elemental weapon always keeps its own element. Equipping a holstered gun swaps it with the primary. Holstered copies keep their forge levels, gems and parts and cannot be melted or used as donors. Weapons drawn during a run do not carry over.
 

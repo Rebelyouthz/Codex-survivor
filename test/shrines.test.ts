@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { swordPeriod, swordTicks } from '../src/swordChain.ts'
 import { CombatSim, type CombatOptions } from '../src/combat.ts'
 import { FieldWork } from '../src/field.ts'
 import { Progression } from '../src/progression.ts'
@@ -80,7 +81,9 @@ test('the three sectors affect real weapon cadence, automatic casts and active s
   const speed = 1 + opening.percent / 100
   assert.ok(Math.abs(sim['tabletWeapon']('pistol').rate - gun * speed) < 1e-8)
   sim['attack']()
-  assert.ok(Math.abs(1 / sim['attackTimer'] - blade * speed) < 1e-8)
+  const newRate = sim['tabletWeapon']('katana').rate
+  assert.ok(Math.abs(newRate - blade * speed) < 1e-8)
+  assert.ok(Math.abs(60 * sim['attackTimer'] - swordPeriod(1, 3, swordTicks(speed))) < 1e-8)
   assert.equal(sim['powerRecovery']('meteor', 1), 1)
 
   sim.phase = 2
