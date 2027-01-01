@@ -1,3 +1,4 @@
+import { GRADES, type Grade } from './deal.ts'
 import { expeditionPaths } from './expeditionPerks.ts'
 import { sealPaths } from './sealPaths.ts'
 import { traitPaths } from './traitPaths.ts'
@@ -80,55 +81,73 @@ const passives = new Map<string, Five>([
       ['Quartermaster', 'magazine', '+5 percentage points on this and future Field Supplies refills'],
       ['Deep pockets', 'sling', '+6% reserve capacity'],
       ['Hot load', 'focus', '+5% base special attack damage'],
-      ['Primer', 'electric-shot', 'Gain 1 special charge now. Excess shields 4 damage.'],
+      ['Primer', 'electric-shot', '+1 special charge. If full or locked, add and fill 4% reserve instead.'],
       ['Salvage', 'scavenger', '+7 percentage points on ammo found after a kill'],
     ],
   ],
 ])
 
-type Effect = 'cover' | 'step' | 'charge' | 'sprint' | 'heal' | 'volley' | 'advance' | 'reserve' | 'damage' | 'health'
+export type SlotTraining = 'common' | 'new' | 'early' | 'middle' | 'late'
+type Effect = SlotTraining | 'cover' | 'step' | 'charge' | 'heal' | 'advance' | 'reserve' | 'damage' | 'health' |
+  'refit' | 'magazines' | 'salvage' | 'triage' | 'balanced' | 'burst'
 type Single = [...Perk, Effect]
-const cover: Single = ['Take cover', 'block', 'Absorb 6 damage from the next hit', 'cover']
-const step: Single = ['Clear passage', 'dodge', '+0.25 s invulnerability when play resumes', 'step']
-const charge: Single = ['Live wire', 'focus', 'Gain 1 special charge. Excess shields 4 damage.', 'charge']
-const sprint: Single = ['Tailwind', 'stride', 'Extend the +16% speed blessing by 4 s', 'sprint']
+type Singles = [Single, Single, Single, Single, Single]
+
+function slotOptions(row: 'Manual' | 'Auto' | 'Passive', first: Single): Singles {
+  return [
+    first,
+    ['Fresh start', 'focus', 'New ' + row.toLowerCase() + ' cards draw one grade higher, up to Epic', 'new'],
+    ['First steps', 'quick', row + ' upgrades to ranks 2–3 draw one grade higher, up to Epic', 'early'],
+    ['Momentum', 'rush', row + ' upgrades to ranks 4–5 draw one grade higher, up to Epic', 'middle'],
+    ['Final stretch', 'execution', row + ' upgrades to ranks 6–7 draw one grade higher, up to Epic', 'late'],
+  ]
+}
+
+// Promote the actual roll, so the portrait, worth and on-pick benefits all
+// agree. A chest keeps its own rarity and a level-up consumes no extra rolls.
+export function trainedGrade(grade: Grade, level: number, next: number, training: readonly SlotTraining[]) {
+  if (!training.length || GRADES.indexOf(grade) >= GRADES.indexOf('Epic')) return grade
+  const band = !level ? 'new' : next <= 3 ? 'early' : next <= 5 ? 'middle' : 'late'
+  const gain = training.filter(t => t === band || (t === 'common' && grade === 'Common')).length
+  return GRADES[Math.min(GRADES.indexOf('Epic'), GRADES.indexOf(grade) + gain)]
+}
+
 const heal: Single = ['Patch up', 'heart', 'Heal 6 HP. Excess shields the next hit.', 'heal']
-const volley: Single = ['Quick volley', 'quick', 'Extend the +15% attack rate blessing by 3 s', 'volley']
 const heart: Single = ['Iron heart', 'vital', '+3 maximum HP and heal 3 HP', 'health']
-const supplies = new Map<string, [Single, Single, Single, Single, Single]>([
-  [
-    'slot-manual',
-    [
-      ['Deep holster', 'magazine', '+8% reserve capacity and refill that amount', 'reserve'],
-      volley,
-      sprint,
-      cover,
-      charge,
-    ],
-  ],
-  [
-    'slot-automatic',
-    [
-      ['Open circuit', 'quick', 'Advance active automatic timers by 1 s and shield 3 damage', 'advance'],
-      step,
-      charge,
-      cover,
-      sprint,
-    ],
-  ],
-  ['slot-passive', [heal, cover, step, sprint, charge]],
+const supplies = new Map<string, Singles>([
+  ['slot-manual', slotOptions('Manual', ['Deep holster', 'magazine', '+8% reserve capacity and refill that amount', 'reserve'])],
+  ['slot-automatic', slotOptions('Auto', ['Open circuit', 'quick', 'Advance active automatic timers by 1 s', 'advance'])],
+  ['slot-passive', slotOptions('Passive', ['Clear memory', 'focus', 'Common passive cards draw one grade higher', 'common'])],
   [
     'supply-rounds',
     [
       ['Extra pouch', 'magazine', '+6% reserve capacity and refill that amount', 'reserve'],
-      volley,
-      charge,
-      step,
-      cover,
+      ['Full crate', 'sling', '+2% reserve capacity and refill 75% instead of 50%', 'refit'],
+      ['Primer', 'focus', '+1 special charge. If full or locked, add and fill 4% reserve instead.', 'charge'],
+      ['Speed loader', 'magazine', 'Top up each magazine by half. Add and fill 2% reserve.', 'magazines'],
+      ['Scrounger', 'scavenger', '+3 percentage points on ammo found after a kill', 'salvage'],
     ],
   ],
-  ['supply-health', [heal, cover, step, sprint, heart]],
-  ['overdrive', [heart, ['Redline', 'keen', '+2% base damage this run', 'damage'], cover, volley, charge]],
+  [
+    'supply-health',
+    [
+      heal,
+      ['Bandage', 'block', 'Absorb 6 damage from the next hit', 'cover'],
+      ['Recovery', 'dodge', '+0.25 s invulnerability when play resumes', 'step'],
+      ['Triage', 'heart', 'Heal 3 extra HP and shield 3 damage. Excess healing adds to the shield.', 'triage'],
+      heart,
+    ],
+  ],
+  [
+    'overdrive',
+    [
+      heart,
+      ['Redline', 'keen', '+2% base damage this run', 'damage'],
+      heal,
+      ['Balance', 'vital', '+1% base damage, +1 maximum HP and heal 1 HP', 'balanced'],
+      ['Overload', 'flame', 'Extend the +20% attack damage boost by 4 s', 'burst'],
+    ],
+  ],
 ])
 
 export function fieldOptions(card: CardChoice, ranks: Partial<Record<PathOption['id'], number>>) {

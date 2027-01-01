@@ -25,8 +25,9 @@ export function cardMetric(
     training?: { return: number }
   },
   now = false,
+  selected?: PathId,
 ) {
-  const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
+  const branch = (id: PathId) => (run?.pathRank(c.id, id) ?? 0) + Number(!now && selected === id)
   const rank = now ? c.level : c.nextLevel
   // What the grades of earlier picks have added, and this one with them.
   const quality = (run?.quality[c.id] ?? 0) + (now ? 0 : (c.worth ?? 0))
@@ -40,13 +41,13 @@ export function cardMetric(
     return calling.riteName + ' · ' + FEATS[calling.rite].recharge + ' s base recharge'
   }
   if (c.kind === 'slot') return '+1 ' + id.slice(5) + ' slot'
-  const live = run?.tabletMetric?.(id, rank, quality)
+  const live = run?.tabletMetric?.(id, rank, quality, undefined, now ? undefined : selected)
   if (live) return live
   const area = run?.area ?? 1
   const paired = !!completion(run?.cardLevels ?? {}, id, rank)
   const low = run?.player && run.player.health < run.player.maxHealth / 2
   if (id === 'vital') {
-    const { capacity, healing } = vitalGain(rank, c.worth === undefined ? 1 : STRENGTH[c.rarity])
+    const { capacity, healing } = vitalGain(rank, c.worth === undefined ? 1 : STRENGTH[c.rarity], selected)
     if (!run?.player) return '+' + capacity + ' max HP · heal up to ' + healing
     const max = run.player.maxHealth + (now ? 0 : capacity)
     const hp = Math.min(max, run.player.health + (now ? 0 : healing))
@@ -123,7 +124,7 @@ export function cardMetric(
     executioner: 'Execute below ' + number(6 + 2 * p + branch('p1')) + '% HP',
     frenzy: (Math.round(3 * p) + branch('p2')) + ' stacks · ' + (3 + 0.5 * branch('p1')) + ' s at +4% each',
     edge: '+' + number(18 * p + 4 * branch('p1')) + ' % damage',
-    tempo: '+' + number(13 * p) + ' % tempo',
+    tempo: '+' + number(13 * p) + ' % tempo' + (branch('p1') ? ' · +' + 4 * branch('p1') + '% base rate' : ''),
     pierce:
       '+' +
       (Math.min(MAX_PASSES, rank + branch('p1'))) +

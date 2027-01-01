@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, CombatSim, MANUALS, type CardChoice } from '../src/combat.ts'
+import { catalogue } from '../src/cardAccess.ts'
+import { pathsFor, type PathId } from '../src/refinement.ts'
 import { rewardPaths, pathAllowed, pathMenu } from '../src/pathPreferences.ts'
 
 function deal(run: CombatSim, id: string, level = 1) {
@@ -23,7 +25,7 @@ test('the same four legal paths reopen, with seeded suggestions and no change to
     const reserve = initial.remaining[0].id
     assert.ok(!initial.prioritize(reserve))
     assert.ok(!initial.exclude(reserve))
-    assert.ok(!initial.exclude('ward'))
+    assert.ok(!initial.exclude('ward' as PathId))
     assert.ok(initial.prioritize(initial.options[3].id))
     assert.ok(!initial.reset()) // stale snapshot
     const pinned = pathMenu(run, card)
@@ -102,22 +104,52 @@ test('a late offer with every unblocked path capped keeps a legal fallback', () 
   assert.ok(run.chooseCard('pistol', fallback))
 })
 
-test('a pinned conditional path remains conditional, even after reopening the card', () => {
-  const run = new CombatSim({ seed: 6 })
-  run.player.health--
-  const card = deal(run, 'pistol')
-  const menu = () => pathMenu(run, card)
-  while (menu().remaining.some((p) => p.id === 'ward')) {
-    assert.ok(menu().exclude(menu().options[0].id))
+test('all card backs, reserve paths and chest picks stay specific when hurt or low on charge', () => {
+  const run = new CombatSim({ seed: 6, profileLevel: 5, expedition: true })
+  assert.ok(run.canSpecial)
+  for (const def of catalogue.values()) {
+    const { id, kind } = def
+    const once = kind === 'slot' || kind === 'calling' || id.startsWith('supply-') || id === 'overdrive'
+    for (const level of once ? [0] : [1, 2, 6, 7]) {
+      const card = { ...def, level, nextLevel: level + 1 }
+      run.status = 'cards'
+      run.cardChoices = [card]
+      run.player.health = run.player.maxHealth
+      run.charge = 12
+      const menu = () => pathMenu(run, card)
+      const options = run.optionsFor(card, true)
+      const baseline = menu()
+      const reward = rewardPaths(run, card)
+      run.player.health = 1
+      run.charge = 0
+      assert.deepEqual(run.optionsFor(card, true), options, id)
+      assert.deepEqual(menu().options, baseline.options, id)
+      assert.deepEqual(menu().remaining, baseline.remaining, id)
+      assert.deepEqual(rewardPaths(run, card), reward, id)
+      for (const stale of ['ward' as PathId, 'surge' as PathId]) {
+        assert.ok(!pathAllowed(run, card, stale), id)
+        assert.ok(!menu().prioritize(stale), id)
+        assert.ok(!menu().exclude(stale), id)
+        assert.ok(!run.chooseCard(id, stale), id)
+      }
+      assert.equal(run.charge, 0)
+      assert.equal(run.player.health, 1)
+      if (kind === 'manual' || kind === 'power') {
+        assert.ok(options.length, id)
+        const paths = options.map(p => p.id)
+        assert.ok(!paths.includes(kind === 'manual' ? 'cycle' : 'rapid'), id)
+        assert.equal(paths.includes('cycle'), kind === 'power' && !(id === 'blades' && level === 7), id)
+        const foreign = { ...card, kind: kind === 'manual' ? 'power' as const : 'manual' as const }
+        assert.deepEqual(run.optionsFor(foreign, true), [], id)
+      } else assert.ok(options.every(p => /^p[1-5]$/.test(p.id)), id)
+    }
   }
-  assert.ok(menu().prioritize('ward'))
-  assert.equal(menu().options[0].id, 'ward')
-  run.player.health = run.player.maxHealth
-  assert.ok(!run.chooseCard('pistol', 'ward'))
-  assert.ok(!menu().options.some((p) => p.id === 'ward'))
-  assert.equal(menu().first, undefined)
-  run.player.health--
-  assert.equal(menu().options[0].id, 'ward')
-  assert.ok(menu().prioritize('ward'))
-  assert.equal(menu().first, undefined)
+})
+
+test('unknown or exhausted cards cannot inherit weapon paths or roll undefined', () => {
+  const card = deal(new CombatSim(), 'pistol')
+  const capped = Object.fromEntries(pathsFor(card, 0, {}, true).map(p => [p.id, p.cap]))
+  assert.deepEqual(pathsFor(card, 0, capped), [])
+  assert.deepEqual(pathsFor({ ...card, id: 'unknown' }, 0, {}), [])
+  assert.deepEqual(pathsFor({ ...card, id: 'supply-rounds' }, 0, {}), [])
 })

@@ -33,3 +33,12 @@ test('Split modifies side rounds without changing the middle round', () => {
   assert.equal(wider[0].radius, base[0].radius)
   for (const i of [1, 2]) assert.equal(wider[i].radius, base[i].radius + 0.025)
 })
+
+test('Perfect start modifies the opening volley only after a perfect reload', () => {
+  const plain = build('opener').run
+  const path = build('opener', 'p5').run
+  assert.equal(path['openingVolley'](true), plain['openingVolley'](true))
+  assert.equal(path.storedHealth, 0)
+  path['primed'] = plain['primed'] = true
+  assert.ok(Math.abs(path['openingVolley'](true) - plain['openingVolley'](true) - .12) < 1e-8)
+})

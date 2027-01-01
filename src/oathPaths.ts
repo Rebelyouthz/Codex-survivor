@@ -130,23 +130,23 @@ const rites: Record<CallingId, [Path, Path, Path]> = {
 const oaths: Record<CallingId, Five> = {
   huntress: [
     ['Fletching', 'pierce', '+3 percentage points to ranged damage'],
-    ['Sky hunter', 'horizon', '+7% hit damage to winged enemies'],
+    ['Sky hunter', 'horizon', '+7% ranged hit damage to winged enemies'],
     ['Deep quiver', 'magazine', 'Restore 12% reserves now'],
-    ['Deadeye', 'focus', '+5% head hit damage'],
-    ['Moon sight', 'field', '+0.2 m pickup radius'],
+    ['Deadeye', 'focus', '+5% ranged headshot damage'],
+    ['Moon sight', 'opener', '+4% ranged damage to full-health enemies'],
   ],
   herald: [
     ['Rhythm', 'quick', '+2 percentage points to attack speed'],
-    ['Static', 'storm', '+4% electric impact damage'],
-    ['Flash', 'dash', '−0.04 s dash cooldown, minimum 0.37 s'],
-    ['Recharge', 'focus', 'Gain 1 special charge now. Excess shields 4 damage.'],
-    ['Tempest', 'electric-shot', '+5% Judgement damage'],
+    ['Rapid volley', 'pistol', '+3 percentage points to ranged attack speed'],
+    ['Flash cut', 'katana', '+3 percentage points to katana attack speed'],
+    ['Last spark', 'heart', '+4 percentage points to attack speed below half HP'],
+    ['Tempest', 'frenzy', '+4 percentage points to attack speed at a 10-hit combo'],
   ],
   reaver: [
     ['Bone marrow', 'heart', '+5 maximum HP and heal 5 HP'],
     ['Red feast', 'vamp', 'Heal 10 HP now. Excess shields the next hit.'],
-    ['Butcher', 'katana', '+4% katana damage'],
-    ['Blood scent', 'execution', '+5% damage against enemies below half HP'],
+    ['Red drops', 'vital', '+10% healing from health pickups'],
+    ['Thick skin', 'block', 'Take 3% less damage below half HP'],
     ['Staunch', 'brace', 'Absorb 7 damage from the next hit'],
   ],
   keeper: [
@@ -154,14 +154,14 @@ const oaths: Record<CallingId, Five> = {
     ['Mason', 'brace', '+5 maximum guard and restore 5 guard'],
     ['Rebound', 'thorns', 'Recover 4 additional guard on parry'],
     ['Bedrock', 'vital', '+4 maximum HP and heal 4 HP'],
-    ['Counterweight', 'hammer', '+5% hit damage to Brutes'],
+    ['Counterweight', 'block', '+2.5 points of mitigation at full guard, capped at 50%'],
   ],
   winter: [
     ['Snow Blind', 'dodge', '+1 percentage point to dodge, capped at 45%'],
-    ['Black ice', 'frost', '+5% ice impact damage'],
-    ['Hushed', 'stride', '+3% speed rating'],
-    ['Drift', 'dash', '+0.03 s dash protection'],
-    ['Shelter', 'brace', 'Absorb 6 damage from the next hit'],
+    ['Black ice', 'frost', '+2 points of dodge chance below half HP, capped at 45%'],
+    ['Hushed', 'stride', '+0.15 m sidestep on an automatic dodge'],
+    ['Drift', 'dash', '+0.06 s protection on an automatic dodge'],
+    ['Shelter', 'brace', 'Restore 4 guard on an automatic dodge'],
   ],
   ember: [
     ['Fuel', 'pyre', '+3 percentage points to damage over time'],
@@ -173,9 +173,9 @@ const oaths: Record<CallingId, Five> = {
   singer: [
     ['Refrain', 'quick', '−1 percentage point to automatic cooldown, capped at 40%'],
     ['Overtone', 'aura', '+3% base power damage modifier'],
-    ['Echo', 'field', '+0.25 m pickup radius'],
-    ['Verse', 'focus', '+10% of base rite charge from kills'],
-    ['Lullaby', 'heart', 'Heal 2 HP when a hunting wisp hits'],
+    ['Echo', 'quick', '−2 points of automatic cooldown at ranks 1–3, capped at 40%'],
+    ['Verse', 'focus', '−2 points of automatic cooldown at ranks 4–8, capped at 40%'],
+    ['Lullaby', 'heart', '−2 points of automatic cooldown below half HP, capped at 40%'],
   ],
 }
 

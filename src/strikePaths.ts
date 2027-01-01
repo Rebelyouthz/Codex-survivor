@@ -9,7 +9,7 @@ export const strikePaths = new Map<string, Five>([
       ['Long barrel', 'horizon', '+10% opening round flight time, excluding mortar and solar weapons'],
       ['Breach', 'pierce', 'Opening rounds pierce one more target, except rockets and mortar'],
       ['Cold chamber', 'focus', '+0.5 special charge when firing from a full magazine'],
-      ['Brace', 'brace', 'Absorb 2 damage on the next hit after a perfect reload'],
+      ['Perfect start', 'opener', '+12% base opening volley damage after a perfect reload'],
     ],
   ],
   [

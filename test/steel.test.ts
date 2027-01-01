@@ -212,8 +212,6 @@ test('manual weapons can grow open wounds, and each its own way through or into 
         { id, title: id, description: '', rarity: 'Rare', kind: 'manual', level: 2, nextLevel: 3 },
         seed,
         {},
-        false,
-        false,
       ))
         seen.add(p.id)
     return seen

@@ -14,10 +14,10 @@ export const metres = (n: number) => value(n) + ' m'
 export const seconds = (ticks: number) => value(ticks / 60) + ' s'
 
 /** Capacity and healing are independent, and only the latter is clipped by missing health. */
-export function vitalGain(rank: number, strength: number) {
+export function vitalGain(rank: number, strength: number, branch?: PathId) {
   return {
-    capacity: Math.round((rank > 4 ? 9 : 18) * strength),
-    healing: Math.round((rank > 4 ? 14 : 24) * strength),
+    capacity: Math.round((rank > 4 ? 9 : 18) * strength) + (branch === 'p1' ? 8 : 0),
+    healing: Math.round((rank > 4 ? 14 : 24) * strength) + (branch === 'p2' ? 10 : 0),
   }
 }
 

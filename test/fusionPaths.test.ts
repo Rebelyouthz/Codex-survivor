@@ -59,7 +59,7 @@ test('manual weapons and automatic powers can roll a specific technique, and eac
   ]) {
     const options = new Set<string>()
     for (let seed = 0; seed < 100; seed++) {
-      const hand = pathsFor(card, seed, {}, true, true)
+      const hand = pathsFor(card, seed, {})
       assert.equal(new Set(hand.map((p) => p.id)).size, 3)
       for (const p of hand) options.add(p.id)
     }

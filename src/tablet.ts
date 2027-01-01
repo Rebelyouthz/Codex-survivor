@@ -200,6 +200,9 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const changes = (result: string) => gain(current, result).map(({ text, was, now, rest }) =>
     '<span>' + compareMetric(now ? text + was + ' → ' + now + (rest ?? '') : text) + '</span>').join('')
   const benefits = gradeBenefits(card)
+  const gradeInfo = benefits.length ? '<h3>Included with ' + card.rarity + ' rarity</h3><div class="grade-perks">' +
+    benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''
+  const linkInfo = links.headline ? '<div class="grade-perks mastery-note"><span>' + links.headline + '</span></div>' : ''
   const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
   dialog.dataset.family = cardType(card)
   const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank ' + card.nextLevel
@@ -214,12 +217,13 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
         ${hasPaths ? '<div class="path-head"><button data-edit aria-expanded="false">Priority</button><button data-reset>Reset</button></div>' : ''}
       </header>
       <div class="readout" aria-live="polite">${changes(after)}</div>
-      ${links.headline ? '<div class="grade-perks mastery-note"><span>' + links.headline + '</span></div>' : ''}
+      ${hasPaths ? '' : linkInfo}
       ${swap.startsWith('Replaces') ? '<p class="worse">↓ ' + swap + '</p>' : ''}
       ${hasPaths ? '<div class="path-notes"></div><small class="path-key" role="status"></small>' : ''}
-      ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
+      ${hasPaths ? '' : gradeInfo}
       ${hasPaths ? '' : '<p class="card-explanation">' + cardWords(card) + '</p>'}
       <details class="advanced"><summary>More details</summary>
+      ${hasPaths ? gradeInfo + linkInfo : ''}
       ${hasPaths ? '<p class="card-explanation">' + cardWords(card) + '</p>' : ''}
       ${hasPaths ? `<details class="alternates"><summary>Next paths in reserve</summary><div></div></details>` : ''}
       ${draft ? '<details class="tune"><summary>Weapon tuning · ' + shape!.title + '</summary><div class="armoury"></div></details>' : ''}
@@ -269,7 +273,8 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     // Show the actual selected result for passive and skill cards too.
     // Always return to the base offer if a chosen path gets banished.
     const quality = (run.quality[card.id] ?? 0) + (card.worth ?? 0)
-    const tuned = (draft || selected) ? run.tabletMetric(card.id, card.nextLevel, quality, draft, selected?.id) : undefined
+    const tuned = draft ? run.tabletMetric(card.id, card.nextLevel, quality, draft, selected?.id) :
+      selected && card.kind !== 'slot' ? cardMetric(card, tuning, run, false, selected.id) : undefined
     dialog.querySelector('.readout')!.innerHTML = changes(tuned ?? after)
     facts.innerHTML = projection(tuned ?? after, draft)
     const reserve = dialog.querySelector<HTMLDetailsElement>('.alternates')!

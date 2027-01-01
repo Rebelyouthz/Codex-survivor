@@ -36,7 +36,7 @@ export const expeditionPaths: [ExpeditionPerk, Five][] = [
     ['Hair trigger', 'quick', '+4% ranged fire rate'],
     ['Fast mag', 'magazine', '−4% ranged reload time'],
     ['Hot load', 'edge', '+4% ranged damage before scaling'],
-    ['Overstock', 'stock', '+20% ammo now or 6 shield at full stock'],
+    ['Overstock', 'stock', '+4% reserve capacity and refill 20% ammo now'],
     ['Quick draw', 'pistol', '−0.01 s swap recovery when drawing a ranged weapon'],
   ]],
   ['heartseed', [

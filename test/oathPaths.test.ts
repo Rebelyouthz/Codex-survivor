@@ -70,3 +70,31 @@ test('keeper ward, singer choir, and the Reaver oath grant their specific benefi
   pick(r, 2, 'p1')
   assert.equal(r.player.maxHealth, base + 17)
 })
+
+test('oath paths modify their own promise rather than pickups or a different rite', () => {
+  const withPath = (name: CallingId, branch: PathId) => {
+    const run = new CombatSim({ seed: 56 })
+    choose(run, name, 'p3')
+    pick(run, 2, branch)
+    return run
+  }
+  const quick = withPath('singer', 'p3')
+  const late = withPath('singer', 'p4')
+  assert.equal(quick.attractRadius, late.attractRadius)
+  assert.ok(quick['powerRecovery']('meteor', 3) < late['powerRecovery']('meteor', 3))
+  assert.ok(quick['powerRecovery']('meteor', 3.4) > late['powerRecovery']('meteor', 3.4))
+  assert.equal(quick['riteRate']('singer'), late['riteRate']('singer'))
+  const volley = withPath('herald', 'p2'), cut = withPath('herald', 'p3')
+  assert.ok(volley['manualSpeed']('pistol') > cut['manualSpeed']('pistol'))
+  assert.ok(volley['manualSpeed']('katana') < cut['manualSpeed']('katana'))
+  assert.equal(volley['callingElementBonus']('electric'), cut['callingElementBonus']('electric'))
+  const winter = withPath('winter', 'p2')
+  const healthy = winter.dodgeChance
+  winter.player.health = 1
+  assert.ok(Math.abs(winter.dodgeChance - healthy - 0.02) < 1e-8)
+  const shelter = withPath('winter', 'p5')
+  shelter.player.guard = 1
+  shelter['sidestep'](1, 0)
+  assert.equal(shelter.player.guard, 5)
+  assert.equal(shelter.storedHealth, 0)
+})

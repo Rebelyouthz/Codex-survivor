@@ -110,3 +110,20 @@ test('sealed cards use capped counts, current coins and projected fusion partner
   assert.match(cardMetric(choice('hourglass'), {}, sim), /6.05 m radius/)
   assert.equal(sim.cardLevels.ravens, undefined)
 })
+
+test('the chosen path updates the preview and matches the live change without spending the card', () => {
+  for (const id of ['field', 'dodge', 'splinters', 'edge', 'cinder-step', 'emberfan', 'vital']) {
+    const sim = new CombatSim({ seed: 129, profileLevel: 4, expedition: true })
+    const card = choice(id, 1)
+    sim.status = 'cards'
+    sim.cardLevels[id] = 1
+    sim.cardChoices = [card]
+    const before = cardMetric(card, {}, sim)
+    const preview = cardMetric(card, {}, sim, false, 'p1')
+    assert.notEqual(before, preview, id)
+    assert.equal(sim.pathRank(id, 'p1'), 0, id)
+    assert.ok(sim.chooseCard(id, 'p1'), id)
+    const taken = cardMetric({ ...card, level: 2, nextLevel: 3 }, {}, sim, true)
+    assert.equal(taken, preview, id)
+  }
+})

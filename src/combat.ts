@@ -37,7 +37,7 @@ import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { FireWatch } from './fireWatch.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
-import { fieldEffect, fieldOptions } from './fieldPaths.ts'
+import { fieldEffect, fieldOptions, trainedGrade, type SlotTraining } from './fieldPaths.ts'
 import { rewardPaths, pathAllowed } from './pathPreferences.ts'
 import { isWeaver, legSpeed, legStrike } from './weaverDamage.ts'
 import { rearThreat, sniff, fetchDrop, jointTarget, fellDamage, leadRange, laneForce, wingDelay, wingRecovery } from './packTactics.ts'
@@ -123,6 +123,7 @@ import {
   STRENGTH,
   worth,
   type Grade,
+  type SlotKind,
 } from './deal.ts'
 import {
   BREEDS,
@@ -2148,7 +2149,7 @@ export class CombatSim {
     const scent = this.petSignal.kind === 'scent' && this.petSignal.until > this.tick
     return (this.keepsake === 6 ? .65 : 0) + (scent ? 0.25 * this.pathRank('trail-nose', 'p4') : 0) +
       this.baseReach + this.strength('field') * 0.65 + this.strength('scavenger') * 0.4 +
-      0.18 * this.pathRank('field', 'p1') + 0.2 * this.pathRank('huntress-oath','p5') + 0.25 * this.pathRank('singer-oath','p3') + 0.22 * this.pathRank('scavenger', 'p1') +
+      0.18 * this.pathRank('field', 'p1') + 0.22 * this.pathRank('scavenger', 'p1') +
       (this.player.health < this.player.maxHealth / 2 ? 0.4 * this.pathRank('field', 'p5') : 0)
   }
   /**
@@ -2644,6 +2645,8 @@ export class CombatSim {
   private aftershockX = 0
   private aftershockY = 0
   private reserveBoost = 0
+  private salvageBoost = 0
+  private readonly slotTraining: Record<SlotKind, SlotTraining[]> = { manual: [], automatic: [], passive: [] }
   private redline = 0
   private fieldRunes = 0
   private forageRunes = 0
@@ -2663,8 +2666,6 @@ export class CombatSim {
       card,
       this.pathSeed ^ Math.imul(this.level, 1729),
       this.pathRanks[card.id] ?? {},
-      this.canSpecial && this.charge <= 9,
-      this.player.health < this.player.maxHealth,
       all,
     )
   }
@@ -3929,6 +3930,7 @@ export class CombatSim {
     inside.overdrive = this.overdrive
     inside.redline = this.redline
     inside.reserveBoost = this.reserveBoost
+    inside.salvageBoost = this.salvageBoost
     inside.player.maxHealth = this.player.maxHealth
     Object.assign(inside.pathRanks, this.pathRanks)
     Object.assign(inside.cardLevels, this.cardLevels)
@@ -4929,13 +4931,17 @@ export class CombatSim {
     this.storedHealth += amount - heal
   }
 
-  private primeOrShield() {
-    const gain = this.canSpecial ? Math.min(1, 12 - this.charge) : 0
-    this.charge += gain
-    this.storedHealth += (1 - gain) * 4
+  private chargeOrReserves() {
+    if (this.canSpecial && this.charge < 12) this.charge = Math.min(12, this.charge + 1)
+    else this.addReserves(0.04)
   }
 
-  private applySupply(effect: ReturnType<typeof fieldEffect>, id: string) {
+  private addReserves(boost: number, refill = boost) {
+    this.reserveBoost += boost
+    this.refillAmmo(refill)
+  }
+
+  private applySupply(effect: ReturnType<typeof fieldEffect>, slot?: SlotKind) {
     switch (effect) {
       case 'health':
         this.player.maxHealth += 3
@@ -4943,19 +4949,33 @@ export class CombatSim {
         break
       case 'heal': this.healOrShield(6); break
       case 'cover': this.storedHealth += 6; break
-      case 'charge': this.primeOrShield(); break
-      case 'step': this.player.invulnerable += 0.25; break
-      case 'volley': this.blessingEnds.tempo = Math.max(this.tick, this.blessingEnds.tempo) + 180; break
-      case 'sprint': this.blessingEnds.wind = Math.max(this.tick, this.blessingEnds.wind) + 240; break
-      case 'damage': this.redline += 1; break
-      case 'reserve': {
-        const boost = id === 'slot-manual' ? 0.08 : 0.06
-        this.reserveBoost += boost
-        this.refillAmmo(boost)
-        break
-      }
-      case 'advance':
+      case 'triage':
+        this.healOrShield(3)
         this.storedHealth += 3
+        break
+      case 'step': this.player.invulnerable += 0.25; break
+      case 'damage': this.redline += 1; break
+      case 'balanced':
+        this.redline += 0.5
+        this.player.maxHealth++
+        this.player.health++
+        break
+      case 'burst': this.blessingEnds.ember = Math.max(this.tick, this.blessingEnds.ember) + 240; break
+      case 'reserve': this.addReserves(slot === 'manual' ? 0.08 : 0.06); break
+      case 'refit': this.addReserves(0.02, 0.75); break
+      case 'charge': this.chargeOrReserves(); break
+      case 'salvage': this.salvageBoost += 0.03; break
+      case 'magazines':
+        for (const weapon of this.loadout) {
+          const capacity = WEAPON_SPECS[weapon].magazine + (this.bonuses[weapon]?.magazine ?? 0)
+          this.magazines[weapon] = Math.min(capacity, this.magazines[weapon] + Math.ceil(capacity / 2))
+        }
+        this.addReserves(0.02)
+        break
+      case 'common': case 'new': case 'early': case 'middle': case 'late':
+        if (slot) this.slotTraining[slot].push(effect)
+        break
+      case 'advance':
         for (const power of SURVIVOR_POWERS)
           if (this.activePowerLevels[power]) this.nextPowerTick[power] = Math.max(this.tick, this.nextPowerTick[power] - 60)
         break
@@ -4968,10 +4988,10 @@ export class CombatSim {
     const bonus = branch && fieldEffect(choice, branch)
     if (id === 'supply-rounds' || id === 'supply-health') {
       if (id === 'supply-rounds') {
-        this.refillAmmo(0.5)
+        if (bonus !== 'refit') this.refillAmmo(0.5)
         this.charge = Math.min(12, this.charge + 3)
       } else this.player.health = Math.min(this.player.maxHealth, this.player.health + 45)
-      this.applySupply(bonus, id)
+      this.applySupply(bonus)
       return
     }
     if (isAction(id) && this.action !== id) {
@@ -5019,14 +5039,14 @@ export class CombatSim {
       else if (slot === 'automatic') this.automaticSlots++
       else this.passiveSlots++
       this.slotWait = 0
-      this.applySupply(bonus, id)
+      this.applySupply(bonus, slot)
       return
     }
     if (id === OVERDRIVE.id) {
       this.overdrive += 1
       this.player.maxHealth += 10
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 10)
-      this.applySupply(bonus, id)
+      this.applySupply(bonus)
       return
     }
     if (given && (choice.kind === 'manual' || choice.kind === 'power') && formFor(id)) {
@@ -5037,10 +5057,8 @@ export class CombatSim {
       const ranks = (this.pathRanks[id] ??= {})
       ranks[branch] = (ranks[branch] ?? 0) + 1
       if (id === 'huntress-oath' && branch === 'p3') this.refillAmmo(0.12)
-      if (id === 'herald-oath' && branch === 'p4') this.primeOrShield()
       if (id === 'reaver-oath' && branch === 'p2') this.healOrShield(10)
       if (id === 'reaver-oath' && branch === 'p5') this.storedHealth += 7
-      if (id === 'winter-oath' && branch === 'p5') this.storedHealth += 6
       if (id === 'keeper-oath' && branch === 'p2') {
         this.player.maxGuard += 5
         this.player.guard += 5
@@ -5049,8 +5067,6 @@ export class CombatSim {
         this.player.maxHealth += 4
         this.player.health += 4
       }
-      if (branch === 'surge') this.charge = Math.min(12, this.charge + 3)
-      if (branch === 'ward') this.player.health = Math.min(this.player.maxHealth, this.player.health + 18)
     }
     const mod = this.discoveries.find((d) => d.id === id)?.mod
     if (mod === 'prime') this.charge = Math.min(12, this.charge + ETCH.prime)
@@ -5080,15 +5096,13 @@ export class CombatSim {
         this.trackedPair = undefined
     }
     if (id === 'vital') {
-      if (branch === 'p1') this.player.maxHealth += 8
-      if (branch === 'p4') this.storedHealth += 6
       const strength = choice.worth === undefined ? 1 : STRENGTH[choice.rarity]
-      this.player.maxHealth += Math.round((choice.nextLevel > 4 ? 9 : 18) * strength)
-      this.player.health = Math.min(
-        this.player.maxHealth,
-        this.player.health + Math.round((choice.nextLevel > 4 ? 14 : 24) * strength),
-      )
-      if (branch === 'p2') this.healOrShield(10)
+      const gain = vitalGain(choice.nextLevel, strength, branch)
+      this.player.maxHealth += gain.capacity
+      const excess = this.player.health + gain.healing - this.player.maxHealth
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + gain.healing)
+      if (branch === 'p2') this.storedHealth += Math.min(10, Math.max(0, excess))
+      if (branch === 'p4') this.storedHealth += 6
     }
     if (id === 'heartseed') {
       if (!choice.level) this.nextSeed = this.tick + 60
@@ -5099,16 +5113,11 @@ export class CombatSim {
       }
     }
     if (id === 'magnet-pill') this.nextMagnet = this.tick
-    if (id === 'rapid-fire' && branch === 'p4') {
-      const total = () => this.loadout.reduce((n, w) => n + this.reserves[w], 0)
-      const before = total()
-      this.refillAmmo(0.2)
-      if (total() === before) this.storedHealth += 6
-    }
+    if (id === 'rapid-fire' && branch === 'p4') this.addReserves(0.04, 0.2)
     if (id === 'still-hand') this.stillTicks = Math.min(this.stillTicks, this.steadyTicks)
     if (id === 'stock') {
       this.refillAmmo(0.32 + 0.05 * this.pathRank('stock', 'p1'))
-      if (branch === 'p4') this.primeOrShield()
+      if (branch === 'p4') this.chargeOrReserves()
     }
   }
 
@@ -5400,7 +5409,6 @@ export class CombatSim {
           this.emit('surge', player.x, player.y, .16, 1, 0, 0, this.currentWeapon, 'ice', 'core', undefined, 'Painted flask')
         }
         if (this.fieldHero === 'inez') player.guard = Math.min(player.maxGuard, player.guard + 12)
-        this.storedHealth += 2 * this.pathRank('opener', 'p5')
         if (this.cardLevel('two-breaths')) {
           this.breathUntil = this.tick + Math.round(60 * (0.35 + 0.14 * this.weight('two-breaths'))) +
             12 * this.pathRank('two-breaths', 'p1')
@@ -5564,7 +5572,7 @@ export class CombatSim {
     this.dodgeWindow = player.invulnerable <= 0 && !this.pursuit ? 7 : 0
     this.dashTimer = dashDuration
     if (this.skills.includes('rush')) this.tailwind = this.tick + 60
-    player.invulnerable = Math.max(player.invulnerable, (this.skills.includes('slip') ? 0.31 : 0.18) + 0.03 * (this.pathRank('stride', 'p4') + this.pathRank('winter-oath','p4')))
+    player.invulnerable = Math.max(player.invulnerable, (this.skills.includes('slip') ? 0.31 : 0.18) + 0.03 * this.pathRank('stride', 'p4'))
     player.dashCooldown = Math.max(
       0.37,
       (0.92 - (this.skills.includes('afterimage') ? 0.14 : 0) - 0.065 * this.weight('stride')) * (1 - 0.04 * this.pathRank('stride', 'p3')) - 0.04 * this.pathRank('herald-oath','p3'),
@@ -5691,7 +5699,7 @@ export class CombatSim {
           ? this.handling.strafe + (1 - this.handling.strafe) * facing
           : this.handling.strafe + (this.handling.strafe - this.handling.retreat) * facing
       const rating =
-        (this.baseMoveSpeed * (1 + 0.09 * this.weight('stride') + 0.03 * (this.pathRank('stride', 'p1') + this.pathRank('winter-oath','p3'))) + this.runeMove) *
+        (this.baseMoveSpeed * (1 + 0.09 * this.weight('stride') + 0.03 * this.pathRank('stride', 'p1')) + this.runeMove) *
         (this.tick < this.afterwind ? 1 + 0.06 * this.pathRank('stride', 'p5') : 1) *
         (this.petSignal.kind === 'scent' && this.petSignal.until > this.tick ? 1 + 0.04 * this.pathRank('trail-nose', 'p5') : 1) *
         (this.tick < this.tailwind ? 1.18 : 1) *
@@ -5926,7 +5934,9 @@ export class CombatSim {
 
   /** Chance that a blow misses Liv altogether. */
   get dodgeChance() {
-    return Math.min(0.45, this.evasion + 0.045 * this.weight('dodge') + 0.01 * this.pathRank('dodge', 'p1') + this.oath('winter') + 0.01 * this.pathRank('winter-oath', 'p1'))
+    const winter = this.calling === 'winter' ? this.oath('winter') + 0.01 * this.pathRank('winter-oath', 'p1') +
+      (this.player.health < this.player.maxHealth / 2 ? 0.02 * this.pathRank('winter-oath', 'p2') : 0) : 0
+    return Math.min(0.45, this.evasion + 0.045 * this.weight('dodge') + 0.01 * this.pathRank('dodge', 'p1') + winter)
   }
   /** Scale for the reach of blasts, sweeps and powers. */
   get area() {
@@ -6081,11 +6091,15 @@ export class CombatSim {
     const sword = weapon === 'katana'
     const id = sword ? 'blade-rush' : 'rapid-fire'
     const extra = this.cardLevels[id] ? perkRate(this.weight(id), this.pathRanks[id]) : 0
+    const herald = this.calling === 'herald' ? this.oath('herald') + 0.02 * this.pathRank('herald-oath','p1') +
+      0.03 * this.pathRank('herald-oath', sword ? 'p3' : 'p2') +
+      (this.player.health < this.player.maxHealth / 2 ? 0.04 * this.pathRank('herald-oath','p4') : 0) +
+      (this.combo >= 10 ? 0.04 * this.pathRank('herald-oath','p5') : 0) : 0
     return this.baseAttackSpeed *
       (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
       (this.tick < this.hornUntil ? HORN.rate : 1) *
       (1 + 0.13 * this.weight('tempo')) *
-      (1 + this.oath('herald') + 0.02 * this.pathRank('herald-oath','p1')) *
+      (1 + herald) *
       (this.rite.id === 'bloodmoon' ? 1.45 + 0.06 * this.pathRank('reaver-rite','p3') : 1) *
       (1 + 0.04 * this.frenzyStacks) *
       (this.bonuses[weapon]?.speed ?? 1) * this.attackBlessing * (this.study?.skills[weapon]?.tempo ? 1.05 : 1) *
@@ -6095,6 +6109,7 @@ export class CombatSim {
 
   private openingVolley(projectile: boolean) {
     return 1 + .09 * this.strength('opener') + .05 * this.pathRank('opener', 'p1') +
+      (this.primed ? .12 * this.pathRank('opener', 'p5') : 0) +
       .2 * Number(fused(this.cardLevels, 'opener')) + (projectile ? .09 * this.pathRank('horizon', 'p5') : 0)
   }
 
@@ -6451,7 +6466,7 @@ export class CombatSim {
       (1 + 0.12 * this.pathRank(weapon, 'focus') + 0.03 * (this.allocations[weapon]?.force ?? 0)) *
       (weapon === 'katana' && this.skills.includes('keen') ? 1.14 : 1) *
       (weapon === 'katana' ? 1 + .05 * this.pathRank('blade-rush', 'p4') : 1 + .04 * this.pathRank('rapid-fire', 'p3')) *
-      (weapon === 'katana' ? 1 + 0.04 * this.pathRank('reaver-oath','p3') : 1 + this.oath('huntress') + 0.03 * this.pathRank('huntress-oath','p1')) *
+      (weapon === 'katana' ? 1 : 1 + this.oath('huntress') + 0.03 * this.pathRank('huntress-oath','p1')) *
       (this.bonuses[weapon]?.damage ?? 1) *
       (1 + manualGrowth(weapon, this.cardLevel(weapon), this.quality[weapon]))
     return this.profileRun ? temper(value, 1.35, 1.65) : value
@@ -10031,17 +10046,15 @@ export class CombatSim {
         if (frosted(enemy)) impact *= 1 + (0.16 + 0.02 * this.pathRank('winter-gift','p4')) * this.giftStrength()
         break
       case 'huntress':
-        if (zone === 'head') impact *= 1 + 0.05 * this.pathRank('huntress-oath','p4')
-        if (enemy.kind === 'wing') impact *= 1 + 0.07 * this.pathRank('huntress-oath','p2')
-        break
-      case 'keeper':
-        if (enemy.kind === 'brute') impact *= 1 + 0.05 * this.pathRank('keeper-oath','p5')
+        if (weapon !== 'katana' && weapon !== 'enemy' && !contact?.powerId &&
+            (source === weapon || source === 'explosion' || roundArc)) {
+          if (zone === 'head') impact *= 1 + 0.05 * this.pathRank('huntress-oath','p4')
+          if (enemy.kind === 'wing') impact *= 1 + 0.07 * this.pathRank('huntress-oath','p2')
+          if (enemy.health >= enemy.maxHealth) impact *= 1 + 0.04 * this.pathRank('huntress-oath','p5')
+        }
         break
       case 'ember':
         if (enemy.statusElement === 'fire' && enemy.statusTime > 0) impact *= 1 + 0.06 * this.pathRank('ember-oath','p5')
-        break
-      case 'reaver':
-        if (enemy.health < enemy.maxHealth*0.5) impact *= 1 + 0.05 * this.pathRank('reaver-oath','p4')
         break
     }
     // Keep the initiating headshot/crit, but do not pass a victim's armour,
@@ -11003,7 +11016,7 @@ export class CombatSim {
     } else if (supply < (this.route && this.phase === 3 ? 0.022 : this.expedition ? 0.034 : 0.11)) {
       this.spawnPickup(enemy.x, enemy.y, 'health', 12, dx, dy, force * 0.5)
     }
-    if (supply > 0.84) this.refillAmmo(0.08 + 0.07 * this.pathRank('stock', 'p5'))
+    if (supply > 0.84) this.refillAmmo(0.08 + 0.07 * this.pathRank('stock', 'p5') + this.salvageBoost)
     const chest: ChestSource | undefined = enemy.temper || enemy.breed === 'cantor'
       ? 'champion'
       : enemy.breed === 'king'
@@ -11246,8 +11259,11 @@ export class CombatSim {
     if (this.stillTicks === this.steadyTicks) damage *= 1 - 0.04 * this.pathRank('still-hand', 'p4')
     if (this.tick < this.sunWard) damage *= 0.7
     damage *= 1 - 0.012 * this.grit
-    damage *= 1 - Math.min(0.5, this.oath('keeper') + 0.015 * this.pathRank('keeper-oath','p1'))
-    if (player.health < player.maxHealth * 0.5) damage *= 1 - 0.04 * this.pathRank('reaver-gift','p4')
+    if (this.calling === 'keeper')
+      damage *= 1 - Math.min(0.5, this.oath('keeper') + 0.015 * this.pathRank('keeper-oath','p1') +
+        (player.guard >= player.maxGuard ? 0.025 * this.pathRank('keeper-oath','p5') : 0))
+    if (player.health < player.maxHealth * 0.5)
+      damage *= 1 - 0.04 * this.pathRank('reaver-gift','p4') - 0.03 * this.pathRank('reaver-oath','p4')
     if (this.relic.id === 'whitewall') damage *= 0.45
     if (
       this.rite.id === 'standingstones' &&
@@ -11436,11 +11452,11 @@ export class CombatSim {
     // Slip to the side she already leans towards.
     const side = this.moveVY * x - this.moveVX * y >= 0 ? 1 : -1
     this.lungeTicks = 9
-    const stride = 0.1 + this.pathRank('dodge', 'p3') / 60
+    const stride = 0.1 + (this.pathRank('dodge', 'p3') + this.pathRank('winter-oath', 'p3')) / 60
     this.lungeX = -y * side * stride
     this.lungeY = x * side * stride
-    player.invulnerable = 0.36 + 0.06 * this.pathRank('dodge', 'p2')
-    player.guard = Math.min(player.maxGuard, player.guard + 4 * this.pathRank('dodge', 'p4'))
+    player.invulnerable = 0.36 + 0.06 * (this.pathRank('dodge', 'p2') + this.pathRank('winter-oath', 'p4'))
+    player.guard = Math.min(player.maxGuard, player.guard + 4 * (this.pathRank('dodge', 'p4') + this.pathRank('winter-oath', 'p5')))
     player.dashCooldown = Math.max(0, player.dashCooldown - 0.18 * this.pathRank('dodge', 'p5'))
     this.dodges++
     this.count('slips')
@@ -11699,7 +11715,7 @@ export class CombatSim {
         this.bankCoins(pickup.value + (salvage && ++this.salvageCoins % 5 === 0 ? salvage : 0))
       } else if (pickup.kind === 'coupling') this.spoils.couplings += pickup.value
       else if (pickup.kind === 'find') found = this.bagFind(pickup.rarity)
-      else this.takeHealth((pickup.value + (this.skills.includes('remedy') ? 8 : 0)) * (1 + 0.1 * this.pathRank('vital', 'p3')))
+      else this.takeHealth((pickup.value + (this.skills.includes('remedy') ? 8 : 0)) * (1 + 0.1 * (this.pathRank('vital', 'p3') + this.pathRank('reaver-oath', 'p3'))))
       const event = this.emit(
         'pickup',
         pickup.x,
@@ -12052,7 +12068,7 @@ export class CombatSim {
     if (this.calling && !this.rite.id)
       this.riteCharge = Math.min(
         1,
-        this.riteCharge + (kills / 75) * (this.riteRate(this.calling) + 0.1 * this.pathRank('singer-oath','p4')),
+        this.riteCharge + (kills / 75) * this.riteRate(this.calling),
       )
     if (!this.action && this.relicPower && !this.relic.id)
       this.relicCharge = Math.min(1, this.relicCharge + (kills / 90) * this.relicPower.haste)
@@ -12169,7 +12185,6 @@ export class CombatSim {
           d = Math.hypot(dx, dy) || 0.01
         if (d < target.radius + 0.32) {
           s.active = false
-          if (s.kind === 'wisp') this.player.health = Math.min(this.player.maxHealth, this.player.health + 2 * this.pathRank('singer-oath','p5'))
           this.emit('spirit', s.x, s.y, s.z, s.kind === 'arrow' ? 0 : 1, dx / d, dy / d)
           this.hit(target, s.damage * this.damageScale, this.currentWeapon, 'physical', dx / d, dy / d, 'core', 'level')
           if (this.status !== 'active') return
@@ -12330,7 +12345,7 @@ export class CombatSim {
       const force = this.rite.forceRank = this.pathRank(key,'p5')
       const ward = calling.id === 'herald' || calling.id === 'singer'
       const area = 1 + (ward ? 0 : calling.id === 'reaver' ? 0.05 * force : (calling.id === 'keeper' ? 0.06 : 0.05) * reach)
-      this.loose(this.rite, calling.rite, might * (1 + 0.05 * this.pathRank('herald-oath','p5')), area)
+      this.loose(this.rite, calling.rite, might, area)
       if (ward) this.player.invulnerable = Math.max(this.player.invulnerable,0.5 + 0.12 * force)
     }
     const relic = this.action ? undefined : this.relicPower
@@ -12932,12 +12947,15 @@ export class CombatSim {
   }
 
   private powerRecovery(id: string, level: number) {
+    const singer = this.calling === 'singer' ? this.oath('singer') + 0.01 * this.pathRank('singer-oath','p1') +
+      0.02 * this.pathRank('singer-oath', level <= 3 ? 'p3' : 'p4') +
+      (this.player.health < this.player.maxHealth / 2 ? 0.02 * this.pathRank('singer-oath','p5') : 0) : 0
     return (
       this.autoRecovery * this.relayRecovery *
       (1 - 0.02 * this.pathRank('convergence', 'p2')) *
       (id === 'lightning' ? 1 - 0.04 * this.pathRank('storm-tide', 'p1') : 1) *
       (id === 'meteor' ? 1 - 0.04 * this.pathRank('firestorm', 'p5') : 1) *
-      (1 - Math.min(0.4, this.oath('singer') + 0.01 * this.pathRank('singer-oath','p1'))) *
+      (1 - Math.min(0.4, singer)) *
       (1 - 0.03 * this.pathRank('reserve-core', 'p1') -
         (this.player.health < this.player.maxHealth / 2 ? 0.06 * this.pathRank('reserve-core', 'p3') : 0) -
         (level <= 3 ? 0.06 * this.pathRank('reserve-core', 'p5') : 0)) *
@@ -12963,8 +12981,7 @@ export class CombatSim {
   }
 
   private callingElementBonus(element: ElementId) {
-    if (this.calling === 'winter' && element === 'ice') return 1 + 0.05 * this.pathRank('winter-oath','p2')
-    if (this.calling === 'herald' && element === 'electric') return 1 + 0.05 * this.pathRank('herald','p2') + 0.04 * this.pathRank('herald-oath','p2')
+    if (this.calling === 'herald' && element === 'electric') return 1 + 0.05 * this.pathRank('herald','p2')
     if (this.calling === 'ember' && element === 'fire') return 1 + 0.05 * this.pathRank('ember','p2') + 0.04 * this.pathRank('ember-oath','p3')
     if (this.calling === 'ember' && element === 'poison') return 1 + 0.05 * this.pathRank('ember-oath','p4')
     return 1
@@ -13009,8 +13026,8 @@ export class CombatSim {
       const path = (key: PathId) => view.pathRank(id, key)
       return actionMetric(id, view.weight(id), path('p1'), path('p2'), path('p3'), path('p5'), path('p4'), this.skillRecovery)
     }
-    if (id === 'dodge') return value(100 * this.tabletView(id, rank, quality).dodgeChance) + '% dodge · 45% cap'
-    if (id === 'field') return metres(this.tabletView(id, rank, quality).attractRadius) + ' pickup'
+    if (id === 'dodge') return value(100 * this.tabletView(id, rank, quality, branch, draft).dodgeChance) + '% dodge · 45% cap'
+    if (id === 'field') return metres(this.tabletView(id, rank, quality, branch, draft).attractRadius) + ' pickup'
     if (id === 'magnet-pill' || id === 'blade-rush' || id === 'rapid-fire' || id === 'heartseed' || isRelicArt(id)) {
       const view = this.tabletView(id, rank, quality, branch, draft)
       return perkMetric(id, view.weight(id), view.pathRanks[id])
@@ -13020,12 +13037,25 @@ export class CombatSim {
       return omenMetric(id,view.weight(id),view.pathRanks[id])
     }
     if (id === 'splinters') {
-      const view = this.tabletView(id, rank, quality)
+      const view = this.tabletView(id, rank, quality, branch, draft)
       const damage = (9 + 5 * (view.weight(id) + view.pathRank(id, 'p1'))) * (fused(view.cardLevels, id) ? 1.4 : 1)
       return value(damage * view.damageScale) + ' damage · ' + metres(5.2 + view.pathRank(id, 'p2')) + ' search'
     }
-    if (id === 'supply-health') return 'Heal ' + value(Math.min(45, this.player.maxHealth - this.player.health)) + ' HP'
-    if (id === 'supply-rounds') return 'Up to 50% reserves · +' + value(Math.min(3, 12 - this.charge)) + ' charge'
+    if (id === 'supply-health') {
+      const extra = branch === 'p1' ? 6 : branch === 'p4' ? 3 : 0
+      const healed = Math.min(45 + extra, this.player.maxHealth - this.player.health)
+      const excess = Math.min(extra, 45 + extra - healed)
+      const shield = (branch === 'p2' ? 6 : branch === 'p4' ? 3 : 0) + excess
+      return 'Heal ' + value(healed + (branch === 'p5' ? 3 : 0)) + ' HP' +
+        (branch === 'p5' ? ' · +3 max HP' : shield ? ' · ' + value(shield) + ' shield' : '')
+    }
+    if (id === 'supply-rounds') {
+      const charge = Math.min(branch === 'p3' && this.canSpecial ? 4 : 3, 12 - this.charge)
+      return 'Up to ' + (branch === 'p2' ? 75 : 50) + '% reserves · +' + value(charge) + ' charge'
+    }
+    if (id === 'overdrive' && branch)
+      return '+' + (branch === 'p2' ? 10 : branch === 'p4' ? 9 : 8) + '% base damage · +' +
+        (branch === 'p1' ? 13 : branch === 'p4' ? 11 : 10) + ' max HP'
   }
 
   private tabletEclipse() {
@@ -13107,7 +13137,7 @@ export class CombatSim {
       return facts
     }
     if (card.kind === 'manual') return view.tabletWeapon(id as WeaponId).facts
-    const base = view.passiveFacts(card, this)
+    const base = view.passiveFacts(card, this, branch)
     const held = this.pathRanks[id]
     if (held) {
       const field = fieldOptions(card, {})
@@ -13234,7 +13264,7 @@ export class CombatSim {
     return { metric, damage, rate, reload, facts: rows }
   }
 
-  private passiveFacts(card: CardChoice, before: CombatSim): string[][] {
+  private passiveFacts(card: CardChoice, before: CombatSim, branch?: PathId): string[][] {
     const { id } = card
     const { health, maxHealth } = this.player
     const path = (key: PathId) => this.pathRank(id, key)
@@ -13290,7 +13320,7 @@ export class CombatSim {
     ]
     switch (id) {
       case 'vital': {
-        const gain = vitalGain(card.nextLevel, card.worth === undefined ? 1 : STRENGTH[card.rarity])
+        const gain = vitalGain(card.nextLevel, card.worth === undefined ? 1 : STRENGTH[card.rarity], branch)
         const max = maxHealth + gain.capacity
         return [
           ['On pick', '+' + gain.capacity + ' max HP · heal up to ' + gain.healing + ' HP'],
@@ -14391,12 +14421,14 @@ export class CombatSim {
       roll,
       gradeOdds(this.level + 4 * (this.phase - 1), this.luck, Math.min(3, rank >> 1)),
     )
+    const row = def.kind === 'manual' ? 'manual' : def.kind === 'power' ? 'automatic' :
+      !resupply && this.passive(def) ? 'passive' : undefined
     const rarity = resupply
       ? def.rarity
       : nextLevel >= MAX_RANK
         ? 'Mythical'
         : this.profileRun
-          ? drawn
+          ? (row ? trainedGrade(drawn, level, nextLevel, this.slotTraining[row]) : drawn)
           : ((discovery?.rarity as CardRarity) ?? def.rarity)
     const card: CardChoice = {
       ...def,

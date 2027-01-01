@@ -57,7 +57,7 @@ test('the unlocked draw pool includes every weapon, power, and passive exactly o
 test(`all ${cards.length} level-up cards offer at least five distinct paths at the first eligible rank`, () => {
   for (const def of cards) {
     const { id } = def
-    // At full health with specials locked, Ward and Live Wire cannot inflate the count.
+    // The full set must exist even with specials locked.
     const fresh = () => new CombatSim({ seed: 12, expedition: true, profileLevel: 1 })
     let sim = fresh()
     function deal() {

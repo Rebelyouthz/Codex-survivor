@@ -63,7 +63,7 @@ function family(c: CardDefinition) {
 export function previewPaths(c: CardDefinition) {
   const instant = c.kind === 'calling' || c.kind === 'slot' || c === OVERDRIVE || c.id.startsWith('supply-')
   const level = instant ? 0 : 1
-  return pathsFor({ ...c, level, nextLevel: level + 1 }, 0, {}, false, false, true)
+  return pathsFor({ ...c, level, nextLevel: level + 1 }, 0, {}, true)
 }
 
 export type Access = 'Locked' | 'Ready' | 'Unlocked' | 'Conditional' | 'Full rank'

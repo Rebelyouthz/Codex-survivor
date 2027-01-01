@@ -17,7 +17,7 @@ function pool(run: CombatSim, card: CardChoice, all = run.optionsFor(card, true)
   return allowed.length ? allowed : all.slice(0, 1)
 }
 
-/** Recheck eligibility at commit, including health, charge, rank and exclusions. */
+/** Recheck the card, rank caps and exclusions at commit. */
 export function pathAllowed(run: CombatSim, card: CardChoice, id: PathId) {
   return pool(run, card).some((p) => p.id === id)
 }

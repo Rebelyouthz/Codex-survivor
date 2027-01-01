@@ -12,7 +12,7 @@ test('a repeat offers three stable unique choices and reopening or rejecting can
     const card = s.cardChoices[0]
     const choices = s.optionsFor(card)
     assert.equal(new Set(choices.map((c) => c.id)).size, 3)
-    assert.ok(!s.chooseCard(card.id, 'ward'))
+    assert.ok(!s.chooseCard(card.id, 'cycle'))
     assert.deepEqual(s.optionsFor(card), choices)
     seen.add(choices.map((c) => c.id).join('/'))
     const path = choices[0].id
@@ -25,7 +25,7 @@ test('a repeat offers three stable unique choices and reopening or rejecting can
 test('all guns get a signature, those with a barrel a limited fork, and Split Shot cannot grow exponentially', () => {
   for (const manual of MANUALS) {
     const card = { ...manual, level: 2, nextLevel: 3 }
-    const pool = Array.from({ length: 50 }, (_, seed) => pathsFor(card, seed, {}, true, false)).flat()
+    const pool = Array.from({ length: 50 }, (_, seed) => pathsFor(card, seed, {})).flat()
     assert.ok(
       pool.some((p) => p.id === 'signature'),
       card.id,

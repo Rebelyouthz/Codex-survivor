@@ -16,8 +16,6 @@ export type PathId =
   | 'reserve'
   | 'fork'
   | 'signature'
-  | 'surge'
-  | 'ward'
   | 'hunt'
   | 'technique'
   | 'echo'
@@ -39,8 +37,6 @@ const paths = {
   focus: perk('Focused strike', 'keen', '+12% damage', gold),
   rapid: perk('Rapid strike', 'quick', '+8% attack rate', sea),
   reserve: perk('Sleight of hand', 'magazine', '12% shorter reload time', blue),
-  surge: perk('Live wire', 'focus', 'Gain 3 special charge now', violet),
-  ward: perk('Field dressing', 'heart', 'Heal 18 HP now', sea),
   hunt: perk('Giant killer', 'execution', '+18% damage against Brutes and Wardens', flare),
   bleed: perk('Open wound', 'linger', 'Hits bleed for another 30% of their damage', blood),
   through: perk('In and out', 'pierce', '+1 target pierced. Each body passed adds 15% damage', gold),
@@ -317,21 +313,22 @@ export function pathsFor(
   card: CardChoice,
   seed: number,
   ranks: Partial<Record<PathId, number>>,
-  canCharge: boolean,
-  hurt: boolean,
   all = false,
 ) {
-  const field = fieldOptions(card, ranks)
-  if (field) return field
+  // The card owns its paths. Health, special charge and other cards in
+  // the hand must never add choices to this card or its reserve list.
+  if (card.kind !== 'manual' && card.kind !== 'power') return fieldOptions(card, ranks) ?? []
   const choices: PathOption[] = []
-  if (!card.level || !(card.kind === 'manual' || card.kind === 'power')) return choices
+  if (!card.level || !Object.hasOwn(signatures, card.id) ||
+      Object.hasOwn(echoes, card.id) !== (card.kind === 'power')) return choices
   function add(id: PathId, route: Route, cap: number) {
     const picked = ranks[id] ?? 0
     if (picked < cap) choices.push({ ...route, id, cap, picked })
   }
   add('focus', paths.focus, 3)
-  if (card.kind === 'power') add('cycle', perk('Short circuit', 'quick', '−8% base cooldown for this power', sea), 2)
-  else add('rapid', paths.rapid, 3)
+  if (card.kind === 'manual') add('rapid', paths.rapid, 3)
+  else if (card.id !== 'blades' || card.nextLevel < MAX_RANK)
+    add('cycle', perk('Short circuit', 'quick', '−8% base cooldown for this power', sea), 2)
   add('hunt', paths.hunt, 2)
   const signature = signatures[card.id as keyof typeof signatures]
   if (signature) add('signature', signature, card.id === 'lightning' ? 4 : 1)
@@ -357,9 +354,7 @@ export function pathsFor(
         1,
       )
   }
-  if (canCharge) add('surge', paths.surge, 1)
-  if (hurt) add('ward', paths.ward, 1)
-  if (all) return choices
+  if (all || !choices.length) return choices
   let state = seed ^ Math.imul(card.nextLevel, 0x9e3779b1)
   for (const c of card.id) state = Math.imul(state ^ c.charCodeAt(0), 16777619)
   const roll = (n: number) => {
