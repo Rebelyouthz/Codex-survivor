@@ -68,3 +68,30 @@ export function readout(id: Implant, rank: number) {
       return '+' + v.rate + '% attack rate'
   }
 }
+
+/** One shared socket. A Rare implant supplies the power, so switching
+ * between recovered seals in camp costs nothing and never stacks them. */
+export const seals = [
+  { id: 'basalt', name: 'Basalt Heart', health: 8, speed: -.1, rate: 0, luck: 0 },
+  { id: 'dawn', name: 'Dawn Pulse', health: -4, speed: 0, rate: 5, luck: 0 },
+  { id: 'eye', name: 'Oracle Eye', health: 0, speed: 0, rate: -2, luck: 3 },
+] as const
+export type Seal = (typeof seals)[number]['id']
+export const sealPowered = (ranks: CircuitRanks) => Object.values(ranks).some(rank => rank >= 9)
+export const sealFor = (ranks: CircuitRanks, id: unknown) =>
+  id && sealPowered(ranks) ? seals.find(s => s.id === id) : undefined
+
+/** Body equipment is the additive path for a seal. In particular Luck
+ * counts towards the combined cap, separate from the 20 attribute points. */
+export function inlaid<T extends { health: number; speed: number; rate: number; luck: number }>(
+  base: T, seal: (typeof seals)[number] | undefined,
+) {
+  if (!seal) return base
+  return {
+    ...base,
+    health: base.health + seal.health,
+    speed: base.speed + seal.speed,
+    rate: base.rate + seal.rate,
+    luck: base.luck + seal.luck,
+  }
+}

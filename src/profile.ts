@@ -1,6 +1,7 @@
 import { displayedMedal, medallion } from './medallions.ts'
 import { heroNames } from './campaign.ts'
-import { change, heroSheet, type Reading } from './heroKit.ts'
+import { change, heroSheet, type Reading, type ReadingGroup } from './heroKit.ts'
+import { livRoutes, type LivRoute } from './livDesk.ts'
 import { levelGifts, totalXp, type LevelGift } from './levelPath.ts'
 import { isComplete, type Progression, type ProgressionState } from './progression.ts'
 import { xpGauge } from './recall.ts'
@@ -22,7 +23,7 @@ export function paintBanner(banner: HTMLElement, state: ProgressionState) {
   banner.dataset.key = key
   banner.setAttribute(
     'aria-label',
-    `${heroNames[who]}, level ${gauge.level}. Show total stats${points ? '. ' + plural(points, 'point') + ' to spend' : ''}`,
+    `${heroNames[who]}, level ${gauge.level}. Show upgrades and total stats${points ? '. ' + plural(points, 'point') + ' to spend' : ''}`,
   )
   banner.innerHTML = `<span class="banner-plate"></span>
     <span class="banner-seal">${medal ? medallion(medal) : '<span class="talker chronicle-face '+who+'"></span>'}</span>
@@ -75,13 +76,35 @@ function pathRow(level: number, profile: ProgressionState) {
   </li>`
 }
 
+/** These are the current combat numbers, not another estimate built out
+ * of the visible item cards. Luck shows the chance of a better XP rune. */
+function upgradePanel(routes: LivRoute[], groups: ReadingGroup[]) {
+  const rows = groups.flatMap(group => group.rows)
+  const stats = [['heart', 'Health'], ['strength', 'Damage'], ['tempo', 'Rate'], ['luck', 'Luck']]
+    .map(([key, title]) => {
+      const row = rows.find(row => row.icon === key)!
+      return `<div><dt>${lootIcon(key)}${title}</dt><dd>${row.text(row.to)}</dd></div>`
+    }).join('')
+  return `<div class="liv-upgrades">
+    <dl class="liv-vitals">${stats}</dl>
+    <p>Luck shows the chance of a better XP rune.</p>
+    <div class="liv-paths">${routes.map(route => `
+      <button type="button" class="liv-path" data-upgrade="${route.id}"${route.ready ? ' data-ready' : ''}>
+        <span class="liv-mark">${lootIcon(route.icon)}</span>
+        <span><b>${route.title}</b><span>${escapeText(route.summary)}</span><small>${escapeText(route.hint)}</small></span>
+      </button>`).join('')}
+    </div>
+  </div>`
+}
+
 /** Open Liv's page. `spend` leads to where points are spent, when that place is built. */
-export function openProfile(progression: Progression, gunName: string, on: { done: () => void; spend?: () => void }) {
+export function openProfile(progression: Progression, gunName: string, on: { done: () => void; spend?: () => void; upgrade?: (route: LivRoute) => void }) {
   const hero = progression.state.hero
   const who = progression.state.campaign.hero
   const medal = displayedMedal(progression.state)
   const gauge = xpGauge(hero.xp, hero.level)
-  const points = hero.attributePoints + hero.skillPoints
+  const points = isComplete(progression.state, 'home') ? hero.attributePoints + hero.skillPoints : 0
+  const routes = on.upgrade ? livRoutes(progression.state) : []
   const groups = heroSheet(progression, gunName)
   const raised = groups.flatMap((group) => group.rows).filter((row) => change(row) > 0).length
   // Enough levels ahead to always see the next few things that open.
@@ -103,10 +126,12 @@ export function openProfile(progression: Progression, gunName: string, on: { don
       <button type="button" class="icon-button profile-close" aria-label="Close">×</button>
     </header>
     <div class="profile-tabs" role="tablist" aria-label="${heroNames[who]}’s profile">
+      ${routes.length ? '<button type="button" role="tab" id="tab-upgrades" aria-selected="false" tabindex="-1">Upgrades</button>' : ''}
       <button type="button" role="tab" id="tab-stats" aria-selected="true">Total stats</button>
       <button type="button" role="tab" id="tab-levels" aria-selected="false" tabindex="-1">Milestones</button>
     </div>
     <div class="profile-panels">
+      ${routes.length ? `<div role="tabpanel" aria-labelledby="tab-upgrades" tabindex="0" hidden>${upgradePanel(routes, groups)}</div>` : ''}
       <div role="tabpanel" aria-labelledby="tab-stats" tabindex="0">
         <p class="stat-key"><span class="stat-from">Original</span><svg class="stat-arrow" viewBox="0 0 28 14" aria-hidden="true"><path d="M1 7h21M16 1.5 22.5 7 16 12.5"/></svg><span class="stat-to">Now</span><span>${raised ? plural(raised, 'stat') + ' raised' : 'Raised by levels, camp and gear'}</span></p>
         <div class="stat-groups">${groups
@@ -142,9 +167,10 @@ export function openProfile(progression: Progression, gunName: string, on: { don
       panels[at].hidden = at !== index
     })
     // The path opens where Liv stands, with what comes next right above.
-    if (index === 1) panels[1].querySelector('[data-state=next]')?.scrollIntoView({ block: 'center' })
-    else panels[0].scrollTop = 0
+    if (tabs[index].id === 'tab-levels') panels[index].querySelector('[data-state=next]')?.scrollIntoView({ block: 'center' })
+    else panels[index].scrollTop = 0
   }
+  if (routes.length) show(0)
   tabs.forEach((tab, at) => {
     tab.onclick = () => show(at)
     tab.onkeydown = (event) => {
@@ -163,6 +189,13 @@ export function openProfile(progression: Progression, gunName: string, on: { don
     after?.()
   }
   dialog.querySelector<HTMLElement>('.profile-close')!.onclick = () => leave()
+  for (const route of routes) {
+    const entry = dialog.querySelector<HTMLButtonElement>(`[data-upgrade="${route.id}"]`)!
+    entry.onclick = () => {
+      const current = livRoutes(progression.state).find(item => item.id === route.id)
+      if (current) leave(() => on.upgrade?.(current))
+    }
+  }
   const spend = dialog.querySelector<HTMLElement>('.profile-spend')
   if (spend) spend.onclick = () => leave(isComplete(progression.state, 'home') ? on.spend : undefined)
   // A tap beside the card closes it, like stepping away from the page.

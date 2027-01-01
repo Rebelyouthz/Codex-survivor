@@ -78,7 +78,7 @@ import {
   type Round,
   phases,
 } from './workshop.ts'
-import { legacyRank, maxRank, surgery, type CircuitRanks } from './clinic.ts'
+import { legacyRank, maxRank, sealFor, surgery, type CircuitRanks, type Seal } from './clinic.ts'
 import { handlingCaps } from './handling.ts'
 import {
   artifactGate,
@@ -932,7 +932,7 @@ export type ProgressionState = {
   preparation: { hero: boolean; weapon: boolean }
   studies: AttackStudy[]
   workshop: Workshop
-  clinic: { wire: number; cores: number; ranks: CircuitRanks }
+  clinic: { wire: number; cores: number; ranks: CircuitRanks; seal?: Seal }
   coffer: Coffer
   echoes: number
   tuning: Tuning
@@ -1311,6 +1311,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const implants = [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))]
   const clinic = record(saved.clinic)
   const ranks = record(clinic.ranks)
+  const circuits = Object.fromEntries(
+    implants.map((id) => [id, count(ranks[id], maxRank) || (saved.clinic ? 1 : legacyRank)]),
+  )
   const xp = count(hero.xp)
   const profileLevel = Math.max(count(hero.level, 99) || 1, levelAt(xp))
   const w = record(saved.workshop)
@@ -1318,6 +1321,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const inherited = saved.workshop === undefined
   const ledger = readLedger(saved.ledger, CHALLENGES)
   const completed = BUILDING_IDS.filter((id) => count(buildings[id]) >= BUILDINGS[id].phases.length)
+  const seal = completed.includes('ripperdoc') ? sealFor(circuits, clinic.seal) : undefined
   const grimoire = restoreGrimoire(completed.includes('observatory') ? w.grimoire : undefined)
   const oldChapter = phases.findIndex((pair) => pair.some((id) => !completed.includes(id)))
   const pending =
@@ -1404,9 +1408,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
     clinic: {
       wire: count(clinic.wire),
       cores: count(clinic.cores),
-      ranks: Object.fromEntries(
-        implants.map((id) => [id, count(ranks[id], maxRank) || (saved.clinic ? 1 : legacyRank)]),
-      ),
+      ranks: circuits,
+      ...(seal && { seal: seal.id }),
     },
     // A save from before the Reliquary finds a token for every map it has opened.
     coffer: normalizeCoffer(
@@ -2821,6 +2824,16 @@ export class Progression {
       }
       if (w.activePrograms.includes(id)) w.activePrograms = w.activePrograms.filter((k) => k !== id)
       else w.activePrograms.push(id)
+      return true
+    })
+  }
+  setSeal(id?: Seal) {
+    const { clinic } = this.#state
+    if (!isComplete(this.#state, 'ripperdoc') || id === clinic.seal) return false
+    if (id !== undefined && !sealFor(clinic.ranks, id)) return false
+    return this.#change(({ clinic }) => {
+      if (id === undefined) delete clinic.seal
+      else clinic.seal = id
       return true
     })
   }

@@ -1,4 +1,5 @@
 import { prepareSpell } from './spells.ts'
+import { inlaid, sealFor, type Seal } from './clinic.ts'
 import type { PrestigeEvent } from './vaults.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
@@ -126,7 +127,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
     programs: profile.workshop.activePrograms,
     implants: profile.clinic.ranks,
-    outfit: outfitStats(outfit(profile.inventory)),
+    outfit: inlaid(outfitStats(outfit(profile.inventory)), sealFor(profile.clinic.ranks, profile.clinic.seal)),
     temperHealth: true,
     maxHealth:
       (1 + boost(2) / 100) *
@@ -185,6 +186,23 @@ const percent = (v: number) => Math.round(v * 1000) / 10 + '%'
 const seconds = (v: number) => v.toFixed(2) + ' s'
 const meters = (v: number) => v.toFixed(2) + ' m'
 const pace = (v: number) => v.toFixed(2) + ' m/s'
+
+/** Preview just the body circuit, including tempered HP, sprint scaling and
+ * the combined Luck cap. The work is deferred until a player touches a seal. */
+export function sealPreview(progression: Progression, choice?: Seal): Reading[] {
+  const { inventory, clinic } = progression.state
+  const kit = heroKit(progression)
+  const before = new CombatSim({ ...kit, seed: 1 }).standing
+  const body = inlaid(outfitStats(outfit(inventory)), sealFor(clinic.ranks, choice))
+  const after = new CombatSim({ ...kit, outfit: body, seed: 1 }).standing
+  const readings = [
+    { icon: 'heart', label: 'Health', from: before.health, to: after.health, text: whole },
+    { icon: 'agility', label: 'Speed', from: before.speed, to: after.speed, text: pace },
+    { icon: 'tempo', label: 'Attack rate', from: before.rate, to: after.rate, text: percent },
+    { icon: 'luck', label: 'Better runes', from: before.luck, to: after.luck, text: percent },
+  ]
+  return readings.filter(row => change(row))
+}
 
 /** Liv on her first night next to Liv today, stat for stat. */
 export function heroSheet(progression: Progression, gunName: string): ReadingGroup[] {
@@ -254,7 +272,7 @@ export function heroSheet(progression: Progression, gunName: string): ReadingGro
       rows: [
         row('reach', 'Pickup reach', (s) => s.reach, meters),
         row('haste', 'Power cooldown', (s) => s.cooldown, percent, true),
-        row('luck', 'Better runes', (s) => s.luck, percent),
+        row('luck', 'Luck · better runes', (s) => s.luck, percent),
         row('wide-draw', 'Manual weapon slots', (s) => s.manualSlots, whole),
         row('field', 'Automatic power slots', (s) => s.automaticSlots, whole),
         row('apex', 'Passive slots', (s) => s.passiveSlots, whole),

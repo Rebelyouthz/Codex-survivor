@@ -49,6 +49,9 @@ import { buildAdvice } from './field.ts'
 import {
   firmware,
   cyberStats,
+  seals,
+  sealPowered,
+  sealFor,
   linked,
   links,
   maxRank,
@@ -59,6 +62,7 @@ import {
   type CircuitRanks,
 } from './clinic.ts'
 import { fittedGems, gemLabel } from './paths.ts'
+import { sealPreview } from './heroKit.ts'
 import { utcDay } from './coffer.ts'
 import { mountHome } from './mount.ts'
 import { gem, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
@@ -1211,6 +1215,49 @@ export class HideoutPanel {
     return view
   }
 
+  /** The three seals share a socket. Browsing them does not rebuild Liv,
+   * touch the save or spend a core. Only the confirmation changes the kit. */
+  private ancientSocket() {
+    const { clinic } = this.progression.state
+    const active = sealFor(clinic.ranks, clinic.seal)
+    const panel = element('section', 'ancient-socket')
+    const row = element('div', 'ancient-dials')
+    const quote = element('div', 'ancient-quote')
+    quote.setAttribute('aria-live', 'polite')
+    panel.append(
+      element('b', '', 'Ancient seal · ' + (active?.name ?? 'Empty')),
+      element('p', '', 'One seal at a time. Tap to compare. Switching is free.'),
+      row, quote,
+    )
+    for (const seal of seals) {
+      const current = seal === active
+      const button = choice('seal-' + seal.id, '', current, () => {
+        for (const mark of row.querySelectorAll('button')) mark.setAttribute('aria-pressed', String(mark === button))
+        const next = current ? undefined : seal.id
+        const rows = sealPreview(this.progression, next)
+        quote.replaceChildren()
+        for (const r of rows) {
+          const line = element('div')
+          line.append(
+            element('span', '', r.label),
+            element('span', '', r.text(r.from) + ' → '),
+            element('strong', r.to > r.from ? 'gain' : 'loss', r.text(r.to)),
+          )
+          quote.append(line)
+        }
+        if (!current && seal.luck && !rows.some(r => r.icon === 'luck'))
+          quote.append(element('p', '', 'Luck is already at its limit.'))
+        quote.append(this.action('attune-' + seal.id, (current ? 'Remove ' : 'Fit ') + seal.name,
+          () => this.progression.setSeal(next), false, current ? 'Seal removed.' : seal.name + ' online.'))
+      })
+      const icon = seal.id === 'basalt' ? 'heart' : seal.id === 'dawn' ? 'tempo' : 'luck'
+      button.append(art(icon, 'clinic-stone'), element('b', '', seal.name))
+      if (current) button.dataset.fitted = 'true'
+      row.append(button)
+    }
+    return panel
+  }
+
   private renderClinic() {
     if (!this.progression.buildInfo('ripperdoc').completed)
       return section('Clinic offline', 'Complete the Implant Clinic to connect.')
@@ -1261,8 +1308,14 @@ export class HideoutPanel {
       segment.style.setProperty('--tone', signal(i))
       strip.append(segment)
     }
-    panel.append(title, strip)
-    if (rank) panel.append(element('span', 'clinic-current', readout(id, rank)))
+    const names = {
+      'hydraulic-legs': 'Dune Walker · legs',
+      'infrared-optics': 'Solar Lens · eyes',
+      'titan-frame': 'Keeper’s Plate · ribs',
+      'neural-link': 'Star Thread · cortex',
+    }
+    panel.append(element('small', 'clinic-etch', names[id]), title, strip)
+    if (rank) panel.append(element('span', 'clinic-current', 'Base · ' + readout(id, rank)))
     if (rank < maxRank) {
       const after = element('b', 'clinic-projected', serial(next) + '  →  ' + readout(id, next))
       after.style.setProperty('--tone', signal(next))
@@ -1303,6 +1356,20 @@ export class HideoutPanel {
       panel.append(action)
     } else panel.append(element('b', 'clinic-projected', 'Fully calibrated'))
     const w = this.progression.state.workshop
+    const actual = cyberStats(clinic.ranks, w.activePrograms)
+    const summary = element('div', 'clinic-live')
+    const values = [
+      ['Health', actual.health, ''], ['Power', actual.power, '%'], ['Rate', actual.rate, '%'],
+      ['Speed', Number(actual.speed.toFixed(2)), ''], ['Dash', actual.dash, '%'],
+    ] as const
+    summary.append(element('small', '', 'Installed implants + firmware'))
+    for (const [label, amount, unit] of values) {
+      const value = element('span', '', label)
+      value.append(element('b', amount < 0 ? 'loss' : '', (amount > 0 ? '+' : '') + amount + unit))
+      summary.append(value)
+    }
+    panel.append(summary)
+    if (sealPowered(clinic.ranks)) panel.append(this.ancientSocket())
     const known = w.programs.includes(id)
     const active = w.activePrograms.includes(id)
     const mode = element('div', 'clinic-pair' + (active ? ' live' : ''))
@@ -1338,6 +1405,7 @@ export class HideoutPanel {
       element(
         'p',
         'clinic-hint',
+        (sealPowered(clinic.ranks) ? '' : 'Raise one implant to Rare I to power the ancient socket. ') +
         'Every chest supplies Synapse Wire. Epic or better also holds a Warden Core. Defeat a map boss for both.',
       ),
     )

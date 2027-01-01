@@ -1638,8 +1638,14 @@ function showProfile() {
       claiming = false
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
     },
+    upgrade: screen === 'camp' ? ({ id, implant }) => {
+      if (id === 'attributes') visit('home')
+      else if (id === 'skills') visit('home', { tab: 'skills' })
+      else if (id === 'equipment') visit('stash')
+      else visit('ripperdoc', implant ? { tab: 'character', implant } : undefined)
+    } : undefined,
     // Points are spent at home, so the page can take her straight there once it stands.
-    spend: progression.buildInfo('home').completed ? () => {
+    spend: screen === 'camp' && progression.buildInfo('home').completed ? () => {
       visit('home')
       if (progression.state.hero.skillPoints) hideout.openSkills()
     } : undefined,

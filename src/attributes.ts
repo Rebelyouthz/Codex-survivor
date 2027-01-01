@@ -31,7 +31,7 @@ export const ATTRIBUTE_LABELS: Record<Attribute, string> = {
   resonance: 'Resonance',
   haste: 'Haste',
   grit: 'Grit',
-  luck: 'Fortune',
+  luck: 'Luck',
   evasion: 'Evasion',
   area: 'Area',
   affliction: 'Affliction',

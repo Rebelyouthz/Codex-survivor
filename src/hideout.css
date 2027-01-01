@@ -562,12 +562,15 @@
 }
 
 /* Implant clinic. The scanner reuses the wardrobe's WebGL surface. */
-.clinic {display:grid;gap:10px;padding-top:10px;--ice:#7ff6ee}
+.clinic {display:grid;gap:10px;padding-top:10px;--ice:#7ff6ee;--brass:#e9bd7a}
+#camp.camp-screen:has(.clinic) .hideout-toolbar[data-workroom] {
+  --room-height: clamp(52px, 11svh, 108px);
+}
 .clinic-scan {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.52fr) minmax(0,1fr);grid-template-rows:repeat(2,clamp(112px,17svh,154px));gap:5px}
-.clinic-body {position:relative;grid-area:1/2/3/3;border:1px solid #68c6d077;overflow:hidden;background:#07121a}
+.clinic-body {position:relative;grid-area:1/2/3/3;border:1px solid #ecb45399;overflow:hidden;background:#07121a}
 .clinic-body canvas {width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none}
 .clinic-body::before,.clinic-body::after {position:absolute;content:'';inset:0;pointer-events:none;z-index:1}
-.clinic-body::before {background:linear-gradient(90deg,#16d4db21,transparent 33% 67%,#16d4db21),repeating-linear-gradient(#52dfeb0a 0 1px, transparent 1px 5px);box-shadow:inset 0 0 20px #0009}
+.clinic-body::before {background:linear-gradient(90deg,#cfad5722,transparent 28% 72%,#cfad5722);box-shadow:inset 0 0 18px #0007}
 .clinic-body::after {height:13%;border-bottom:1px solid #8bfffbad;background:linear-gradient(transparent,#43e7f52b);animation:clinic-sweep 4.5s ease-in-out infinite alternate}
 @keyframes clinic-sweep {from {transform:translateY(-55%)}to{transform:translateY(630%)}}
 .clinic-body small {display:block;text-align:center;position:absolute;top:7px;left:0;right:0;color:var(--ice);font:10px var(--mono);letter-spacing:.18em;pointer-events:none}
@@ -598,13 +601,105 @@
 .clinic-pair b {color:#ffcf80;font:600 17px var(--display)}
 .clinic-pair.live b,.clinic-pair .ready {color:var(--ice)}
 .clinic-pair.live {border-color:var(--ice)}
+.clinic-etch {
+  color: var(--brass);
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font: 600 11px var(--mono);
+}
+.clinic-live {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 7px 0;
+  border-block: 1px solid #456263;
+}
+.clinic-live small {
+  grid-column: 1 / -1;
+  margin-bottom: 5px;
+  color: #e8dfc7;
+  font-size: 13px;
+}
+.clinic-live span {
+  font: 500 11px/1.35 var(--sans);
+  text-align: center;
+  color: #b7cfd2;
+}
+.clinic-live span + span { border-left: 1px solid #355354 }
+.clinic-live b { display: block; color: var(--ice); font-size: 14px }
+.ancient-socket {
+  border: 1px solid #926f40;
+  padding: 10px;
+  background: linear-gradient(135deg,#3b2d1f,#192626 45%,#102129 80%);
+}
+.ancient-socket > b { color: #ffe2af; font: 600 19px/1.1 var(--display) }
+.ancient-socket p {
+  margin: 4px 0 9px;
+  color: #c9dcd8;
+  font: 500 12px/1.32 var(--sans);
+}
+.ancient-dials { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px }
+#camp .ancient-dials button {
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  align-content: start;
+  gap: 5px;
+  padding: 6px 1px;
+  color: #f7e5c4;
+  border-radius: 3px;
+  border: 1px solid #7e765c;
+  background: linear-gradient(#1b302e,#0b171b);
+  font: 500 14px/1.13 var(--display);
+}
+#camp .ancient-dials button[aria-pressed='true'] {
+  border-color: #ffcd73;
+  background: linear-gradient(#4b3825, #3c2c19);
+}
+.ancient-dials button[data-fitted] b { color: var(--ice) }
+.clinic-stone {
+  position: relative;
+  width: 41px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #dfb871;
+  outline: 1px dashed #e2ba6eaa;
+  outline-offset: -4px;
+  background: radial-gradient(circle,#446363,#0b1417 60%,#87674e);
+}
+.clinic-stone svg { width: 74%; height: 74% }
+.ancient-quote {
+  display: grid;
+  gap: 4px;
+  font: 500 13px/1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.ancient-quote:not(:empty) { margin-top: 9px }
+.ancient-quote > div { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 7px }
+.ancient-quote .gain { color: var(--ice) }
+.clinic-live .loss, .ancient-quote .loss { color: #ffa08b }
 @media(orientation:landscape) and (max-height:550px){
- #camp.camp-screen:has(.clinic){width:100%}
+ #camp.camp-screen:has(.clinic){
+   width:100%;
+   padding-left:env(safe-area-inset-left);
+   padding-right:env(safe-area-inset-right);
+ }
+ #camp.camp-screen:has(.clinic) .camp-footer { display:none }
+ #camp.camp-screen:has(.clinic) .hideout-toolbar[data-workroom] {
+   --room-height: clamp(42px, 13svh, 68px);
+   position: static;
+   isolation: isolate;
+ }
+ #camp.camp-screen:has(.clinic) .hideout-toolbar[data-workroom] .inside-art { display:none }
+ #camp.camp-screen:has(.clinic) .hideout-toolbar[data-workroom] .hideout-nav { padding-top:0 }
+ #camp.camp-screen:has(.clinic) .hideout-nav button::before { display:none }
+ #camp.camp-screen:has(.clinic) #hideout-panel { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
  .clinic {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);padding-top:6px}
  .clinic-socket {gap:2px}
  .clinic-socket small {font-size:9px}
  .clinic-socket strong {font-size:15px}
- .clinic-scan {position:sticky;top:5px;grid-template-rows:repeat(2,clamp(85px,31svh,130px));align-self:start}
+ .clinic-scan {position:sticky;top:5px;grid-template-rows:repeat(2,clamp(85px,29svh,130px));align-self:start}
  .clinic-read {gap:6px;padding:7px}
 }
 @media(prefers-reduced-motion:reduce){.clinic-body::after {animation:none;display:none}}
