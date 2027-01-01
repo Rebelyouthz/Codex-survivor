@@ -148,6 +148,13 @@ export class RingRig {
       const moving = s(d.speed, 0, 2.4)
       this.sample('walk', cycle * (this.clips.walk.frames - 1), moving)
       this.sample('run', cycle * (this.clips.run.frames - 1), s(d.speed, 2.45, 5.7))
+    } else if (d.mode === 'fault') {
+      // The command take raises the right palm above the helm on frame
+      // 132. Pull it down to the release on 156 with both feet planted.
+      const release = d.fault.release
+      const frame = 96 + 36 * s(age, 0, release * .64) + 24 * s(age, release * .64, release)
+      this.sample('idle', idle, 1)
+      this.sample('wind', frame, s(age, 0, 11) * (1 - s(age, release + 1, release + 18)), 1, 18)
     } else if (d.mode === 'lift') {
       this.sample('idle', idle, 1)
       this.sample('hammer', 16 + 49 * age / liftDuration, s(age, 0, 17))
@@ -174,12 +181,13 @@ export class RingRig {
         this.sample('hammer', frame + (resting ? min(age, 12) : 0), 1)
       }
       this.sample('idle', idle, recover)
-      if (d.breakAge >= 0) {
-        const a = d.breakAge
-        this.sample('stagger', 12 + a, s(a, 0, 7) * (1 - s(a, 45, 71)))
-      } else if (d.recalling && resting) {
+      if (d.recalling && resting && !d.guardBroken) {
         this.sample('wind', 119 + age, s(age, 8, 22) * (1 - s(age, 36, 54)), 8, 18)
       }
+    }
+    if (d.breakAge >= 0) {
+      const a = d.breakAge
+      this.sample('stagger', 12 + a, s(a, 0, 7) * (1 - s(a, 45, 71)))
     }
     // A clenched weapon and its release stay on the scripted track.
     // Blend only the actual stagger/collapse recordings above the hips

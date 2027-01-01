@@ -1,8 +1,9 @@
 import { impactWeight, responseIndex } from './impactMotion.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
+import { RingFault } from './ringFault.ts'
 type Point = { x: number; y: number }
-type Action = 'sleep' | 'rise' | 'hunt' | 'lift' | 'hurl' | 'smash' | 'rest' | 'finish' | 'dead'
+type Action = 'sleep' | 'rise' | 'hunt' | 'lift' | 'hurl' | 'smash' | 'rest' | 'fault' | 'finish' | 'dead'
 export type RingImpact = 'throw' | 'slam' | 'landing' | 'right fist' | 'left fist' | 'shockwave' | 'return wave'
 export type StoneCue =
   | 'stone-heave'
@@ -63,6 +64,10 @@ export class RingDuel {
   speed = 0
   stones: Point[] = []
   fallen: Point[] = []
+  readonly fault = new RingFault()
+  private callFault = false
+  private lastCooldown = 0
+  private dashAt = -100
   aim = { x: 0, y: 0 }
   start = { x: 0, y: 0 }
   remains = { x: 0, y: 0 }
@@ -143,9 +148,10 @@ export class RingDuel {
       ? this.radius - waveHalfWidth : 0
   }
   get guardBroken() {
-    return this.mode === 'rest' && this.broken
+    return this.mode === 'fault' ? this.fault.counter >= 0 : this.mode === 'rest' && this.broken
   }
   get breakAge() {
+    if (this.mode === 'fault' && this.fault.counter >= 0) return this.age - this.fault.counter
     return this.guardBroken ? this.age - waveEnd : -1
   }
   /** One delayed aftershock. The protected centre is always inside the marked edge. */
@@ -154,9 +160,10 @@ export class RingDuel {
       ? this.radius + (this.returnBlow ? waveEnd - this.age : this.age - waveStart) * waveSpeed
       : 0
   }
-  /** Death freezes this clock in rest, both on the initial blow and on a
-   * later wave. Never pass an earlier attack on to another defeat report. */
+  /** Death freezes the clock on the live contact. Never pass an earlier
+   * attack on to another defeat report. */
   get lastImpact(): RingImpact | undefined {
+    if (this.mode === 'fault' && this.clock === this.contactClock) return 'shockwave'
     if (this.mode !== 'rest' || this.clock !== this.contactClock) return
     if (this.waveSpent) return this.returnBlow ? 'return wave' : 'shockwave'
     if (this.lastAttack === 'hurl') return 'throw'
@@ -166,6 +173,17 @@ export class RingDuel {
   }
   hint(player: Point & { dashCooldown?: number }, canDash = true) {
     const ready = canDash && (player.dashCooldown ?? 0) <= 0
+    if (this.mode === 'fault') {
+      if (this.guardBroken) return 'Guard broken · +40% power'
+      const fault = this.fault
+      if (fault.contact || this.age > fault.end || !fault.inLane(player) ||
+          fault.along(player) < fault.front(this.age) - fault.halfDepth) return 'Clear · Strike now'
+      const gap = fault.along(player)
+      const arrival = fault.release + fault.duration * gap / fault.length
+      // Do not prompt a dash into the rocks before they can rise.
+      if (ready && this.age >= fault.release - gap / .39 && arrival - this.age <= 14) return 'Dash through · Break guard'
+      return 'Stone surge · Sidestep'
+    }
     if (this.mode === 'lift') return 'Watch for the circle'
     if (this.mode === 'hurl' || this.mode === 'smash') {
       const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
@@ -389,7 +407,7 @@ export class RingDuel {
     if (this.returnBlow) this.cues.push('charge')
     this.enter(thrown ? 'hurl' : 'smash')
   }
-  advance(p: Point & { z?: number; invulnerable?: number }, hurt: (amount: number, dx: number, dy: number) => void) {
+  advance(p: Point & { z?: number; invulnerable?: number; dashCooldown?: number }, hurt: (amount: number, dx: number, dy: number) => void) {
     if (this.finishing || this.mode === 'sleep') return
     this.age++
     this.clock++
@@ -406,6 +424,31 @@ export class RingDuel {
       if (this.age === 83) this.cues.push('stone-heave')
       if (this.age === 175) this.cues.push('iron-rattle')
       if (this.age >= riseDuration) this.enter('hunt')
+    } else if (this.mode === 'fault') {
+      const fault = this.fault
+      const cooldown = p.dashCooldown ?? 0
+      if (cooldown > this.lastCooldown) this.dashAt = this.age
+      this.lastCooldown = cooldown
+      if (this.age === fault.release) this.cues.push('megalith-crash')
+      if (fault.touches(p, this.age)) {
+        fault.contact = true
+        const airborne = (p.z ?? 0) >= .42
+        const protectedStep = (p.invulnerable ?? 0) > 0
+        // Immunity alone (for instance after a level-up) is safe but
+        // cannot break the guard without timing a jump or dash.
+        if (airborne || (protectedStep && this.age - this.dashAt < 11)) {
+          fault.counter = this.age
+          this.cues.push('shard', 'iron-rattle')
+        } else if (!protectedStep) this.contactClock = this.clock
+        // A dash still reaches the perfect-dodge hook. A parry may start
+        // the finisher synchronously, so never transition again that tick.
+        if (!airborne) hurt(13, fault.dx, fault.dy)
+        if (this.finishing) return
+      }
+      if (fault.counter >= 0 ? this.breakAge >= 72 : this.age >= fault.end + 6) {
+        this.enter(this.intact ? 'lift' : 'hunt')
+        if (this.intact) this.cues.push('stone-heave')
+      }
     } else if (this.mode === 'rest') {
       const r = this.wave
       if (
@@ -437,6 +480,18 @@ export class RingDuel {
       const opening = this.overextended ? 30 : 0
       if (this.age >= (this.broken ? breakEnd : (this.fractured ? 65 : 63) + opening)) this.enter('hunt')
     } else if (this.mode === 'hunt' || this.mode === 'lift') {
+      // On alternate blows trade the next approach for a cast out of the
+      // rubble. Never overlap it with the previous aftershock or counter.
+      if (this.mode === 'hunt' && this.callFault) {
+        this.callFault = false
+        if (this.fault.lock(this.fallen, e, p, this.trail.vx, this.trail.vy, this.enraged, this.arena)) {
+          this.enter('fault')
+          this.lastCooldown = p.dashCooldown ?? 0
+          this.dashAt = -100
+          this.cues.push('charge', 'stone-heave')
+          return
+        }
+      }
       const lead = Math.min(0.44, d * 0.075)
       const diff = Math.atan2(dx + this.trail.vx * lead, dy + this.trail.vy * lead) - this.face
       const turn = Math.atan2(Math.sin(diff), Math.cos(diff))
@@ -507,6 +562,7 @@ export class RingDuel {
       this.overextended = this.leaping && (!caught || (p.invulnerable ?? 0) > 0)
       this.centreOpen = this.returnBlow && (!caught || (p.invulnerable ?? 0) > 0)
       this.lastAttack = this.mode
+      this.callFault = this.striking ? this.striking < 0 : this.fallen.length % 2 === 0
       this.fractured = this.urgent || !this.intact
       this.waveSpent = false
       // Keeper's counter can cross the 5% threshold inside hurt(). Resolve

@@ -1,5 +1,19 @@
 import * as T from 'three'
+import type { RingFault } from './ringFault.ts'
 import { waveHalfWidth, type RingDuel } from './ringbreaker.ts'
+
+/** Project the standing pillar onto the floor along the camera rays. Clear
+ * the entire stone if its silhouette would cover the lane or moving crest. */
+export function blocksSurge(f: RingFault, p: { x: number; y: number }, eye: T.Vector3) {
+  const projection = 3.2 / Math.max(1, eye.y - 3.2)
+  const pad = .86 * (1 + projection)
+  const x = (p.x - eye.x) * projection, y = (p.y - eye.z) * projection
+  const near = f.along(p), far = near + x * f.dx + y * f.dy
+  if (Math.max(near, far) < -f.halfDepth - pad || Math.min(near, far) > f.length + f.halfDepth + pad) return false
+  const base = (p.x - f.x) * f.dy - (p.y - f.y) * f.dx
+  const top = base + x * f.dy - y * f.dx
+  return Math.min(base, top) < f.halfWidth + pad && Math.max(base, top) > -f.halfWidth - pad
+}
 
 // Independent bands in one draw. Skip the connecting triangles so there
 // is no overdraw across the gap between the safe zone and the moving crest.
@@ -18,19 +32,32 @@ export class RingWarning {
   private readonly mark = new T.Vector4()
   // Secondary centre radius, half-width, recall flag, final dodge window.
   private readonly guide = new T.Vector4()
-  readonly mesh = new T.Mesh(
-    bands(),
+  // Half-length, half-width, crest position and half-depth in lane space.
+  private readonly lane = new T.Vector4()
+  private readonly ribbon = new T.PlaneGeometry(2, 2)
+  private readonly circle = bands()
+  readonly mesh = new T.Mesh<T.BufferGeometry, T.ShaderMaterial>(
+    this.circle,
     new T.ShaderMaterial({
-      uniforms: { mark: { value: this.mark }, guide: { value: this.guide } },
+      uniforms: { mark: { value: this.mark }, guide: { value: this.guide }, lane: { value: this.lane } },
       transparent: true,
       depthWrite: false,
       toneMapped: false,
       vertexShader: `
         uniform vec4 mark;
         uniform vec4 guide;
+        uniform vec4 lane;
         varying vec2 at;
         varying float secondary;
         void main() {
+          if (lane.x > 0.) {
+            at = position.xy * lane.xy;
+            secondary = 0.;
+            vec4 eye = modelViewMatrix * vec4(position.xy, 0., 1.);
+            eye.xyz *= 1. - .42 / max(1., -eye.z);
+            gl_Position = projectionMatrix * eye;
+            return;
+          }
           float inner = mark.z < 0. ? 2. * mark.x - mark.y : 0.;
           float r = length(position.xy);
           secondary = step(.75, r);
@@ -47,9 +74,30 @@ export class RingWarning {
       fragmentShader: `
         uniform vec4 mark;
         uniform vec4 guide;
+        uniform vec4 lane;
         varying vec2 at;
         varying float secondary;
         void main() {
+          if (lane.x > 0.) {
+            // Bronze rails mark the full footprint. Paired arrowheads count
+            // down at the seam. The white-hot front alone can make contact.
+            vec2 inset = lane.xy - abs(at);
+            float edge = min(inset.x, inset.y);
+            float px = max(.012, fwidth(edge));
+            float rail = 1. - smoothstep(.028,.044 + px,abs(edge - .058));
+            float arrow = abs(fract((at.x + .64*abs(at.y))*.68 + max(0.,mark.z)*1.5) - .5);
+            float chevron = (1. - smoothstep(.025,.051 + px,arrow)) * smoothstep(.12,.42,inset.y);
+            float tick = 1. - smoothstep(.017,.036 + px,abs(abs(at.y) - lane.y * max(0.,mark.z)));
+            float travel = at.x - lane.z;
+            float surge = mark.z < 0. ? 1. - smoothstep(lane.w - .07,lane.w,abs(travel)) : 0.;
+            float live = mark.z < 0. ? smoothstep(-lane.w-.08,-lane.w,travel) : 1.;
+            vec3 gold = mix(vec3(.8,.29,.044),vec3(1.,.79,.32),max(rail,chevron));
+            vec3 hue = mix(gold,vec3(1.,.97,.78),max(surge,.55*tick));
+            float ink = max(.095 + .39*chevron + .23*tick, max(.92*rail,.73*surge));
+            gl_FragColor = vec4(hue, live*ink);
+            #include <colorspace_fragment>
+            return;
+          }
           float r = length(at);
           float px = max(.01, fwidth(r));
           float edge = r - mark.x;
@@ -120,9 +168,32 @@ export class RingWarning {
     this.mesh.rotation.x = -Math.PI / 2
     this.mesh.renderOrder = 4
     this.mesh.visible = false
+    // Both shapes borrow the same material and are never drawn together.
+    this.mesh.material.addEventListener('dispose', () => {
+      if (this.mesh.geometry !== this.ribbon) this.ribbon.dispose()
+      if (this.mesh.geometry !== this.circle) this.circle.dispose()
+    })
   }
 
   sync(d: RingDuel) {
+    if (d.mode === 'fault') {
+      const { fault, age } = d
+      this.mesh.visible = age <= fault.end && !fault.contact
+      if (!this.mesh.visible) return
+      const mid = fault.length * .5
+      this.lane.set(mid + fault.halfDepth, fault.halfWidth, fault.front(age) - mid, fault.halfDepth)
+      this.mark.z = age < fault.release ? 1 - age / fault.release : -1
+      this.mesh.geometry = this.ribbon
+      this.mesh.position.set(fault.x + mid * fault.dx, .115, fault.y + mid * fault.dy)
+      this.mesh.rotation.set(-Math.PI / 2, -Math.atan2(fault.dy, fault.dx), 0, 'YXZ')
+      this.mesh.scale.set(this.lane.x, this.lane.y, 1)
+      return
+    }
+    if (this.mesh.geometry !== this.circle) {
+      this.lane.set(0, 0, 0, 0)
+      this.mesh.geometry = this.circle
+      this.mesh.rotation.set(-Math.PI / 2, 0, 0)
+    }
     const swing = d.mode === 'hurl' || d.mode === 'smash'
     const wave = d.wave
     this.mesh.visible = swing || !!wave || (d.mode === 'rest' && d.aftershock && d.age < 11)

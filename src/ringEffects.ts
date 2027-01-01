@@ -277,6 +277,8 @@ export class RingEffects {
     }
     this.stride = step
     if (d.mode === 'lift' && d.intact && at(16)) hit('uproot', d.intact.x, d.intact.y, 0.66, 16)
+    if (d.mode === 'fault' && at(d.fault.release))
+      hit('land', d.fault.x, d.fault.y, .64, d.fault.release)
     if (this.fallen < d.fallen.length) {
       // Keep even the stone dropped while the player interrupts an attack.
       while (this.fallen < d.fallen.length) {
@@ -316,6 +318,8 @@ export class RingEffects {
       this.sheets.put(0, e.x, 0.003, e.z, r, r * 0.89, (e.seed % 127) * 0.07, quiet ? 1 : Math.min(age, 1))
     }
     for (const e of this.events) this.fragments(e, (d.clock - e.birth) / 60)
+    if (d.mode === 'fault' && !d.fault.contact && d.age >= d.fault.release && d.age <= d.fault.end)
+      this.crest(d)
     for (const e of this.events) {
       const age = (d.clock - e.birth) / 60
       if (age < 2.5) this.cloud(e, age)
@@ -323,6 +327,35 @@ export class RingEffects {
     if (d.mode === 'dead' && d.age >= 69 && d.age < 236) this.ash(d)
     this.sheets.flush()
     uploadBatch(this.stones)
+  }
+
+  /** Three broken teeth at each fracture. Time comes from the fixed clock,
+   * so a missed draw cannot leave live stones behind the moving crest. */
+  private crest(d: RingDuel) {
+    const f = d.fault, front = f.front(d.age)
+    const yaw = Math.atan2(f.dx, f.dy)
+    const rows = Math.ceil(f.length / .44)
+    const gap = f.length / rows
+    const obj = this.chip
+    const row = Math.round(front / gap)
+    for (let i = Math.max(0, row - 1); i <= Math.min(rows, row + 1); i++) {
+      const dist = i * gap
+      const age = (front - dist) / f.halfDepth
+      if (Math.abs(age) >= 1) continue
+      const lift = 1 - age * age
+      for (let j = -1; j <= 1 && this.stones.count < capacity; j++) {
+        const side = j * f.halfWidth * .6
+        const variation = ((i * 13 + 19 + j * 7) % 17) / 17
+        const height = lift * (.25 + .16 * variation)
+        obj.position.set(f.x + dist * f.dx - side * f.dy, height * .38, f.y + dist * f.dy + side * f.dx)
+        obj.scale.set(.24 * lift, height, .19 * lift)
+        obj.rotation.set(-.48 + .67 * age, yaw, variation - .5, 'YXZ')
+        obj.updateMatrix()
+        this.tint.setHex(variation < .5 ? 0x7d705e : 0xb5ab94)
+        this.stones.setColorAt(this.stones.count, this.tint)
+        this.stones.setMatrixAt(this.stones.count++, obj.matrix)
+      }
+    }
   }
 
   private fragments(e: Impact, age: number) {

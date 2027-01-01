@@ -8,7 +8,7 @@ import { RingBody, StoneFlight } from './ringBody.ts'
 import { RingCamera, contactFrames, hit, type Performance } from './ringCamera.ts'
 import { RingEffects } from './ringEffects.ts'
 import { RingStage } from './ringStage.ts'
-import { RingWarning } from './ringWarning.ts'
+import { blocksSurge, RingWarning } from './ringWarning.ts'
 import { FinishCue } from './finishCue.ts'
 
 const { smoothstep: s } = T.MathUtils
@@ -276,6 +276,8 @@ export class RingView {
         const off = this.offset.subVectors(block.position, this.lens.target)
         const along = off.dot(ray)
         if (along > -0.5 && along < dist + 2.9 && off.addScaledVector(ray, -along).length() < 3.7) block.visible = false
+      } else if (d.mode === 'fault' && this.mark.mesh.visible && blocksSurge(d.fault, p, camera.position)) {
+        block.visible = false
       } else if (
         this.rehearsal &&
         !(swing && p === d.intact) &&
@@ -314,6 +316,11 @@ export class RingView {
     if (d.mode === 'rest') {
       this.fire.position.set(d.aim.x, 1.3, d.aim.y)
       this.fire.intensity = (quiet ? 18 : 42) * hit(d.age, 0, 0.085)
+    }
+    if (d.mode === 'fault' && !d.fault.contact) {
+      const front = d.fault.front(d.age)
+      this.fire.position.set(d.fault.x + front * d.fault.dx, .87, d.fault.y + front * d.fault.dy)
+      this.fire.intensity = (quiet ? 7 : 20) * s(d.age, 0, d.fault.release) * (1 - s(d.age, d.fault.end, d.fault.end + 6))
     }
     if (!liv) return
     if (d.phase === 0) this.fire.position.y = 5.6
