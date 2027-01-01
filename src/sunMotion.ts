@@ -75,11 +75,12 @@ export class WeaponArc {
     bone.quaternion.premultiply(this.parent)
   }
   sample(root: T.Group, blade: T.Group, role: SunModel, move: Move, u: number, at: number) {
-    if (role === 'king' && move === 'Hit' && blade.parent === this.hand) {
+    const dropping = move === 'Fall' && u <= .1
+    if (role === 'king' && (move === 'Hit' || dropping) && blade.parent === this.hand) {
       // The unarmed capture covers his eyes. Deflect the haft towards
       // the outside of his guard so it clears the crown and back plate.
-      const recoil = Math.sin(Math.PI * smooth(u, 0, .66))
-      const weight = smooth(u, 0, .13)
+      const recoil = dropping ? smooth(u,0,.09) : Math.sin(Math.PI * smooth(u, 0, .66))
+      const weight = dropping ? 1 : smooth(u, 0, .13)
       this.applied = true
       this.rest[0].copy(this.arm.quaternion)
       this.rest[1].copy(this.elbow.quaternion)

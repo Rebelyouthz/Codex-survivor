@@ -20,7 +20,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { fieldSpec, RAIDERS } from './raiders.ts'
 import { BREEDS, due, guises, SPECIES, type Breed, type Species, type Strike } from './bestiary.ts'
 import { ContactMotion, JointCarry, contactSide, contract } from './contactMotion.ts'
-import { Conduction, roundStatus } from './electric.ts'
+import { Conduction, electricRound, roundStatus } from './electric.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import {
   creatureDepth,
@@ -1179,7 +1179,11 @@ export class Creatures {
     d[o + FIELD.tone * 4 + 3] = glow
     d[o + FIELD.body * 4 + 1] = INSIDE[rig.species.inside]
     d[o + FIELD.body * 4 + 2] = 1
-    d.set(wounds, o + FIELD.wounds * 4)
+    const marks = o + FIELD.wounds * 4
+    d.set(wounds, marks)
+    // Toggling blood also hides existing marks on moving and fallen bodies.
+    // Keep their positions for any live discharge, with zero surface radius.
+    if (this.gore <= 0) for (let k = 3; k < 16; k += 4) d[marks + k] = 0
   }
 
   /** Integrate gait, blows and flinches for one creature. */
@@ -1865,7 +1869,18 @@ export class Creatures {
       m.contact = at
       m.channel = 0
     }
-    if (this.gore <= 0) return at
+    if (this.gore <= 0) {
+      // The electrical contact stays on the struck joint even in clean mode.
+      // No new mark, stain or bleed. Forget any old serial at that location.
+      if (!exit && electricRound(event)) {
+        out[0] = skin[at]
+        out[1] = skin[at + 1]
+        out[2] = skin[at + 2]
+        out[3] = 0
+        channels[0] = channels[4] = 0
+      }
+      return at
+    }
     // The shader uses a signed radius. A borrowed spell graphic is not a cutting edge.
     const base = footprint(event)
     let radius = Math.max(-.139, Math.min(.117, base * widening(event, exit) * cavityScale(event)))

@@ -12,7 +12,7 @@ import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { guardFor, guardContact, type GuardAttack } from './sunGuard.ts'
 import { contact } from './sunMotion.ts'
-import { SunRack, sunDamage, sunDeath, sunTarget, SunExecution, finishSeconds, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
+import { SunRack, sunPayload, sunTravel, sunDamage, sunDeath, sunTarget, SunExecution, finishSeconds, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
 import { PetsView } from './petsView.ts'
 import { petSkin } from './petBody.ts'
 import { SunPack } from './sunPack.ts'
@@ -995,7 +995,9 @@ export async function openSunGate(
         type:'hit', x:pos.x, y:pos.z, z:height, dx:Math.sin(dir), dy:Math.cos(dir), power:damage,
         weapon, element, source: companion ? 'pet' : conductor ? 'round-arc' : step === 3 ? 'launch' : weapon,
         round: bullet && !conductor ? kit.round : undefined, priorPasses,
-        pelletTravel: bullet && kit.spread ? distance : undefined,
+        // A chained discharge never inherits the source gun's payload.
+        openedPayload: bullet && !conductor ? sunPayload(firearm, distance) : undefined,
+        pelletTravel: bullet && kit.spread && !conductor ? sunTravel(distance) : undefined,
         zone, trauma: hit.trauma, targetId: foes.indexOf(e),
         bladeStep:step || undefined, bladeCut:step === 3 ? 'rising' : step === 5 ? 'stab' : undefined,
         eccentricity:step ? -swordSide(step) * (.44 + .39 * Math.abs(edge)) : undefined,
@@ -1061,13 +1063,13 @@ export async function openSunGate(
       e.spin = plan ? clamp(plan.spin, -3, 3) * .51 : step ?
         -swordSide(step) * (step === 5 ? .09 : step === 6 ? 1.05 : heavy ? .89 : .58) :
         (bullet ? .12 : heavy ? 1.32 : -.58) * (e.turn % 2 ? 1 : -1)
-      a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal, contact)
+      a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal, contact, part)
       if (lethal) {
         pack?.kill()
         e.dead = 0.001
         e.zone.visible = e.beam.visible = false
         e.marker.hidden = true
-        const fall = a.collapse.begin(plan!, part, weapon, bullet && !companion ? kit.round : 'standard', dir - a.root.rotation.y, seed)
+        const fall = a.collapse.begin(plan!, part, weapon, contact.round ?? 'standard', dir - a.root.rotation.y, seed, contact)
         a.play('Fall', fall, 0.12, contact)
         sound.sunCry(a.unit, 'death')
         if (a.role === 'priest') sound.sunCue('electric')

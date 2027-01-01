@@ -88,7 +88,7 @@ export class SunReactions {
     }
   }
 
-  select(action: 'hit' | 'death', event: Partial<CombatEvent>, seed: number, previous?: string) {
-    return selectMeshyAction(this.takes, {body:this.body, action, event, seed, previous})?.animation
+  select(action: 'hit' | 'death', event: Partial<CombatEvent>, seed: number, previous?: string, recent?: string[]) {
+    return selectMeshyAction(this.takes, {body:this.body, action, event, seed, previous, recent})?.animation
   }
 }

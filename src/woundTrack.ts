@@ -70,16 +70,26 @@ export const channelRadius: Record<WeaponId, number> = {
   rocket: .063, lantern: .033, sun: -.059, sunspike: .035, katana: -.078,
 }
 
+// Smooth transition from a tight charge to individual impacts. The bore
+// distance is recorded at contact, independent of where Liv is now.
+function pelletFalloff(weapon: CombatEvent['weapon'], distance: number) {
+  const t = Math.min(1, Math.max(0, (distance - 1) / (weapon === 'shotgun' ? 7.5 : 5.5)))
+  return t*t*(3-2*t)
+}
+
+function pelletLoad(weapon: CombatEvent['weapon']) {
+  return weapon === 'shotgun' || weapon === 'sunjaw' || weapon === 'blunderbuss' ||
+    weapon === 'saltshot' || weapon === 'cindermaw'
+}
+
 // Cosmetic momentum only. The first three penetrations retain 75%, 85%
 // and 92.5% energy respectively; the visible impulse follows speed.
 export function momentum(e: CombatEvent, distance = e.pelletTravel) {
-  if (e.powerId || (e.source && e.source !== e.weapon)) return 1
+  if (e.lingering || e.powerId || (e.source && e.source !== e.weapon)) return 1
   const passes = Math.min(MAX_PASSES, Math.max(0, e.priorPasses ?? 0))
   const speed = residualSpeed[passes]
-  if (distance === undefined || (e.weapon !== 'shotgun' && e.weapon !== 'sunjaw' && e.weapon !== 'blunderbuss' && e.weapon !== 'saltshot')) return speed
-  // The short-barrelled blunderbuss opens earlier than a shotgun.
-  const t = Math.min(1, Math.max(0, (distance - 1) / (e.weapon === 'shotgun' ? 7.5 : 5.5)))
-  return speed * (1.13 - .61 * t * t * (3 - 2 * t))
+  if (distance === undefined || !pelletLoad(e.weapon)) return speed
+  return speed * (1.13 - .61 * pelletFalloff(e.weapon, distance))
 }
 const residualSpeed = [1]
 for (let i = 1; i <= MAX_PASSES; i++) residualSpeed[i] = residualSpeed[i - 1] * Math.sqrt(remainingEnergy(i))
@@ -94,11 +104,25 @@ export function intensity(e: CombatEvent) {
   return Math.min(1.48, .93 + .03 * Math.min(8, e.rank ?? 1) + .27 * Math.min(1, e.trauma ?? .15))
 }
 
+// Per-contact surface width. Keep force, damage and the four-channel
+// replacement policy independent of what we paint on a moving body.
 export function widening(e: CombatEvent, exit = false) {
+  const size = intensity(e)
+  if (e.lingering || e.powerId || (e.source && e.source !== e.weapon)) return size
   const repeats = Math.max(0, (e.grouping ?? 1) - 1)
   const jacket = e.round === 'armor' ? .79 : e.round === 'hollow' ? 1.42 : e.round === 'dumdum' ? 1.17 : 1
   const spread = exit ? e.round === 'dumdum' ? 2.45 : e.round === 'armor' ? 1.09 : 1.36 : 1
-  return Math.min(3.8, (1 + repeats * .24) * jacket * spread * intensity(e))
+  // Isolated pellets leave separate pinpricks at range. Several hits
+  // in the same channel still widen it independently of distance.
+  let bore = e.pelletTravel !== undefined && pelletLoad(e.weapon)
+    ? 1.07 - .39 * pelletFalloff(e.weapon, e.pelletTravel) : 1
+  // Trust the projectile's own arming gate, including weapon upgrades.
+  // Thorn Jack's barbs unfold behind the entry rather than at its mouth.
+  if (e.openedPayload) {
+    if (e.weapon === 'thornjack') bore *= exit ? 1.39 : 1.10
+    else if (e.weapon === 'sunjaw') bore *= 1.18
+  }
+  return Math.min(3.8, (1 + repeats * .24) * jacket * spread * size * bore)
 }
 
 // In the main rig a head is parameterised neck (0) to crown (1). Leave

@@ -4,6 +4,7 @@ import { fitKilt } from './sunKilt.ts'
 import { guardFor } from './sunGuard.ts'
 import { sunGrip } from './sunGrip.ts'
 import { SunFall } from './sunFall.ts'
+import { SunResponse } from './sunResponse.ts'
 import { SunCrown, type Mask } from './sunCrown.ts'
 import { Ritual, WeaponArc, contact, locomotionRate } from './sunMotion.ts'
 import * as T from 'three'
@@ -346,7 +347,8 @@ export class SunBody {
   private arc: WeaponArc
   private current?: T.AnimationAction
   private readonly reactions?: SunReactions
-  private lastHit?: string
+  private readonly recentHits: string[] = []
+  private readonly localHit: SunResponse
   private contactCount = 0
   private hips: T.Bone
   private response = 0
@@ -389,6 +391,7 @@ export class SunBody {
     this.arc = new WeaponArc(get)
     this.ritual = new Ritual(get)
     this.collapse = new SunFall(unit, get)
+    this.localHit = new SunResponse(unit, get)
     this.hips = get('Hips')
     this.base.copy(this.hips.position)
     this.grip = get('RightHand')
@@ -409,14 +412,19 @@ export class SunBody {
     this.play('Walk')
   }
   play(move: Move, seconds = 0, fade = 0.11, event?: Partial<CombatEvent>) {
+    // Action activation/deactivation reads and restores the current pose.
+    // Strip temporary bone offsets first, including on an immediate cut.
+    this.restorePose()
     let next = this.actions.get(move)!
     if (event && this.reactions && (move === 'Hit' || move === 'Fall')) {
       const clip = this.reactions.select(move === 'Hit' ? 'hit' : 'death', event,
-        this.unit.charCodeAt(0) * 157 + this.contactCount++, this.lastHit)
+        this.unit.charCodeAt(0) * 157 + this.contactCount++, undefined, move === 'Hit' ? this.recentHits : undefined)
       if (clip) {
         next = this.mixer.clipAction(clip).setLoop(T.LoopOnce,1)
         next.clampWhenFinished = true
-        if (move === 'Hit') this.lastHit = clip.name
+        // The local reaction starts at contact. Blend the unarmed capture's
+        // guard in behind it instead of teleporting the held weapon in 2 frames.
+        if (fade > 0 && move === 'Hit') fade = Math.max(fade, this.unit === 'king' ? .13 : .095)
       }
     }
     const prior = this.current
@@ -436,7 +444,13 @@ export class SunBody {
   }
   // The base clip controls balance. Overlay a directional flinch even if a heavy
   // enemy is committed to a swing and must finish its actual attack on time.
-  react(force: number, dir: number, fatal: boolean, event?: Partial<CombatEvent>) {
+  react(force: number, dir: number, fatal: boolean, event?: CombatEvent, part?: Part) {
+    if (event) {
+      const left = (event.eccentricity ?? 0) > 0
+      const site = part ?? (event.zone === 'head' ? 'head' : event.zone === 'arm' ? left ? 'left' : 'right'
+        : event.zone === 'leg' ? left ? 'legL' : 'legR' : 'body')
+      this.localHit.begin(event,site,dir - this.root.rotation.y,fatal)
+    }
     const trace = this.pressure = event ? impactTransfer(event) : transfers[0]
     this.response = (fatal ? force * 0.35 : force) * (event ? impactWeight(event) : 1)
     this.impactTime = this.unit === 'warden' ? .19 : this.unit === 'sobek' ? .23
@@ -447,11 +461,17 @@ export class SunBody {
       this.fallDrift.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(Math.abs(force) * 2.8 * trace.drive)
     }
   }
-  update(dt: number, speed?: number) {
-    this.collapse.reset()
+  private restorePose() {
+    // Undo in reverse order. A grip solve and a secondary reaction can
+    // both use a joint touched by the mask, ritual or original fall.
     this.arc.reset()
-    this.ritual.reset()
+    this.localHit.reset()
+    this.collapse.reset()
     this.crown?.reset()
+    this.ritual.reset()
+  }
+  update(dt: number, speed?: number) {
+    this.restorePose()
     if (this.current && speed !== undefined && (this.move === 'Run' || this.move === 'Walk')) {
       const rate = locomotionRate(bodyFor(this.unit), this.move, speed, this.current.getClip().duration)
       this.current.setEffectiveTimeScale(rate)
@@ -465,7 +485,8 @@ export class SunBody {
     }
     this.impactTime = Math.max(0, this.impactTime - dt)
     const captured = (this.move === 'Hit' || this.move === 'Fall') && this.current !== this.actions.get(this.move)
-    const impulse = captured ? 0 : this.response * Math.sin((this.impactTime / this.responseTime) * Math.PI)
+    const committed = this.move === 'Strike' || this.move === 'Sweep'
+    const impulse = captured || committed ? 0 : this.response * Math.sin((this.impactTime / this.responseTime) * Math.PI)
     const body = this.root.children[0]
     body.rotation.z = impulse * (.82 + .32 * this.pressure.turn) * (this.unit === 'ibis' ? -.28 : this.unit === 'warden' ? .085 : .17)
     body.rotation.x = Math.abs(impulse) * this.pressure.pitch * (this.unit === 'sobek' ? .15 : this.unit === 'scribe' ? -.22 : -.12)
@@ -473,8 +494,14 @@ export class SunBody {
     const at = contact(this.unit, this.move)
     this.crown?.pose(this.move, this.progress, at, impulse, dt)
     if (this.move === 'Fall' && !captured) this.collapse.apply(this.root.children[0], this.progress, this.step)
-    if (!captured) this.arc.sample(this.root, this.blade, bodyFor(this.unit), this.move, this.progress, at)
-    if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
+    // SunFall already performs the original GLB's fallback death.
+    // The retargeted clips need the actual contact, as do uninterrupted swings.
+    if (this.move !== 'Fall' || captured) this.localHit.pose(dt, this.move, this.progress, at)
+    this.arc.sample(this.root, this.blade, bodyFor(this.unit), this.move, this.progress, at)
+    if (this.move === 'Fall') {
+      // Integrate the decaying push rather than sampling its end once per draw.
+      this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * (this.step-dt)) * -Math.expm1(-5*dt) / 5)
+    }
     if (
       this.move === 'Fall' &&
       this.progress > (this.role === 'king' ? 0.09 : this.role === 'priest' ? 0.42 : 0.17) &&

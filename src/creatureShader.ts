@@ -182,7 +182,10 @@ for (int i = 0; i < 4; i++) {
   float r = splash ? w.w - 1. : abs(w.w);
   if (dot(d, d) > r * r * 12.) continue;
   if (w.w < 0.) {
-    vec3 axis = normalize(vec3(.12, .7, (fract(r * 977.) - .5) * 2.4));
+    // Reopening a channel can change the radius every pellet. Its cut
+    // stays anchored to the same bind-space point as the lip and stain.
+    float slant = fract(dot(w.xyz, vec3(19.31, -34.17, 29.03)));
+    vec3 axis = normalize(vec3(.12, .7, (slant - .5) * 2.4));
     float t = clamp(dot(d, axis), -r, r);
     d -= axis * t;
     r *= .19 * (1.08 - abs(t) / r);
@@ -194,11 +197,13 @@ for (int i = 0; i < 4; i++) {
   if (!splash && (w.w < 0. || r > .032) && rim < (w.w < 0. ? .15 : .31)) discard;
   float hole = splash ? 0. : 1. - smoothstep(.5, .85, rim);
   if (splash) g *= 2.25;
-  vec3 run = d; run.y = run.y < 0. ? run.y * .32 : run.y * 1.3;
+  // The newest mark opens at the lip before it runs down the skin.
+  float fresh = !splash && floor(state.x) == float(i + 1) ? fract(state.x) : 0.;
+  vec3 run = d; run.y *= run.y < 0. ? .32 + fresh : 1.3;
   float soak = 1. - smoothstep(.7, 2.7, length(run) / r + g * 1.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, juice, soak * .88);
   float lip = max(0., 1. - 4.5 * abs(rim - .56));
-  if (!splash && floor(state.x) == float(i + 1)) impact = fract(state.x) * (soak * .38 + lip);
+  impact = max(impact, fresh * (soak * .38 + lip));
   diffuseColor.rgb = mix(diffuseColor.rgb, juice * (.12 + lip * 1.35), hole);
   wet = max(wet, soak * (body.y < 1.5 ? 1. : .2));
 }
@@ -331,17 +336,25 @@ const light = /* glsl */ `
   totalEmissiveRadiance += edging * skim * lit * (vec3(.2, .27, .36) + glow * .07) * (1. - .8 * clamp(abs(edge.z) * 1.6, 0., 1.));
   if (state.z < 0.) {
     // Bind-space distance keeps the contact attached through recoil and ragdoll motion.
-    vec4 entry = cell(vBase + ${FIELD.wounds} + int(-state.z));
+    int channel = int(-state.z);
+    bool coil = channel >= 4;
+    vec4 entry = cell(vBase + ${FIELD.wounds} + (channel & 3));
     vec3 offset = vBind - entry.xyz;
     float strength = fract(-state.z);
     float radius = .14 + fract(abs(entry.w)) * 3.2;
     float span = length(offset) / radius;
-    if (span < 1.) {
+    // A zero-radius anchor still conducts with blood off. An empty
+    // slot or a stain transferred from another body never conducts.
+    if (span < 1. && dot(entry, entry) > 0. && entry.w < 1.) {
       float spark = abs(n3(offset * 23. + floor(clock * 27.)) - .5);
+      // A paired turquoise discharge follows the near skin. Both tines
+      // use the same noise sample as a single electric cartridge.
+      if (coil) spark = abs(spark - .17 * smoothstep(.05,.52,span));
       float wire = 1. - smoothstep(.012,.095,spark);
       float core = 1. - smoothstep(.04,.31,span);
+      vec3 filament = coil ? vec3(.12,1.52,2.95) : vec3(.04,2.4,2.1);
       totalEmissiveRadiance += strength * (1. - smoothstep(.32,1.,span)) *
-        (vec3(.04,2.4,2.1) * (wire + .14 + skim) + vec3(2.2,3.8,4.) * core);
+        (filament * (wire + .14 + skim) + vec3(2.2,3.8,4.) * core);
     }
   } else if (state.z > 0.) {
     float vein = 1. - abs(n3(vBind * 21. + vec3(0., clock * 7., clock * 3.)) * 2. - 1.);

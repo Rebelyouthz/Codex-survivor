@@ -9,6 +9,17 @@ import { planDemise } from './demise.ts'
 import { SUN_FOOT } from './sunGuard.ts'
 import type { SunEnemy } from './sunBody.ts'
 
+/** Travel starts at the muzzle. Both the damage and the visible impact
+ * must switch on the same side of each weapon's threshold. */
+export function sunTravel(distance: number) {
+  return Math.max(0, distance - .42)
+}
+
+export function sunPayload(weapon: WeaponId, distance: number) {
+  if (weapon === 'thornjack') return sunTravel(distance) >= 5
+  if (weapon === 'sunjaw') return sunTravel(distance) <= 2.4
+}
+
 export const sunHealth = {
   falcon: 112, bast: 68, cult: 68, jackal: 68, priest: 112, oracle: 112, king: 530,
   warden: 68, sobek: 98, scribe: 82, ibis: 82,
@@ -120,8 +131,7 @@ export function sunKit(kit: CombatOptions) {
           bonus('katana') * (kit.skills?.includes('keen') ? 1.14 : 1)
       }
       const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086 * width * precision)) : 1
-      const travel = Math.max(0, distance - .42)
-      const extra = gun === 'sunjaw' && travel <= 2.4 ? 1.35 : gun === 'thornjack' && travel >= 5 ? 1.4 : 1
+      const extra = sunPayload(gun, distance) ? (gun === 'sunjaw' ? 1.35 : 1.4) : 1
       return power * extra * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
     },
     secondary(distance: number, dot: number, fromFirst: number) {

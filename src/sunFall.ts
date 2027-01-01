@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Quaternion, type Bone, type Object3D } from 'three'
-import type { AmmoId, WeaponId } from './combat.ts'
+import type { AmmoId, CombatEvent, WeaponId } from './combat.ts'
+import { deliveryOf } from './meshyAction.ts'
 import type { Demise } from './demise.ts'
 import type { Part, SunEnemy } from './sunBody.ts'
 
@@ -32,12 +33,14 @@ export class SunFall {
     this.joints = chain.map(find)
   }
 
-  begin(d: Demise, part: Part, weapon: WeaponId, round: AmmoId, angle: number, seed: number) {
+  begin(d: Demise, part: Part, weapon: WeaponId, round: AmmoId, angle: number, seed: number, event?: CombatEvent) {
     this.plan = d
-    const blade = weapon === 'katana'
-    const blast = weapon === 'rocket' || weapon === 'mortar' || d.burst > 0.45
-    const scatter = weapon === 'shotgun' || weapon === 'shard' || weapon === 'frost'
-    const piercing = round === 'armor' || weapon === 'rifle' || weapon === 'harpoon'
+    const family = deliveryOf(event ?? {weapon})
+    const blade = family === 'blade'
+    const blast = family === 'explosion' || d.burst > 0.45
+    const scatter = family === 'scatter'
+    const piercing = round === 'armor' || family === 'shaft' || (family === 'bullet' && weapon === 'rifle') ||
+      !!event?.priorPasses || !!event?.perforated
     const expanding = round === 'dumdum' || round === 'hollow'
     const knee = part === 'legL' || part === 'legR'
     const arm = part === 'left' || part === 'right'
