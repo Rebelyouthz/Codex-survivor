@@ -1,7 +1,5 @@
 import { contactLight } from './impactLight.ts'
-import { reaction } from './reaction.ts'
-import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
-import { deliveryOf } from './meshyAction.ts'
+import { WeaverImpact } from './weaverImpact.ts'
 import { WeaverPieces } from './weaverPieces.ts'
 import * as T from 'three'
 import { meleeWarning } from './lessonAttack.ts'
@@ -184,10 +182,7 @@ export class WeaverPose {
   private thrust = 0
   private blow = 1
   private hitId = -1
-  private trace: Transfer = transfers[0]
-  private wash = false
-  private recoil = 0
-  private torque = 0
+  private readonly impact = new WeaverImpact()
   private offset: number
   private settled = false
   private hammer = 0
@@ -202,20 +197,22 @@ export class WeaverPose {
     this.offset = slot * 2.39996
   }
 
+  reset() {
+    this.hitId = this.generation = -1
+    this.impact.torque = this.impact.roll = 0
+    this.gait.clear()
+  }
+
   hit(event: CombatEvent) {
+    if (event.lingering) return
     this.hitId = event.targetGeneration ?? -1
     this.blow = 0
-    this.torque = event.eccentricity || event.dx * Math.cos(this.yaw) - event.dy * Math.sin(this.yaw) || 0.4
     this.pressure(event)
-    const family = deliveryOf(event)
-    const load = family === 'scatter' || family === 'explosion' ? .6 : family === 'blade' ? .4
-      : event.powerId ? reaction(event).force * .34 : this.wash ? .35 : event.zone === 'head' ? .32 : .18
-    this.recoil = Math.min(.69, load * impactWeight(event))
   }
 
   pressure(event: CombatEvent) {
-    this.trace = impactTransfer(event)
-    this.wash = event.affinity === 'water'
+    this.settled = false
+    this.impact.read(event, this.yaw)
   }
 
   live(enemy: Enemy, yaw: number, dt: number) {
@@ -248,19 +245,16 @@ export class WeaverPose {
     }
     const turn = yaw - this.yaw
     this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * (enemy.telegraph ? 21 : 11)))
-    this.gait.update(enemy.generation, enemy.x, enemy.y, this.yaw, size, dt, enemy.telegraph, enemy.chargeTime, this.missing)
     this.settled = false
     this.age += dt
     this.blow += dt
+    const impact = this.impact
+    impact.sample(this.hitId === enemy.generation ? this.blow : 1, this.heavy)
+    this.gait.update(enemy.generation, enemy.x, enemy.y, this.yaw, size, dt, enemy.telegraph,
+      enemy.chargeTime, this.missing, impact.roll)
     const warn = enemy.telegraph ? 1 - smoothstep(enemy.telegraph, 0.04, 0.65) : 0
     this.brace += (warn - this.brace) * (1 - Math.exp(-dt * 22))
     this.thrust += ((enemy.chargeTime ? 1 : 0) - this.thrust) * (1 - Math.exp(-dt * (enemy.chargeTime ? 35 : 10)))
-    const time = this.blow / this.trace.duration
-    const pain =
-      this.hitId === enemy.generation && time < 0.34
-        ? this.recoil * (Math.sin(time * (this.wash ? 11 : 17)) - this.trace.recoil * Math.sin(time * 29)) *
-          (1 - smoothstep(time, 0.05, 0.34))
-        : 0
     this.tint.setRGB(0.052 * this.brace + 0.075 * contactLight(enemy.flash), 0.012 * this.brace, 0)
     if (enemy.held) this.tint.setRGB(-0.45, 0.18, 0.29)
     else if (enemy.statusTime > 0) {
@@ -269,8 +263,7 @@ export class WeaverPose {
       if (enemy.statusElement === 'fire') this.tint.r += 0.2
     }
     base.makeRotationY(this.yaw).scale(v.setScalar(size)).setPosition(enemy.x, enemy.z, enemy.y)
-    // Rotate the loaded thorax, leaving stance feet on the IK targets.
-    this.solve(this.heavy ? pain * 0.68 : pain, 0, .15 * pain * this.trace.turn, 0)
+    this.solve(impact.pain, 0, 0, impact.tremor)
   }
 
   private solve(pain: number, fold: number, lean: number, twitch: number) {
@@ -284,7 +277,7 @@ export class WeaverPose {
     local.elements[13] += lerp(gait.loadedHeight, 0.245, fold)
     chest.copy(local)
     joints[0].multiplyMatrices(base, chest)
-    if (this.heavy) this.hammerfall(awake, pain, lean, twitch)
+    if (this.heavy) this.hammerfall(awake, pain, fold ? lean : this.impact.roll, twitch)
     else this.rush(awake, pain, roll, pitch, breath, twitch)
     this.legs(fold, twitch)
   }
@@ -296,7 +289,7 @@ export class WeaverPose {
     const rock = Math.sin(this.age * 2.46 + this.offset) * awake
     const fold = 1 - awake
     const dip = (0.25 + 0.064 * rock - 0.5 * lift + 0.71 * crush) * awake - pain + fold * 1.38
-    const twist = 0.08 * rock + gait.roll * awake - 0.35 * lift + 0.21 * crush - pain * this.torque
+    const twist = 0.08 * rock + gait.roll * awake - 0.35 * lift + 0.21 * crush - pain * this.impact.torque
     bone(joints[3], joints[0], armor[3], 0.24 * lift - 0.17 * crush - 0.12 * fold, -0.12 * rock, twitch)
     bone(joints[1], joints[0], armor[1], dip, twist, -0.46 * lean + twitch)
     bone(joints[2], joints[1], armor[2], -0.54 * dip + 0.14 * crush + fold, -0.72 * twist, -0.13 * rock)
@@ -331,7 +324,7 @@ export class WeaverPose {
     // The abdomen trails, shoulders pull back during the warning, claws
     // swing forward on release. The neck compensates for the thorax tilt.
     bone(joints[3], joints[0], bind[3], -0.46 * pitch + 0.048 * breath, -roll * 0.34, 0)
-    const twist = (0.13 * breath + brace * 0.36 - thrust * 0.16) * awake + pain * this.torque
+    const twist = (0.13 * breath + brace * 0.36 - thrust * 0.16) * awake + pain * this.impact.torque
     const dive = (0.12 + 0.33 * thrust - 0.29 * brace + 0.053 * breath) * awake - pain + fold * 1.66
     bone(joints[1], joints[0], bind[1], dive, twist, -0.42 * roll + twitch)
     bone(joints[2], joints[1], bind[2], -0.65 * (pitch + dive) + 1.23 * fold - pain * 0.3, -0.84 * twist, twitch)
@@ -410,15 +403,19 @@ export class WeaverPose {
         // inwards from the knees while keeping both bones at bind length.
         a.copy(rest.legs[i].hip).applyMatrix4(chest)
         b.subVectors(knee, leg.hip)
-        if (this.heavy) {
-          const stagger = (i % 4) * 0.095
-          b.lerp(v.set(side * 0.78, 0.045 + twitch, leg.hip.z * 1.56), smoothstep(fold, stagger, 1))
-        } else b.lerp(v.set(side * 0.65, 0.13 + twitch, leg.hip.z * 0.93), fold)
+        // Pressure fails at the struck socket first. Each row on the
+        // opposite side holds for a little longer, then folds in sequence.
+        const row = i & 3
+        const lag = this.impact.shape.stagger * ((side === this.impact.side ? 0 : .49) +
+          .17 * Math.abs(this.impact.row - row)) + (this.heavy ? row * .055 : 0)
+        const curl = smoothstep(fold, lag, 1)
+        if (this.heavy) b.lerp(v.set(side * 0.78, 0.045 + twitch, leg.hip.z * 1.56), curl)
+        else b.lerp(v.set(side * 0.65, 0.13 + twitch, leg.hip.z * 0.93), curl)
         b.setLength(leg.upper).add(a)
         segment(joints[10 + n], n, a, b)
         a.subVectors(foot, knee)
-        if (this.heavy) a.lerp(v.set(side * 0.63, -0.29, leg.hip.z * 1.65), fold)
-        else a.lerp(v.set(-side * 0.83, -0.25, leg.hip.z * 1.25), fold)
+        if (this.heavy) a.lerp(v.set(side * 0.63, -0.29, leg.hip.z * 1.65), curl)
+        else a.lerp(v.set(-side * 0.83, -0.25, leg.hip.z * 1.25), curl)
         a.setLength(leg.lower).add(b)
         // The foot reaches the floor before a bent knee can finish
         // falling. Slide the tip inward along the surface after contact.
@@ -442,27 +439,36 @@ export class WeaverPose {
     const frozen = pose === 'freeze',
       electric = pose === 'shock'
     const slash = pose === 'sweep' || pose === 'cleave'
-    const drop = smoothstep(age, frozen ? 0.31 : electric ? 0.22 : 0, Math.max(0.36, groundContact(body) + 0.11))
+    const { shape, side, weight, trace, shock, twist, cadence } = this.impact
+    // Keep the landing tied to the simulation even when a large load
+    // delays the brace, so dust and the folded silhouette meet the ground.
+    const end = Math.max(.36, groundContact(body) + .11)
+    const start = frozen ? .31 : electric ? .13 + .09 * shock : .26 * trace.delay * shape.seconds * cadence
+    const drop = smoothstep(age, start, end)
     const spin = (body.turn ?? 0) * (1 - (1 - Math.min(1, age / 0.71)) ** 2)
     const burning = pose === 'burn' || pose === 'flail'
-    const shake = (electric ? Math.sin(age * 72) * 0.17 : burning ? Math.sin(age * 26) * 0.28 : 0) * (1 - drop)
-    const side = (body.seed ?? 0) % 2 ? 1 : -1
+    const shake = (electric || shock > .3 ? Math.sin(age * (shock === 1 ? 76 : 53)) * (.08 + .1 * shock)
+      : burning ? Math.sin(age * 26) * 0.22 : 0) * (1 - drop)
     const impulse = Math.sin(drop * Math.PI)
-    const lean = side * (slash ? 0.84 : pose === 'slam' ? 0.27 : frozen ? 0.13 : 0.51) * impulse *
-      (.79 + .49 * this.trace.turn)
+    const force = Math.min(1.24, weight * (.67 + .33 * trace.drive))
+    const lean = -side * (frozen ? .13 : (slash ? .42 : pose === 'slam' ? .15 : .24) + .67 * shape.bank) *
+      impulse * force * (.79 + .38 * trace.turn)
     const lift = Math.max(0, body.z + age * (launchSpeed(body) - 9 * age))
     base
-      .makeRotationY(this.yaw + spin + .24 * this.trace.turn * impulse)
+      .makeRotationY(this.yaw + spin + (.16 + .26 * shape.bank) * twist * trace.turn * force * impulse)
       .scale(v.setScalar(body.size * Math.min(1, body.life * 2.6)))
       .setPosition(body.x, lift, body.y)
     this.tint.setRGB(-0.58 * drop, 0, 0)
     if (frozen) this.tint.setRGB(-0.3, 0.25, 0.46)
     if (pose === 'burn') this.tint.r += 0.52 * (1 - drop)
     if (electric) this.tint.b += Math.abs(shake) * 2
-    const arch = (pose === 'slam' || pose === 'flip' ? .75 : burning ? .48 : frozen ? 0 : this.wash ? .35 : .17) *
-      (.61 + .39 * this.trace.pitch)
-    if (this.heavy) this.solve(-0.49 * arch * impulse, drop, -0.6 * lean + side * 0.17 * drop, shake * 0.62)
-    else this.solve(arch * impulse, drop, lean, shake)
+    const arch = frozen ? 0 : (pose === 'slam' || pose === 'flip' ? .75 : burning ? .25 : 0) +
+      shape.drive * (.61 + .39 * trace.pitch) * force
+    const carry = 1 - smoothstep(age, 0, .105)
+    const release = this.impact.pain * carry
+    const tremor = this.impact.tremor * carry
+    if (this.heavy) this.solve(release + .59 * arch * impulse, drop, .66 * lean - side * .11 * drop, tremor + shake * .62)
+    else this.solve(release + arch * impulse, drop, lean, tremor + shake)
   }
 }
 
@@ -529,8 +535,7 @@ export class Weavers {
     this.bodies[body.slot]!.missing = event.missingLegs ?? pose.missing
     const spare = this.liveSlots[id]
     if (spare) {
-      spare.generation = -1
-      spare.gait.clear()
+      spare.reset()
     }
   }
 

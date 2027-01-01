@@ -1,5 +1,7 @@
 import { contactLight } from './impactLight.ts'
-import { impactTransfer, impactWeight, responseIndex, transfers } from './impactMotion.ts'
+import { directWeapon, responseIndex } from './impactMotion.ts'
+import { ContactMotion } from './contactMotion.ts'
+import { reaction } from './reaction.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
@@ -61,6 +63,7 @@ interface Piece {
   buzz: number
   wet: number
   frozen: number
+  shock: number
   down: boolean
 }
 
@@ -146,6 +149,7 @@ export class FliesView {
     buzz: 0,
     wet: 0,
     frozen: 0,
+    shock: 0,
     down: false,
   }))
   private nextPiece = 0
@@ -163,9 +167,9 @@ export class FliesView {
   private readonly hitGeneration = new Int32Array(256).fill(-1)
   private readonly hitAt = new Float32Array(256)
   private readonly strike = new Float32Array(256)
-  private readonly roll = new Float32Array(256)
-  private readonly recoil = new Uint8Array(256)
-  private readonly reaction = new Uint8Array(256)
+  private readonly duration = new Float32Array(256)
+  private readonly contacts: (ContactMotion | undefined)[] = new Array(256)
+  private scratchContact = new ContactMotion()
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ')
   private readonly turn = new THREE.Quaternion()
   private readonly spun = new THREE.Quaternion()
@@ -280,24 +284,35 @@ export class FliesView {
     this.hum = this.side = 0
   }
 
+  private read(contact: ContactMotion, id: number, event: CombatEvent) {
+    // Resolve the impulse in the shell's frame, not along the map axes.
+    const facing = this.seen[id] === event.targetGeneration ? this.heading[id]! : 0
+    const c = Math.cos(facing), s = Math.sin(facing)
+    contact.read(event,event.dx*s+event.dy*c,event.dx*c-event.dy*s,id)
+    return contact
+  }
+
   hit(event: CombatEvent) {
     const id = event.targetId
-    if (id === undefined || event.targetGeneration === undefined || id >= this.hitAt.length) return
-    const family = deliveryOf(event)
-    const power = family === 'explosion' || family === 'scatter' ? .61
-      : family === 'shaft' || family === 'blade' ? .42 : .29
-    if (this.hitGeneration[id] === event.targetGeneration && this.time - this.hitAt[id] < .072) {
+    if (event.lingering || id === undefined || event.targetGeneration === undefined || id >= this.hitAt.length) return
+    const profile = reaction(event)
+    const previous = this.contacts[id]
+    const contact = this.read(this.scratchContact,id,event)
+    const force = profile.force * contact.transfer * (event.zone === 'head' ? .42 : .35) *
+      (event.primed || event.openedPayload ? 1.17 : 1)
+    if (this.hitGeneration[id] === event.targetGeneration && this.time - this.hitAt[id] < .072 &&
+        previous?.load === 'scatter' && contact.load === 'scatter' && previous.reflex === contact.reflex) {
       // More pellets add weight to the same stall, without restarting it.
-      this.strike[id] = Math.min(.78,this.strike[id] + .056)
+      this.strike[id] = Math.min(.95,Math.max(force,this.strike[id]! + .1*force))
       return
     }
     this.hitGeneration[id] = event.targetGeneration
     this.hitAt[id] = this.time
-    this.strike[id] = power * impactWeight(event) * (event.zone === 'head' ? 1.18 : 1)
-    this.roll[id] = Math.sign(event.eccentricity || event.dx || -event.dy || 1)
-    this.recoil[id] = responseIndex(event)
-    this.reaction[id] = event.affinity === 'water' ? 4 : event.element === 'electric' ? 3 :
-      event.element === 'ice' ? 2 : event.element === 'fire' ? 1 : 0
+    this.strike[id] = Math.min(.95,force)
+    this.duration[id] = Math.min(.48,(.13 + .57*profile.recovery) * contact.trace.duration)
+    // Swap scratch and retained state. Never keep a pooled combat event.
+    this.contacts[id] = contact
+    this.scratchContact = previous ?? new ContactMotion()
   }
 
   /** One living fly. Returns the height of its mouth. */
@@ -355,16 +370,23 @@ export class FliesView {
     }
     let bank = 0
     const age = this.time - this.hitAt[id]!
-    if (this.hitGeneration[id] === enemy.generation && age >= 0 && age < .39) {
-      const trace = transfers[this.recoil[id]!]!
-      const progress = Math.min(1,age/(.32*trace.duration))
-      const mode = this.reaction[id]
-      const effort = this.strike[id]! * Math.sin(progress * Math.PI) * (1-progress)
-      const flash = mode === 3 ? Math.cos(age * 56) : mode === 2 ? .27 : 1
-      pitch += trace.pitch * effort * flash * (mode === 4 ? -1 : .68)
-      curl += effort * (mode === 1 ? 1.48 : .76) * trace.drive
-      bank = this.roll[id]! * effort * trace.turn * 1.5
-      if (flying) fold += effort * (1 - trace.lift) * .8
+    if (this.hitGeneration[id] === enemy.generation && age >= 0 && age < this.duration[id]!) {
+      const hit = this.contacts[id]!, trace = hit.trace
+      const u = age / this.duration[id]!
+      const delay = Math.max(0,(u-hit.lag)/(1-hit.lag))
+      const effort = this.strike[id]! * Math.sin(Math.sqrt(u) * Math.PI) * (1-u)
+      const trail = this.strike[id]! * Math.sin(Math.PI*delay) * (1-u)
+      const lock = hit.reflex === 'arc' ? Math.cos(age * 56) : hit.reflex === 'cold' ? .27 : 1
+      // The abdomen trails a struck thorax. A clipped membrane stalls
+      // on that side, while a broadside folds both and pitches the head.
+      const broad = hit.load === 'scatter' || hit.reflex === 'wash'
+      const wing = hit.zone === 'arm'
+      const twist = hit.load === 'edge' ? .68 : wing ? .55 : hit.reflex === 'current' ? .3 : 0
+      pitch += trace.pitch * effort * lock * (hit.reflex === 'wash' ? -1 : hit.zone === 'head' ? .91 : .56)
+      pitch += hit.along * (effort - trail) * (hit.load === 'shaft' ? .85 : .43)
+      curl += trail * (hit.reflex === 'heat' ? 1.5 : hit.zone === 'leg' ? -1 : .87) * trace.drive
+      bank = hit.side * (effort * (trace.turn + twist) - trace.recoil * trail) + hit.across * effort * .42
+      if (flying) fold = Math.min(1,fold + trail * (broad ? .93 : wing ? .73 : .44) + effort * (1-trace.lift) * .3)
     }
     this.curl[id]! += (curl - this.curl[id]!) * Math.min(1, dt * 16)
     const upset = flies.upset[id]!
@@ -428,24 +450,26 @@ export class FliesView {
   fell(event: CombatEvent) {
     const bug = event.bug!
     const id = event.targetId ?? 0
-    const turn = this.lean[id]!
+    const seen = this.seen[id] === event.targetGeneration
+    const turn = seen ? this.lean[id]! : this.turn.identity()
     const size = SIZE[bug]
     const family = deliveryOf(event)
-    const trace = impactTransfer(event)
-    const heavy =
-      (family === 'scatter' && (event.pelletTravel ?? 0) < 4.75) ||
-      family === 'explosion' ||
-      event.source === 'explosion' ||
-      event.powerId === 'meteor' ||
-      event.powerId === 'quake'
-    const blade =
-      family === 'blade' || event.weapon === 'censer' || event.powerId === 'blades' || event.powerId === 'scythe'
-    const cut = (id + Math.round(4 * Math.atan2(event.dy,event.dx)) + 16) % 4
-    const roll = (responseIndex(event)+.5)/5
+    const contact = this.read(this.scratchContact,id,event)
+    const trace = contact.trace, profile = reaction(event)
+    const heavy = family === 'explosion' || event.source === 'explosion' ||
+      event.powerId === 'meteor' || event.powerId === 'twinfall' || event.powerId === 'quake' ||
+      (family === 'scatter' && (event.pelletTravel ?? 0) < 4.75 && contact.transfer > .74 &&
+        event.openedPayload !== false && profile.force > 1.2)
+    const blade = contact.load === 'edge' && directWeapon(event) !== 'censer'
+    const cut = event.zone === 'head' ? 1 : event.zone === 'leg' ? 2 :
+      (id + Math.round(4 * Math.atan2(event.dy,event.dx)) + 16) % 4
     const missing = event.lostWing ? (event.lostWing > 0 ? 3 : 12) : 0
-    const base = this.v.set(event.x, event.z - 0.7 + (bug === 'spitter' ? .20 : .12), event.y).clone()
-    const frozen = event.element === 'ice' ? 1 : 0
-    const throwBy = (heavy ? 5.5 : blade ? 3.8 : 2.4) * trace.drive * impactWeight(event)
+    const base = this.v.set(event.x, event.z - 0.7 + (bug === 'spitter' ? .20 : .12), event.y)
+    const frozen = event.element === 'ice' || event.source === 'shatter' ? 1 : 0
+    const throwBy = (heavy ? 5.5 : blade ? 3.8 : Math.min(4.9,1.05 + .41*Math.abs(profile.velocity))) *
+      trace.drive * contact.transfer * (event.primed || event.openedPayload ? 1.12 : 1)
+    const right = contact.side > 0
+    const wing = right ? 12 : 3
     const legs = LEGS
     const shed = (
       parts: number,
@@ -459,27 +483,31 @@ export class FliesView {
       buzz = 0,
       life = 7,
     ) => {
+      if (event.type === 'kill') wings &= ~missing
+      if (!parts && !wings) return
       const p = this.pieces[this.nextPiece]!
       this.nextPiece = (this.nextPiece + 1) % PIECES
       p.bug = bug
       p.age = 0
       p.life = life + Math.random() * 2
       p.parts = parts
-      if (event.type === 'kill') wings &= ~missing
-      if (!parts && !wings) { p.life = 0; return }
       p.wings = wings
       p.middle.copy(middle)
       if (mirror) p.middle.x *= -1
       p.size = size
       p.turn.copy(turn)
       p.at.copy(p.middle).multiplyScalar(size).applyQuaternion(turn).add(base)
-      const side = (Math.random() - .5) * .94 + trace.turn * 1.12
+      const side = contact.transfer * ((Math.random() - .5) * .54 + trace.turn * contact.side * .94)
+      if (contact.load === 'shaft') spin *= .46
+      if (contact.zone === 'leg') up *= .65
       p.speed.set(event.dx * push - event.dy * side, event.lingering ? 0 : up * trace.lift + Math.random() * .8,
         event.dy * push + event.dx * side)
-      p.spin.set((Math.random() - .5) * spin * trace.pitch, (Math.random() - .5) * spin, trace.turn * spin * .48)
-      p.curl = this.curl[id]!
+      p.spin.set((Math.random() - .5) * spin * trace.pitch, (Math.random() - .5) * spin,
+        trace.turn * contact.side * spin * .48)
+      p.curl = seen ? this.curl[id]! : 0
       p.rest = rest
-      p.buzz = buzz
+      p.shock = contact.reflex === 'arc' ? .44 : contact.reflex === 'current' ? .14 : 0
+      p.buzz = p.shock || frozen ? 0 : buzz
       p.wet = 0.55
       p.frozen = frozen
       p.down = false
@@ -500,10 +528,10 @@ export class FliesView {
       const left = event.dx * event.dy < 0
       shed(whole & ~REAR, left ? 12 : 3, m.front,false,throwBy*.7,3.5,15,body, left ? .9 : -.9)
       shed(REAR,left ? 3 : 12,m.rear,false,throwBy*1.6,.6,23,body*.8)
-    } else if (blade || heavy || frozen || (roll < 0.3 && !missing)) {
+    } else if (blade || heavy || frozen) {
       // Cut or blown in two. The front keeps beating what wings it has left.
-      const lost = heavy || frozen ? legs[0] | (Math.random() < 0.5 ? legs[1] : 0) : 0
-      const gone = heavy || frozen ? 0b0011 : blade ? (cut===3 ? 0b1100 : 0) : Math.random() < 0.5 ? 0b0011 : 0
+      const lost = heavy || frozen ? legs[right ? 1 : 0] | (frozen || contact.cluster > .5 ? legs[right ? 0 : 1] : 0) : 0
+      const gone = heavy || frozen || cut === 3 ? wing : 0
       shed(
         whole & ~REAR & ~lost & ~(bug === 'spitter' && heavy ? HEAD : 0),
         0b1111 & ~gone,
@@ -517,14 +545,14 @@ export class FliesView {
       )
       shed(REAR, 0, m.rear, false, throwBy * 1.35, 1.8, 17, body * 0.8)
       if (bug === 'spitter' && heavy) shed(HEAD, 0, MIDDLE.spitter.front, false, throwBy * 1.6, 3.4, 20, 0.1)
-      if (lost) shed(legs[0], 0, m.limb, false, throwBy * 1.2, 3, 22, 0.04)
+      if (lost & legs[0]) shed(legs[0], 0, m.limb, false, throwBy * 1.2, 3, 22, 0.04)
       if (lost & legs[1]) shed(legs[1], 0, m.limb, true, throwBy * 1.1, 2.6, 22, 0.04)
-      if (gone) shed(0, gone, m.wing, false, 1, 2.2, 9, 0.02)
-    } else if (!missing && roll < 0.68) {
-      // A wing goes, and it spirals down on the others.
-      const right = Math.random() < 0.5
-      shed(whole, right ? 0b1100 : 0b0011, m.front, false, throwBy * 0.7, 2.4, 3, body, right ? 1 : -1)
-      shed(0, right ? 0b0011 : 0b1100, m.wing, !right, 0.8, 2.6, 9, 0.02)
+      if (gone) shed(0, gone, m.wing, right, 1, 2.2, 9, 0.02)
+    } else if (!missing && (event.zone === 'arm' || (responseIndex(event) === 3 &&
+        (contact.load === 'scatter' || contact.load === 'bullet') && contact.transfer > .71))) {
+      // Break the membrane on the struck side, spiral on the remaining wing.
+      shed(whole, 15 & ~wing, m.front, false, throwBy * .7, 2.4, 3, body, right ? -1 : 1)
+      shed(0, wing, m.wing, right, .8, 2.6, 9, .02)
     } else {
       // Swatted out of the air, legs up.
       shed(whole, 0b1111, m.front, false, throwBy * 1.5, 0.6, 15, body)
@@ -542,7 +570,8 @@ export class FliesView {
       const size = p.size * (0.35 + 0.65 * left)
       this.v.copy(p.middle).multiplyScalar(-size).applyQuaternion(p.turn).add(p.at)
       this.v.y -= (1 - left) * 0.12
-      const twitch = p.down && p.age < 2.2 && p.parts ? Math.max(0, Math.sin(p.age * 9) - 0.6) * (2.2 - p.age) : 0
+      const twitch = p.frozen || !p.parts ? 0 : p.age < p.shock ? .67 * Math.sin(p.age * 54) * (1 - p.age / p.shock)
+        : p.down && p.age < 2.2 ? Math.max(0, Math.sin(p.age * 9) - .6) * (2.2 - p.age) : 0
       this.add(
         p.bug,
         this.v,
@@ -566,7 +595,7 @@ export class FliesView {
   }
 
   private fall(p: Piece, dt: number) {
-    if (p.down) return
+    if (p.down || dt <= 0) return
     p.speed.y -= (p.parts ? 13 : 3.2) * dt
     if (p.buzz) {
       // Lopsided wings carry it round and round.
@@ -592,8 +621,10 @@ export class FliesView {
       p.buzz = 0
       return
     }
-    p.speed.set(p.speed.x * 0.86, 0, p.speed.z * 0.86)
-    p.spin.multiplyScalar(0.8)
+    p.buzz = 0
+    const friction = .86 ** (dt * 60)
+    p.speed.set(p.speed.x * friction, 0, p.speed.z * friction)
+    p.spin.multiplyScalar(.8 ** (dt * 60))
     // What is flat lies flat.
     this.v.set(0, 1, 0).applyQuaternion(p.turn)
     const up = this.v.y >= 0 ? 1 : -1

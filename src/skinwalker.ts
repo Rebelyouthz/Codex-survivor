@@ -34,6 +34,8 @@ export class SkinwalkerView {
   private force = 0
   private recovery = 0.24
   private spin = 2
+  private discharge = false
+  private scorched = false
   private fall: ReturnType<typeof hunterFall> = 'fold'
   private initialX = 0
   private initialY = 0
@@ -131,12 +133,14 @@ export class SkinwalkerView {
   }
   hit(e: CombatEvent, blood: number) {
     if (this.id !== e.targetId || this.generation !== e.targetGeneration) return false
+    // A damage-over-time tick must not wipe a still-playing release.
+    if (e.lingering) return true
     const [duration, impulse] = hunterImpulse(e)
     this.woundTime = this.recovery = duration * impactTransfer(e).duration
     this.motion?.react(e,this.yaw)
     this.side = Math.sign(e.eccentricity ?? e.dy) || 1
     this.force = Math.min(1.3, (.33 + e.power / 70) * impulse * this.contact(e))
-    if (blood > 0 && !e.lingering && (directWeapon(e) || e.edge || (e.powerId && e.element === 'physical'))) {
+    if (blood > 0 && (directWeapon(e) || e.edge || (e.powerId && e.element === 'physical'))) {
       this.damage?.mark(e)
       if (e.exitX !== undefined) this.damage?.mark(e, true)
     }
@@ -145,7 +149,7 @@ export class SkinwalkerView {
   /** The deposited impulse affects both the living take and the fall.
    * Keep the ballistic contribution small on top of the actual damage. */
   private contact(e: CombatEvent) {
-    return intensity(e)*impactWeight(e)*Math.sqrt(transfer(e))*(e.primed ? 1.15 : 1)
+    return intensity(e)*impactWeight(e)*Math.sqrt(transfer(e))*(e.primed ? 1.15 : 1)*(e.openedPayload ? 1.12 : 1)
   }
   down(e: CombatEvent, blood: number) {
     if (!this.motion || this.id !== e.targetId || this.generation !== e.targetGeneration) return false
@@ -153,6 +157,8 @@ export class SkinwalkerView {
     this.age = this.lastTrail = this.lastPulse = 0
     this.side = Math.sign(e.eccentricity ?? e.dy) || 1
     this.fall = hunterFall(e)
+    this.discharge = this.fall === 'shock' && e.round === 'electric'
+    this.scorched = e.element === 'fire'
     this.initialY = this.root.position.y
     this.initialTurn = this.root.rotation.y
     const [, , , travel, spin] = hunterImpulse(e)
@@ -204,7 +210,7 @@ export class SkinwalkerView {
     const crush = this.fall === 'crush',
       shock = this.fall === 'shock',
       blast = this.fall === 'blast'
-    const delay = this.fall === 'kneel' ? 0.38 : this.fall === 'freeze' ? 0.3 : shock ? 0.17 : 0
+    const delay = this.fall === 'kneel' ? 0.38 : this.fall === 'freeze' ? 0.3 : shock ? this.discharge ? .052 : .17 : 0
     const f = smooth(a, delay, delay + (blast ? 0.35 : this.fall === 'wither' ? 0.79 : 0.51))
     const fold = smooth(a, 0, 0.28)
     const flight = blast ? Math.sin(f * Math.PI) * Math.min(0.67, Math.hypot(this.dx, this.dy) * 0.069) : 0
@@ -218,17 +224,17 @@ export class SkinwalkerView {
     this.motion.fall(a-delay)
     this.material.emissive.setHex(shock ? 0x8beeff : this.fall === 'freeze' ? 0x579dee : 0xee4e19)
     this.material.emissiveIntensity = shock
-      ? .51 * (1 - smooth(a, 0.06, 0.19))
+      ? this.discharge ? .31 * (1 - smooth(a,.02,.093)) : .51 * (1 - smooth(a, .06, .19))
       : this.fall === 'freeze'
         ? 0.55 * (1 - f)
         : 0.075 * (1 - fold)
-    this.material.color.setScalar(shock || this.fall === 'wither' ? 1 - 0.79 * fold : 1)
+    this.material.color.setScalar(this.discharge ? 1 - .24 * fold : shock || this.scorched || this.fall === 'wither' ? 1 - .79 * fold : 1)
     this.root.updateMatrixWorld(true)
     this.fragments.visible = true
     this.damage?.update(dt, blood > 0)
     if (dt && a > this.lastTrail + 0.085 && a < 1.6) {
       this.lastTrail = a
-      if (shock || this.fall === 'wither') trace(this.root.position.x, this.root.position.z, 0.44, 'smoke')
+      if ((shock && !this.discharge) || this.scorched || this.fall === 'wither') trace(this.root.position.x, this.root.position.z, 0.44, 'smoke')
       else if (blood && a < 0.92 && flight < 0.17) trace(this.root.position.x, this.root.position.z, 0.04, 'trail')
     }
     if (blood && this.pulseJoint && a > this.lastPulse + 0.225 && a < 1.65) {

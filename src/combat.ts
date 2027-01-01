@@ -1,5 +1,6 @@
 import { loadedManuals, manualCapacity } from './manualLoadout.ts'
 import { lift, readyToFly, SKY_TICKS, SKY_WAIT } from './aerie.ts'
+import { tightVolley } from './volleyImpact.ts'
 import { WaveDirector } from './waveDirector.ts'
 import { afterWarden } from './afterWardens.ts'
 import { rankAngle, rankBearing, rankTrail, voyageBody, voyageRank, voyageWatch } from './voyageRanks.ts'
@@ -10971,12 +10972,13 @@ export class CombatSim {
       enemy.hunter &&
       enemy.health > 0 &&
       enemy.health <= enemy.maxHealth * 0.55 &&
-      (edge || (!contact?.powerId && (weapon === 'katana' || weapon === 'shotgun' || weapon === 'saltshot' ||
-        weapon === 'keelbolt' || weapon === 'machineGun' || weapon === 'rifle'))) &&
-      source !== 'level' &&
-      source !== 'pet' &&
-      source !== 'garb' &&
-      source !== 'counter'
+      impact > 0 && element !== 'electric' && element !== 'ice' &&
+      // A detached paw changes the hunt. Use the same pellet distance and
+      // payload as the rig, even if the visual queue has filled this tick.
+      (edge || (manual && source !== 'shatter' && (weapon === 'katana' || weapon === 'keelbolt' ||
+        weapon === 'machineGun' || weapon === 'rifle' ||
+        tightVolley(event ?? { weapon, source, grouping, pelletTravel: contact?.pelletTravel,
+          openedPayload: contact?.openedPayload }))))
     ) {
       if (zone === 'leg') enemy.limping = true
       if (zone === 'arm' && !enemy.torn) enemy.torn = eccentricity < 0 ? -1 : 1
@@ -11336,6 +11338,7 @@ export class CombatSim {
       event.rank = strike?.rank
       event.defeatedRadius = enemy.radius
       event.missingLegs = enemy.missingLegs
+      event.spiderLeg = strike?.spiderLeg
       if (enemy.shrike && enemy.chargeTime) {
         event.diveX = enemy.chargeX
         event.diveY = enemy.chargeY

@@ -30,6 +30,7 @@ class Flight {
   skew = 0
   readonly contact = new ContactMotion()
   hitForce = 0
+  payload = false
   hitTime = 0
   burstLeft = 0
   recovery = 1
@@ -188,7 +189,7 @@ export class DevilBats {
     // Electric rounds catch at the wrist, lightning locks both shoulders.
     const recoil = hit ? Math.sin(Math.PI * hit) * hit : 0
     const stall = contact.reflex === 'wash' ? .61 * recoil : contact.load === 'scatter' ? .67 * recoil * contact.transfer : 0
-    const trail = contact.load === 'shaft' ? .44 * recoil
+    const trail = contact.load === 'shaft' ? (b.payload ? .74 : .44) * recoil
       : contact.reflex === 'current' ? .36 * recoil * Math.cos(13 * hit) : 0
     const flare = contact.reflex === 'heat' ? .45 * recoil : 0
     // Measure travel in the ground plane. Ignoring the body bob avoids
@@ -253,11 +254,12 @@ export class DevilBats {
 
   hit(event: CombatEvent) {
     const b = this.bats[(event.targetId ?? 0) % LIVE]
-    if (b.gen !== event.targetGeneration) return true
+    if (event.lingering || b.gen !== event.targetGeneration) return true
     const a = reaction(event)
     const volley = b.hitTime>0 && b.burstLeft>0 && a.force<=b.hitForce*1.35
     const held = volley ? .64*b.hitTime/b.recovery : 0
-    const part = (1-.4*held)*(event.primed ? 1.14 : 1)
+    b.payload = !!event.openedPayload
+    const part = (1-.4*held)*(event.primed ? 1.14 : 1)*(b.payload ? 1.15 : 1)
     b.hitForce = a.force
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
     const contact = b.contact
@@ -316,7 +318,7 @@ export class DevilBats {
     f.age = 0
     f.life = 5
     f.landed = false
-    f.discharged = false
+    f.discharged = f.payload = false
     return f
   }
 
@@ -366,6 +368,7 @@ export class DevilBats {
     const contact = fall.contact
     contact.read(e, e.dx * s + e.dy * c, e.dx * c - e.dy * s, b.beat, e.pelletTravel ?? distance)
     fall.discharged = contact.reflex === 'current'
+    fall.payload = !!e.openedPayload && !e.lingering
     const side = contact.side
     if (gore <= 0) fall.lost = 0
     // Lightning can char the carcass as well. Keep its initial lock
@@ -382,7 +385,7 @@ export class DevilBats {
     // Preserve part of the flight vector. A diving bat carries past
     // the hit, even when the killing round crosses its course sideways.
     const { trace } = contact
-    const push = (.55 * plan.forward + .45 * impulse.velocity * contact.transfer) * trace.drive / (Math.hypot(e.dx, e.dy) || 1)
+    const push = (.55 * plan.forward + .45 * impulse.velocity * contact.transfer) * (fall.payload ? 1.15 : 1) * trace.drive / (Math.hypot(e.dx, e.dy) || 1)
     fall.velocity.set(
       e.dx * push + (e.diveX === undefined ? .43 * b.driftX : 4.5 * e.diveX),
       (.6 * plan.up + .4 * impulse.lift * contact.transfer) * trace.lift,
@@ -485,7 +488,7 @@ export class DevilBats {
         const spread = contact.load === 'scatter' ? effort * Math.min(1, contact.transfer) : 0
         if (effort) {
           const catchAt = contact.reflex === 'current' ? .35 * Math.cos(f.age * 39)
-            : contact.load === 'shaft' ? .46 : .16
+            : contact.load === 'shaft' ? f.payload ? .72 : .46 : .16
           // The intact wing attempts one last braking stroke. A stiff
           // electrical lock suppresses it just as it does the normal beat.
           const stretch = f.lost && !lock

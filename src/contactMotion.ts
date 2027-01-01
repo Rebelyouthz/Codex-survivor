@@ -4,12 +4,13 @@ import { deliveryOf } from './meshyAction.ts'
 import { transfer } from './woundTrack.ts'
 import { electricRound } from './electric.ts'
 import { spin, swing, type Pose, type Skeleton } from './motion.ts'
-import { bladeContact } from './reaction.ts'
+import { bladeContact, reaction } from './reaction.ts'
+import { impulsePath } from './impulsePath.ts'
 
 // Model-space axes on the shared rigs: X forward, Y up, Z right.
 // Hold only scalar contact data. The combat event itself returns to a pool.
 type Load = 'shaft' | 'scatter' | 'bullet' | 'edge' | 'other'
-type Reflex = 'current' | 'arc' | 'cold' | 'heat' | 'wash' | 'drain' | 'plain'
+type Reflex = 'current' | 'arc' | 'cold' | 'heat' | 'wash' | 'drain' | 'toxin' | 'bleed' | 'hex' | 'plain'
 
 function load(e: CombatEvent): Load {
   if (e.edge || bladeContact(e) || e.powerId === 'scythe' || e.powerId === 'blades') return 'edge'
@@ -141,6 +142,10 @@ export class ContactMotion {
   load: Load = 'other'
   reflex: Reflex = 'plain'
   cut: CombatEvent['bladeCut']
+  path: ReturnType<typeof impulsePath> = 'local'
+  private onset = 1
+  private settle = 1
+  private jacket: CombatEvent['round']
   private stroke = 0
   private catch: 'barb' | 'blast' | 'fork' | 'wing' | 'salt' | undefined
   zone: HitZone = 'core'
@@ -162,6 +167,9 @@ export class ContactMotion {
   read(e: CombatEvent, along: number, across: number, seed: number, distance = e.pelletTravel) {
     this.stroke = plainCutStep(e)
     const weapon = directWeapon(e)
+    this.path = impulsePath(e, weapon)
+    this.onset = this.settle = 1
+    this.jacket = undefined
     this.catch = e.lingering ? undefined : e.powerId === 'stormheron' ? 'wing' : e.powerId === 'saltspire' ? 'salt' :
       weapon === 'arcfork' ? 'fork' : !e.openedPayload ? undefined :
       weapon === 'thornjack' ? 'barb' : weapon === 'sunjaw' ? 'blast' : undefined
@@ -197,13 +205,24 @@ export class ContactMotion {
     this.trace = impactTransfer(e)
     this.reflex = e.affinity === 'water' ? 'wash' : e.affinity === 'siphon' ? 'drain'
       : electricRound(e) ? 'current' : e.element === 'electric' ? 'arc'
-      : e.element === 'ice' ? 'cold' : e.element === 'fire' ? 'heat' : 'plain'
+      : e.element === 'ice' ? 'cold' : e.element === 'fire' ? 'heat'
+      : e.element === 'poison' ? 'toxin' : e.affinity === 'bleed' ? 'bleed' : e.affinity === 'hex' ? 'hex' : 'plain'
     this.through = !!e.perforated || e.exitX !== undefined
     this.transfer = transfer(e, distance) * impactWeight(e)
     this.channel = e.woundId ?? 0
     this.cluster = Math.min(1, Math.max(0, (Math.max(e.grouping ?? 1,e.strikeCount ?? 1) - 1) * .25))
     const scatter = e.scatter ?? 0
     this.lag = this.trace.delay + .032 * Math.sin(seed * 31 + scatter * 2)
+    // Reuse the same authored impulse as the camera and the ragdoll. A
+    // needle checks a link quickly. A heavy head carries the load through
+    // the torso for longer. Do not copy the held gun into a secondary hit.
+    if (weapon || e.powerId || this.path !== 'local') {
+      const r = reaction(e)
+      this.onset = .65 + .29 * r.force + .02 * Math.abs(r.velocity)
+      this.settle = .62 + .91 * r.recovery + .044 * r.turn
+      this.lag *= 1.26 - .62 * r.recovery - .024 * Math.abs(r.velocity)
+    }
+    if (weapon && (this.load === 'bullet' || this.load === 'scatter')) this.jacket = e.round
     if (this.primed) this.lag *= .78
     // Select the struck link, not always the same forearm/calf. If that
     // link has been cut, the parent receives the impulse at the stump.
@@ -256,12 +275,17 @@ export class ContactMotion {
     const arm = side > 0 ? 12 : 7, free = side > 0 ? 7 : 12
     const struck = to[side > 0 ? 3 : 2], other = to[side > 0 ? 2 : 3]
     const leg = to[side > 0 ? 5 : 4]
-    const strength = weight * this.transfer * (.64 + .36 * this.trace.drive)
+    // Keep motion responsive even on a max-rank, point-blank volley.
+    // The remaining energy drives the spring and ragdoll, not unlimited
+    // extra rotation at the shoulder or cervical spine.
+    const raw = weight * this.transfer * (.64 + .36 * this.trace.drive)
+    const excess = Math.max(0, raw - 1.1)
+    const strength = excess ? 1.1 + excess / (1 + 2.5 * excess) : raw
     // The impact reaches the nearest link before it pulls the trunk.
     // A locked round accelerates the initial snap, not the whole fall.
-    const kick = strength * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u) * (this.primed ? 1.24 : 1)
+    const kick = strength * this.onset * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u) * (this.primed ? 1.24 : 1)
     const delay = Math.max(0, (u - this.lag) / (1 - this.lag))
-    const pull = strength * Math.sin(Math.PI * delay)
+    const pull = strength * this.settle * Math.sin(Math.PI * delay)
     const warm = this.reflex === 'cold' ? .26 : 1
     const force = kick * warm
     const follow = pull * warm
@@ -345,20 +369,107 @@ export class ContactMotion {
         swing(p, 5, 5, 0, 0, 1, -this.along*snap + (jaw ? .11 : crown ? -.21 : -.04)*follow)
       }
     }
+    // Apply the path in model space before any elemental lock. One short
+    // impulse passes into a delayed brace (or a failed brace on a kill).
+    // Only the contacted chain and its support change. No second solve.
+    const give = dying ? follow : follow * (1 - delay)
+    const rear = to[side > 0 ? 4 : 5]
+    switch (this.path) {
+      case 'overhead':
+        // Fold below the point of impact, chin down. The rear leg can
+        // arrest the descent on a hit, but folds after the near one on death.
+        swing(p, 1, 15, 0, 0, 1, -.31 * force + (dying ? -.18 : .15) * give)
+        swing(p, 4, 5, 0, 0, 1, -.23 * force)
+        if (leg > .47) kneeBend += .52 * force
+        if (rear > .47) freeBend += .44 * give
+        break
+      case 'upthrow':
+        // A fault breaks the footing before the neck lags back.
+        if (leg > .47) kneeBend += .58 * force
+        swing(p, 2, 15, 0, 0, 1, .34 * force - .23 * give)
+        swing(p, 4, 5, 0, 0, 1, -.18 * force + .32 * give)
+        if (other > .18) swing(p, free, free+3, 1, 0, 0, side * .43 * give)
+        break
+      case 'push': {
+        const drive = force + .35 * give
+        swing(p, 1, 15, 0, 0, 1, -.32 * this.along * drive)
+        swing(p, 2, 15, 1, 0, 0, .34 * this.across * drive)
+        if (rear > .47) freeBend += .58 * give
+        if (other > .37) freeCurl -= .26 * force
+        break
+      }
+      case 'draw':
+        // Shoulders go toward the pull. The far foot holds briefly and
+        // rotates the torso around that anchor rather than mirroring a blast.
+        swing(p, 2, 15, 0, 0, 1, .3 * this.along * give)
+        swing(p, 1, 15, 0, 1, 0, side * (.14 * force - .38 * give))
+        if (struck > .37) curl -= .32 * give
+        if (leg > .47) kneeBend += .46 * give
+        break
+      case 'sweep':
+        // On edge contacts the sword path already drives the upper body.
+        if (this.load !== 'edge') swing(p, 2, 15, 0, 1, 0, side * (.29 * force - .15 * give))
+        swing(p, 1, 15, 1, 0, 0, side * (.23 * force - .21 * give))
+        if (rear > .47) freeBend += .46 * give
+        break
+      case 'hook':
+        swing(p, 3, 15, 0, 1, 0, side * (.26 * force - .31 * give))
+        if (struck > .18) swing(p, arm, arm+3, 0, 0, 1, -.41 * force + .19 * give)
+        if (struck > .37) curl += .39 * give
+        break
+      case 'snare':
+        // The caught boot stops. Weight pitches over it and the free arm
+        // reaches out for balance, then goes slack if support fails.
+        swing(p, 1, 15, 0, 0, 1, -.27 * give)
+        if (leg > .47) kneeBend += .61 * force
+        if (other > .18) swing(p, free, free+3, 0, 0, 1, .4 * force + (dying ? -.27 : .38) * give)
+        break
+      case 'point':
+        swing(p, 3, 15, 0, 1, 0, -.38 * twist * force)
+        swing(p, 4, 5, 0, 0, 1, -.18 * give)
+        if (other > .37 && !this.through) freeCurl += .46 * give
+        break
+      case 'shrivel':
+        swing(p, 2, 15, 0, 0, 1, -.33 * give)
+        swing(p, 4, 5, 1, 0, 0, side * .22 * give)
+        if (struck > .37) curl += .41 * give
+        if (leg > .47) kneeBend += .41 * give
+        break
+      case 'surge':
+        swing(p, 2, 15, 0, 1, 0, side * (.23 * force - .17 * give))
+        if (struck > .37) curl += .47 * force
+        if (other > .37) freeCurl += .39 * give
+        break
+    }
+    // A hard core carries the shoulder back through a narrow channel.
+    // Hollow points fold the chest early. An expanding exit opens it late.
+    if (this.jacket === 'armor') {
+      swing(p, 3, 15, 0, 1, 0, side * (.19 * force - .13 * give))
+      if (struck > .37) curl -= .27 * force
+    } else if (this.jacket === 'hollow') {
+      swing(p, 2, 15, 0, 0, 1, -.19 * force)
+      if (struck > .37) curl += .41 * give
+    } else if (this.jacket === 'dumdum') {
+      swing(p, 3, 15, 1, 0, 0, side * (.15 * force - .26 * give))
+      if (other > .18) swing(p, free, free+3, 1, 0, 0, side * .39 * give)
+      if (rear > .47) freeBend += .45 * give
+    }
     if (this.reflex === 'wash' || this.reflex === 'drain') {
       // Water drives the shoulders away first. A siphon pulls them toward
       // the source instead. The hip follows after the support foot catches.
       const surge = this.reflex === 'wash' ? kick + .36 * pull : -.85 * pull
-      swing(p, 1, 15, 0, 0, 1, -.28 * this.along * surge)
-      swing(p, 2, 15, 1, 0, 0, .34 * this.across * surge)
+      const scale = this.path === 'draw' || this.path === 'push' ? .42 : 1
+      swing(p, 1, 15, 0, 0, 1, -.28 * this.along * surge * scale)
+      swing(p, 2, 15, 1, 0, 0, .34 * this.across * surge * scale)
       swing(p, 4, 5, 0, 1, 0, .29 * twist * pull)
-      if (leg > .47) kneeBend += .54 * pull
+      if (leg > .47) kneeBend += .54 * pull * scale
     }
     if (this.reflex === 'cold') {
       // Draw in and hold rather than following through.
       const hold = Math.min(1, u * 6, (1 - u) * 5) * strength
       swing(p, 3, 15, 0, 0, 1, -.12 * hold)
       if (struck > .37) curl += .19 * hold
+      if (dying) swing(p, 1, 15, 1, 0, 0, side * .14 * hold)
       return flex(p, rig, arm, curl, kneeBend, freeCurl, freeBend)
     }
     // The point of purchase changes which joint takes the load first.
@@ -394,6 +505,7 @@ export class ContactMotion {
     if (this.reflex === 'arc') {
       // Whole-body contraction is driven by the existing shock timer.
       swing(p, 4, 5, 0, 1, 0, side * .16 * force)
+      if (dying && leg > .47) kneeBend += .52 * pull * delay
       return flex(p, rig, arm, curl, kneeBend, freeCurl, freeBend)
     }
     if (this.load === 'scatter') {
@@ -481,6 +593,23 @@ export class ContactMotion {
       } else if (this.zone === 'head') swing(p, 4, 5, 1, 0, 0, side * .34 * catchAt)
       else if (struck > .37) curl += .57 * catchAt
       else swing(p, 3, 5, 1, 0, 0, side * .19 * catchAt)
+    } else if (this.reflex === 'toxin') {
+      // A late abdominal contraction; a survivor tries to keep the near
+      // foot planted. On collapse weight drains onto the opposite knee.
+      swing(p, 2, 15, 0, 0, 1, -.23 * give)
+      if (struck > .37) curl += .35 * give
+      if (dying && rear > .47) freeBend += .47 * give
+    } else if (this.reflex === 'bleed') {
+      // Reach across with an intact arm and guard the cut through the fall.
+      if (other > .37) {
+        swing(p, free, free+3, 0, 0, 1, .47 * give)
+        swing(p, free, free+3, 0, 1, 0, -side * .39 * give)
+        freeCurl += .55 * give
+      }
+      swing(p, 4, 5, 0, 1, 0, -side * .25 * give)
+    } else if (this.reflex === 'hex') {
+      swing(p, 4, 5, 0, 1, 0, side * (.24 * force - .36 * give))
+      if (other > .37) freeCurl += .46 * give
     } else if (this.reflex === 'heat') {
       // Pull the scorched shoulder up and shield the face before release.
       swing(p, 3, 15, 1, 0, 0, -side * .24 * pull)

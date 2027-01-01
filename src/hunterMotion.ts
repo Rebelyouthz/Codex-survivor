@@ -1,9 +1,10 @@
 import { reaction } from './reaction.ts'
-import { directWeapon, impactTransfer, transfers, type Transfer } from './impactMotion.ts'
+import { directWeapon, impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { AnimationAction, AnimationClip, AnimationMixer, Group, MathUtils, Vector3 } from 'three'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { claw, type hunterFall } from './hunt.ts'
+import { tightVolley } from './volleyImpact.ts'
 import { swipeWarning, rushWarning } from './lessonAttack.ts'
 
 type Fall = ReturnType<typeof hunterFall>
@@ -134,7 +135,8 @@ export class HunterMotion {
 
   react(e: CombatEvent, yaw = 0) {
     const family = deliveryOf(e)
-    const blunt = family === 'scatter' || family === 'explosion' || family === 'blunt' ||
+    const volley = tightVolley(e)
+    const blunt = volley || family === 'explosion' || family === 'blunt' ||
       directWeapon(e) === 'machineGun' || e.affinity === 'water' || (e.powerId && reaction(e).force > 1.3)
     this.hit = e.zone==='leg' || (blunt && e.zone!=='head') ? 'back' : 'flinch'
     this.trace = impactTransfer(e)
@@ -146,15 +148,19 @@ export class HunterMotion {
     const cross = (e.dx*Math.cos(yaw)-e.dy*Math.sin(yaw)) * (right ? 1 : -1)
     const paw = e.zone === 'leg' || e.zone === 'arm'
     const side = right ? 1 : -1
-    this.plantAt = e.zone === 'leg' ? right ? .085-.08*tip : .16+.19*tip :
-      e.zone === 'arm' ? right ? .17+.19*tip : .105-.09*tip : .055+.11*tip
+    // A lodged barb draws the shoulder over the planted paw, a tight
+    // shell forces it back. A through shot releases that support sooner.
+    const barb = family === 'shaft' && e.openedPayload
+    const recoil = barb ? -.14 : volley ? .1 : family === 'shaft' ? -.054 : 0
+    this.plantAt = recoil * .34 + (e.zone === 'leg' ? right ? .085-.08*tip : .16+.19*tip :
+      e.zone === 'arm' ? right ? .17+.19*tip : .105-.09*tip : .055+.11*tip)
     this.catchAt = (e.zone === 'head' ? .018+.17*tip : .06+.091*tip) +
-      .023*side+.014*cross + (e.primed ? .034 : 0)
-    this.shoulder = paw ? .24+.34*tip : e.zone === 'core' ? .22*(1-tip) : -.12*tip
+      .023*side+.014*cross + .46*recoil + (e.primed ? .034 : 0)
+    this.shoulder = (paw ? .24+.34*tip : e.zone === 'core' ? .22*(1-tip) : -.12*tip) - recoil
     this.yield = e.lingering ? 0 : (tip-.5)*(paw ? -.32 : .28) + .048*cross +
-      .037*side + (e.primed ? .22 : 0) + (e.perforated ? -.07 : 0)
-    this.brace = e.element === 'ice' ? .6 : e.element === 'fire' ? .42 : e.affinity === 'water' ? .28 : 0
-    this.catchBack = e.element === 'electric' ? e.round === 'electric' ? .19 : .37 : 0
+      .037*side + (e.primed ? .22 : 0) + (e.perforated ? -.07 : 0) + recoil + .27*(impactWeight(e)-1)
+    this.brace = barb ? .53 : e.element === 'ice' ? .6 : e.element === 'fire' ? .42 : e.affinity === 'water' ? .28 : 0
+    this.catchBack = e.element === 'electric' ? e.round === 'electric' ? .19 : .37 : barb ? .24 : 0
   }
 
   live(e: Enemy, yaw: number, dt: number, fresh: boolean, kick: number, recovery: number) {

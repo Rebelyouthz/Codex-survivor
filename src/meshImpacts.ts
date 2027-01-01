@@ -1,5 +1,6 @@
 import type { CombatEvent } from './combat.ts'
 import { directWeapon, responseIndex } from './impactMotion.ts'
+import { impulsePath } from './impulsePath.ts'
 
 export type Collection = 'field' | 'temple'
 export type Reaction = 'hit' | 'death'
@@ -91,7 +92,8 @@ function impacts(e: Partial<CombatEvent>, family: string | undefined, collection
   if (e.affinity === 'bleed') return bleed
   if (e.affinity === 'siphon') return drain
   if (e.affinity === 'hex') return curse
-  if (power === 'meteor' || power === 'twinfall' || e.source === 'explosion') return blast
+  if (power === 'meteor' || power === 'twinfall') return impulsePath(e) === 'push' ? wave : blast
+  if (e.source === 'explosion') return blast
   if (e.source === 'shatter' || e.element === 'ice') return cold
   if (e.round === 'electric' && family) return collection === 'temple' ? arc : charged
   if (e.element === 'electric') return family === 'bullet' ? charged : arc
@@ -115,6 +117,19 @@ function impacts(e: Partial<CombatEvent>, family: string | undefined, collection
     return (e.strikeCount ?? 1) > 1 || (e.grouping ?? 1) > 1 ? cluster : bullet
   }
   if (e.zone === 'arm') return arm
+  // A physical power may have no manual weapon family. Match its first
+  // unguarded beat to the motion rather than the weapon being held.
+  if (power || !family) switch (impulsePath(e)) {
+    case 'overhead': return heavy
+    case 'upthrow': return rising
+    case 'push': return wave
+    case 'draw': return drain
+    case 'sweep': case 'hook': return cut
+    case 'snare': return leg
+    case 'point': return shaft
+    case 'shrivel': return venom
+    case 'surge': return curse
+  }
   if (family === 'beam') return curse
   if (family === 'blunt' || (e.trauma ?? 0) >= .32) return heavy
   return plain

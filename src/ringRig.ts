@@ -130,12 +130,12 @@ export class RingRig {
         const free = s(age, 22, 38) * (1 - s(age, 70, 96))
         // The last strike changes which shoulder gives way and when the
         // arms catch. Neither the collar nor the finisher contacts move.
-        const late = hit.power ? trace.delay * 34 : 0
-        const follow = hit.power ? trace.recoil * 26 : 0
+        const late = hit.power ? trace.delay * 34 + hit.lag * hit.tempo : 0
+        const follow = hit.power ? trace.recoil * 26 + hit.reach * 7 : 0
         this.sample('collapse', 26 + 1.65 * age - late, free, 8, 18)
         if (follow && free) {
-          const left = trace.turn < 0
-          this.sample('collapse', 26 + 1.65 * age + follow, free * .62, left ? 8 : 13, left ? 13 : 18)
+          const arm = hit.side > 0 ? 8 : 13
+          this.sample('collapse', 26 + 1.65 * age + follow, free * .62, arm, arm + 5)
         }
       }
     } else if (d.mode === 'rise') {
@@ -193,15 +193,25 @@ export class RingRig {
     // Blend only the actual stagger/collapse recordings above the hips
     // while stalking. The approach and attack clocks remain untouched.
     const since = d.clock - hit.at
-    if (d.mode === 'hunt' && hit.power && since >= 0 && since < 34) {
-      const t = since / trace.duration
+    if (d.mode === 'hunt' && hit.power && since >= 0 && since < 42) {
+      const t = since / (trace.duration * hit.tempo)
       const mix = hit.power * s(t,0,4) * (1-s(t,7,27))
-      const weight = hit.charged ? .78 + .22 * Math.cos(since*.74) : 1
+      // Current from a round dies in the first few ticks. An overhead
+      // discharge runs through both shoulder plates into the upper spine.
+      const current = hit.charged ? Math.cos(since * (hit.arc ? .89 : .64)) *
+        (hit.arc ? .19 : .13 * (1 - s(since, 2, 8))) : 0
       const frame = hit.frozen ? min(t,6) : t
-      const catchArm = trace.turn < 0 ? 8 : 13
+      const catchArm = hit.side > 0 ? 8 : 13
       this.sample(hit.variant === 2 ? 'collapse' : 'stagger',
-        5 + hit.variant*6 + frame*1.14, mix * weight, 1, 8)
+        5 + hit.variant*6 + frame*1.14, mix * (1 + current), 1, 8)
       this.sample('stagger', 10 + frame*1.52, mix * trace.drive, catchArm, catchArm+5)
+      const held = s(t, hit.lag, hit.lag + 5) * mix
+      this.bones[2].rotateX(hit.bow * held)
+      this.bones[3].rotateY(hit.side * hit.bank * mix)
+      this.bones[5].rotateX((hit.high ? hit.bow * .88 : -.24 * hit.bow) * mix + current * held)
+      this.bones[5].rotateZ(hit.side * (hit.high ? .32 : .1) * mix)
+      this.bones[catchArm + 2].rotateY(hit.side * hit.reach * held)
+      this.bones[(catchArm === 8 ? 13 : 8) + 1].rotateZ(hit.side * (hit.reach + current) * held * .43)
     }
     this.bones[0].updateWorldMatrix(false, true)
   }

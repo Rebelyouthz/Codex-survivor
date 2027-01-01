@@ -2181,9 +2181,15 @@ export class Creatures {
     const spread = contact.load === 'scatter' ? .16 + .31 * contact.transfer
       : contact.load === 'bullet' ? (contact.through ? .1 : .18) : .3
     const trace = contact.trace
-    const forward = jolt * (1.45 + 1.15 * trace.drive) * (strike?.drive ?? 1)
+    // Carry the local direction into the first physics tick too. Immediate
+    // shatters and compacted bodies can skip the performed fall entirely.
+    // The later whole-body throw still belongs to the authored death plan.
+    const overhead = !strike && contact.path === 'overhead'
+    const pull = !strike && contact.path === 'draw'
+    const forward = jolt * (1.45 + 1.15 * trace.drive) * (strike?.drive ?? (overhead ? .34 : pull ? -.67 : 1))
     const lateral = jolt * (strike ? -strike.turn : .37 * trace.turn * contact.side)
-    const lift = strike ? jolt * strike.lift : (.14 + .36 * impulse.lift) * contact.transfer * trace.lift
+    const lift = strike ? jolt * strike.lift : overhead ? -jolt * (.58 + .84 * trace.drive)
+      : (.14 + .36 * impulse.lift) * contact.transfer * trace.lift
     part.ragdoll.push(node, part.dx * forward + part.dz * lateral, lift, part.dz * forward - part.dx * lateral, spread)
     m.generation = -1
     if (impact && strike && at >= 0 && this.effects && this.gore > 0) {

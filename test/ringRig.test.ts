@@ -101,3 +101,49 @@ test('the passage waits for the real body and wakes the boss once on recovery', 
   run.step(idle)
   assert.equal(run.guardian!.foe, foe)
 })
+
+test('weapon impulses vary both the pursuit and the release while leaving the collar and visible strikes anchored', () => {
+  const rig = new RingRig(bytes)
+  const hit = { type:'hit', weapon:'pistol', element:'physical', zone:'head', power:20, dx:1, dy:0,
+    x:0, y:0, z:1, targetId:8, targetGeneration:2, responseVariant:0 } as const
+  const living = new Set(), arms = new Set(), collars = new Set(), stone = new Set(), feet = new Set()
+  const key = (i: number, end: number) => rig.bones.slice(i,end).flatMap(b => b.matrixWorld.elements)
+    .map(x=>Math.round(x*1e5)).join(',')
+  const shots = [
+    {weapon:'shotgun',pelletTravel:1}, {weapon:'shotgun',pelletTravel:7},
+    {weapon:'longbow'}, {weapon:'katana',bladeCut:'rising'}, {powerId:'meteor'},
+    {powerId:'lightning', element:'electric'}, {round:'electric', element:'electric'}, {round:'armor'}
+  ] as const
+  for (const add of shots) {
+    const d = new RingDuel()
+    d.foe = {id:8,generation:2} as Enemy
+    d.mode = 'hunt'
+    d.noteContact({...hit, ...add})
+    const at = {...d.recoil}
+    d.clock = 7
+    d.noteContact({...hit,lingering:true})
+    assert.deepEqual(d.recoil,at)
+    rig.pose(d)
+    const pose = key(1,18)
+    living.add(pose)
+    feet.add(key(18,28))
+    rig.pose(d)
+    assert.equal(key(1,18),pose, 'a paused picture is stable')
+    d.mode = 'hurl'
+    d.age = 36
+    rig.pose(d)
+    stone.add(key(0,18))
+    d.mode = 'finish'
+    d.moving = true
+    d.phase = 1
+    d.age = 55
+    rig.pose(d)
+    collars.add(key(0,8))
+    arms.add(key(8,18))
+  }
+  assert.equal(living.size, shots.length)
+  assert.ok(arms.size >= 5)
+  assert.equal(collars.size,1)
+  assert.equal(stone.size,1)
+  assert.equal(feet.size,1)
+})

@@ -1,3 +1,5 @@
+import { electricRound } from './electric.ts'
+import { deliveryOf } from './meshyAction.ts'
 import { footprint } from './impactSurface.ts'
 import { reaction } from './reaction.ts'
 import { directWeapon, impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
@@ -149,6 +151,11 @@ export class DenizenFall {
   private wave = 0
   private trace: Transfer = transfers[0]
   private wash = false
+  private pace = 1
+  private spread = 0
+  private pin = 0
+  private current = false
+  private struck = 1
   private band = 0
   private element: ElementId = 'physical'
   private cut = false
@@ -178,6 +185,7 @@ export class DenizenFall {
     if (this.dying) return e
     const paired = killed && this.age===0 && e.source!=='counter'
     const contact = this.scuffs.contact(body,type,e,blood,paired,this.rendered)
+    if (e.lingering && !killed) return contact
     const yaw = this.rendered ? body.rotation.y : 0
     const rx = e.dx*cos(yaw)-e.dy*sin(yaw), rz = e.dy*cos(yaw)+e.dx*sin(yaw)
     const dist = Math.hypot(rx,rz) || 1
@@ -187,11 +195,21 @@ export class DenizenFall {
     const swap = e.bladeStep ?? ((e.targetGeneration ?? 0) + (e.targetId ?? 0))
     this.side = Math.sign(Math.abs(rx)>.14 ? rx : grazing || (swap & 1 ? -1 : 1))
     this.forward = rz/dist
-    this.band = e.zone === 'head' ? .98 : e.zone === 'leg' ? .28 : .65
+    const family = deliveryOf(e), profile = reaction(e)
+    const tip = clamp(e.limbPoint ?? .5) - .5
+    // Position on the actual chains. The scarab hips run rear to front,
+    // a worm's final link carries the jaw, a cobra's last pair the hood.
+    this.band = e.zone === 'head' ? .95 + tip*.1 : e.zone === 'leg' ? .26 - tip*.19 :
+      e.zone === 'arm' ? .83 + tip*.16 : .61 + tip*.26
+    this.struck = Math.sign(grazing) || this.side
+    this.current = electricRound(e)
+    this.spread = family === 'scatter' ? .77 : family === 'explosion' ? 1 : 0
+    this.pin = family !== 'shaft' ? 0 : e.openedPayload ? 1 : e.perforated ? .11 : .48
+    this.pace = e.lingering ? .74 : 1 + (.28-profile.recovery)*.74 + (e.primed ? .09 : 0) - .16*this.pin
     this.trace = impactTransfer(e)
     this.wash = e.affinity === 'water'
-    this.force = Math.min(1.18, kick(e)*transfer(e)*intensity(e)*impactWeight(e))
-    this.wave = Math.min(1.35, (this.age < .105 ? .38*this.wave : 0) + this.force +
+    this.force = Math.min(1.18, kick(e)*transfer(e)*intensity(e)*impactWeight(e)*(e.openedPayload ? 1.18 : 1))
+    this.wave = e.lingering ? 0 : Math.min(1.35, (this.age < .105 ? .38*this.wave : 0) + this.force +
       .27*clamp(e.trauma ?? .25) + .035*Math.min(4,e.grouping ?? 0))
     this.age = 0
     if (!killed) return contact
@@ -208,7 +226,6 @@ export class DenizenFall {
     this.scale.copy(body.scale)
     this.orientation.copy(body.quaternion)
     for (let i=0;i<body.skeleton.bones.length;i++) this.saved[i].copy(body.skeleton.bones[i].quaternion)
-    const profile = reaction(e)
     const carry = e.powerId ? Math.sign(profile.velocity) * (.28 + Math.abs(profile.velocity) * .1) : 1
     const travel = this.force * (type === 'scarab' ? 1.11 : .94) * (this.wash ? 1.25 : 1) * carry
     const lateral = this.side * this.trace.turn * .17
@@ -223,19 +240,28 @@ export class DenizenFall {
   recoil(body: Skin, type: Denizen) {
     if (this.age >= .45) return
     const bones=body.skeleton.bones
-    const voltage=this.element==='electric' ? .34*sin(72*this.age) : 0
+    const voltage=this.element==='electric' ? .34*sin(72*this.age) * (this.current ? 1-ease(this.age/.12) : 1) : 0
     for (let i=type==='scarab'?0:1; i<bones.length; i++) {
       const u=type==='scarab' ? (i ? Math.floor((i-1)/2)%3/3+.21 : .54) : i/(bones.length-1)
       const distance=Math.abs(u-this.band)
       const trace=this.trace
-      const t=Math.max(0,this.age/trace.duration-(.04+.53*trace.delay)*distance)
+      const t=Math.max(0,this.age*this.pace/trace.duration-(.04+.53*trace.delay)*distance*(1-.66*this.spread))
       const rebound=trace.recoil*sin(t*47)
-      const impulse=this.wave*(sin(t*(this.wash ? 16 : 26))+voltage-rebound)*exp(-9*t)*(1-distance)
+      const local=1-distance*(1-.5*this.spread)
+      // A barbed shaft checks the struck joint twice as its neighbours
+      // catch up. Buckshot loads several links in the same interval.
+      const tug=this.pin ? this.pin*sin(Math.max(0,t-.058)*29)*.58 : 0
+      const impulse=this.wave*(sin(t*(this.wash ? 16 : 26))+voltage-rebound+tug)*exp(-9*t)*local*(1-ease((this.age-.27)/.18))
       if (type==='scarab') {
         if (i===0) {
           bones[i].rotation.z -= .34*this.side*impulse
           bones[i].rotation.x += .4*this.forward*impulse*trace.pitch
-        } else bones[i].rotation.z += (i%2 ? 1 : -.85)*this.side*.68*impulse
+        } else {
+          const loaded = (i<7 ? -1 : 1) === this.struck
+          const brace = loaded ? 1.12 : .61 + .33*this.spread
+          bones[i].rotation.z += (i%2 ? 1 : -.85)*this.side*.68*impulse*brace
+          bones[i].rotation.y += (loaded ? -.24 : .13)*impulse*(this.cut ? 1.4 : .8)
+        }
       } else {
         bones[i].rotation.x += .27*this.forward*impulse*trace.pitch
         bones[i].rotation.z -= .21*this.side*impulse
@@ -268,10 +294,15 @@ export class DenizenFall {
     body.position.set(this.from.x+slide*this.x, y-fade*size*1.14, this.from.z+slide*this.z)
     const s=ease(t/.38)
     body.scale.set(this.scale.x+(size-this.scale.x)*s, this.scale.y+(size-this.scale.y)*s, this.scale.z+(size-this.scale.z)*s)
-    const tremor=shock ? .45*sin(t*53)*exp(-2.2*t) : 0
+    const discharge=this.current ? 1-ease(t/.18) : 1
+    const tremor=shock ? .45*sin(t*53)*exp(-2.2*t)*discharge : 0
     const pulse=(1-ease((t-.18)/(rest-.18)))*(hot ? 1.22 : 1)
     const rate=hot ? 1.32 : this.element==='poison' ? .71 : this.cut ? 1.13 : .91+.09*this.band
-    const clock=t*rate/this.trace.duration
+    const clock=t*rate*this.pace/this.trace.duration
+    // Preserve the sampled pose at impact. A travelling recoil crosses
+    // the struck links as their weight transfers, then leaves the rest
+    // pose unchanged. Roll and slide stay in world space.
+    const recoil=this.force*sin(PI*f)*(1-f)
     const blend=ease(f*1.6)
     const yaw=this.angle+this.side*(.12*pulse*sin(clock*12)+.24*this.trace.turn*(1-f))
     const roll=type==='scarab' ? -PI : type==='worm' ? -PI*.5 : 0
@@ -287,7 +318,9 @@ export class DenizenFall {
         bones[0].rotation.set(.15*pulse*sin(clock*14),0,.19*pulse*sin(clock*19))
         for (let i=0;i<6;i++) {
           const side=i<3?-1:1, row=i%3
-          const kick=(.61*sin(clock*(21+i)+2.4*i)+tremor)*pulse
+          const caught=side===this.struck ? 1 : .24+.46*this.spread
+          const kick=(.61*sin(clock*(21+i)+2.4*i)+tremor)*pulse +
+            recoil*caught*(1-Math.abs(row/3+.21-this.band))
           bones[i*2+1].rotation.set(.18*kick,side*(kick-.19*(row-1)),side*(.43*kick-.73*settle))
           bones[i*2+2].rotation.set(0,side*(.3*kick+.18),side*(-.55*settle-.65*kick))
         }
@@ -298,7 +331,9 @@ export class DenizenFall {
           // The hood sits left of the coil centre in the model. Reaching
           // the ground on its right needs a wider bend at the first hinge.
           const fold=i===2 && this.side>0 ? 1.02 : neckFall[i]
-          const whip=pulse*sin(clock*14-i*1.17)*.143+tremor*.22
+          const joint=i/(bones.length-1)
+          const whip=pulse*sin(clock*14-i*1.17)*.143+tremor*.22+
+            recoil*(joint-this.band)*(.33+.17*this.pin)
           bones[i].rotation.set(
             (i<3 ? .08 : i===3 ? .24 : -.042)*settle+whip*.94,
             .63*whip,
@@ -308,7 +343,9 @@ export class DenizenFall {
         // The taper lags the heavy jaw. Delta rotations create travelling
         // bends along the spine without stretching any individual link.
         for (let i=1;i<bones.length;i++) {
-          const wave=sin(clock*18+i*1.32)*pulse
+          const distance=Math.abs(i/(bones.length-1)-this.band)
+          const wave=sin(clock*18+i*1.32)*pulse +
+            recoil*sin(f*PI*2-distance*(4-2*this.spread))*(1-distance)
           bones[i].rotation.set(.29*wave+.15*cos(i*1.5)*settle+tremor*.5, .15*wave, .039*wave)
         }
       }
@@ -316,6 +353,6 @@ export class DenizenFall {
     }
     body.material.emissive.setHex(rim[this.element])
     body.material.emissiveIntensity=.065*(1-ease(t/.074)) + (cold ? .51 : hot ? .32*pulse :
-      shock ? .48*exp(-3*t) : this.element==='poison' ? .22*pulse : 0)
+      shock ? .48*exp(-3*t)*discharge : this.element==='poison' ? .22*pulse : 0)
   }
 }

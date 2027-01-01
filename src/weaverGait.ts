@@ -94,6 +94,7 @@ export class WeaverGait {
   private minSupports = 2
   private sag = 0
   private tilt = 0
+  private reactionRoll = 0
   private fast = false
 
   private readonly heavy: boolean
@@ -115,7 +116,7 @@ export class WeaverGait {
     this.braking = 1
     this.charging = false
     this.supports = 8
-    this.missing = this.sag = this.tilt = 0
+    this.missing = this.sag = this.tilt = this.reactionRoll = 0
     this.minSupports = 2
     this.fast = false
     this.phase = (this.offset + generation * 0.38196601125 + 1) % 1
@@ -142,12 +143,13 @@ export class WeaverGait {
     return this.height - this.sag
   }
   get loadedRoll() {
-    return this.roll + this.tilt
+    return this.roll + this.tilt + this.reactionRoll
   }
 
-  wound(mask: number) {
-    if (mask === this.missing) return this
-    this.load(mask)
+  wound(mask: number, reactionRoll = this.reactionRoll) {
+    if (mask === this.missing && reactionRoll === this.reactionRoll) return this
+    this.reactionRoll = reactionRoll
+    if (mask !== this.missing) this.load(mask)
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch)
     const cr = Math.cos(this.loadedRoll), sr = Math.sin(this.loadedRoll)
     for (let i = 0; i < 8; i++) {
@@ -169,8 +171,8 @@ export class WeaverGait {
   }
 
   /** warning and rush are the remaining seconds on the combat timers. */
-  update(generation: number, x: number, z: number, yaw: number, scale: number, dt: number, warning = 0, rush = 0, missing = 0) {
-    if (dt <= 0 && generation === this.generation) return this.wound(missing)
+  update(generation: number, x: number, z: number, yaw: number, scale: number, dt: number, warning = 0, rush = 0, missing = 0, reactionRoll = 0) {
+    if (dt <= 0 && generation === this.generation) return this.wound(missing, reactionRoll)
     const dx = (x - this.x) / scale,
       dz = (z - this.z) / scale
     let turn = yaw - this.yaw
@@ -178,8 +180,11 @@ export class WeaverGait {
     // A newly visible slot may have travelled several metres off camera.
     if (generation !== this.generation || scale !== this.scale || dx * dx + dz * dz > 2.25 || Math.abs(turn) > 1.4) {
       this.reset(generation, x, z, yaw, scale)
-      return this.wound(missing)
+      return this.wound(missing, reactionRoll)
     }
+    // Apply impact before the existing knee solve so the planted feet stay
+    // fixed and the hips remain flush with the sockets throughout recoil.
+    this.reactionRoll = reactionRoll
     if (missing !== this.missing) this.load(missing)
     this.x = x
     this.z = z

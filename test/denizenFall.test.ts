@@ -215,3 +215,28 @@ test('a late poison collapse retains the real mark without repainting a shot in 
     rig.dispose()
   }
 })
+
+test('the actual chains catch an open barb and release electric ammunition earlier than lightning',()=>{
+  for(const type of forms) {
+    const sample=(patch:Partial<CombatEvent>)=>{
+      const {rig,body,hit,enemy,hunt}=scene(type)
+      const shot={...hit,responseVariant:1,...patch}
+      const joint=body.skeleton.bones.at(-1)!
+      rig.hit(shot,false)
+      rig.begin(.088)
+      rig.live(enemy,hunt)
+      const live=joint.quaternion.clone()
+      rig.hit({...shot,type:'kill'},true)
+      rig.begin(.28)
+      return {live,dead:joint.quaternion.clone(),light:body.material.emissiveIntensity}
+    }
+    const spear:Partial<CombatEvent>={weapon:'thornjack',source:'thornjack'}
+    const pin=sample(spear),catching=sample({...spear,openedPayload:true})
+    assert.ok(pin.live.angleTo(catching.live)>.001,type)
+    assert.ok(pin.dead.angleTo(catching.dead)>.001,type)
+    const arc=sample({element:'electric',powerId:'lightning'})
+    const round=sample({element:'electric',source:'pistol',round:'electric'})
+    assert.ok(round.light<.01 && arc.light>.1)
+    assert.ok(round.dead.angleTo(arc.dead)>.001)
+  }
+})

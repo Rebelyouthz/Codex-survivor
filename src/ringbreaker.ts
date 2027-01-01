@@ -1,5 +1,8 @@
 import { RiteTime, impactTime } from './riteTime.ts'
-import { impactWeight, responseIndex } from './impactMotion.ts'
+import { directWeapon, impactWeight, responseIndex } from './impactMotion.ts'
+import { tightVolley } from './volleyImpact.ts'
+import { impulsePath } from './impulsePath.ts'
+import { reaction } from './reaction.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 import { RingFault } from './ringFault.ts'
@@ -40,18 +43,46 @@ export const beats = [
 export class RingDuel {
   foe?: Enemy
   // Visual only. Keep the impact for every draw between fixed ticks.
-  readonly recoil = { at: -100, variant: 0, power: 0, charged: false, frozen: false }
+  readonly recoil = {
+    at: -100, variant: 0, power: 0, charged: false, frozen: false, arc: false,
+    side: 1, high: false, tempo: 1, bank: 0, bow: 0, reach: 0, lag: 0,
+  }
 
   noteContact(e: CombatEvent) {
-    if (!this.foe || this.foe.id !== e.targetId || this.foe.generation !== e.targetGeneration) return
+    if (e.lingering || !this.foe || this.foe.id !== e.targetId || this.foe.generation !== e.targetGeneration) return
     const response = this.recoil
-    const power = Math.min(.51, impactWeight(e) * (.21 + (e.zone === 'head' ? .08 : 0) +
+    const weapon = directWeapon(e), path = impulsePath(e, weapon)
+    const profile = weapon || e.powerId ? reaction(e) : undefined
+    // A wide pattern at range no longer takes the same weight as a
+    // point-blank volley. The range upgrade travels on the impact.
+    const volley = tightVolley(e)
+    const scattered = e.pelletTravel !== undefined && !volley
+    const bullet = e.round === 'armor' ? .82 : e.round === 'dumdum' ? 1.21 : e.round === 'hollow' ? 1.12 : 1
+    const load = (.63 + .37 * (profile?.force ?? 1)) * (scattered ? .52 : bullet)
+    const power = Math.min(.51, load * impactWeight(e) * (.21 + (e.zone === 'head' ? .08 : 0) +
       (e.affinity === 'water' ? .07 : 0) + Math.min(.17, (e.trauma ?? 0)*3)))
     // Do not repeatedly restart anticipation under automatic fire.
     if (this.clock - response.at < 7 && !this.finishing) {
       response.power = Math.max(response.power,power)
       return
     }
+    const across = e.dx * Math.cos(this.face) - e.dy * Math.sin(this.face)
+    response.side = Math.sign(e.eccentricity || -across) || 1
+    response.high = e.zone === 'head'
+    response.arc = e.powerId === 'lightning' || e.powerId === 'thunderhead'
+    const overhead = path === 'overhead' || e.bladeCut === 'plunge'
+    const hooked = path === 'hook' || path === 'draw'
+    const cut = !!e.edge || path === 'sweep' || weapon === 'katana'
+    const rising = path === 'upthrow' || e.bladeCut === 'rising'
+    const shaft = weapon === 'longbow' || weapon === 'crossbow' || weapon === 'thornjack' ||
+      weapon === 'harpoon' || weapon === 'foldbow' || weapon === 'sunspike'
+    response.tempo = .72 + .83 * (profile?.recovery ?? .30)
+    response.bank = cut ? .63 : overhead ? .055 : path === 'push' ? .17 : e.zone === 'arm' ? .44 : .22
+    response.bow = overhead ? .59 : rising ? -.57 : hooked ? .32 : path === 'push' ? -.33 :
+      response.high ? -.43 : e.zone === 'leg' ? .19 : -.16
+    response.reach = overhead ? 1 : hooked ? .79 : shaft ? .6 : cut ? .41 :
+      path === 'push' || volley ? .68 : .07
+    response.lag = shaft ? (e.perforated ? 1.2 : 5.3) : hooked ? 4.2 : cut ? 3.1 : overhead ? 0 : 1.7
     response.at = this.clock
     response.variant = responseIndex(e)
     response.power = power

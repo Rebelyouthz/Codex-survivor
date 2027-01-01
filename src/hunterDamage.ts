@@ -1,3 +1,4 @@
+import { tightVolley } from './volleyImpact.ts'
 import { directWeapon } from './impactMotion.ts'
 import { footprint } from './impactSurface.ts'
 import { widening, crownLoss } from './woundTrack.ts'
@@ -23,9 +24,7 @@ export function breakMask(e: CombatEvent, side: number) {
   const loss = weapon ? crownLoss(e) : 0
   if (loss) return loss > .25 ? CAP | UPPER : CAP
   const blade = footprint(e) < 0
-  const scatter = weapon === 'shotgun' || weapon === 'sunjaw' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
-  const close = scatter && ((e.pelletTravel ?? 0) <= 4.5 || (e.grouping ?? 0) >= 3)
-  const heavy = weapon === 'machineGun' || close || weapon === 'rocket' || weapon === 'mortar'
+  const heavy = weapon === 'machineGun' || tightVolley(e) || weapon === 'rocket' || weapon === 'mortar'
   if (!blade && !heavy) return 0
   if (e.zone === 'head' || e.source === 'execution') return HEAD
   if (e.zone === 'arm') return arm(side)

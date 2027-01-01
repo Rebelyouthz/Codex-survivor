@@ -1,3 +1,4 @@
+import { tightVolley } from './volleyImpact.ts'
 import { directWeapon } from './impactMotion.ts'
 import { reaction } from './reaction.ts'
 import type { CombatEvent } from './combat.ts'
@@ -15,11 +16,10 @@ export function hunterFall(e: CombatEvent) {
   if (e.powerId === 'meteor' || e.powerId === 'twinfall' || e.source === 'rockfall') return 'crush'
   if (e.element === 'electric') return 'shock'
   if (e.element === 'ice' || e.source === 'shatter') return 'freeze'
-  if (weapon === 'rocket' || weapon === 'mortar') return 'blast'
+  if (weapon === 'rocket' || weapon === 'mortar' || tightVolley(e)) return 'blast'
   if (e.element === 'fire' || e.element === 'poison') return 'wither'
   if (e.edge || weapon === 'katana' || weapon === 'sun' || weapon === 'chakram') return 'slice'
-  if (weapon === 'shotgun' || weapon === 'machineGun' || weapon === 'blunderbuss' || weapon === 'saltshot' ||
-      weapon === 'cindermaw' || e.powerId === 'quake' || e.powerId === 'floodgate') return 'blast'
+  if (weapon === 'machineGun' || e.powerId === 'quake' || e.powerId === 'floodgate') return 'blast'
   return e.zone === 'head' ? 'snap' : e.zone === 'leg' ? 'kneel' : 'fold'
 }
 

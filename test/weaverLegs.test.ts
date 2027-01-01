@@ -80,6 +80,8 @@ for (const heavy of [false, true]) {
     sim['hit'](e, 9999, 'shotgun', 'physical', 0, -1, 'leg', 'shotgun', { x: 0.12, y: 0.52 })
     const lost = sim.events.find((x) => x.type === 'kill')?.missingLegs ?? 0
     assert.equal(legLoss(lost), 3)
+    const leg = sim.events.find(x => x.type === 'kill')?.spiderLeg
+    assert.ok(leg !== undefined && (lost & (1 << leg)), 'the fall starts at the last broken socket')
     hit()
     assert.equal(spiders['bodies'][0]!.missing, lost)
     sim['spawnEnemy']('ram', 4)

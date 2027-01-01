@@ -452,3 +452,52 @@ test('a through shot marks one moving limb on the simulation side, including on 
     }
   }
 })
+
+test('the mobile hunter braces against an open barb and a bleed tick does not reset that stance',async t=>{
+  const {view,scene}=await rig(t,true)
+  const {s,e}=hunt()
+  s['hit'](e,1,'pistol','physical',1,0,'core','pistol')
+  const hit=s.events.find(v=>v.type==='hit')!
+  const sample=()=>['frontUprL','frontUprR','rearFootR','neck1'].flatMap(id=>
+    scene.getObjectByName(id)!.quaternion.toArray().map(n=>n.toFixed(4))).join(',')
+  function strike(openedPayload:boolean,tick:boolean){
+    view.clear()
+    view.draw(e,0,1/60,0)
+    const shot={...hit,weapon:'thornjack',source:'thornjack',power:28,responseVariant:1,openedPayload} as const
+    view.hit(shot,0)
+    for(let i=0;i<6;i++) {
+      if(i===2 && tick)view.hit({...shot,source:'bleed',lingering:true},0)
+      view.draw(e,0,1/60,0)
+    }
+    const live=sample()
+    view.down({...shot,type:'kill'},0)
+    view.begin(.48,0,0,()=>{})
+    return {live,fall:sample()}
+  }
+  const pin=strike(true,false),pierce=strike(false,false)
+  assert.notEqual(pin.live,pierce.live)
+  assert.notEqual(pin.fall,pierce.fall)
+  assert.deepEqual(pin,strike(true,true))
+})
+
+test('only a real limb strike or a tight volley can interrupt the return pounce', () => {
+  for (const [weapon, source, travel, openedPayload, tears] of [
+    ['shotgun','shotgun',4.5,undefined,true],
+    ['shotgun','shotgun',7,undefined,false],
+    ['blunderbuss','blunderbuss',1,undefined,true],
+    ['sunjaw','sunjaw',2.8,true,true],
+    ['sunjaw','sunjaw',2.1,false,false],
+    ['rifle','explosion',0,undefined,false],
+    ['machineGun','round-arc',0,undefined,false],
+    ['rifle','rifle',0,undefined,true],
+  ] as const) {
+    for (const zone of ['leg','arm'] as const) {
+      const { s, e } = hunt()
+      e.health = e.maxHealth * .52
+      e.returnPounce = true
+      s['hit'](e, 1, weapon, 'physical', 1, 0, zone, source, { pelletTravel:travel, openedPayload })
+      assert.equal(zone === 'leg' ? e.limping : !!e.torn, tears, source + ' at ' + travel)
+      assert.equal(e.returnPounce, !tears)
+    }
+  }
+})
