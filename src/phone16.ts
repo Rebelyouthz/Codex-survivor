@@ -31,6 +31,9 @@ export function highScale(width: number, height: number) {
 }
 
 const WINDOW_MS = 800
+// Keep two or more samples in every window so even a severe slowdown
+// can be distinguished from a single interruption.
+const FRAME_LIMIT = WINDOW_MS / 2
 const FALL = 1000 / 55
 const RISE = 1000 / 58.5
 const PIXELS = 393 * 852 * 4
@@ -75,26 +78,27 @@ export class Phone16 {
       this.skip--
       return false
     }
-    const dt = Math.min(100, ms)
-    this.elapsed += dt
+    this.elapsed += Math.min(FRAME_LIMIT, ms)
     this.count++
     if (ms > this.longest) this.longest = ms
     if (Math.abs(ms - 1000 / 30) < 1.25) this.halfRate++
     if (this.elapsed < WINDOW_MS) return false
-    // Drop a single interruption (backgrounding, orientation, etc.). Count
-    // real missed refreshes, even if they land exactly once per window.
-    // A one-off hitch still cannot trigger an immediate quality change.
-    const trimmed = (this.elapsed - Math.min(100, this.longest)) / (this.count - 1)
-    const mean = this.longest > 100 ? trimmed : this.elapsed / this.count
+    // At 60 Hz six refreshes can clock just over 100 ms. Count these
+    // hitches even when there's only one in each window. Ignore one gap
+    // longer than half a window, but never call that a smooth window.
+    const interrupted = this.longest > FRAME_LIMIT
+    const trimmed = (this.elapsed - Math.min(FRAME_LIMIT, this.longest)) / (this.count - 1)
+    const mean = interrupted ? trimmed : this.elapsed / this.count
     // A perfectly clocked 30 Hz stream can be iOS Low Power Mode. Try two
     // cheaper steps first. Stop sacrificing clarity if it is still locked.
     const limited = this.halfRate >= this.count * 0.9 && mean < 35 && this.at >= 3
     // At 60 Hz, a repeating hitch can alternate between just above and
     // just below 55 FPS. Carry time over budget across window boundaries.
-    // A single clamped interval cannot exhaust this allowance.
-    const frames = this.longest > 100 ? this.count - 1 : this.count
+    // Allow at least the longest frame before reacting to carried time.
+    // One long hitch can otherwise demote a scene averaging exactly 55 Hz.
+    const frames = interrupted ? this.count - 1 : this.count
     const late = Math.max(0, this.late + (mean - FALL) * frames)
-    const slipping = this.late > 1e-6 && late > 100
+    const slipping = this.late > 1e-6 && late > Math.max(100, this.longest)
     this.late = limited || this.at === quality.length - 1 ? 0 : late
     this.clear()
     if (mean > FALL + 1e-6) {
@@ -108,8 +112,8 @@ export class Phone16 {
       this.at++
     } else {
       this.slow = 0
-      if (this.probing && --this.probing === 0) this.wait = 10
-      this.steady = mean < RISE ? this.steady + 1 : 0
+      if (!interrupted && this.probing && --this.probing === 0) this.wait = 10
+      this.steady = !interrupted && mean < RISE ? this.steady + 1 : 0
       if (this.at === 0 || this.steady < this.wait) return false
       this.at--
       this.probing = 5

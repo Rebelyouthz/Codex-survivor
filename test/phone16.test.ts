@@ -112,3 +112,40 @@ test('recurring 60 Hz hitches survive window boundaries, one stutter and 55 Hz s
   assert.equal(run(p, 60, 2), 0)
   assert.equal(p.tier.scale, 1.8)
 })
+
+test('long rendering hitches lower detail at 54 fps and hold detail at 55 fps', () => {
+  // At 60 Hz a frame spanning six refreshes can clock just over 100 ms.
+  // Vary the position of the hitch relative to the 800 ms sample window.
+  const tick = 1000 / 60
+  for (const dropped of [5, 6, 8, 12]) {
+    for (const gap of [9, 11]) {
+      const period = gap * dropped
+      const hitch = (dropped + 1) * tick + (gap === 9 && dropped === 5 ? .001 : 0)
+      for (let phase = 0; phase < period; phase++) {
+        const p = new Phone16()
+        for (let i = 0; i < 960; i++) {
+          if (p.sample(i % period === phase ? hitch : tick)) break
+        }
+        assert.equal(p.tier.scale, gap === 9 ? 1.65 : 1.8,
+          `${dropped} missed refreshes every ${period} frames, starting at frame ${phase}`)
+      }
+    }
+  }
+})
+
+test('interrupted windows cannot earn a sharper frame, uninterrupted ones allow recovery', () => {
+  const p = new Phone16()
+  for (let i = 0; i < 12; i++) {
+    run(p, 60, .85)
+    p.sample(700)
+  }
+  assert.equal(p.tier.scale, 1.8)
+  p.suspend()
+  p.sample(30_000)
+  run(p, 60, .4)
+  p.sample(200)
+  assert.equal(run(p, 60, 2), 0)
+  assert.equal(p.tier.scale, 1.8)
+  assert.equal(run(p, 60, 8), 1)
+  assert.equal(p.tier.scale, 2)
+})
