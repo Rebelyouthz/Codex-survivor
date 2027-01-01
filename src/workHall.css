@@ -1,0 +1,181 @@
+/* Working rooms. The illustration scrolls away; its labels stay put.
+   The full object and its label are one keyboard and touch control. */
+#camp:has(.hideout-toolbar[data-workroom]) .camp-title {
+  min-height: 0;
+  align-items: center;
+  padding-bottom: 7px;
+  background: linear-gradient(90deg, #102328, #203137 75%, #132126);
+}
+#camp:has(.hideout-toolbar[data-workroom]) .camp-title > button { align-self: center }
+#camp:has(.hideout-toolbar[data-workroom]) .station-logo { width: 43px; height: 43px }
+#camp:has(.hideout-toolbar[data-workroom]) .camp-title h2 { font-size: 30px }
+#camp .hideout-toolbar[data-workroom] {
+  --room-height: min(196px, 36.3vw, 23vh);
+  top: calc(-1 * var(--room-height));
+}
+.inside-art {
+  position: absolute;
+  height: var(--room-height);
+  inset: 0 0 auto;
+  display: block;
+  background-color: #102127;
+  pointer-events: none;
+  overflow: hidden;
+  contain: paint;
+}
+.inside-art:empty { background: #102127 var(--interior) center / cover }
+.inside-art svg { width: 100%; height: 100%; display: block }
+#camp [data-workroom] .hideout-nav {
+  padding-top: var(--room-height);
+  margin-inline: calc(-1 * var(--camp-padding));
+  display: grid;
+  grid-template-columns: repeat(var(--tables), minmax(0, 1fr));
+  gap: 0;
+}
+#camp [data-workroom] .hideout-nav .hideout-tab {
+  position: relative;
+  min-height: 48px;
+  padding: 5px 2px;
+  overflow: visible;
+  flex-direction: column;
+  white-space: normal;
+  gap: 1px;
+  font-size: clamp(11px,3.55vw,14px);
+  text-align: center;
+  border-top: 1px solid #8a6743;
+  color: #d3dddb;
+  background: linear-gradient(#1b2c2e, #112024);
+}
+#camp [data-workroom] .hideout-nav .hideout-tab + .hideout-tab { border-left-color: #9c8b675c }
+#camp [data-workroom] .hideout-nav .hideout-tab[aria-pressed=true] {
+  background: linear-gradient(#63432b, #261e1b 90%);
+  color: #ffe4a3;
+}
+[data-workroom] .hideout-nav .hideout-tab::before {
+  content: '';
+  position: absolute;
+  height: var(--room-height);
+  bottom: calc(100% + 1px);
+  left: -1px;
+  right: -1px;
+}
+[data-workroom] .hideout-nav .hideout-tab[aria-pressed=true]::before {
+  background: linear-gradient(to top, #f8c575 1px, #f8c57526 4%, transparent 14%);
+}
+[data-workroom] .hideout-nav .hideout-tab:focus-visible::before { outline: 2px solid #ffe394; outline-offset: -2px }
+[data-workroom] .hideout-nav .hideout-tab:active::before { background: #ffd06442 }
+[data-workroom] .hideout-nav .hideout-tab small {
+  color: #ffeac1;
+  font: 550 clamp(10px,3vw,12px)/1.15 var(--sans);
+}
+[data-workroom] .hideout-nav .hideout-emblem { display: none }
+@media (max-height: 520px) {
+  #camp .hideout-toolbar[data-workroom] { --room-height: min(120px, 29vh) }
+  /* Non-pinned toolbars are the containing block for their own painting. */
+  #camp:not([data-station="hearth"]) .hideout-toolbar[data-workroom] { position: relative; top: auto }
+  #camp:has(.hideout-toolbar[data-workroom]) .camp-title h2 { font-size: 25px }
+  #camp:has(.hideout-toolbar[data-workroom]) .station-logo { width: 34px; height: 34px }
+  #camp [data-workroom] .hideout-nav .hideout-tab { min-height: 42px; padding-block: 3px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inside-art :is(.inside-wheel,.inside-fire,.inside-glint,.inside-lid,.inside-page,.inside-blueprint,.inside-hammer,.inside-crest) {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .inside-art .inside-fire { animation: inside-fire 1.16s ease-in-out infinite alternate; transform-origin: bottom }
+  .inside-art .inside-breath { animation: inside-rise 3.2s ease-out infinite }
+  .inside-art .inside-ash { animation: inside-rise 1.8s linear infinite }
+  .inside-art .inside-glint { animation: inside-glint 5s ease-in-out infinite }
+  .inside-art .inside-wheel { animation: inside-spin 24s linear infinite }
+  .inside-art .inside-splash { animation: inside-fall 1.1s linear infinite }
+  .inside-art .inside-press { animation: inside-press 2s ease-out infinite }
+  [data-hand="improve"] .inside-hammer { transform-origin: 95% 17%; animation: inside-strike 840ms ease-in-out }
+  [data-hand="improve"] .inside-smelt { animation: inside-flash 840ms ease-out }
+  [data-hand="journal"] .inside-page { transform-origin: left center; animation: inside-leaf 650ms ease-out }
+  [data-hand="coffer"] .inside-lid { transform-origin: top right; animation: inside-latch 700ms ease-out }
+  [data-hand="mastery"] .inside-crest { animation: inside-glint 680ms ease-out }
+  [data-hand="forge"] .inside-blueprint, [data-hand="build"] .inside-blueprint { animation: inside-plan 510ms ease-out }
+  @keyframes inside-fire { 0% { transform:scale(.91,.87) } 60% { transform:scale(1.02,1.08) skewX(4deg) } 88% { transform:skewX(-3deg) } }
+  @keyframes inside-rise { 0%, 96%, 100% { opacity:0 } 37% { opacity:.9 } to { transform:translate(6px,-18px) } }
+  @keyframes inside-fall { 0%, 100% { opacity:0 } 50% { opacity:.75 } to { transform:translate(-3px,25px) } }
+  @keyframes inside-glint { 0%, 20%, 67%, 100% { opacity:1 } 36%, 58% { opacity:.28; transform:scale(.85) } }
+  @keyframes inside-spin { to { transform: rotate(360deg) } }
+  @keyframes inside-press { 0%,75%,100% { transform:translateY(0) } 81%,87% { transform:translateY(11px) } }
+  @keyframes inside-strike { 29% { transform: rotate(25deg) } 49%,55% { transform: rotate(-21deg) } 64% {transform: rotate(-16deg)} }
+  @keyframes inside-flash { 0%, 44% { opacity:.05 } 49%,63% { opacity:1 } }
+  @keyframes inside-plan { from { transform:scaleX(.82) } }
+  @keyframes inside-leaf { from { transform:scaleX(-.82) } }
+  @keyframes inside-latch { 37%, 62% { transform:translateY(-3px) rotate(7deg) } }
+}
+
+/* The mill preserves the original 3D fitting table. A short equipment rack
+   replaces the old title photograph. Sideways, the labels share its space. */
+#camp.gear-open #hideout-panel .hideout-toolbar[data-workroom] {
+  --room-height: clamp(42px, 100vh - 596px, 102px);
+  position: relative;
+  top: auto;
+  margin-inline: -10px;
+}
+#camp.gear-open [data-workroom] .hideout-nav { margin: 0 }
+#camp.gear-open [data-workroom] .hideout-nav .hideout-tab { min-height: 41px }
+#camp.gear-open:has([data-workroom]) .camp-title h2 { font-size:clamp(22px,6.6vw,29px) }
+#camp.gear-open:has([data-workroom]) .camp-title { padding-block: 4px }
+#camp.gear-open [data-workroom] .coach { margin-inline: 8px }
+/* The short fitting table moves Close out of the title. Leave its
+   own clear rail all the way down on either side of the notch. */
+@media (orientation: portrait) and (max-height:700px) {
+  #camp.gear-open #hideout-panel:has(.mod-details) .hideout-toolbar[data-workroom] { margin-right: 42px }
+}
+@media (orientation: portrait) and (max-height:530px) {
+  #camp.gear-open #hideout-panel .hideout-toolbar[data-workroom] { margin-right: 42px }
+}
+@media (orientation: landscape) and (max-height: 760px), (min-width: 960px) {
+  #camp.gear-open #hideout-panel .hideout-toolbar[data-workroom] {
+    --room-height: clamp(46px, 14vh, 118px);
+    margin-inline: 0 46px;
+  }
+  #camp.gear-open [data-workroom] .hideout-nav { padding: 0 }
+  #camp.gear-open [data-workroom] .hideout-nav .hideout-tab {
+    min-height: var(--room-height);
+    justify-content: end;
+    background: linear-gradient(transparent, #07101421 25%, #071014d9 82%);
+    color: #ecf8ff;
+    border-left-color: #dfc79766;
+    font-size: 13px;
+    text-shadow: 0 1px 3px #05131a, 0 2px 6px #000;
+  }
+  #camp.gear-open [data-workroom] .hideout-nav .hideout-tab[aria-pressed=true] {
+    background: linear-gradient(transparent,#68432430 27%,#371a08de 84%);
+    color:#ffe49e;
+  }
+  #camp.gear-open [data-workroom] .hideout-nav .hideout-tab::before { display:none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inside-art :is(.inside-balance,.inside-dose,.inside-egg,.inside-nap,.inside-call,.inside-palm,.inside-glyph,.inside-lens,.inside-bell,.inside-mail,.inside-cloak,.inside-screw,.inside-rack,.inside-deal,.inside-grid,.inside-book,.inside-needle,.inside-trade,.inside-spool) {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .inside-art .inside-needle { transform-origin: 32% 75%; animation: inside-hatch 3.2s ease-out infinite }
+  .inside-art .inside-tuner { animation: inside-wave 7s ease-in-out infinite alternate }
+  .inside-art :is(.inside-pulse,.inside-heartline) { animation: inside-signal 1.8s ease-in-out infinite alternate }
+  .inside-art .inside-bubbles { animation: inside-rise 4s ease-out infinite }
+  .inside-art .inside-silk { animation: inside-wave 10s ease-in-out infinite alternate }
+  .inside-art .inside-balance { transform-origin: 50% 20%; animation: inside-rock 4.3s ease-in-out infinite alternate }
+  .inside-art .inside-dose, .inside-art .inside-glyph { animation: inside-float 2.8s ease-in-out infinite alternate }
+  .inside-art .inside-nap { transform-origin: bottom; animation: inside-nap 1.95s ease-in-out infinite alternate }
+  .inside-art .inside-egg { transform-origin: bottom; animation: inside-hatch 5.2s ease-in-out infinite }
+  [data-hand="etch"] .inside-lens, [data-hand="market"] .inside-balance, [data-hand="character"] .inside-palm, [data-hand="vault"] .inside-deal, [data-hand="mods"] .inside-screw { animation: inside-sight 770ms ease-out }
+  [data-hand="supply"] .inside-trade, [data-hand="guns"] .inside-rack, [data-hand="arsenal"] .inside-mail, [data-hand="outfits"] .inside-cloak { animation: inside-hang 680ms ease-out; transform-origin: top }
+  [data-hand="surgery"] .inside-spool, [data-hand="spells"] .inside-book, [data-hand="circuits"] .inside-grid { animation: inside-slide 560ms ease-out }
+  [data-hand="station"] .inside-bell { animation: inside-hang .91s ease-in-out; transform-origin: top }
+  [data-hand="station"] .inside-call { animation: inside-sight .69s ease-out }
+  @keyframes inside-wave { from { transform:translateX(-22px) } to { transform:translateX(26px) } }
+  @keyframes inside-rock { from { transform:rotate(5deg) } to { transform:rotate(-5deg) } }
+  @keyframes inside-signal { 0%, 35% { opacity:1 } 63% { opacity:.63 } 100% { opacity:.84 } }
+  @keyframes inside-float { from { transform:translateY(-3px) } to { transform:translateY(4px) } }
+  @keyframes inside-nap { 0%,21% { transform:scaleY(.94) } 95%,100% { transform:scaleY(1.02) } }
+  @keyframes inside-hatch { 0%, 20%, 100% { transform:none } 6% { transform:rotate(5deg) } 13% { transform:rotate(-3deg) } }
+  @keyframes inside-slide { from { transform:translateX(7px) rotate(5deg) } }
+  @keyframes inside-sight { 0% { transform:rotate(13deg) } 62% { transform:rotate(-2deg) } }
+  @keyframes inside-hang { 0% { transform:rotate(-9deg) } 50% { transform:rotate(6deg) } 72% { transform:rotate(-4deg) } }
+}

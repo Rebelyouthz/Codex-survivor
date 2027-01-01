@@ -90,3 +90,5 @@ export function visitors(guests:Partial<Record<Room,Pet>>) {
   }
   return picture
 }
+
+export const sleepingPet = (species: PetSpecies) => portraits[species]()

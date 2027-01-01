@@ -1,3 +1,4 @@
+import { useTable, workRoom } from './workHall.ts'
 import type { HouseTarget } from './directory.ts'
 import { canFurnish } from './homestead.ts'
 import { unspentTraining } from './discipline.ts'
@@ -661,9 +662,11 @@ export class HideoutPanel {
     const tabs = this.tabs()
     if (tabs.length > 1) {
       for (const tab of tabs) {
-        const button = choice('tab-' + tab, serviceName(this.station, tab), this.activeTab === tab, () =>
-          tab === 'skills' ? this.openSkills() : this.select(tab),
-        )
+        const button = choice('tab-' + tab, serviceName(this.station, tab), this.activeTab === tab, () => {
+          if (tab === this.activeTab && useTable(button)) return
+          if (tab === 'skills') this.openSkills()
+          else this.select(tab)
+        })
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
         if (tab !== this.activeTab && ((tab === 'mastery' && unspentTraining(this.progression.state.disciplines)) ||
           (tab === 'homestead' && canFurnish(this.progression)))) {
@@ -716,6 +719,7 @@ export class HideoutPanel {
     }
     if (this.station === 'questboard' && this.activeTab === 'vault' && this.progression.buildInfo('hearth').completed)
       page.append(choice('open-hearth-chests', 'Hearth · Chests →', undefined, () => this.go?.('hearth', 'coffer')))
+    workRoom(this.root, toolbar, page, this.station, tabs, this.activeTab, this.progression.state.pets)
     const goods = fitting || (this.station === 'ripperdoc' && this.activeTab !== 'station') ? [] : this.goods()
     this.root.replaceChildren(toolbar, ...(goods.length ? [storeStrip(this.progression.state, goods)] : []), page)
     // What stays in sight further down stops right under it.
