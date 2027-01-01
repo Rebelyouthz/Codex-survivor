@@ -16,6 +16,8 @@ export type Volley = {
   /** A reflected beam can point the weapon through one half of a radial cast. */
   aim?: number
   slam?: boolean
+  /** Contact strength at the centre, fixed at the start of the wind-up. */
+  macePeak?: number
   /** May borrow the charged structure if the fight is close enough. */
   relay?: boolean
   motion?: KeeperMotion
@@ -53,16 +55,25 @@ const snow = (turn: number, inward = false): Volley => ({
   inward,
 })
 export const convergenceRadius = 13
+export const wardenReach = 14
 export const wardenBoltRadius = 0.18
 const prismOpening = [prism(-0.2, 0.72), prism(0.2, 1.3)]
 const prismEcho = [prism(-0.36, 0.18), prism(0, 0.18), prism(0.36, 1.1)]
 // Keep the total beat length, with a shorter return and space for a riposte.
 const curatorOpening = [{ ...snow(0), delay: 0.33 }, { ...snow(0.5), delay: 1.03 }]
 const curatorCollapse = [snow(0), snow(0.5, true), snow(0.25), snow(0.75, true)]
-// A last stand replaces the usual sequence. No additional projectile pool,
-// damage multiplier or extra warnings on top of an existing attack.
+// The last stand uses the existing projectile pool and warning budget.
 export const maceRadius = 2.15
-const hammer: Volley = { offsets: [], element: 'electric', speed: 0, windup: 1.14, delay: 1.48, slam: true }
+export const maceCore = .9
+// The flat face of the head takes the full blow. Walking part of the way
+// out already helps. At the lip only the original shock remains.
+export function maceForce(plan: Volley, distance: number) {
+  if (distance > maceRadius) return 0
+  if (!plan.macePeak) return 1
+  const u = Math.max(0, (distance - maceCore) / (maceRadius - maceCore))
+  return 1 + (plan.macePeak - 1) * (1 - u * u * (3 - 2 * u))
+}
+const hammer: Volley = { offsets: [], element: 'electric', speed: 0, windup: 1.14, delay: 1.48, slam: true, macePeak: 2 }
 const mirror = (sign: number): Volley => ({
   ...prism(-sign * 0.53, sign > 0 ? 0.38 : 1.56),
   flank: 3.2 * sign,
@@ -85,8 +96,9 @@ const stands = [
 
 // A second phrase replaces a repeat. The first demonstration, attack
 // budget and 5% execution remain intact. No dice rolls in the combat loop.
-const stepHammer: Volley = { ...hammer, motion: 'slam', windup: 1.02, delay: .44,
-  cue: 'Mace · Sidestep, then watch the bolts' }
+const stepHammer: Volley = { ...hammer, motion: 'slam', windup: 1.02, delay: .44, macePeak: 1.6,
+  cue: 'Mace · Step aside, then dodge bolts' }
+const crownStep: Volley = { ...stepHammer, macePeak: 2, cue: 'Heavy mace · Step out, then dodge' }
 const longStroke: Volley = { ...ring, offsets: [-.45,-.22,0,.22,.45], motion: 'chop',
   windup: .66, delay: .4, cue: 'Long stroke · Cut across' }
 const fulcrum: Volley = { ...ring, offsets: [-.93,-.62,-.31,0,.31,.62,.93], motion: 'swing',
@@ -214,7 +226,7 @@ export class Warden {
   private recovering(e: Enemy) {
     // Crossing a health threshold resets the phrase index. It must not
     // erase an earned reply to the volley already in flight.
-    return (this.lastCast?.delay ?? 0) >= 1 && (!!this.keeper || (e.volleyIndex ?? 0) > 0) && e.attackTimer > 0
+    return (this.lastCast?.delay ?? 0) >= 1 && e.attackTimer > 0
   }
 
   /** A stagger still lands visually, but cannot drag a painted firing lane
@@ -245,7 +257,7 @@ export class Warden {
   hint(e: Enemy): string {
     if (this.inRift) return 'Rift · Leave the circle'
     // Keep the advice on the announced attack all the way through a phase break.
-    const cast = e.volley ?? ((this.keeper || e.volleyIndex) && e.attackTimer > 0 ? this.lastCast : undefined)
+    const cast = e.volley ?? (e.attackTimer > 0 ? this.lastCast : undefined)
     if (this.canCounter(e)) return this.answered ? 'Counter landed · Keep moving' : openings[Math.min(this.stage, 3) - 1]
     if (this.keeper) return cast?.cue ?? this.keeper.hints[this.phase(e)]
     if (cast?.cue) return this.channel ? 'Relay · ' + cast.cue : cast.cue
@@ -297,13 +309,13 @@ export class Warden {
         // In the final ice pair the returning spokes are still converging.
         const flank = e.volley.flank ?? 0
         const origin = this.channel ?? e
-        const distance = Math.hypot(p.x - origin.x + e.chargeY! * flank, p.y - origin.y - e.chargeX! * flank)
+        this.releaseX = origin.x - e.chargeY! * flank
+        this.releaseY = origin.y + e.chargeX! * flank
+        const distance = Math.hypot(p.x - this.releaseX, p.y - this.releaseY)
         const travel = (distance + p.radius + wardenBoltRadius - e.radius) / e.volley.speed
         if (e.volley.motion) {
           // A returning wave lives until it reaches the caster. An earlier
           // return can still be in the lane when the outgoing follow-up fires.
-          this.releaseX = origin.x - e.chargeY! * flank
-          this.releaseY = origin.y + e.chargeX! * flank
           const seconds = e.volley.inward ? (convergenceRadius - e.radius) / e.volley.speed : travel
           this.clearTick = Math.max(this.clearTick, tick + Math.ceil(seconds * 60))
           this.clearAfter = (this.clearTick - tick) / 60
@@ -312,7 +324,7 @@ export class Warden {
       return false
     }
     const previous = this.lastCast
-    if (previous?.motion) {
+    if (previous) {
       // Hold the arm through release, not a snap towards Liv in the
       // brief link between two opposing shots from a fixed bearing.
       const spent = previous.delay - e.attackTimer
@@ -396,7 +408,7 @@ export class Warden {
       const size = this.stage === 2 && late && !this.lastStand ? 3 : 2
       const length = this.stage === 3 && late ? 4 : size
       if (Math.floor(index / length) % 2) {
-        if (this.stage === 1) plan = beat ? fulcrum : d <= 7.4 ? stepHammer : longStroke
+        if (this.stage === 1) plan = beat ? fulcrum : d > 7.4 ? longStroke : this.lastStand ? crownStep : stepHammer
         else if (this.stage === 2) {
           if (!beat) this.sweep = across < -.8 ? -1 : 1
           plan = (size === 3 ? glassTrio : glassReply)[this.sweep < 0 ? 1 : 0][beat]

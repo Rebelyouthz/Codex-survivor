@@ -9,6 +9,19 @@ const scene = () => {
   return sight
 }
 
+test('the boss opens a sightline only during the duel and never takes it from a cinematic', () => {
+  const sight = scene(), target = sight.duel.value
+  const enemy = { x: 8, y: -3, radius: 1.28 }
+  sight.opponent(enemy)
+  assert.deepEqual(target.toArray(), [8, 1.6 * enemy.radius, -3, -1.55 * enemy.radius])
+  sight.opponent()
+  assert.equal(target.w, 0)
+  target.set(1, 2, 3, .7)
+  sight.opponent(enemy)
+  sight.opponent()
+  assert.deepEqual(target.toArray(), [1, 2, 3, .7])
+})
+
 test('a crown hides Liv only from the side of the camera', () => {
   const sight = scene()
   assert.ok(sight.crown(0, 2.9, 1.2, 0.9))

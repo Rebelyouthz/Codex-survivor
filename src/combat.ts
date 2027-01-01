@@ -232,7 +232,7 @@ import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, batHeight, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
-import { convergenceRadius, maceRadius, Warden, wardenBoltRadius, wardenHints, wardenNames, type Volley } from './wardens.ts'
+import { convergenceRadius, maceForce, Warden, wardenBoltRadius, wardenHints, wardenNames, wardenReach, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 import {
   BLADE_STEP,
@@ -4397,6 +4397,12 @@ export class CombatSim {
   get enemyCount() {
     return this.activeEnemies.length
   }
+  /** beginDuel clears the arena and no newcomer may enter during it. */
+  get duelOpponent() {
+    if (this.guardian?.foe?.active) return this.guardian.foe
+    const sole = this.activeEnemies[0]
+    return this.bossSpawned && sole?.active && sole.kind === 'boss' ? sole : undefined
+  }
   get projectileCount() {
     return this.activeProjectiles.length
   }
@@ -7620,8 +7626,11 @@ export class CombatSim {
           projectile.vy = (ry / distance) * 26
         }
       }
-      const dx = projectile.vx * STEP
-      const dy = projectile.vy * STEP
+      // Stop an enemy bolt's last swept segment exactly at the end of
+      // its painted lane. A parry gives it a new, friendly trajectory.
+      const flight = projectile.bossVolley && !projectile.friendly ? Math.min(STEP, projectile.life) : STEP
+      const dx = projectile.vx * flight
+      const dy = projectile.vy * flight
       if (
         this.perimeter &&
         collisionTime(projectile.x, projectile.y, dx, dy, 0, 0, CAMP_RADIUS + projectile.radius) !== Infinity
@@ -9752,9 +9761,10 @@ export class CombatSim {
       const x = enemy.chargeX ?? 0, y = enemy.chargeY ?? 0
       if (plan.slam && enemy.warden) {
         const { impactX, impactY } = enemy.warden
-        const power = ENEMIES.boss.damage * BALANCE.bossDamage
-        this.emit('attack', impactX, impactY, 0.08, power, x, y, 'enemy', 'electric', 'core', 'boss', 'Mace')
-        if (Math.hypot(this.player.x - impactX, this.player.y - impactY) <= maceRadius) {
+        const base = ENEMIES.boss.damage * BALANCE.bossDamage
+        this.emit('attack', impactX, impactY, 0.08, base * (plan.macePeak ?? 1), x, y, 'enemy', 'electric', 'core', 'boss', 'Mace')
+        const power = base * maceForce(plan, Math.hypot(this.player.x - impactX, this.player.y - impactY))
+        if (power > 0) {
           const guarded = this.facing(-x, -y)
           if (guarded && this.parryTimer > 0 && this.player.invulnerable <= 0) this.parry(power)
           else this.hurt(power, guarded, this.wardenName, x, y, enemy)
@@ -9783,7 +9793,7 @@ export class CombatSim {
           'enemy',
           plan.element,
           wardenBoltRadius,
-          plan.inward ? (start - enemy.radius) / plan.speed : 2.4,
+          ((plan.inward ? convergenceRadius : wardenReach) - enemy.radius) / plan.speed,
           1,
           true,
           enemy.breed ?? enemy.guise,

@@ -68,7 +68,7 @@ import {
   type Severed,
 } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
-import { convergenceRadius, maceRadius } from './wardens.ts'
+import { convergenceRadius, maceCore, maceRadius, wardenReach } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun, WeaponGroup } from './gunModels.ts'
 import { volleyOffset, type CombatSim, type CombatEvent, type Enemy, type EnemyKind, type WeaponId } from './combat.ts'
@@ -5266,14 +5266,14 @@ export class Actors {
       const plan = enemy.volley
       if (plan.slam && enemy.warden) {
         this.omens.add('disc', enemy.warden.impactX, enemy.warden.impactY, x, y, 0,
-          maceRadius, 1 - enemy.telegraph / plan.windup, STORM, 1, true)
+          maceRadius, 1 - enemy.telegraph / plan.windup, STORM, 1, true, plan.macePeak ? maceCore : 0)
         return
       }
       const flank = plan.flank ?? 0
       const source = enemy.warden?.channel ?? enemy
       const originX = source.x - (enemy.chargeY ?? 0) * flank
       const originY = source.y + (enemy.chargeX ?? 0) * flank
-      const extent = plan.inward ? convergenceRadius : 14
+      const extent = plan.inward ? convergenceRadius : wardenReach
       const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
       const tint = plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER
       for (const offset of plan.offsets)

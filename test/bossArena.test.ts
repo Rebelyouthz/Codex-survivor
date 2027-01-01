@@ -85,6 +85,7 @@ function press(sim: CombatSim, ticks: number) {
     sim.step(still)
     signature ||= !!boss.volley || sim.host.hazards.some(h => h.active) || !!sim.guardian?.fallen.length
     assert.ok(sim['activeEnemies'].length === 1 && sim['activeEnemies'][0] === boss)
+    assert.equal(sim.duelOpponent, boss)
     assert.equal(sim.flies.lanes.length, 0)
   }
   assert.ok(signature)

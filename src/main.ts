@@ -839,7 +839,6 @@ const viewed = new THREE.Vector3()
 let shake = 0
 /** How far the picture has stepped back for the host of the fourth map. */
 let hallView = 0
-const isHost = (e: CombatSim['enemies'][number]) => e.active && e.kind === 'boss'
 let noticeTime = 0
 let inputTime = 0
 let trayTime = 0
@@ -2924,7 +2923,7 @@ function updateHud(): void {
       : objective?.kind === 'passage'
         ? 'PASSAGE · NEXT SECTOR'
         : 'MAIN QUEST'
-  const boss = sim.guardian?.foe ?? sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
+  const boss = sim.duelOpponent ?? sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
   // The bar belongs to the Warden. Until he stands there, the champion closest to Liv may use it.
   let champion: import('./combat.ts').Enemy | undefined
   if (!boss)
@@ -6598,6 +6597,8 @@ function frame(now: number): void {
   if (completedSite && !world.building) completedSite()
   // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.
   const hosted = screen === 'run' && !!sim?.host.here
+  const opponent = screen === 'run' && !way.left && sim && !sim.finale && !sim.onBoard && !sim.guardian?.cinematic
+    ? sim.duelOpponent : undefined
   hallView = THREE.MathUtils.damp(hallView, hosted ? 1 : 0, 1.8, delta)
   if (sim?.guardian?.foe && !sim.guardian.cinematic) {
     // Let the giant occupy the upper third, clear of the tray, with Liv at the centre of play.
@@ -6606,7 +6607,7 @@ function frame(now: number): void {
     view.z += THREE.MathUtils.clamp((foe.y - hero.y) * .32, -2.75, 1.1)
   }
   if (hosted) {
-    const goat = sim!.enemies.find(isHost)
+    const goat = opponent
     if (goat) {
       view.x += THREE.MathUtils.clamp((goat.x - hero.x) * 0.24, -2.4, 2.4) * hallView
       view.z += THREE.MathUtils.clamp((goat.y - hero.y) * 0.24, -2.2, 1.6) * hallView
@@ -6614,7 +6615,7 @@ function frame(now: number): void {
   }
   const short = camera.aspect > 1 && canvasHeight <= 610
   const crossing = screen === 'run' && !calmMotion.matches && (short || camera.aspect < .85) && sim?.sounding &&
-    sim.bossSpawned && !sim.finale && !sim.onBoard ? sim.enemies.find(isHost) : undefined
+    sim.bossSpawned ? opponent : undefined
   if (crossing && short) view.z = hero.y + watchLead(view.z - hero.y, crossing.y - hero.y)
   else if (crossing) view.x = hero.x + keeperLead(view.x - hero.x, crossing.x - hero.x, camera.aspect)
   if (screen === 'camp' && overview > 0) {
@@ -6675,6 +6676,7 @@ function frame(now: number): void {
   )
   wardenView.sync(screen === 'run' && !way.left ? sim : undefined, camera, calmMotion.matches, settings.shake, actors.shotOrigin)
   frameMaw(camera, screen === 'run' && !way.left ? sim : undefined, calmMotion.matches)
+  sight.opponent(opponent)
   camera.updateMatrixWorld()
   if (awards.queue.busy) {
     if (sim && fighting && !modalKind) awards.tick(sim, camera, delta)

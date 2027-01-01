@@ -4,7 +4,7 @@ import { Scene } from 'three'
 import { CombatSim } from '../src/combat.ts'
 import { Actors } from '../src/actors.ts'
 import { OMEN } from '../src/omens.ts'
-import { maceRadius, lastStandHint } from '../src/wardens.ts'
+import { maceCore, maceRadius, lastStandHint } from '../src/wardens.ts'
 
 const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
 function fight(stage: number, ratio = 0.25) {
@@ -57,6 +57,7 @@ test('the mace lands once at its announced position, does not track a sidestep o
     assert.equal(g.instanceCount, 1)
     const shape = g.getAttribute('aShape'), place = g.getAttribute('aPlace')
     assert.equal(shape.getX(0), OMEN.disc)
+    assert.ok(Math.abs(shape.getY(0) + maceCore) < 1e-5)
     assert.ok(Math.abs(shape.getZ(0) - maceRadius) < 1e-5)
     assert.ok(Math.hypot(place.getX(0) - x, place.getY(0) - y) < 1e-5)
     assert.equal(release().length, 0)
@@ -66,6 +67,22 @@ test('the mace lands once at its announced position, does not track a sidestep o
     s.step(idle)
     assert.ok(!s.events.some(ev => ev.message === 'Mace'))
   }
+})
+
+test('the last stand hammer has a solid face, a tapering shock and no invisible outer hit', () => {
+  function damage(offset: number) {
+    const { s, e, release } = fight(1)
+    s.player.y = e.warden!.impactY + offset
+    const start = s.player.health
+    release()
+    return start - s.player.health
+  }
+  const centre = damage(0), rim = damage(maceRadius)
+  assert.ok(rim > 0)
+  assert.equal(centre, damage(maceCore))
+  assert.ok(Math.abs(centre - 2 * rim) < 1e-5)
+  assert.ok(Math.abs(damage((maceCore + maceRadius) / 2) - 1.5 * rim) < 1e-5)
+  assert.equal(damage(maceRadius + .001), 0)
 })
 
 test('Prism crossfire enters from opposite flanks on the exact drawn lines', t => {

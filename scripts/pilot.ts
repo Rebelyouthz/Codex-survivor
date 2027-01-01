@@ -5,12 +5,14 @@ import { tepeApproach } from '../src/tepePlan.ts'
 // expert: perfect aim, straight lines, dashes through every rift, picks powers.
 // casual: late and noisy aim, weaves while travelling, misses half the dashes,
 //         rarely spends specials and picks cards at random.
-// duelist: opt-in expert who also reacts to Ringbreaker's visible attack marks.
+// sidestep: expert who reads only the visible mace mark at the end of Stonehenge.
+// duelist: sidestep plus a response to Ringbreaker's visible attack marks.
 // All go to the active objective and hunt the nearest foe while a seal holds.
 
 import type { CombatSim } from '../src/combat.ts'
 import { STRENGTH } from '../src/deal.ts'
 import { waveHalfWidth } from '../src/ringbreaker.ts'
+import { maceRadius } from '../src/wardens.ts'
 
 export function rng(seed: number) {
   let s = seed >>> 0
@@ -22,7 +24,21 @@ export function rng(seed: number) {
   }
 }
 
-export type Pilot = 'expert' | 'casual' | 'duelist'
+export type Pilot = 'expert' | 'casual' | 'duelist' | 'sidestep'
+
+/** Give Liv 220 ms to see the landing mark. Strafe along the locked
+ * shoulder furthest from the arena wall, then keep out until the hit.
+ * No aim changes, free dash, access to the next attack or immunity. */
+function readMace(s: CombatSim) {
+  const e = s.enemies.find(enemy => enemy.active && enemy.warden)
+  if (!e?.volley?.slam || !e.warden || e.volley.windup - e.telegraph < .22) return
+  const { impactX, impactY } = e.warden
+  const x = s.player.x - impactX, y = s.player.y - impactY
+  if (Math.hypot(x, y) >= maceRadius + .32) return { x: 0, y: 0 }
+  const sx = -e.chargeY!, sy = e.chargeX!
+  const side = impactX * sx + impactY * sy > 0 ? -1 : 1
+  return { x: sx * side, y: sy * side }
+}
 
 /** Leave the copper disc on foot. Keep Dash for the returning wave whenever
  * possible. Read the visible shrinking line, never the boss's next move. */
@@ -224,6 +240,13 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
         mx = dx = way.x
         my = dy = way.y
         leap = way.dash
+      }
+    }
+    if ((pilot === 'sidestep' || pilot === 'duelist') && s.bossSpawned && s.stage === 1) {
+      const way = readMace(s)
+      if (way) {
+        mx = dx = way.x
+        my = dy = way.y
       }
     }
     if (s.host.here && (!casual || Math.sin(i / 47) > -0.35)) {

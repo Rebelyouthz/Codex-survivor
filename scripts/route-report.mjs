@@ -138,7 +138,7 @@ export function play(seed, stage, name, pilot) {
   })
   const step = pilotStep(s, seed, pilot, profile)
   const levels = [], sectors = []
-  let ring = null, ringDown = null, boss = null, at90 = null
+  let ring = null, ringDown = null, boss = null, at90 = null, duel = null
   let lastLevel = s.level, lastPhase = s.phase
   // Combat time stops during finishers and Ringbreaker's entrance.
   // Leave headroom for pauses. A stuck pilot fails the report, never a free victory.
@@ -155,7 +155,18 @@ export function play(seed, stage, name, pilot) {
     if (!at90 && s.elapsed >= 90) at90 = { level: s.level, kills: s.kills, hp: s.player.health }
     if (ring === null && s.guardian?.foe) ring = s.elapsed
     if (ringDown === null && s.guardian?.mode === 'dead') ringDown = s.elapsed
-    if (boss === null && s.bossSpawned) boss = s.elapsed
+    if (boss === null && s.bossSpawned) {
+      boss = s.elapsed
+      duel = { entered: s.player.health, slams: 0, hits: 0, counters: 0, rescues: 0 }
+    }
+    // Observe the actual impact and rescue events. Finishing with HP to
+    // spare can mean Last Breath saved the run, not that every swing missed.
+    if (duel) for (const event of s.events) {
+      if (event.type === 'attack' && event.message === 'Mace') duel.slams++
+      if (event.type === 'hurt' && event.message === s.wardenName) duel.hits++
+      if (event.opening) duel.counters++
+      if (event.type === 'surge' && (event.message === 'Last Breath' || event.message === 'Second Wind')) duel.rescues++
+    }
   }
   if (!s.atReturnRelay && s.status !== 'dead' && s.status !== 'victory')
     throw Error('Stalled ' + [name, pilot, seed, stage, s.status, s.elapsed, s.activeObjective?.id].join('/'))
@@ -165,7 +176,7 @@ export function play(seed, stage, name, pilot) {
   return {
     profile: name, pilot, stage, seed, outcome, cause, move: s.defeatMove, blocked: s.preparationBlocked,
     time: s.elapsed, level: s.level, kills: s.kills, hp: s.player.health, levels, sectors, at90, ring, ringDown, boss,
-    bossDown: outcome === 'victory' && boss !== null ? s.elapsed - boss : null,
+    bossDown: outcome === 'victory' && boss !== null ? s.elapsed - boss : null, duel,
     ...payout(s, name, seed),
   }
 }

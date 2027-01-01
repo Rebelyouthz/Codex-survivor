@@ -7,7 +7,7 @@
 import { count, play, profiles, select } from './route-report.mjs'
 
 const runs = count(10)
-const pilots = select('PILOTS', ['expert', 'casual', 'duelist'], ['expert', 'casual'])
+const pilots = select('PILOTS', ['expert', 'casual', 'duelist', 'sidestep'], ['expert', 'casual'])
 const names = select('PROFILES', Object.keys(profiles))
 const stages = select('MAP', ['1', '2', '3', '4'], ['1', '2', '3']).map(Number)
 const report = process.env.REPORT === '1'

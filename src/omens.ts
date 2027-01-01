@@ -67,6 +67,7 @@ export class Omens {
   /**
    * @param width half angle of an arc or a volley lane, radius of a disc, half width of a line or a leap
    * @param progress 0 when the warning appears, 1 when the blow lands
+   * @param core Full-force radius on a centred disc, in metres.
    */
   add(
     shape: OmenShape,
@@ -80,6 +81,7 @@ export class Omens {
     color: THREE.Color,
     strength = 1,
     hostile = false,
+    core = 0,
   ) {
     if (this.count === CAPACITY) return
     const i = this.count++
@@ -87,7 +89,10 @@ export class Omens {
     // attribute footprint and avoid allocating three arrays per warning.
     if (hostile) this.threats++
     this.place.setXYZW(i, x, z, dx, dz)
-    this.shape.setXYZW(i, OMEN[shape], reach, width, THREE.MathUtils.clamp(progress, 0, 1))
+    // A centred disc has zero reach. Its negative half encodes a hot centre
+    // without an extra instance, texture or vertex attribute.
+    const span = core > 0 && !reach && shape === 'disc' ? -core : reach
+    this.shape.setXYZW(i, OMEN[shape], span, width, THREE.MathUtils.clamp(progress, 0, 1))
     this.tint.setXYZW(i, color.r, color.g, color.b, hostile ? -strength : strength)
   }
 
@@ -131,7 +136,7 @@ flat varying vec4 vShape;
 flat varying vec4 vTint;
 flat varying float vPriority;
 void main() {
-  float kind = aShape.x, reach = aShape.y, width = aShape.z;
+  float kind = aShape.x, reach = max(0., aShape.y), width = aShape.z;
   // The quad hugs the shape: x runs across the aim, y along it.
   float landing = width * ${LANDING_RING.toFixed(2)};
   float across = kind < .5 ? reach * sin(min(width, 1.5708)) : kind < 2.5 ? width : kind < 3.5 ? landing : kind < 4.5 ? reach * sin(min(width * 2.5, 1.5708)) + .16 : width;
@@ -174,7 +179,7 @@ void main() {
     d = max(l, m * sign(c.y * p.x - c.x * p.y));
     run = length(p) / reach;
   } else if (kind < 1.5) {
-    float l = length(vSpot - vec2(0., reach));
+    float l = length(vSpot - vec2(0., max(0., reach)));
     d = l - width;
     run = l / width;
   } else if (kind < 2.5) {
@@ -222,9 +227,19 @@ void main() {
     float contrast = (1. - smoothstep(frontWidth*.8, frontWidth*2.35, abs(run-progress))) * inside;
     float alpha = max(max(ink, edge*.54), contrast*.38);
     float weight = -vTint.a * (.56 + .44*vPriority) * (.48 + .52*smoothstep(0., .1, progress));
-    if (alpha*weight < .008) discard;
     vec3 ivory = vec3(1., .91, .71);
     vec3 paint = mix(vTint.rgb, ivory, max(crest * .76, .38 * urgency * rim));
+    if (reach < 0.) {
+      // Same smooth falloff as the hammer. Two etched chevrons point
+      // across the swing even when the colour difference is lost.
+      float hot = 1. - smoothstep(-reach, width, d + width);
+      float notch = abs(p.x + abs(p.y)*.65 + reach - .12);
+      float cut = 1. - smoothstep(.024, .024 + px, max(notch, abs(p.y) - .36));
+      ink = max(ink, max(cut*.94, hot*(.16 + urgency*.09)));
+      alpha = max(alpha, max(ink, hot*.39));
+      paint = mix(paint, mix(vec3(1.,.51,.13), ivory, cut), hot);
+    }
+    if (alpha*weight < .008) discard;
     gl_FragColor = vec4(paint, 1.);
     #include <colorspace_fragment>
     gl_FragColor = vec4(gl_FragColor.rgb * (ink * weight), alpha * weight);
