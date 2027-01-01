@@ -40,7 +40,7 @@ test('each reward arrives, flies and lands in the bag in order, even for long ha
   for (const count of [1, 3, 10, 21]) {
     const cues: string[] = []
     const skip = playReveals(count, (phase, i) => cues.push(phase + i))
-    t.mock.timers.runAll()
+    for(let i=0;i<count*4;i++)t.mock.timers.runAll()
     skip()
     const expected = Array.from({ length: count }, (_, i) => ['drop', 'slam', 'fly', 'store'].map((step) => step + i))
     assert.deepEqual(cues, [...expected.flat(), 'finish' + count])
@@ -51,7 +51,8 @@ test('skipping mid-flight goes directly to the summary and cancels all remaining
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const cues: string[] = []
   const skip = playReveals(3, (phase) => cues.push(phase))
-  t.mock.timers.tick(500)
+  t.mock.timers.tick(176)
+  t.mock.timers.tick(324)
   assert.deepEqual(cues, ['drop', 'slam', 'fly'])
   skip()
   skip()

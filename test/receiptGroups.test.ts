@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Progression } from '../src/progression.ts'
-import { playReceipt, receiptSections, rewardCount, rewardFace } from '../src/rewards.ts'
+import { playReceipt, receiptBeat, receiptSections, rewardCount, rewardFace } from '../src/rewards.ts'
 import { rewardsSince } from '../src/story.ts'
 
 test('large returns keep every physical item, but show one quantity per exact find in order', () => {
@@ -67,19 +67,25 @@ test('a sole mastery gain says +3 once, splits retain their individual points', 
   assert.match(row.detail!, /Warden Pistol 72\/152$/)
 })
 
-test('receipt waves retain small sequences and cover 200 distinct rows exactly once in under five seconds', t => {
+test('each distinct award has its own impact with a bounded speed and no timer backlog', t => {
   t.mock.timers.enable({ apis:['setTimeout'] })
   for (const n of [1,2,3,6,9,10,21,34,200]) {
     const seen: number[] = []
     const effects: string[] = []
     const skip = playReceipt(n, (step, start, end) => {
       effects.push(step)
+      if (step !== 'finish') assert.equal(end, start + 1)
       if (step === 'store') for (let i = start; i < end; i++) seen.push(i)
     })
+    assert.equal(receiptBeat(1),880)
+    assert.ok(receiptBeat(n) <= 880 && receiptBeat(n) >= 293)
     t.mock.timers.tick(5000)
+    // An unusually slow frame may only advance one phase.
+    assert.deepEqual(effects,['drop','slam'])
+    for (let i=0;i<4*n;i++) t.mock.timers.tick(880)
     assert.equal(effects.at(-1), 'finish')
     assert.deepEqual(seen, Array.from({ length:n }, (_, i) => i))
-    assert.equal(effects.length, Math.min(9, n) * 4 + 1)
+    assert.equal(effects.length, n * 4 + 1)
     skip()
   }
   let calls = 0, finished = 0

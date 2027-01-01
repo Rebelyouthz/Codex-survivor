@@ -90,36 +90,42 @@ function arrange(grid: HTMLUListElement, tiles: HTMLLIElement[], items: readonly
   })
 }
 
-// Keep the first three discoveries in the spotlight. A full pack then arrives
-// in up to six waves. Each wave shares a single sound, flight and layout read.
-export function playReceipt(count: number, cue: (step: Cue, start: number, end: number, beat: number) => void) {
-  const waves = Math.min(9, count)
-  const boundary = (n: number) => n <= 3 ? n : 3 + Math.floor((n - 3) * (count - 3) / (waves - 3))
-  return playReveals(waves, (step, i, beat) => cue(step, boundary(i), boundary(Math.min(i + 1, waves)), beat))
+// A stack of identical goods has one face. Every distinct face gets its own
+// impact and flight, even if a long frame or a rotated phone stalls the clock.
+export function receiptBeat(count: number) {
+  return Math.round(Math.max(880 / 3, Math.min(880, 4800 / Math.max(1,count))))
 }
 
-// All sound and movement share the same beat. A larger collection gets a faster cadence.
+export function playReceipt(count: number, cue: (step: Cue, start: number, end: number, beat: number) => void) {
+  return playReveals(count, (step, i, beat) => cue(step, i, Math.min(i + 1, count), beat))
+}
+
 export function playReveals(count: number, cue: (step: Cue, index: number, beat: number) => void) {
-  const beat = Math.round(Math.max(310, Math.min(880, 4800 / count)))
-  const timers: ReturnType<typeof setTimeout>[] = []
+  const beat = receiptBeat(count)
+  const steps = ['drop', 'slam', 'fly', 'store'] as const
+  const ends = [0, .2, .49, .92, 1].map(f => Math.round(f * beat))
+  let timer: ReturnType<typeof setTimeout> | undefined
   let finished = false
+  let index = 0, phase = 0
   function finish() {
     if (finished) return
     finished = true
-    timers.forEach(clearTimeout)
+    clearTimeout(timer)
     cue('finish', count, beat)
   }
-  for (let i = 0; i < count; i++) {
-    const at = i * beat
-    if (i === 0) cue('drop', i, beat)
-    else timers.push(setTimeout(() => cue('drop', i, beat), at))
-    timers.push(
-      setTimeout(() => cue('slam', i, beat), at + beat * 0.2),
-      setTimeout(() => cue('fly', i, beat), at + beat * 0.49),
-      setTimeout(() => cue('store', i, beat), at + beat * 0.92),
-    )
+  function next() {
+    if (finished) return
+    cue(steps[phase], index, beat)
+    if (finished) return
+    const delay = ends[phase + 1] - ends[phase]
+    if (++phase === steps.length) {
+      phase = 0
+      index++
+    }
+    timer = index < count ? setTimeout(next, delay) : setTimeout(finish, delay + 180)
   }
-  timers.push(setTimeout(finish, beat * count + 180))
+  if (count > 0) next()
+  else finish()
   return finish
 }
 
@@ -3033,6 +3039,13 @@ export function revealRewards(
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let complete = false
   let observer: ResizeObserver | undefined
+  // Once a reader starts reviewing earlier drops, leave their position alone.
+  let following = true
+  const review = () => { if (!complete) following = false }
+  grid.addEventListener('wheel', review, { passive:true })
+  grid.addEventListener('touchmove', review, { passive:true })
+  grid.addEventListener('keydown', review)
+  if (grid.scrollHeight > grid.clientHeight + 1) grid.tabIndex = 0
   // The trace under the title remains accurate on rotation and after fonts
   // finish loading. Only a genuinely scrollable collection takes a tab stop.
   const refreshCount = () => {
@@ -3083,10 +3096,11 @@ export function revealRewards(
       dialog.classList.add('is-complete')
       for (const tile of tiles) tile.removeAttribute('aria-hidden')
       grid.setAttribute('aria-busy', 'false')
-      grid.scrollTop = 0
+      const scroll = following ? 0 : grid.scrollTop
       layer.replaceChildren()
       button.innerHTML = 'Continue ' + arrow
       if (scene.kind === 'pack') arrange(grid, tiles, items, refreshCount)
+      grid.scrollTop = scroll
       refreshCount()
       if (typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(refreshCount)
@@ -3100,26 +3114,24 @@ export function revealRewards(
     const icon = tile.querySelector<HTMLElement>('.loot-art')!
     const tint = tile.style.getPropertyValue('--tint')
     const land = () => {
+      tile.style.setProperty('--fall', beat * 0.2 + 'ms')
+      if (!following) return
       const row = tile.getBoundingClientRect()
       const box = grid.getBoundingClientRect()
       if (row.bottom > box.bottom) grid.scrollTop += row.bottom - box.bottom + 5
       else if (row.top < box.top) grid.scrollTop -= box.top - row.top + 5
-      tile.style.setProperty('--fall', beat * 0.2 + 'ms')
-    }
-    if (step === (outward ? 'fly' : 'drop')) {
-      for (let i = index + 1; i < end; i++) tiles[i].classList.add('is-complete')
     }
     if (step === 'drop') {
       land()
-      if (outward) fly(layer, icon, bag, tint, beat * 0.47, true)
+      if (outward) { if (following) fly(layer, icon, bag, tint, beat * 0.47, true) }
       else tile.classList.add('arrived')
     } else if (step === 'slam') {
-      if (!outward) burst(layer, icon, tint, 11)
+      if (following && !outward) burst(layer, icon, tint, 11)
     } else if (step === 'fly') {
       if (single) return
-      if (!outward) return fly(layer, icon, bag, tint, beat * 0.43)
+      if (!outward) return following ? fly(layer, icon, bag, tint, beat * 0.43) : undefined
       tile.classList.add('arrived')
-      burst(layer, icon, tint, 13)
+      if (following) burst(layer, icon, tint, 13)
     } else if (step === 'store') {
       tile.classList.add('stored')
       for (let i = index; i < end; i++) collected += weight(items[i])
