@@ -1,4 +1,5 @@
 import { approach } from './logStamps.ts'
+import { campEmblems } from './campEmblems.ts'
 import { studyMedal } from './weaveStones.ts'
 import { SKILLS, type Skill } from './talents.ts'
 import { housePlate, ingredient } from './housePlate.ts'
@@ -135,15 +136,6 @@ const shine = paint(
   'M49 3l2 7 6 2-6 2-2 7-2-7-7-2 7-2zM11 40l1.5 4.5L17 46l-4.5 1.5L11 52l-1.5-4.5L5 46l4.5-1.5Z',
 )
 const mirroredShine = group('translate(64 0) scale(-1 1)', shine)
-function log(x: number, y: number) {
-  return `<g transform="translate(${x} ${y}) rotate(-28)">
-    <path d="M0-10H29Q40 0 29 10H0Z" fill="#723723" stroke="#43251d" stroke-width="2"/>
-    ${paint('c27035', 'M0-10H29Q34-8 34 0L17 2 21-1 10 3 0 1Z')}
-    ${paint('f6ae57', 'M0-10H29L13-6H0ZM14 5L32 2 23 5Z')}
-    <ellipse rx="9" ry="10" fill="#ffda88" stroke="#673a20" stroke-width="2"/>
-    <path d="M1 3Q-2 3-2 0T1-3Q5-3 5 2T0 7Q-6 7-6 0T0-7M3-6L1-2" fill="none" stroke="#bb6d37" stroke-width="1.8"/>
-    </g>`
-}
 
 // Artwork stays in the same 64-unit coordinate system at HUD and card size.
 // Bake repeated details into the markup once, never during a frame.
@@ -1516,56 +1508,7 @@ const campArt = {
         'M10 34Q20 26 32 34T54 34L53 41Q42 33 32 41T11 41ZM16 20Q24 14 32 20T48 20L50 26Q41 20 32 27T14 26Z',
       ) + paint('7ff0dc', 'M12 35Q21 28 32 36T53 35Q42 31 32 39T12 35Z'),
     ) + shine,
-  hearth:
-    group('translate(2 9) scale(.9)', pair(log(15, 47))) +
-    paint('dd3f28', 'M32 1Q53 16 45 26L56 16Q62 49 32 50 4 48 8 19L18 28Q18 7 32 1Z') +
-    paint('ff9818', 'M32 1Q32 17 42 25L50 31Q52 47 32 50 15 46 12 29L23 34Q22 13 32 1Z') +
-    paint('fff693', 'M32 16Q44 32 40 41L45 37Q37 58 22 38L29 41Q25 32 32 16Z'),
-  home:
-    paint('814335', 'M9 29 32 9 56 24V56H9Z') +
-    paint('da8441', 'M9 33 32 14 52 33V52H9ZM42 7H51V24H42Z') +
-    paint('376c64', 'M1 34 32 2 63 34 55 38 32 17 8 38Z') +
-    paint('a3e298', 'M1 34 32 2 63 34 32 9 6 36Z') +
-    paint('603728', 'M15 54V35H28V54ZM32 45V31H48V45Z') +
-    paint('ffec95', 'M34 34H39V43H34ZM41 34H46V43H41ZM24 42H26V45H24Z'),
-  forge:
-    paint('40507a', 'M2 23H61Q60 36 42 39L46 50 54 54V59H13V54L22 49 25 40Q7 39 2 23Z') +
-    paint('8daabc', 'M2 23H61L56 31H18L27 38H19ZM25 40H36L28 50 46 50 52 54H13L22 49Z') +
-    paint('f1f8ee', 'M2 23H61L59 26H5ZM25 40 31 40 23 50Z') +
-    paint('ff8130', 'M15 23 8 9 25 19 21 3 35 15 42 1 43 19 57 11 51 23Z') +
-    paint('ffeb73', 'M20 24 14 15 30 21 26 8 36 20 41 6 40 21 50 17 47 24Z'),
-  shop:
-    paint('764331', 'M8 16H56V57H8Z') +
-    paint('efae54', 'M5 38H59V57H5ZM8 27H13V38H8ZM51 27H56V38H51Z') +
-    paint('f45439', 'M11 6H53L62 23V29H2V23Z') +
-    paint('fff2aa', 'M16 6H24L19 29H9ZM29 6H35L37 29H27ZM40 6H48L55 29H45ZM5 38H59V42H5Z') +
-    gem(32, 46, 11, '9f542a', 'ff9f22', 'ffed7c'),
-  questboard:
-    paint('784023', 'M4 10H60V48H53V59H44V48H20V59H11V48H4Z') +
-    paint('c47838', 'M4 10H60V43H4ZM9 6H19V12H9ZM45 6H55V12H45Z') +
-    paint('ffe7a7', 'M9 19 27 14 31 35 13 40ZM35 14 54 16 51 40 33 37Z') +
-    paint('9d6336', 'M37 24H50V27H37ZM36 29H45V32H36Z') +
-    paint('c43534', 'M14 22 20 20 21 30 18 31ZM18 33H22V37H18Z') +
-    disc('eeeecc', 3, 43, 16),
-  stash:
-    paint('6e3924', 'M4 20 11 9H53L60 20V56H4Z') +
-    paint('bf6a32', 'M5 20H59V28H5ZM5 33H59V51H5Z') +
-    paint('f7b76b', 'M11 9H53L60 20H4ZM5 33H59V36H5Z') +
-    paint('456578', 'M9 10H18V56H9ZM46 10H55V56H46ZM4 26H60V33H4Z') +
-    paint('a4d8dd', 'M9 10H18V20H9ZM46 10H55V20H46ZM4 26H60V29H4Z') +
-    paint('ffda6f', 'M24 24H40V39H24Z') +
-    disc('683823', 4, 32, 31),
-  hatchery:
-    group('translate(-4 7) scale(.72)', mossEgg) +
-    group('translate(19 2) scale(.72)', sparkEgg) +
-    paint('b4692f', 'M1 33 32 43 63 33 53 52 32 60 11 52Z') +
-    paint('ffcc7b', 'M1 33 53 52 7 43ZM63 33 11 52 57 42ZM11 52 32 56 53 52 32 60Z'),
-  ripperdoc:
-    paint('31587b', 'M21 2H43V20H61V44H43V62H21V44H3V20H21Z') +
-    paint('27dab4', 'M21 2H43V20H61V40H39V57H21V40H3V20H21Z') +
-    paint('d9ffce', 'M21 2H43L29 9V27H3V20H21Z') +
-    gem(32, 32, 14, '156283', '1d9cb4', '4efbad') +
-    paint('ffffff', 'M3 32 19 29 27 23 33 36 39 25 45 30 61 32 42 34 39 32 32 44 26 30 21 34Z'),
+  ...campEmblems,
 }
 
 // Element crests mark ammunition choices without resembling the armor slot.
@@ -2368,12 +2311,18 @@ const art: Record<string, string> = {
     paint('f5ead0', 'M20 38 44 38 44 50 20 50Z') +
     paint('3a2a1a', 'M27 40 34 40 34 45 41 46 41 49 27 49Z'),
   parts:
-    '<g transform="translate(24 38)"><circle r="17" fill="none" stroke="#6b4a1c" stroke-width="11"/><circle r="17.5" fill="none" stroke="#f2c25e" stroke-width="10" stroke-dasharray="7.6 6.1"/><circle r="14" fill="#c98f33" stroke="#ffe6a2" stroke-width="3"/><circle r="6" fill="#142227" stroke="#8a5d1f" stroke-width="3"/></g>' +
-    paint('18323a', 'M36 5 44 2 60 8 63 24 58 40 53 29 55 21 50 15 43 17 38 27 33 34 31 22Z') +
-    paint('9fd8dc', 'M38 7 44 5 57 10 60 23 57 33 55 28 57 20 51 12 42 14 36 25 34 28 34 21Z') +
-    paint('eafcff', 'M38 7 44 5 57 10 51 11 42 13 36 23 35 20Z') +
-    paint('142227', 'M45 38 61 38 61 42 45 42ZM45 46 61 46 61 50 45 50ZM45 54 61 54 61 58 45 58Z') +
-    paint('d9e6ea', 'M46 36 60 41 60 44 46 39ZM46 44 60 49 60 52 46 47ZM46 52 60 57 60 60 46 55Z'),
+    paint('253543', 'M4 50 31 22Q29 3 48 3L39 15 46 23 60 14Q60 34 41 34L14 61 5 59Z') +
+    paint('86a5b4', 'M5 51 34 23Q30 11 44 5L36 16 46 26 58 18Q55 34 40 31L13 59 7 57Z') +
+    paint('e1fffd', 'M7 51 35 23Q33 11 42 8L36 17 38 24ZM47 27 57 19 53 27Z') +
+    paint('4e677a', 'M13 52 33 31 36 33 15 55Z') +
+    disc('182835', 2.5, 11, 54) +
+    paint('784626', 'M36 21H46V26L51 28 56 24 61 31 58 35 59 39 63 40V48L58 49 56 53 59 56 53 61 49 58 45 59 44 63H36L35 59 31 57 27 60 21 54 24 50 22 46 17 45V37L22 36 24 31 21 27 28 22 32 25 36 24Z') +
+    paint('dfa140', 'M36 18H45V23L50 25 54 21 61 28 57 32 58 36 63 37V45L58 46 56 50 59 53 53 59 49 55 44 57V61H36V56L31 54 27 57 21 51 24 47 22 43 17 42V34L22 33 24 29 21 25 28 19 32 23 36 22Z') +
+    paint('ffdf80', 'M36 18H45L37 27ZM21 25 28 19 32 23 24 29ZM17 34 27 31 23 39 17 41ZM49 26 54 21 61 28Z') +
+    disc('81481e', 14, 40, 40) +
+    disc('ffc555', 11.5, 40, 40) +
+    paint('fff5be', 'M29 40Q32 23 49 33L40 31 34 35ZM45 49 51 40 51 45Z') +
+    paint('282837', 'M36 33H44L48 40 44 47H36L32 40Z'),
   fragments:
     paint('5356c9', 'M27 1 43 11 23 56 10 22ZM48 24 60 29 55 46 27 61ZM4 42 10 35 18 57Z') +
     paint('559aff', 'M27 1 34 16 23 56 10 22ZM48 24 60 29 51 39 27 61ZM4 42 10 35 12 47Z') +
@@ -2381,17 +2330,22 @@ const art: Record<string, string> = {
     paint('e2ffff', 'M27 1 34 16 16 21ZM48 24 60 29 45 32Z') +
     shine,
   heart:
-    paint('8c1943', 'M32 15 42 6 55 10 62 22 59 34 32 60 4 33 2 21 10 9 23 7Z') +
-    paint('f34660', 'M32 15 42 6 55 10 46 38 32 56 15 36 2 21 10 9 23 7Z') +
-    paint('ff8d8a', 'M10 9 23 7 32 15 19 22 4 24ZM42 6 55 10 32 24 32 15Z') +
-    paint('fff5c8', 'M28 20H36V28H44V36H36V44H28V36H20V28H28Z'),
+    paint('791336', 'M32 13 42 5 55 8 63 21 59 35 32 61 4 34 1 21 9 8 23 6Z') +
+    paint('c92147', 'M32 15 42 6 55 10 61 21 52 36 32 56 15 36 3 21 10 9 23 7Z') +
+    paint('f34660', 'M32 15 42 6 55 10 46 38 32 56 14 31 3 21 10 9 23 7Z') +
+    paint('ff8d8a', 'M10 9 23 7 32 15 19 22 4 24ZM42 6 55 10 32 24 32 15ZM46 38 55 10 58 21ZM15 36 32 51 32 56Z') +
+    paint('fff0be', 'M11 9 20 9 13 13 6 21ZM41 7 51 10 44 11 33 17Z') +
+    paint('b31737', 'M26 19H38V27H46V38H38V46H26V38H18V27H26Z') +
+    paint('ffda8d', 'M28 20H36V28H44V36H36V44H28V36H20V28H28Z') +
+    paint('fffde4', 'M28 20H36V28H44L42 34H33V42L28 44V34H20V28H28Z'),
   egg:
-    '<path fill="#f3d683" stroke="#996346" stroke-width="2" d="M32 3C10 3-7 61 32 61S54 3 32 3Z"/>' +
+    paint('72412b', 'M32 2C10 2-7 62 32 62S54 2 32 2Z') +
+    paint('e39b47', 'M32 3C11 3-5 60 32 60S53 3 32 3Z') +
+    paint('ffd984', 'M32 3C19 3 9 23 12 41L20 52 32 57 45 50 49 35C51 19 40 3 32 3Z') +
     paint('fbffcd', 'M32 3C19 3 9 23 14 43L25 48 32 39 44 43C57 32 40 3 32 3Z') +
-    paint(
-      '40927a',
-      'M13 31 21 38 32 27 44 38 51 31V39L44 46 32 35 21 46 13 39ZM28 16 32 11 36 16 32 22ZM28 49 32 44 36 49 32 54Z',
-    ),
+    paint('297063', 'M13 30 21 37 32 26 44 37 51 30V39L44 46 32 35 21 46 13 39ZM25 16 32 8 39 16 32 24ZM27 49 32 43 37 49 32 55Z') +
+    paint('55c795', 'M13 30 21 37 32 26 44 37 51 30 44 41 32 32 21 42ZM25 16 32 8 34 13 30 20ZM27 49 32 43V51Z') +
+    paint('ffffff', 'M13 30Q17 7 31 4L22 11 19 22ZM28 16 32 10V14ZM23 38 32 26 36 30 32 29Z'),
   mossling:
     paint('387260', 'M3 4Q20 9 24 18H40Q44 9 61 4L54 35 61 43 32 60 3 43 10 35Z') +
     paint('fee2a4', 'M8 11 23 24 13 31ZM56 11 41 24 51 31ZM4 41 23 36H41L60 41 32 58Z') +
@@ -2563,7 +2517,6 @@ function canonical(key: string) {
 
 // The socket colour identifies the branch. Diamonds show the technique's order.
 const insignia: Record<string, [string, string, number]> = {
-  observatory: ['nova', '#a1fff8', 4],
   'still-hand': ['optic', '#8ae8ff', 1],
   'two-breaths': ['guard', '#ffd697', 2],
   'last-rivet': ['armor', '#ffb96a', 3],
@@ -2667,14 +2620,48 @@ Object.entries(chests).forEach(([id, [wood, shade, metal, light, jewel]], rank) 
     (rank === 5 ? pair(paint(jewel, 'M4 19 10 26 4 25ZM20 41 27 48 23 48 22 52Z')) : '')
 })
 art.cards =
-  '<g transform="rotate(-16 32 60)"><path d="M17 12H43V50H17Z" fill="#25506b"/><path d="M19 14H41V48H19Z" fill="#3f83a6"/></g><g transform="rotate(15 32 60)"><path d="M21 10H47V48H21Z" fill="#4a2d6e"/><path d="M23 12H45V46H23Z" fill="#8a56c4"/></g><path d="M18 9H46V53H18Z" fill="#6d3f1b"/><path d="M20 11H44V51H20Z" fill="#ffd27a"/><path d="M23 14H41V48H23Z" fill="#1b2430"/><path d="M32 18 35 28 41 31 35 34 32 44 29 34 23 31 29 28Z" fill="#ffe9b0"/><path d="M32 18 35 28 41 31 32 31Z" fill="#fff"/>'
+  paint('184761', 'M1 17 26 10 37 50 14 57Z') +
+  paint('74dcf6', 'M2 17 22 11 23 15 6 19 17 54 14 55ZM11 26 17 21 20 37Z') +
+  paint('502e71', 'M39 10 63 17 50 57 28 50Z') +
+  paint('c595ff', 'M40 11 62 17 50 55 47 54 58 19 39 15ZM53 26 47 21 44 37Z') +
+  paint('693824', 'M16 10 20 5H44L48 10V54L44 59H20L16 54Z') +
+  paint('ffb750', 'M17 10 21 6H43L47 10V53L43 57H21L17 53Z') +
+  paint('fff2ab', 'M17 10 21 6H43L47 10H22L17 28ZM20 55H42L47 50 43 57H21Z') +
+  paint('162236', 'M20 14 25 10H39L44 14V49L39 53H25L20 49Z') +
+  paint('365573', 'M21 25 32 14 43 25V39L32 50 21 39Z') +
+  paint('ffb644', 'M32 13 36 26 44 31 36 36 32 49 28 36 20 31 28 26Z') +
+  paint('fff5c3', 'M32 13V31H20L28 26ZM32 31H44L36 36 32 49ZM17 10H20V13H17ZM44 10H47V13H44Z') +
+  paint('192a3b', 'M32 22 38 31 32 40 26 31Z') +
+  paint('61f2df', 'M32 25 36 31 32 37 28 31Z')
 art.reliquary =
-  '<path d="M8 58V24Q12 8 32 5 52 8 56 24V58Z" fill="#4a2f1b"/><path d="M8 24Q12 8 32 5 52 8 56 24L52 25Q48 12 32 9 16 12 12 25Z" fill="#f0c677"/><path d="M8 24H12V58H8ZM52 24H56V58H52Z" fill="#a87436"/><path d="M32 11 38 16 32 21 26 16Z" fill="#8df6e4"/><path d="M14 26H26V44H14ZM26 26H38V44H26ZM38 26H50V44H38Z" fill="#131b21" stroke="#c98f45" stroke-width="2"/><path d="M20 30 24 35 20 40 16 35Z" fill="#ff815e"/><path d="M32 30 36 35 32 40 28 35Z" fill="#8eb7ff"/><path d="M44 30 48 35 44 40 40 35Z" fill="#df94ff"/><path d="M14 49H50V54H14Z" fill="#160e09"/><path d="M18 50.500H46V52H18Z" fill="#ffcf72"/><path d="M58 26H61V40H58Z" fill="#c3ced2"/><circle cx="59.500" cy="24" r="4" fill="#e2473a"/>'
+  paint('291d29', 'M4 54V23Q6 10 29 3 52 10 54 23V39H57V24H61V46H54V58H4Z') +
+  paint('884125', 'M5 22Q8 10 29 4 50 10 53 22V57H5Z') +
+  paint('d78534', 'M5 22Q8 10 29 4L43 13 9 23 10 55H5ZM49 26H53V52H49ZM2 54H56V60H2Z') +
+  paint('ffcb66', 'M5 23Q8 10 29 4 50 10 53 23L45 18 29 9 11 19 10 54H7ZM48 24H51V51H48ZM2 54H56V57H2Z') +
+  paint('392534', 'M13 21Q29 2 45 21ZM12 47H46V53H12Z') +
+  paint('f1b85a', 'M7 22H51V45H7ZM17 49H41V51H17Z') +
+  paint('11253c', 'M10 25H21V42H10ZM23 25H35V42H23ZM37 25H48V42H37Z') +
+  paint('6cffe2', 'M22 15 29 8 36 15 29 22Z') +
+  paint('ff7151', 'M11 33 16 26 20 33 16 40Z') +
+  paint('84bbff', 'M24 33 29 26 34 33 29 40Z') +
+  paint('d385ff', 'M38 33 43 26 47 33 43 40Z') +
+  paint('bcdae3', 'M55 38H58V24H61V41H55Z') +
+  disc('d4362e', 5, 59, 23) +
+  paint('fff9c9', 'M8 19Q17 5 29 4L18 11ZM22 15 29 8V15ZM11 33 16 26V33ZM24 33 29 26V33ZM38 33 43 26V33ZM3 54H41L6 56ZM55 23Q56 19 60 19L57 23Z')
 // The closed reliquary gives away neither a particular family nor its first prize.
-art['relic-case'] = '<path fill="#142b30" stroke="#dcaf66" stroke-width="3" d="M32 3 57 17v30L32 61 7 47V17Z"/>' +
-  '<path fill="#26545b" stroke="#fae1a3" stroke-width="2" d="M32 9 51 20v24L32 55 13 44V20Z"/>' +
-  '<path fill="#78e6d3" stroke="#10252e" stroke-width="2" d="m32 10 5 17 13 5-13 5-5 17-5-17-13-5 13-5Z"/>' +
-  '<circle cx="32" cy="32" r="5" fill="#ffefbd"/>'
+art['relic-case'] =
+  paint('74432a', 'M32 1 59 16V48L32 63 5 48V16Z') +
+  paint('e1a34b', 'M32 2 58 17V46L32 61 6 46V17Z') +
+  paint('fff2ae', 'M6 17 32 2 58 17 32 7 10 21 6 46ZM32 61 54 42 58 46Z') +
+  paint('143543', 'M32 8 53 20V43L32 55 11 43V20Z') +
+  paint('287879', 'M32 10V31L13 21ZM51 21V42L32 31ZM13 42 32 31V53Z') +
+  paint('71ead9', 'M13 21 32 10 18 23 13 42ZM32 53 51 42 47 38ZM47 25 51 21V36Z') +
+  paint('142738', 'M32 5 39 24 56 32 39 39 32 58 25 39 8 32 25 24Z') +
+  paint('55d7d0', 'M32 9 37 26 52 32 37 37 32 54 27 37 12 32 27 26Z') +
+  paint('d6fff0', 'M32 9V32H12L27 26ZM52 32 37 37 32 54V32Z') +
+  paint('a76934', 'M32 22 40 32 32 42 24 32Z') +
+  paint('ffe98d', 'M32 24 38 32 32 40 26 32Z') +
+  paint('fffef3', 'M32 24V32H26ZM8 18 10 21 8 24 6 21ZM56 18 58 21 56 24 54 21Z')
 artifacts.forEach((artifact, i) => {
   const motif = relicPortraits[i]
   art['artifact-' + i] = relicMount(familyOf(i), motif)
