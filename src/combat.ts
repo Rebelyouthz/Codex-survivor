@@ -163,7 +163,8 @@ import {
 } from './arsenal.ts'
 import { BUGS, Flies, type Bug, type Hive } from './flies.ts'
 import { ahead, Host, type Cue, type Gesture, type Hall } from './host.ts'
-import { carries, GOODS, isGood, LOOT_CHANCE, pieces, POCKET, type Good } from './goods.ts'
+import { cacheStock, chestCoins, FieldYield } from './fieldYield.ts'
+import { carries, isGood, pieces, type Good } from './goods.ts'
 import { chargeShrine, type Shrine } from './shrines.ts'
 import { vessels, blessings, timed, SHATTER, type Vessel } from './urns.ts'
 import {
@@ -206,7 +207,6 @@ import { CAPTAIN, captainCast, captainHit, isCaptain, pickCaptain, type Captain,
 import {
   ALTAR,
   CHAMPION,
-  CHEST_COINS,
   CHEST_GIFTS,
   minimumGifts,
   CHEST_REACH,
@@ -2598,6 +2598,7 @@ export class CombatSim {
   private readonly nest: () => number
   /** What the dead carry, apart from every other roll. */
   private readonly pockets: () => number
+  private readonly fieldYield = new FieldYield()
   private heldCall = false
   bossSpawned = false
   private bossSince = 0
@@ -2991,7 +2992,8 @@ export class CombatSim {
     for (let i = 0; i < 2 + grade; i++)
       this.spawnPickup(x, y, 'xp', RUNE_XP[Math.min(3, grade)], 0, 0, 0.5, Math.min(3, grade))
     this.spawnPickup(x, y, 'scrap', 4 + 2 * grade, 0, 0, 0.3)
-    this.spill(GOODS[Math.floor(this.pockets() * 5)]!, 3 + 2 * grade, x, y)
+    const stock = cacheStock(this.pockets(), grade, this.securedLoot, this.route)
+    this.spill(stock.kind, stock.amount, x, y)
     // Opening a cache by hand guarantees its contents even with a fresh magnet.
     if (Math.hypot(this.player.x-x,this.player.y-y)<=CACHE_REACH)
       for(let i=from;i<this.activePickups.length;i++) this.activePickups[i]!.claimed=true
@@ -3354,7 +3356,7 @@ export class CombatSim {
         pathId: path?.id,
       })
     }
-    const coins = Math.round(CHEST_COINS[grade]! * (0.85 + 0.3 * this.fortune()))
+    const coins = chestCoins(grade, this.fortune(), this.route)
     if (!chest.burst) this.bankCoins(coins)
     const egg = this.profileRun ? chestEgg(grade, this.nest) : undefined
     if (egg) {
@@ -10991,18 +10993,15 @@ export class CombatSim {
       // fight with at least an epic shell. Their bonus loot is in the chest.
       enemy.temper ? Math.max(3, grade) : grade,
     )
-    if (this.random() < (enemy.swarm ? LOOT_CHANCE.swarm : LOOT_CHANCE.single)) {
-      // Now and then a body holds something of its own trade: a troll stone, a cultist essence.
-      const own = this.pockets() < POCKET
-      this.spawnPickup(
-        enemy.x,
-        enemy.y,
-        own ? carries(enemy.breed ?? enemy.guise, enemy.kind, enemy.hunter) : 'scrap',
-        own ? (enemy.kind === 'brute' ? 3 : 1) : enemy.kind === 'brute' ? 5 : 2,
-        dx,
-        dy,
-        force * 0.6,
-      )
+    const drop = this.fieldYield.pocket(enemy, this.random(), this.pockets,
+      this.route && this.activePickups.length < PILE_AT - 1)
+    if (drop) {
+      // A dry streak's extra drop has its own flight, never a new roll
+      // for a later rune, dodge or card. It still has to be picked up.
+      const saved = this.scatterState
+      if (drop.extra) this.scatterState = (saved ^ this.kills ^ 0x7d267d3b) || 1
+      this.spawnPickup(enemy.x, enemy.y, drop.kind, drop.amount, dx, dy, force * 0.6)
+      if (drop.extra) this.scatterState = saved
     }
     const supply = this.random()
     if (
