@@ -64,6 +64,10 @@ export class FinishCue {
     } else if (live && prompt?.waiting) {
       const name = finale ? finale.title : beats[prompt.phase].title
       const step = finale ? (finale.phase ? '02 / 02' : '01 / 02') : '0' + (prompt.phase + 1) + ' / 04'
+      const mark = finale
+        ? finale.phase === 0 ? 'move' : finale.finisher.weapon === 'katana' ? 'edge' : 'fire'
+        : prompt.phase === 3 ? 'fire' : prompt.phase === 2 ? 'edge' : prompt.phase === 1 ? 'break' : 'move'
+      if (this.key.dataset.mark !== mark) this.key.dataset.mark = mark
       this.present(name, prompt.retrying ? 'RETRY  ·  ' + step : step, prompt.remaining, pad)
     } else {
       if (!this.key.hidden) this.key.hidden = true
@@ -73,11 +77,16 @@ export class FinishCue {
   private present(name: string, phase: string, remaining: number, pad: boolean, maw?: 'grip' | 'shot') {
     if (this.key.hidden) this.key.hidden = false
     if (this.key.dataset.maw !== maw) {
-      if (maw) this.key.dataset.maw = maw
+      if (maw) {
+        this.key.dataset.maw = maw
+        delete this.key.dataset.mark
+      }
       else delete this.key.dataset.maw
       this.pressed = false
     }
     const label = pad ? 'R3' : this.coarse.matches ? 'TAP' : 'F'
+    if (this.title.textContent !== name || this.title.dataset.phase !== phase || this.control.textContent !== label)
+      this.key.ariaLabel = label + ' · ' + name + ' · ' + phase
     if (this.title.textContent !== name) this.title.textContent = name
     if (this.title.dataset.phase !== phase) this.title.dataset.phase = phase
     if (this.control.textContent !== label) this.control.textContent = label

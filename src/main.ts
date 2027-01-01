@@ -6678,7 +6678,7 @@ function frame(now: number): void {
           sim,
           way.left || modalKind || panelOpen || claiming || impactFreeze
             ? 0
-            : delta * (sim.finale || sim.burrow.grip.active ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale),
+            : delta * (sim.finale?.beat.rate ?? (sim.burrow.grip.active ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale)),
           camera,
         )
       }

@@ -110,7 +110,7 @@ export class LastStand {
     const u = f.prep, v = f.follow
     const step = ease((u - .14) / .64), load = 4*step*(1-step)
     const turn = k.swing * u + k.follow * v
-    const time = f.clock * (.038 + .003*(f.afterIndex % 5))
+    const time = (f.clock * .51 + f.beat.time * .49) * (.038 + .003*(f.afterIndex % 5))
     const breath = Math.sin(time) * (1-v), lean = Math.sin(time - .94) * (1-v)
     const strain = (.76 * Math.sin(time + .61) + .24 * Math.sin(time*2.9)) * (1-v)
     let twist = 0, pitch = 0, bank = 0, sink = 0, shift = 0, reach = 0, gaze = 0

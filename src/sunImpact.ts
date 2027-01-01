@@ -169,6 +169,28 @@ export class SunSpray {
       s.v.y = 0.4 + Math.sin(j * 13) * 2.4
     }
   }
+  /** Same droplets and instance budget as a normal burst. Sever sweeps
+   * across the cut, Shatter throws most of the discharge past the crown
+   * with a short, slower entry spray coming back towards the barrel. */
+  finish(p: T.Vector3, height: number, facing: number, bullet: boolean, blood: number) {
+    const n = Math.min(110, Math.round(82 * blood))
+    for (let i = 0; i < n; i++) {
+      const j = ++this.cursor
+      const slot = this.slots[j % this.slots.length]
+      const fan = 2 * ((j * .618033989) % 1) - 1
+      const spin = Math.sin(j * 13.13)
+      const entry = bullet && i % 5 === 0
+      const a = facing + (bullet
+        ? entry ? Math.PI + .64 * fan : .24 * fan
+        : (i % 3 === 0 ? 1.17 : -1.32) + .57 * fan)
+      const speed = bullet ? entry ? 1.44 + spin : 4.4 + 1.32 * spin : 2.64 + 1.24 * spin
+      slot.age = 0
+      slot.size = (.018 + .0034 * (j % 7)) * (entry ? .71 : 1)
+      slot.p.set(p.x, height, p.z)
+      slot.v.set(Math.sin(a) * speed,
+        bullet ? .8 + Math.cos(j) * 1.36 : 2.9 + 1.44 * fan, Math.cos(a) * speed)
+    }
+  }
   update(dt: number) {
     let n = 0
     const o = this.obj

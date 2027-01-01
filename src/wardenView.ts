@@ -2,7 +2,7 @@ import { DANAKIL, SOCOTRA, TIANMEN, isAerie, type AerieIndex } from './aerie.ts'
 import { ARECIBO, PHAROS, isStation, type Station } from './farStations.ts'
 import * as T from 'three'
 import type { CombatSim } from './combat.ts'
-import { fitShot, promptHeight, type Mark } from './ringCamera.ts'
+import { fitShot, promptHeight, RiteOrbit, type Mark } from './ringCamera.ts'
 import { sight } from './visibility.ts'
 import { WardenFinale } from './wardenFinale.ts'
 
@@ -105,6 +105,7 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
     ? f.stage === 3 ? [-.08, .08, .18] : f.stage === 4 ? [.26, .37, .16] : [.14, .26, .04]
     : f.stage === 3 && close ? [-0.12, 0, 0.13] : f.stage === 4 ? [0.39, 0.24, 0.5] : [0.12, 0.29, 0.45]
   fitShot(camera, marks, angles, elevation, f.angle, f.x, f.y, eye, target)
+  return marks
 }
 
 function ray(mesh: T.Mesh, a: T.Vector3, b: T.Vector3, flash: number) {
@@ -316,6 +317,8 @@ export class WardenView {
   private afterIndex?: number
   private eye = new T.Vector3()
   private target = new T.Vector3()
+  private readonly travel = new RiteOrbit()
+  private readonly focus = new T.Vector3()
   private refraction = this.beam.clone()
   private glass = new T.Vector3()
   private shot = -1
@@ -444,7 +447,7 @@ export class WardenView {
         const rise = h * .49 + Math.sin(arc) * (1.37 + .15 * flare)
         const back = -.43 - .13 * row
         o.position.set(across * Math.cos(axis) + back * Math.sin(axis), rise, back * Math.cos(axis) - across * Math.sin(axis))
-        o.rotation.set(1.36 + .23 * row, axis - side * (.24 + .38 * (1 - flare)), .08 * side, 'YXZ')
+        o.rotation.set(1.36 + .23 * row - this.travel.lift, axis - side * (.24 + .38 * (1 - flare)), .08 * side, 'YXZ')
         o.rotateY(side * beat * .85)
       } else if (route === ARECIBO) {
         // Three independent bearings close on the same focus at impact.
@@ -532,11 +535,28 @@ export class WardenView {
     }
     const { x, y } = f
     const dt = Math.max(0, f.sinceHit) / 60
+    const shot = Number(f.phase >= 2)
+    if (
+      this.shot !== shot ||
+      this.aspect !== camera.aspect ||
+      this.fov !== camera.getEffectiveFOV() ||
+      this.height !== promptHeight()
+    ) {
+      this.shot = shot
+      this.aspect = camera.aspect
+      this.fov = camera.getEffectiveFOV()
+      this.height = promptHeight()
+      const marks = frameRite(f, camera, this.eye, this.target)
+      this.travel.lock(camera, marks, this.eye, this.target, f.angle)
+    }
+    const direction = Math.sign(fixtureFor(f.afterIndex)?.wide ?? f.rite.side)
+    this.travel.track(camera, this.eye, this.target, x, y, f.angle, Math.max(f.age, f.beat.ticks),
+      f.afterIndex === PHAROS ? (shot ? .31 : -.44) : direction * (shot ? .57 : -.73), quiet)
     const motion = f.pose()
     const flash = Math.max(0, 1 - dt * 3)
     const beat = f.prep + f.follow
     this.frame.position.set(x, 0, y)
-    this.frame.rotation.y = motion.orbit
+    this.frame.rotation.y = motion.orbit + (f.afterIndex === PHAROS ? this.travel.pan : 0)
     this.frame.visible = this.parts.length > 0 && dt < 1.37
     if (this.frame.visible) this.poseProps(f, f.rite.height, dt, beat, this.clock + beat)
     this.pulse.visible = dt > 0 && dt < 0.62
@@ -554,26 +574,15 @@ export class WardenView {
       ray(this.beam, this.origin, this.glass, flash)
       ray(this.refraction, this.glass, this.cast.set(hit.x, hit.z, hit.y), flash)
     }
-    const shot = Number(f.phase >= 2)
-    if (
-      this.shot !== shot ||
-      this.aspect !== camera.aspect ||
-      this.fov !== camera.getEffectiveFOV() ||
-      this.height !== promptHeight()
-    ) {
-      this.shot = shot
-      this.aspect = camera.aspect
-      this.fov = camera.getEffectiveFOV()
-      this.height = promptHeight()
-      frameRite(f, camera, this.eye, this.target)
-    }
     camera.position.copy(this.eye)
     if (!quiet) {
       const dolly = shot ? 0.08 * (1 - f.follow) + 0.13 * ease(dt, 0.22, 1.52) : 0.1 * (1 - f.prep)
       camera.position.lerp(this.target, -dolly)
       if (shake && dt > 0) camera.position.y += 0.07 * flash * Math.sin(dt * 68)
     }
-    camera.lookAt(this.target)
-    sight.duel.value.set(this.target.x, this.target.y, this.target.z, 1)
+    this.focus.copy(this.target)
+    this.travel.join(f, shot, Math.max(f.age, f.beat.ticks), quiet, camera.position, this.focus)
+    camera.lookAt(this.focus)
+    sight.duel.value.set(this.focus.x, this.focus.y, this.focus.z, 1)
   }
 }

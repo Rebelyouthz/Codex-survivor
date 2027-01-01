@@ -14,16 +14,17 @@ const pulse = (t: number, from: number, peak: number, end: number) => s(t, from,
 
 // One shared PBR material. Rest-space masks follow the carved channels in the
 // actual breastplate texture, including where the wearer turns away.
-function forge(m: T.MeshStandardMaterial, heat: T.Vector3) {
+function forge(m: T.MeshStandardMaterial, heat: T.Vector3, breach: T.Vector2) {
   m.envMapIntensity = 0.72
   m.emissiveMap = m.map
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uFurnace = { value: heat }
+    shader.uniforms.uBreach = { value: breach }
     shader.vertexShader =
       'varying vec3 rest;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nrest=position;')
     shader.fragmentShader =
-      'varying vec3 rest; uniform vec3 uFurnace;\n' +
+      'varying vec3 rest; uniform vec3 uFurnace; uniform vec2 uBreach;\n' +
       shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         `
@@ -43,6 +44,20 @@ function forge(m: T.MeshStandardMaterial, heat: T.Vector3) {
       vec3 fire = uFurnace.z < 0. ? vec3(.08,.72,1.8) : mix(vec3(1.,.34,.056),vec3(1.65,.145,.012),uFurnace.z);
       totalEmissiveRadiance += fire*(uFurnace.x*(eyes+halo*.4)+uFurnace.y*breast);
       totalEmissiveRadiance += vec3(1.,.86,.52)*lens*uFurnace.x*step(.16,r.z);
+      // One-sided, bind-space scars. Never mirror the hole to the other eye.
+      if (uBreach.x > 0. && rest.y > 3.28 && rest.z > .05) {
+        vec2 cut = rest.xy - vec2(.088,3.515);
+        float steel = length(vec2(cut.x*.22,cut.y-.31*cut.x));
+        float bore = length((rest.xy-vec2(.076,3.81))*vec2(.92,1.08));
+        float mask = max((1.-smoothstep(.017,.053,steel))*uBreach.x,
+                         (1.-smoothstep(.026,.079,bore))*uBreach.y);
+        float tear = max((1.-smoothstep(.006,.026,steel))*uBreach.x,
+                         (1.-smoothstep(.011,.042,bore))*uBreach.y);
+        float wet = mask * smoothstep(.05,.17,rest.z);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.18,.005,.002)*(1.-.94*tear),wet);
+        totalEmissiveRadiance *= 1.-wet;
+        roughnessFactor = mix(roughnessFactor,.23,wet);
+      }
       `,
       )
   }
@@ -95,6 +110,7 @@ export class RingBody {
   readonly shaft = new T.Quaternion()
   private axis = v()
   private heat = v()
+  private readonly breach = new T.Vector2()
   private loaded = false
   private retryAt = 0
   private fetched?: Promise<T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>>
@@ -163,7 +179,7 @@ export class RingBody {
     void Promise.all([this.fetched, this.motion]).then(([mesh, rig]) => {
       this.skin(mesh, rig)
       this.metal = mesh.material
-      forge(this.metal, this.heat)
+      forge(this.metal, this.heat, this.breach)
       this.fetched = this.motion = undefined
     }).catch(error => {
       this.loaded = false
@@ -328,17 +344,19 @@ export class RingBody {
     leg.boot.rotation.y = leg.side * (0.06 + 0.33 * fall)
   }
 
-  pose(d: RingDuel, _sim: CombatSim) {
+  pose(d: RingDuel, _sim: CombatSim, blood = 0) {
     const dead = d.mode === 'dead'
     const e = d.foe ?? d.remains
-    const a = d.age,
-      time = d.clock / 60
+    const a = d.performanceAge,
+      time = d.performanceClock / 60
     const phase = dead ? 3 : d.finishing ? d.phase : -1
     const frame = (i: number) => (phase < i ? -1 : phase > i || dead ? 999 : d.moving ? a : 0)
     const jump = frame(0),
       impact = frame(1),
       blade = frame(2),
       shot = frame(3)
+    const wet = Math.sqrt(Math.min(1, Math.max(0,blood)))
+    this.breach.set(wet*s(blade,30,39),wet*s(shot,23,26))
     const rise = d.mode === 'rise' ? a : 999
     const lift = d.mode === 'lift' ? a / liftDuration : d.mode === 'hurl' || d.mode === 'smash' ? 1 : 0
     const attacking = d.mode === 'hurl' || d.mode === 'smash'
@@ -384,6 +402,7 @@ export class RingBody {
     const kick = pulse(shot, 23, 26, 38)
     const death = s(shot, 23, 58)
     const strain = (1 - death) * (1 - 0.32 * fall)
+    const brace = d.finishing ? d.beat.gather(d.moving ? a : 0) : 0
     const stagger = phase >= 0 ? 1 - fall : 0
     const alive = breath * strain
     const hit = min(1, (d.foe?.flash ?? 0) * 8)
@@ -399,7 +418,7 @@ export class RingBody {
       0.39 * gather +
       0.49 * kneel +
       swing * (hurl ? 0.24 : 0.56) +
-      0.19 * stagger +
+      (0.19 + .087 * brace) * stagger +
       0.14 * grunt +
       0.39 * buckle +
       0.015 * alive,
@@ -415,7 +434,7 @@ export class RingBody {
     )
     this.hips.rotation.set(
       -PI * 0.5 * fall + 0.035 * bounce,
-      0.35 * thrash,
+      0.35 * thrash - .09 * brace * stagger,
       -0.04 * walk * sin(gait) + 0.05 * plant - 0.06 * buckle,
       'YXZ',
     )

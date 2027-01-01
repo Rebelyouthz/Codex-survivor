@@ -1,6 +1,7 @@
 import { upload } from './instanceUpload.ts'
 import { packContact } from './impactLight.ts'
 import { LastStand } from './keeperMotion.ts'
+import { riteTransfer, throwRite } from './riteTransfer.ts'
 import type { WardenFinale } from './wardenFinale.ts'
 import { MeshyMotionBank } from './meshyBank.ts'
 import { remainsFar } from './remains.ts'
@@ -2044,7 +2045,7 @@ export class Creatures {
   }
 
   /** Begin a death. Returns false when this creature has no body here. */
-  fell(event: CombatEvent, distance: number, finale?: WardenFinale) {
+  fell(event: CombatEvent, distance: number, finale?: WardenFinale, quiet = false) {
     const breed = this.bodyIn(event)
     if (breed === 'mothman') return this.bats.fell(event, distance, this.gore)
     const rig = breed && this.rigs.get(breed)
@@ -2056,9 +2057,11 @@ export class Creatures {
       m.breed = breed
       m.yaw = Math.atan2(-event.dx, -event.dy) - Math.PI / 2
     }
+    const strike = finale && riteTransfer(finale, event, breed, quiet)
+    if (strike) event = strike.entry
     // A lethal contact also emits a kill in the same frame. Keep the actual
     // entry and exit, never write a duplicate at the body's centre.
-    const reuse = m.contact >= 0 && event.trauma !== undefined &&
+    const reuse = !strike && m.contact >= 0 && event.trauma !== undefined &&
       (!event.woundId || m.channels[m.channel] === event.woundId)
     // A delayed burn or poison can finish a body without a new impact.
     const impact = !reuse && !event.lingering
@@ -2078,6 +2081,12 @@ export class Creatures {
       // A body shot out of the air falls from where it was.
       z: rig.species.kind === 'wing' ? Math.max(0, event.z - rig.species.height * 0.5 - 0.3) : m.height,
     } as Enemy, keeper)
+    // The impact pose was just solved. Refresh those joint transforms
+    // even if the previous visible frame belonged to a different guard.
+    if (strike) {
+      joints(rig, worldTurns, worldPoints, m.size, m.palette)
+      m.posed = true
+    }
     const seed = Math.floor(m.seed * 1e5) + event.targetGeneration! * 31
     const plan = planDemise(event, rig.species, seed, distance)
     releaseAccent(plan,rig.breed)
@@ -2135,12 +2144,16 @@ export class Creatures {
     const spread = contact.load === 'scatter' ? .16 + .31 * contact.transfer
       : contact.load === 'bullet' ? (contact.through ? .1 : .18) : .3
     const trace = contact.trace
-    const forward = jolt * (1.45 + 1.15 * trace.drive)
-    const lateral = jolt * .37 * trace.turn * contact.side
-    part.ragdoll.push(node, part.dx * forward + part.dz * lateral,
-      (.14 + .36 * impulse.lift) * contact.transfer * trace.lift, part.dz * forward - part.dx * lateral, spread)
+    const forward = jolt * (1.45 + 1.15 * trace.drive) * (strike?.drive ?? 1)
+    const lateral = jolt * (strike ? -strike.turn : .37 * trace.turn * contact.side)
+    const lift = strike ? jolt * strike.lift : (.14 + .36 * impulse.lift) * contact.transfer * trace.lift
+    part.ragdoll.push(node, part.dx * forward + part.dz * lateral, lift, part.dz * forward - part.dx * lateral, spread)
     m.generation = -1
-    if (impact) this.splash(rig, at, m, event, 1.1 * contact.transfer, exit)
+    if (impact && strike && at >= 0 && this.effects && this.gore > 0) {
+      const {x,y,z} = this.skinAnchor(rig,at,m)
+      const outlet = exit >= 0 ? this.skinAnchor(rig,exit,m) : undefined
+      throwRite(this.effects, strike, {x,y,z}, outlet, this.gore, rig.species.inside)
+    } else if (impact) this.splash(rig, at, m, event, 1.1 * contact.transfer, exit)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
     return true
   }

@@ -1,4 +1,5 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
+import type { SunExecution } from './sunCombat.ts'
 import { fitShot, type Mark } from './ringCamera.ts'
 
 const { clamp, smoothstep, lerp } = MathUtils
@@ -27,14 +28,14 @@ export class SunFinishCamera {
   }
   frame(
     camera: PerspectiveCamera, height: number, king: Vector3, player: Vector3,
-    axis: Vector3, elapsed: number, melee: boolean, still: boolean,
+    axis: Vector3, elapsed: number, melee: boolean, still: boolean, sequence?: SunExecution,
   ) {
     const { x, z } = king
     const resize = this.aspect !== camera.aspect || height !== this.height
-    if (!resize && !elapsed) return
+    if (!resize && !elapsed && !sequence) return
     this.aspect = camera.aspect
     this.height = height
-    const released = smoothstep(elapsed, 0, 0.68)
+    const released = smoothstep(elapsed, sequence ? .35 : 0, .68)
     this.bounds.top = lerp(clamp(1 - 146 / height, 0.44, 0.79), 0.88, released)
     this.bounds.bottom = lerp(clamp(1 - 190 / height, 0.32, 0.74), 0.87, released)
     const dx = player.x - x, dz = player.z - z
@@ -68,7 +69,9 @@ export class SunFinishCamera {
       }
     }
     const turn = still ? 0 : (melee ? -0.38 : 0.66) * smoothstep(elapsed, 0, 2.6)
-    this.pitch[0] = 0.12 + fall * 0.19
-    this.fit(camera, this.yaw + Math.sign(this.yaw) * turn, x, z)
+    const open = !sequence || still ? 0 : 1 - smoothstep(sequence.shotTime, 0, 1.06)
+    const frame = !sequence || still ? 0 : smoothstep(sequence.aimTime, 0, .73) * (1 - smoothstep(elapsed, .36, 1.2))
+    this.pitch[0] = .12 + fall * .19 + open * .34 + frame * (melee ? -.12 : .27)
+    this.fit(camera, this.yaw + Math.sign(this.yaw) * (turn + .61 * open + (melee ? .57 : -.46) * frame), x, z)
   }
 }

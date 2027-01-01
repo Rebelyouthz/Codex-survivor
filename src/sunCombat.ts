@@ -254,6 +254,58 @@ export class SunFinishWindow {
   }
 }
 
+/** Two deliberate inputs. The first sets a path. The second follows the
+ * step into the king's guard. Neither a held trigger nor a retry can carry
+ * an old press over the cut. Actions run in seconds even at 30 Hz. */
+export class SunExecution {
+  private input = new SunFinishWindow()
+  phase: 'choose' | 'close' | 'aim' | 'strike' = 'choose'
+  choice?: 'blade' | 'shot'
+  shotTime = 0
+  elapsed = 0
+  aimTime = 0
+  get prompt() { return this.phase === 'choose' || this.phase === 'aim' ? this.input : undefined }
+  get speed() {
+    if (this.prompt) return .16
+    const toHit = Math.abs(this.elapsed - (this.choice === 'blade' ? .87 : .78))
+    const s = Math.min(1, toHit / .14)
+    return .32 + .68 * s * s * (3 - 2*s)
+  }
+  press(code: string) { this.prompt?.press(code) }
+  blur() { this.input.blur() }
+  tick(dt: number, blade: boolean, gun: boolean) {
+    this.shotTime += dt
+    if (this.phase === 'strike') {
+      this.elapsed += dt * this.speed
+      return
+    }
+    if (this.phase === 'close') {
+      this.elapsed = Math.min(.31, this.elapsed + dt)
+      if (this.elapsed >= .31) {
+        this.phase = 'aim'
+        this.input = new SunFinishWindow()
+        // A held trigger must be released. Otherwise capture the very
+        // first press between this frame and the next simulation tick.
+        this.input.tick(0, blade, gun)
+      }
+      return
+    }
+    if (this.phase === 'aim') {
+      this.aimTime += dt
+      // End on the planted front boot, before the launch. Timing out
+      // cannot pull Liv back to the start of the approach.
+      this.elapsed = .31 + .04 * (1 - Math.exp(-this.aimTime * 2.4))
+    }
+    const action = this.input.tick(dt, blade, gun)
+    if (!action || action === 'miss') return
+    if (this.phase === 'choose') {
+      this.choice = action
+      this.phase = 'close'
+    } else if (action === this.choice) this.phase = 'strike'
+    else this.input.blur()
+  }
+}
+
 export class SunRack {
   slots: ReturnType<typeof this.pack>[]
   private cacheTaken = false

@@ -148,7 +148,7 @@ function flight(tick: number, start: number, end: number) {
 /** Render from the encounter clock, even while the world is held for an input. */
 export function finishMotion(d: RingDuel, body: RingBody, rig: LivRig, time: number, bore = 0.088 * 0.73) {
   const phase = d.phase
-  const tick = d.moving ? d.age : 0
+  const tick = d.moving ? d.performanceAge : 0
   const foe = d.foe!
   const origin = tmp.set(foe.x, 0, foe.y)
   const track = tracks[phase]
@@ -244,7 +244,15 @@ export function finishMotion(d: RingDuel, body: RingBody, rig: LivRig, time: num
   // A missed cue buys another try. Recoil into the planted leg while
   // keeping both grips on the prop, then settle before the ring reopens.
   const recoil = !d.moving && d.age < 0 ? sin(PI * (d.age + 15) / 15) ** 2 : 0
-  hips.y -= 0.085 * recoil
+  // The left hand stays pegged to the rim or the sight. Sink into the
+  // supporting leg and draw the right elbow back as the next cue arrives.
+  const brace = d.beat.gather(tick)
+  hips.y -= 0.085 * recoil + (phase === 1 ? .042 : .084) * brace
+  torso.y += (phase === 1 ? -.23 : phase === 2 ? .18 : -.105) * brace
+  torso.x += .093 * brace
+  right.z -= .085 * brace
+  right.y += (phase === 0 ? -.08 : .115) * brace
+  if (linked) left.z -= .085 * brace
   torso.x += 0.16 * recoil
   right.z -= 0.09 * recoil
   const strainAt = phase === 2 ? ease(tick, 31, 37) * (1 - ease(tick, 45, 54)) : 0
@@ -359,7 +367,7 @@ function attackTrack(f: WardenFinale): Track {
 const rehearsed = new WeakMap<WardenFinale, Track>()
 
 export function wardenMotion(f: WardenFinale, p: Motion, rig: LivRig, time: number, bore = 0.088 * 0.73) {
-  const tick = f.phase === 0 ? -f.approach : f.phase === 1 ? f.age - f.approach : f.phase === 2 ? 0 : f.age
+  const tick = f.phase === 0 ? -f.approach : f.phase === 1 ? f.age - f.approach : f.phase === 2 ? 0 : f.attackAge
   let track = rehearsed.get(f)
   if (!track) {
     track = attackTrack(f)
@@ -368,7 +376,13 @@ export function wardenMotion(f: WardenFinale, p: Motion, rig: LivRig, time: numb
   const { hips, torso, blade, right, left, linked, look } = sample(track, tick)
   const air = f.stage === 4 ? (p.height > 0 ? p.run : 0) : p.finish ? 0 : p.flight
   const breath = 0.009 * sin(3.7 * time)
-  hips.y += breath - p.run * 0.085
+  const brace = f.beat.gather(f.waiting ? 0 : f.age)
+  hips.y += breath - p.run * 0.085 - brace * .078
+  torso.y += (f.phase < 2 ? .11 : -.16) * f.rite.side * brace
+  torso.x += brace * (p.finish ? .08 : .12)
+  right.y += brace * (p.finish ? .048 : .11)
+  right.z -= brace * .071
+  if (linked) left.z -= brace * .071
   const station = isStation(f.afterIndex) || isAerie(f.afterIndex)
   // Flex through the lunge and the transfer onto the rear heel. The
   // boots stay planted without stretching the shin to reach the deck.

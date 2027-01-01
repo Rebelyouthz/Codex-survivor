@@ -1,3 +1,4 @@
+import { RiteTime, impactTime } from './riteTime.ts'
 import { isAerie } from './aerie.ts'
 import { ARECIBO, PHAROS } from './farStations.ts'
 import type { Enemy, ElementId, WeaponId, HitZone, PowerEffectId } from './combat.ts'
@@ -92,6 +93,10 @@ export class WardenFinale {
   readonly distance: number
   readonly approach: number
   readonly runUp: number
+  readonly beat = new RiteTime()
+  get attackAge() {
+    return this.phase === 3 ? impactTime(this.age, this.rite.hit) : 0
+  }
   clock = 0
   age = 0
   phase = 0
@@ -160,13 +165,14 @@ export class WardenFinale {
     return this.phase === 0 ? 0 : this.phase === 1 ? ease(this.age, 0, this.approach) : 1
   }
   get follow() {
-    return this.phase === 3 ? ease(this.age, 0, this.rite.hit) : 0
+    return this.phase === 3 ? ease(this.attackAge, 0, this.rite.hit) : 0
   }
   tick(press: boolean, tap = false) {
     // A touch on the first visible frame is already a fresh down edge.
     // Keep the hold latch separate so it still takes two distinct actions.
     const edge = tap || (press && !this.held)
     this.held = press
+    this.beat.advance(this.waiting, this.phase === 3 ? this.rite.hit - this.age - 1 : Infinity)
     this.clock++
     this.age++
     if (this.waiting) {
@@ -185,6 +191,7 @@ export class WardenFinale {
         return 'retry'
       }
     } else if (this.phase === 1 && this.age >= this.approach) {
+      this.beat.next()
       this.phase = 2
       this.age = 0
     } else if (this.phase === 3) {
@@ -194,7 +201,7 @@ export class WardenFinale {
     return 'wait'
   }
   // Start on Liv's actual side of the arena. Preserve the angle across close contact.
-  pose(u = this.prep, action = this.phase === 3 ? this.age : 0) {
+  pose(u = this.prep, action = this.attackAge) {
     const w = ease(action, 0, this.rite.hit)
     const after = Math.max(0, action - this.rite.hit)
     const vault = this.afterIndex === ARECIBO

@@ -118,7 +118,7 @@ export class RingRig {
   }
 
   pose(d: RingDuel) {
-    const age = d.age
+    const age = d.performanceAge
     const idle = d.clock % (this.clips.idle.frames - 1)
     this.aim()
     const hit = d.recoil

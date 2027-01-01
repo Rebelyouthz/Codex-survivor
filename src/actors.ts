@@ -2762,7 +2762,7 @@ export class Actors {
     if (killed) {
       if (event.denizen) event = this.bestiary.hit(event, true, this.effects.blood)
       else if (event.bug) this.flies.fell(event)
-      else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y), sim.finale)
+      else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y), sim.finale, !!(calmLevel && calmLevel.matches))
       else if (event.hunter) this.hunter.down(event, this.effects.blood)
       else if (weaverEvent(event) || event.practiceDummy) this.defeat(event, sim, living)
       // Collapse from the feet, but emit at the actual blade / refracted ray contact.
@@ -4475,7 +4475,7 @@ export class Actors {
     const dt = this.ringClock < 0 ? 1 : (d.clock - this.ringClock) / 60
     this.ringClock = d.clock
     this.placeHero(d.start.x, d.start.y, 0, 'katana')
-    const { hero, pistol, kickAt, trail } = finishMotion(d, body, rig, d.clock / 60, 0.088 * secondary.scale.y)
+    const { hero, pistol, kickAt, trail } = finishMotion(d, body, rig, d.performanceClock / 60, 0.088 * secondary.scale.y)
     // The pistol comes from her left hip. Keep the katana visible through the entire draw.
     secondary.visible = pistol
     leftPistol.action.position.z = -0.056 * kickAt
@@ -4521,7 +4521,7 @@ export class Actors {
     const weapon = p.finish ? 'pistol' : 'katana'
     this.placeHero(p.x, p.y, p.height, weapon)
     const gun = this.hero.guns.get('pistol')!
-    const trail = wardenMotion(f, p, this.hero.rig, (this.lastMotion ?? 0) + f.clock / 60, 0.088 * gun.model.scale.y)
+    const trail = wardenMotion(f, p, this.hero.rig, (this.lastMotion ?? 0) + f.beat.time / 60, 0.088 * gun.model.scale.y)
     if (p.finish) {
       gun.action.position.z = -p.recoil * 0.055
       gun.magazine.position.set(0, 0, 0)

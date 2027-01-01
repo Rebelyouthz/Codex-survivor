@@ -132,6 +132,23 @@ body.last-strike::after {
   border-block-color: #ffe4a8;
   pointer-events: none;
 }
+/* Let the same dial and plaque pick up the material of the next strike. */
+#finishing-blow[data-mark]:not([hidden]) { width: max-content }
+#finishing-blow[data-mark='break'] { --cue-accent: #ffd686; --cue-core: #90582f }
+#finishing-blow[data-mark='edge'] { --cue-accent: #ffb59b; --cue-core: #7d332c }
+#finishing-blow[data-mark='fire'] { --cue-accent: #9cecff; --cue-core: #226e83 }
+#finishing-blow[data-mark] b::before {
+  background: radial-gradient(ellipse at 45% 5%, var(--cue-core, #315052), #0b181a 73%);
+}
+#finishing-blow[data-mark] b::after {
+  border-block-color: var(--cue-accent, #ffe4a8);
+}
+#finishing-blow[data-mark] span {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.12;
+}
+#finishing-blow[data-mark]:active b::before { box-shadow: inset 0 0 0 3px #fff3da }
 #finishing-blow.urgent b {
   background: conic-gradient(#ff5828 var(--time), #21100a var(--time));
   box-shadow: 0 0 18px #ff4318;
@@ -167,6 +184,7 @@ body.last-strike::after {
     bottom: max(5%, env(safe-area-inset-bottom));
     gap: 8px;
   }
+  #finishing-blow[data-mark] span { padding-inline: 10px; font-size: clamp(11px, 3.2vw, 14px) }
   #finishing-blow b {
     width: 44px;
     flex: none;

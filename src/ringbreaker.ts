@@ -1,3 +1,4 @@
+import { RiteTime, impactTime } from './riteTime.ts'
 import { impactWeight, responseIndex } from './impactMotion.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
@@ -28,6 +29,7 @@ const breakEnd = waveEnd + 72
 const waveReach = (waveEnd - waveStart) * waveSpeed + waveHalfWidth
 // Distance from planted feet to the centre of the bare knuckles at contact.
 const fistReach = 1.85
+export const contactFrames = [63, 22, 30, 23] as const
 export const beats = [
   { title: 'Vault onto his back', duration: 78 },
   { title: 'Break the shoulder stone', duration: 99 },
@@ -73,6 +75,17 @@ export class RingDuel {
   remains = { x: 0, y: 0 }
   cues: StoneCue[] = []
   phase = 0
+  readonly beat = new RiteTime()
+  // Capture on the simulation tick so a skipped render cannot delay a burst.
+  impactOn = -1
+  get performanceClock() {
+    return this.finishing ? this.finishStart + this.beat.time : this.clock
+  }
+  private finishStart = 0
+  get performanceAge() {
+    if (!this.finishing || !this.moving) return this.age
+    return impactTime(this.age, this.phase === 1 && this.age > 48 ? 76 : contactFrames[this.phase])
+  }
   moving = false
   misses = 0
   retrying = false
@@ -310,6 +323,7 @@ export class RingDuel {
       this.fallen.push({ x: sx + (this.aim.x - sx) * flight, y: sy + (this.aim.y - sy) * flight })
       this.cues.push('shard')
     }
+    this.finishStart = this.clock
     this.enter('finish')
     this.cues.push('timebreak')
   }
@@ -319,11 +333,13 @@ export class RingDuel {
     // without spending them when this same tick reveals the prompt.
     const accept = this.waiting && (tap || (press && !this.heldFinish))
     this.heldFinish = press
+    this.beat.advance(!this.moving, contactFrames[this.phase] - this.age - 1)
     this.age++
     this.clock++
     if (!this.moving) {
       if (accept) {
         this.retrying = false
+        this.impactOn = -1
         this.moving = true
         this.age = 0
         if (!this.phase) this.cues.push('katana-rise')
@@ -337,6 +353,7 @@ export class RingDuel {
       }
       return false
     }
+    if (this.age === contactFrames[this.phase]) this.impactOn = this.beat.time
     if (this.phase === 0 && this.age === 63) this.cues.push('step-stone')
     if (this.phase === 1 && [22, 76].includes(this.age)) this.cues.push('megalith-crash')
     if (this.phase === 1 && this.age === 26) this.cues.push('shard')
@@ -347,6 +364,7 @@ export class RingDuel {
     if (this.age < beats[this.phase].duration) return false
     this.moving = false
     this.age = 0
+    this.beat.next()
     if (++this.phase < beats.length) return false
     this.enter('dead')
     return true

@@ -1,14 +1,14 @@
 import * as T from 'three'
 import { sight } from './visibility.ts'
 import type { RingBody } from './ringBody.ts'
-import type { RingDuel } from './ringbreaker.ts'
+import { contactFrames, type RingDuel } from './ringbreaker.ts'
 import type { Actors } from './actors.ts'
 const { smoothstep: s, lerp: mix } = T.MathUtils
 const { cos, sin, exp, max } = Math
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 export type Performance = ReturnType<Actors['finishPose']>
 // Visual contact follows the four audio cues in RingDuel.
-export const contactFrames = [63, 22, 30, 23] as const
+export { contactFrames }
 export const hit = (age: number, at: number, k = 0.14) => (age < at ? 0 : exp((at - age) * k))
 
 // Local coordinates, relative to the opponent, before the arena heading is applied.
@@ -53,7 +53,9 @@ export function fitShot(
         low = Infinity
       let front = -Infinity,
         back = Infinity
-      for (const [px, py, pz] of points) {
+      for (let i=0; i<points.length; i++) {
+        const point = points[i]
+        const px = point[0], py = point[1], pz = point[2]
         const along = px * sn + pz * c
         const u = px * c - pz * sn
         const v = py * flat - along * up
@@ -82,6 +84,99 @@ export function fitShot(
       place(eye, depth)
       place(target, middle)
     }
+  }
+}
+
+/** A travelling shot rather than a cut between two fixed perspectives.
+ * The iris follows the current cue, never the number of frames drawn. The
+ * locked field of view means the same frustum solver also protects the
+ * touch rail during the descent. One pass over cached marks per moving frame.
+ */
+export class RiteOrbit {
+  // Preserve the last rendered position across the next camera setup.
+  // Interpolate the look point and the orbit separately, so a change of
+  // angle can never take the lens through a head or through the floor.
+  private owner?: object
+  private shot = -1
+  private readonly lastEye = v()
+  private readonly lastFocus = v()
+  private readonly source = v()
+  private readonly focus = v()
+  private readonly from = new T.Spherical()
+  private readonly to = new T.Spherical()
+  private readonly arm = v()
+  private joining = false
+  join(owner: object, shot: number, ticks: number, quiet: boolean, eye: T.Vector3, focus: T.Vector3) {
+    if (owner !== this.owner || shot !== this.shot) {
+      this.joining = owner === this.owner && shot === this.shot + 1
+      this.owner = owner
+      this.shot = shot
+      this.source.copy(this.lastEye)
+      this.focus.copy(this.lastFocus)
+      this.from.setFromVector3(this.arm.subVectors(this.source, this.focus))
+    }
+    if (ticks >= 24 || quiet) this.joining = false
+    if (this.joining) {
+      const w = s(ticks, 0, 24)
+      this.to.setFromVector3(this.arm.subVectors(eye, focus))
+      const turn = this.to.theta - this.from.theta
+      this.to.theta = this.from.theta + w * Math.atan2(sin(turn), cos(turn))
+      this.to.radius = mix(this.from.radius, this.to.radius, w)
+      this.to.phi = mix(this.from.phi, this.to.phi, w)
+      focus.lerp(this.focus, 1-w)
+      eye.setFromSpherical(this.to).add(focus)
+    }
+    this.lastEye.copy(eye)
+    this.lastFocus.copy(focus)
+  }
+  private marks: Mark[] = []
+  pan = 0
+  lift = 0
+  private axis = 0
+  private rise = 0
+  private readonly bearing = [0]
+  private readonly tilt = [0]
+  private readonly stillEye = v()
+  private readonly stillTarget = v()
+  private readonly axisVector = v()
+  private format = 0
+  private tick = -1
+  private quiet = false
+  lock(camera: T.PerspectiveCamera, points: Mark[], eye: T.Vector3, target: T.Vector3, heading: number) {
+    // A turn from landscape to portrait cannot carry the old, much
+    // narrower vertical framing through the next two-shot.
+    if (this.format !== camera.aspect) {
+      this.format = camera.aspect
+      this.owner = undefined
+      this.joining = false
+    }
+    this.marks = points
+    this.stillEye.copy(eye)
+    this.stillTarget.copy(target)
+    const dir = this.axisVector.subVectors(eye, target).normalize()
+    this.axis = Math.atan2(dir.x, dir.z) - heading
+    this.rise = Math.asin(dir.y)
+    this.tick = -1
+  }
+  track(camera: T.PerspectiveCamera, eye: T.Vector3, target: T.Vector3, x: number, z: number,
+     heading: number, ticks: number, turn: number, quiet: boolean) {
+    const frame = Math.min(60, ticks)
+    if (frame === this.tick && this.quiet === quiet) return
+    this.tick = frame
+    this.quiet = quiet
+    eye.copy(this.stillEye)
+    target.copy(this.stillTarget)
+    this.pan = this.lift = 0
+    if (quiet || frame === 60) return
+    const left = 1 - s(frame, 0, 60)
+    // Move from high on the open shoulder to eye level. When the shot
+    // starts from the floor sweep up first, then dive across the weapon.
+    this.pan = turn * left
+    this.lift = (.49 - this.rise * .64) * (1 - s(frame, 5, 58))
+    this.bearing[0] = this.axis + this.pan
+    this.tilt[0] = this.rise + this.lift
+    fitShot(camera, this.marks, this.bearing, this.tilt, heading, x, z, eye, target)
+    eye.lerp(target, -.21 * left)
   }
 }
 
@@ -148,6 +243,7 @@ const ringMarks: Mark[][] = [
     [3, 0.35, -2.2],
   ],
 ]
+const ringTravel = [-.88, -.67, -.81, .78]
 const ringAngles = [
   [1.55, 1.82, 2.12, 0.87],
   [2.14, 1.74, 2.48, 1.35],
@@ -160,7 +256,9 @@ export class RingCamera {
   eye = v()
   target = v()
   weight = 0
+  private readonly travel = new RiteOrbit()
   private readonly mark = v()
+  private readonly framing = v()
   private readonly restoreRotation = new T.Quaternion()
   private shot = -1
   private aspect = 0
@@ -265,11 +363,15 @@ export class RingCamera {
           e.x,
           e.y,
           this.mark,
-          this.target,
+          this.framing,
         )
+        this.travel.lock(camera, ringMarks[d.phase], this.mark, this.framing, d.face)
       }
+      this.travel.track(camera, this.mark, this.framing, e.x, e.y, d.face,
+        Math.max(d.age, d.beat.ticks), ringTravel[d.phase], quiet)
       this.roll = 0
       this.eye.copy(this.mark)
+      this.target.copy(this.framing)
       if (!quiet) {
         // In portrait, move in on the shoulder while Liv is braced. Restore
         // the wider framing as soon as the sword hits to cover the full fall.
@@ -301,6 +403,7 @@ export class RingCamera {
     const original = this.restoreRotation.copy(camera.quaternion)
     if (w === 1) camera.position.copy(this.eye)
     else camera.position.lerp(this.eye, w)
+    if (liv) this.travel.join(d, d.phase, Math.max(d.moving ? 22 + d.age : d.age, d.beat.ticks), quiet, camera.position, this.target)
     if (liv && this.kick) {
       // Recoil in the encounter plane with a damped rebound. Reading time
       // at a prompt cannot change the direction or phase of an impact.

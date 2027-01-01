@@ -1,3 +1,4 @@
+import { RingBurst } from './ringBurst.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import * as T from 'three'
 import { hewnStone, weathered } from './nature.ts'
@@ -119,6 +120,7 @@ export class RingView {
     new T.MeshBasicMaterial({ color: 0xffcc7c, toneMapped: false }),
     48,
   )
+  private readonly fluid = new RingBurst()
   private chip = new T.Object3D()
   private requested = false
   private contact = v()
@@ -217,7 +219,7 @@ export class RingView {
     this.spray.count = this.sparks.count = 0
     let liv: Performance | undefined
     if (present) {
-      this.body.pose(d, sim)
+      this.body.pose(d, sim, blood)
       if (dead) this.body.root.position.y -= s(d.age, 75, 190) * 2.65
       const center = d.foe ?? d.remains
       this.shadow.position.set(center.x, 0.037, center.y)
@@ -322,6 +324,7 @@ export class RingView {
       this.fire.position.set(d.fault.x + front * d.fault.dx, .87, d.fault.y + front * d.fault.dy)
       this.fire.intensity = (quiet ? 7 : 20) * s(d.age, 0, d.fault.release) * (1 - s(d.age, d.fault.end, d.fault.end + 6))
     }
+    this.fluid.update(this.spray,d,b,liv,blood,quiet)
     if (!liv) return
     if (d.phase === 0) this.fire.position.y = 5.6
     const p = d.phase
@@ -342,37 +345,26 @@ export class RingView {
         this.fire.position.copy(this.mist.position).y += 0.12
         this.fire.intensity = (quiet ? 6 : fire ? 38 : 9) * decay
       }
-      this.burst(delta, blood, a)
+      if (delta < 30) this.sparksAt(delta, a, quiet)
     }
   }
-  private burst(age: number, blood: number, yaw: number) {
+  private sparksAt(age: number, yaw: number, quiet: boolean) {
     const dot = this.chip
-    for (let pass = 0; pass < 2; pass++) {
-      const sparks = pass === 0
-      const group = sparks ? this.sparks : this.spray
-      const n = sparks ? 48 : this.lastHit === 1 ? 0 : Math.min(110, Math.floor(blood * 72))
-      for (let i = 0; i < n; i++) {
-        const t = (age - (i % 6) - (sparks ? 0 : (i % 3) * 9)) / 60
-        if (t < 0 || t > (sparks ? 0.39 : 0.89)) continue
-        const a = yaw + (sparks ? i * 4.86 : 0.82 + sin(193 * i) * 0.74)
-        const speed = sparks ? 4 + sin(i) * 3 : 1.45 + cos(7 * i) * 1.13
-        const vertical = sparks ? 2.4 + sin(i * 41) * 3 : 3.76 + sin(i * 19) * 1.95
-        const height = this.contact.y + t * (vertical - 9.2 * t)
-        const drop = !sparks && height < 0.07
-        dot.position.set(
-          this.contact.x + sin(a) * t * speed,
-          Math.max(0.055, height),
-          this.contact.z + cos(a) * t * speed,
-        )
-        dot.scale
-          .set(0.65, 0.65, drop ? 1 : 1.7 + speed * 0.66)
-          .multiplyScalar(Math.max(0, 1 - t * (sparks ? 2.56 : 0.87)))
-        if (drop) dot.scale.set(1.52, 0.16, 1.86)
-        dot.rotation.set(drop ? 0 : -Math.atan2(vertical - 18.4 * t, speed), a, 0, 'YXZ')
-        dot.updateMatrix()
-        group.setMatrixAt(group.count++, dot.matrix)
-      }
-      uploadBatch(group)
+    const n = this.lastHit === 1 ? 32 : this.lastHit === 2 ? 11 : 18
+    for (let i=0; i<n; i+=quiet ? 2 : 1) {
+      const t = (age-i%6)/60
+      if (t < 0 || t >= .39) continue
+      const a = yaw + i * 4.86
+      const speed = 4 + sin(i) * 3
+      const vertical = 2.4 + sin(i * 41) * 3
+      const height = this.contact.y + t * (vertical - 9.2 * t)
+      if (height < .06) continue
+      dot.position.set(this.contact.x + sin(a)*t*speed, height, this.contact.z + cos(a)*t*speed)
+      dot.scale.set(.65,.65,1.7+speed*.66).multiplyScalar((1-t*2.56)*(quiet ? .72 : 1))
+      dot.rotation.set(-Math.atan2(vertical - 18.4*t,speed), a, 0, 'YXZ')
+      dot.updateMatrix()
+      this.sparks.setMatrixAt(this.sparks.count++, dot.matrix)
     }
+    uploadBatch(this.sparks)
   }
 }
