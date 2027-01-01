@@ -2179,6 +2179,19 @@ export class HideoutPanel {
   private stand: Stand = 1
   private standPrompt?: 'replace' | 'clear'
 
+  /** A slot selection gets a close-up. Trying on clothing keeps the equipped
+   * weapon and its own fittings in hand, without changing the combat loadout. */
+  private mannequin(canvas: HTMLCanvasElement, worn: Outfit, selected?: InventoryItem) {
+    const { items, equipped } = this.progression.state.inventory
+    const held = selected ?? items.find(i => i.id === equipped.melee) ?? items.find(i => i.id === equipped.ranged)
+    if (!selected) canvas.dataset.framing = 'body'
+    if (held) {
+      canvas.dataset.weapon = weapons[held.kind]
+      canvas.setAttribute('aria-label', 'Liv · ' + ITEMS[held.kind].label + ' · drag to rotate')
+    }
+    this.fitBody?.(canvas, worn, undefined, held)
+  }
+
   private outfits() {
     const game = this.progression
     const { inventory } = game.state
@@ -2339,7 +2352,7 @@ export class HideoutPanel {
     note.setAttribute('role', 'status')
     foot.append(note, commands)
     page.append(rail, stage, info, foot)
-    this.fitBody?.(canvas, worn)
+    this.mannequin(canvas, worn)
     return page
   }
 
@@ -2430,16 +2443,25 @@ export class HideoutPanel {
       changes.append(element('p', 'gear-replaces', old
         ? 'Replaces ' + old.rarity + ' ' + ITEMS[old.kind].label + ' · Lv ' + old.level
         : 'Empty slot'))
-      for (const row of rows) {
-        const value = element('div', row.better ? 'gain' : 'loss')
-        value.append(
-          element('span', '', row.label),
-          element('span', '', row.from + ' → ' + row.to),
-          element('b', '', row.delta),
-        )
-        changes.append(value)
-      }
-      if (!rows.length) changes.append(element('p', '', 'Starting stats unchanged.'))
+      if (rows.length) {
+        const table = element('table')
+        table.setAttribute('aria-label', 'Changes for the next expedition')
+        const head = table.createTHead().insertRow()
+        for (const label of ['Starting stat', 'Now', 'Preview', 'Change']) {
+          const th = element('th', '', label)
+          th.scope = 'col'
+          head.append(th)
+        }
+        const body = table.createTBody()
+        for (const row of rows) {
+          const value = body.insertRow()
+          value.className = row.better ? 'gain' : 'loss'
+          const label = element('th', '', row.label)
+          label.scope = 'row'
+          value.append(label, element('td', '', row.from), element('td', '', row.to), element('td', '', row.delta))
+        }
+        changes.append(table)
+      } else changes.append(element('p', '', 'Starting stats unchanged.'))
       for (const note of notes) changes.append(element('p', '', note))
       totals.replaceChildren(changes)
       actions.prepend(this.equipButton(item))
@@ -2495,6 +2517,7 @@ export class HideoutPanel {
         ['+', '1.22'],
       ]) {
         const button = element('button', '', text)
+        button.setAttribute('aria-label', scale === '.82' ? 'Zoom out' : 'Zoom in')
         button.dataset.magnify = scale
         box.append(button)
       }
@@ -2529,10 +2552,6 @@ export class HideoutPanel {
       const figure = element('div', 'fit-stage')
       const canvas = element('canvas')
       canvas.setAttribute('aria-label', 'Liv · drag to rotate')
-      if (held) {
-        canvas.dataset.weapon = weapons[held.kind]
-        canvas.setAttribute('aria-label', 'Liv · ' + ITEMS[held.kind].label + ' · drag to rotate')
-      }
       const trying = preview || (held && !active.has(held.id))
       figure.append(canvas, element('small', '', trying ? 'PREVIEW' : 'EQUIPPED'))
       stage.append(figure)
@@ -2580,12 +2599,13 @@ export class HideoutPanel {
       })
       const zoom = (label: string, factor: string) => {
         const b = element('button', '', label)
+        b.setAttribute('aria-label', label === '−' ? 'Zoom out' : 'Zoom in')
         b.dataset.magnify = factor
         return b
       }
       tools.append(zoom('−', '.8'), walk, info, zoom('+', '1.25'))
       figure.append(tools)
-      this.fitBody?.(canvas, worn, undefined, held)
+      this.mannequin(canvas, worn, held)
     }
 
     if (modding) {
@@ -3000,16 +3020,30 @@ export class HideoutPanel {
         this.browse()
       },
     )
-    const nextOrder = BAG_ORDERS[(BAG_ORDERS.indexOf(this.bagOrder) + 1) % BAG_ORDERS.length]!
-    const sort = choice('bag-sort', this.bagOrder, undefined, () => {
-      this.bagOrder = nextOrder
+    const orders: Record<BagOrder, [string, string]> = {
+      Rarity: ['ember-rune', 'Highest rarity first'],
+      Level: ['forge', 'Highest level first'],
+      Newest: ['gift', 'Last acquired first'],
+      'In use': ['katana', 'Equipped, then fitted'],
+      Set: ['armor', 'Group gear by family'],
+      Locked: ['stash', 'Protected items first'],
+    }
+    const sort = this.pick('Sort inventory', BAG_ORDERS.map(id => ({
+      id, label: id, icon: orders[id][0], detail: orders[id][1],
+    })))
+    sort.dataset.campAction = 'bag-sort'
+    sort.className = 'bag-sort'
+    sort.value = this.bagOrder
+    sort.refresh()
+    sort.onchange = () => {
+      const order = BAG_ORDERS.find(id => id === sort.value)
+      if (!order || order === this.bagOrder) return
+      this.bagOrder = order
       this.revealSelected = true
       this.inventoryPage = 0
       this.render()
-    })
-    sort.classList.add('bag-sort')
-    sort.title = 'Sort by ' + this.bagOrder + ' · Next: ' + nextOrder
-    sort.setAttribute('aria-label', sort.title)
+    }
+    sort.title = 'Sort inventory · ' + orders[this.bagOrder][1]
     reset.title = reset.textContent ?? ''
     rail.append(reset, sort)
     if (pages > 1) {
@@ -3021,6 +3055,7 @@ export class HideoutPanel {
           this.inventoryPage += d
           this.render()
         })
+        b.setAttribute('aria-label', d < 0 ? 'Previous items' : 'Next items')
         b.disabled = this.inventoryPage + d < 0 || this.inventoryPage + d >= pages
         if (d > 0) rail.append(element('span', '', this.inventoryPage + 1 + ' / ' + pages))
         rail.append(b)

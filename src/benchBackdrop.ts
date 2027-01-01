@@ -1,60 +1,63 @@
-import { Mesh, PlaneGeometry, ShaderMaterial, Vector4 } from 'three'
+import { Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three'
 
-/** One opaque draw behind the turntable. The graduations stay at the edges as the lens follows a socket. */
+/** One opaque cyclorama in the existing inspection scene. It covers the actual
+ * viewport even when the lens follows a socket or the player zooms out. */
 export function benchBackdrop() {
-  const panel = new Vector4(0, 0, 1, 1)
+  const size = new Vector2(1, 1)
   const material = new ShaderMaterial({
-    uniforms: { panel: { value: panel }, size: { value: 300 }, height: { value: 300 } },
+    uniforms: { size: { value: size }, mannequin: { value: false }, floorY: { value: .8 } },
+    depthWrite: false,
+    depthTest: false,
+    toneMapped: false,
     vertexShader: `
-      varying vec4 clip;
+      varying vec2 st;
       void main(){
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-        clip = gl_Position;
+        st = vec2(uv.x, 1. - uv.y);
+        gl_Position = vec4(position.xy, 0., 1.);
       }`,
     fragmentShader: `
-      varying vec4 clip;
-      uniform vec4 panel;
-      uniform float size;
-      uniform float height;
-      float wire(float x, float r) {
-        return 1. - smoothstep(r, r + max(1.,fwidth(x)),abs(x));
-      }
+      varying vec2 st;
+      uniform vec2 size;
+      uniform bool mannequin;
+      uniform float floorY;
+      float pool(vec2 p) { return exp(-dot(p,p)); }
       void main(){
-        vec2 st = ((clip.xy/clip.w * vec2(.5,-.5)+.5)-panel.xy)/panel.zw;
         vec2 uv = st-.5;
-        vec2 p = uv * vec2(size, height);
-        vec2 cell = abs(fract(p/24.+.5)-.5)*24.;
-        float grid = max(wire(cell.x,.16),wire(cell.y,.16));
-        float mark = wire(cell.x,.3)*wire(cell.y,2.)+wire(cell.y,.3)*wire(cell.x,2.);
-        float light = exp(-dot(uv,uv)*4.8);
+        vec2 p = uv * size;
+        // A broad light behind the silhouette, warm key on the left,
+        // cool rim on the right. All tones are linear.
+        vec3 mat = vec3(.0025,.005,.009);
+        mat += vec3(.067,.093,.113)*pool((uv+vec2(.02,.08))*vec2(2.6,2.1));
+        mat += vec3(.048,.025,.007)*pool((uv+vec2(.26,.32))*vec2(3.2,3.8));
+        mat += vec3(.009,.037,.046)*pool((uv-vec2(.28,-.09))*vec2(4.,2.8));
+        vec2 foot = vec2(uv.x, st.y-floorY);
+        if(mannequin) {
+          mat += vec3(.031,.041,.046)*pool(foot*vec2(2.8,11.));
+          mat *= 1.-.86*pool(foot*vec2(5.,46.));
+        } else {
+          mat *= 1.-.81*pool(foot*vec2(3.1,13.));
+          // Sparse brass rule on the bench, outside the silhouette.
+          float edge = (.5-abs(uv.y))*size.y;
+          float tick = abs(fract(p.x/12.+.5)-.5)*12.;
+          float brass = (1.-smoothstep(.0,1.1,tick))*(1.-smoothstep(3.,4.,edge))
+                      + (1.-smoothstep(.0,1.,abs(edge-7.)))*.32;
+          mat += vec3(.22,.136,.053)*brass;
+        }
         float grain = fract(52.982 * fract(dot(floor(p),vec2(.06711,.00584))));
-        vec3 mat = vec3(.006,.013,.018) + vec3(.024,.068,.081)*light;
-        mat += vec3(.043,.029,.009)*smoothstep(.2,.82,st.x-st.y*.58);
-        mat += vec3(.04,.081,.09) * (.135*grid + .44*mark);
-        mat *= .91 + .18*grain;
-        vec2 shadow = (uv-vec2(.0,.24))*vec2(4.,10.);
-        mat *= 1.-.75*exp(-dot(shadow,shadow));
-        float edge = (.5-abs(uv.y))*height;
-        float tick = wire(abs(fract(p.x/6.+.5)-.5)*6.,.15);
-        float brass = .38*wire(edge-10.,.21)+ tick*(1.-smoothstep(3.,4.,edge))
-          +wire(cell.x,.3)*(1.-smoothstep(6.,7.,edge));
-        mat += vec3(.5,.31,.095)*brass*.68;
-        if(max(abs(uv.x),abs(uv.y)) > .51) discard;
-        gl_FragColor = vec4(mat,1.);
+        gl_FragColor = vec4(mat*(.955+.09*grain),1.);
         #include <colorspace_fragment>
       }`,
   })
-  const mat = new Mesh(new PlaneGeometry(32, 16), material)
-  mat.position.z = -1.32
-  mat.rotation.x = -0.1
+  const mat = new Mesh(new PlaneGeometry(2, 2), material)
+  mat.frustumCulled = false
+  mat.renderOrder = -1
   mat.name = 'Fitting mat'
   return {
     mat,
-    frame(x: number, y: number, w: number, h: number, width: number, height: number) {
-      panel.set(x / width, y / height, w / width, h / height)
-      material.uniforms.size!.value = w
-      material.uniforms.height!.value = h
-      mat.visible = w > 0 && h > 0
+    frame(w: number, h: number, feet?: number) {
+      size.set(w, h)
+      material.uniforms.mannequin!.value = feet !== undefined
+      material.uniforms.floorY!.value = feet ?? .805
     },
   }
 }

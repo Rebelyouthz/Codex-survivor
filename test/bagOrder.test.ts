@@ -19,9 +19,13 @@ test('bag orders preserve a filtered pool, keep the same objects and leave acqui
     boots = make('boots', 'shoes'),
     second = make('armor', 'locked', true),
     hidden = make('amulet', 'filtered')
+  vest.level = 3
+  wrap.level = 3
+  gun.level = 6
   const acquired = Object.freeze([vest, gun, wrap, boots, second, hidden])
   const pool = Object.freeze([boots, wrap, second, gun, vest])
   const order = (sort: BagOrder) => orderBag(pool, sort, acquired, new Set(['carried']), new Set(['fitted']))
+  assert.deepEqual(order('Level'), [gun, wrap, vest, boots, second])
   assert.deepEqual(order('Newest'), [second, boots, wrap, gun, vest])
   assert.deepEqual(order('Set'), [second, vest, boots, wrap, gun])
   assert.deepEqual(order('In use'), [gun, wrap, boots, second, vest])

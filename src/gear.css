@@ -521,27 +521,41 @@
   white-space: nowrap;
   letter-spacing: 0;
 }
+/* Let the studio paint the contact shadow. Controls stay off her boots. */
+.gear-stage .fit-stage::before,
+.gear-stage .fit-stage::after {
+  content: none;
+}
 #camp .gear-stage .fit-stage .spin-tools {
   position: absolute;
-  inset: auto 0 2px;
-  display: flex;
-  justify-content: center;
+  inset: auto 2px 2px;
+  display: grid;
+  grid-template-columns: minmax(24px, .7fr) 1fr 1fr minmax(24px, .7fr);
   gap: 3px;
-  z-index: 3;
 }
 #camp .gear-stage .fit-stage .spin-tools button {
   position: static;
-  background: #0d2127dc;
+  width: auto;
+  min-height: 34px;
+  background: #0d2127;
   color: #b9ebe2;
   border: 1px solid #47726e;
-  min-width: 24px;
-  padding: 3px;
+  padding: 2px;
 }
-#camp .gear-stage .fit-stage canvas {
-  height: calc(100% - 24px);
+#camp .gear-stage .fit-stage:has(.spin-tools) canvas {
+  height: calc(100% - 38px);
 }
 #camp .gear-stage .fit-stage small {
-  padding-top: 2px;
+  inset: 4px auto auto 5px;
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: #b5eee4;
+  padding: 2px 4px;
+  background: #06121cd9;
+  border-left: 2px solid currentColor;
+}
+#camp .gear-stage:has([data-preview]) .fit-stage small {
+  color: #ffdb8d;
 }
 #camp .gear-stage .fit-stage .spin-tools button[aria-pressed='true'] {
   color: #ffdd89;
@@ -567,6 +581,7 @@
 @media (max-width: 380px), (max-height: 490px) and (max-width: 720px) {
   #camp .socket-bar .gear-picker {
     flex: 1;
+    padding-inline: 1px;
   }
   #camp .socket-bar .gear-picker > span:not(.hideout-emblem) {
     display: none;
@@ -638,8 +653,11 @@
 }
 
 /* Both inspection canvases are opaque. Keep the scene behind them asleep on mobile. */
-#camp.camp-screen:has(.loadout-room) {
+#camp.camp-screen.gear-open {
   background: linear-gradient(155deg, #102629, #091418);
+}
+#camp.camp-screen.gear-open::before {
+  content: none;
 }
 #camp :is(.gear-model, .fit-stage) {
   background: #07121a;
@@ -755,9 +773,12 @@
   background: linear-gradient(#18373c, #0a1e27);
   border: 1px solid #609e98;
   color: #beefe4;
-  font-size: 12px;
+  font: 600 12px var(--sans);
   letter-spacing: 0;
   text-transform: none;
+}
+#camp .gear-rail .bag-sort > .hideout-emblem {
+  display: none;
 }
 #camp .gear-rail .bag-sort::before {
   content: '';
@@ -1047,33 +1068,43 @@
   color: #f4dfbb;
   margin: 0 0 4px;
 }
-.gear-values .gear-changes div {
-  padding: 5px 7px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(25%, auto);
-  align-items: center;
-  gap: 7px;
-  margin-top: 2px;
-  border-radius: 3px;
-  color: #e7f2ef;
-}
-.gear-values .gear-changes span:first-child {
-  justify-content: start;
-  text-align: left;
-  white-space: normal;
-}
-.gear-values .gear-changes b {
-  text-align: right;
-  font: 700 14px/1.1 var(--sans);
-  white-space: nowrap;
+.gear-changes table {
+  width: 100%;
+  border-spacing: 0 2px;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.gear-changes :is(th, td) {
+  padding: 3px 6px;
+  font-weight: 500;
+  background: #07171eb3;
+}
+.gear-changes th:first-child {
+  text-align: left;
+}
+.gear-changes thead th {
+  position: sticky;
+  top: 0;
+  background: #1d383d;
+  color: #d3ebe6;
+  font-size: 12px;
+}
+.gear-changes tbody th,
+.gear-changes td:first-of-type {
+  color: #d9e8e9;
+}
+.gear-changes td {
+  white-space: nowrap;
+}
+.gear-changes td:last-child {
+  font-weight: 700;
 }
 @media (orientation: landscape) and (max-height: 490px) {
   .gear-changes {
-    max-height: 27dvh;
+    max-height: 29dvh;
   }
-  .gear-values .gear-changes div {
-    padding-block: 3px;
+  .gear-changes :is(th, td) {
+    padding-block: 2px;
   }
 }
 .gear-report.guard-trial .gear-values {
@@ -1133,8 +1164,8 @@
     min-width: max-content;
     padding-inline: 3px;
   }
-  .gear-values .gear-changes div {
-    padding-block: 3px;
+  .gear-changes :is(th, td) {
+    padding: 2px 3px;
   }
 }
 
@@ -1209,8 +1240,25 @@
 /* Keep the weapon still while switching between Original, Preview and Fit.
    The description takes the remaining space above the stats and actions. */
 @media (orientation: portrait) and (max-width: 959px) {
+  /* Protect the 3D view when a long comparison or a first-visit hint opens.
+     On the shortest screens let the bag scroll into reach. */
+  #camp.camp-screen.gear-open #hideout-panel .hideout-toolbar[data-workroom] {
+    --room-height: clamp(42px, 100dvh - 776px, 102px);
+  }
+  #hideout-panel.has-fitting:has(.loadout-room) {
+    overflow-y: auto;
+  }
+  .loadout-room:has(.gear-body) {
+    grid-template-rows: minmax(202px, 1fr) auto auto clamp(125px, 22dvh, 194px);
+  }
+  .loadout-room:has(.gear-changes) {
+    grid-template-rows: minmax(202px, 1fr) auto auto clamp(125px, 18dvh, 168px);
+  }
+  .gear-changes {
+    max-height: clamp(102px, 100dvh - 618px, 180px);
+  }
   .loadout-room:has(.mod-details):has(.gear-model) {
-    grid-template-rows: minmax(0, 1fr) auto clamp(178px, 23dvh, 204px) clamp(122px, 19dvh, 174px);
+    grid-template-rows: minmax(140px, 1fr) auto clamp(178px, 23dvh, 204px) clamp(122px, 19dvh, 174px);
   }
   .loadout-room:has(.gear-model) .mod-details {
     grid-template-rows: minmax(0, 1fr) auto auto;

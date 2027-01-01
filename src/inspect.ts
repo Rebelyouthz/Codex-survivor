@@ -297,7 +297,9 @@ export class Inspection {
   angle = 0
   pitch = 0.1
   zoom = 1
-  private bench?: ReturnType<typeof benchBackdrop>
+  private readonly bench = benchBackdrop()
+  private closeUp = 0
+  private focusWeapon = false
   knock?: (key: string, knock: Knock) => void
   /** How much nearer the lens has gone, to the part that is being fitted. */
   near = 1
@@ -333,7 +335,7 @@ export class Inspection {
     rim.position.set(1, 2, -3)
     this.lamp.position.set(-1, 2, 2)
     this.scene.background = new THREE.Color(0x07121a)
-    this.scene.add(this.pivot, new THREE.HemisphereLight(0xfaffff, 0x656e83, 1.6), this.lamp, rim)
+    this.scene.add(this.bench.mat, this.pivot, new THREE.HemisphereLight(0xfaffff, 0x656e83, 1.6), this.lamp, rim)
     this.camera.position.z = 5
   }
   /** It leaves the world again. */
@@ -344,6 +346,8 @@ export class Inspection {
     this.winder?.spool.removeFromParent()
     this.held?.model.removeFromParent()
     this.held = undefined
+    this.focusWeapon = false
+    this.closeUp = 0
     this.sockets.length = 0
     this.lastId = ''
     this.assembly = undefined
@@ -363,10 +367,6 @@ export class Inspection {
   /** `trial` is the socket of a part she is only trying. It hangs before its place until she says yes. */
   set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string, trial?: string, items?: readonly Item[], focus?: string, install?: string) {
     this.canvas = canvas
-    if (!this.bench) {
-      this.bench = benchBackdrop()
-      this.scene.add(this.bench.mat)
-    }
     this.ctx = canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
     this.lastTime = this.start - 34
@@ -524,11 +524,13 @@ export class Inspection {
   }
   private watch(canvas: HTMLCanvasElement, held?: HeldWeapon) {
     if (this.held !== held) this.held?.model.removeFromParent()
-    if (held?.id !== this.held?.id) {
-      this.angle = 0
+    const focus = !!held && canvas.dataset?.framing !== 'body'
+    if (held?.id !== this.held?.id || focus !== this.focusWeapon) {
+      this.angle = focus ? 0 : -.18
       this.pitch = .08
       this.zoom = 1
     }
+    this.focusWeapon = focus
     this.held = held
     this.canvas = canvas
     this.controls(canvas)
@@ -733,7 +735,9 @@ export class Inspection {
     const c = this.canvas
     if (!c || !this.ctx) return
     if (!c.isConnected) return this.clear()
-    const active = this.moves.size || Math.abs(this.focus - (this.selected ? .49 : 0)) > .01
+    const target = Number(this.focusWeapon)
+    const active = this.moves.size || Math.abs(this.focus - (this.selected ? .49 : 0)) > .01 ||
+      Math.abs(target - this.closeUp) > .005 || this.stride > .01 || c.dataset.walk === 'yes'
     if (!c.clientWidth || now - this.lastTime < (active ? 15 : 33)) return
     const rect = c.getBoundingClientRect()
     if (rect.top > innerHeight || rect.bottom < 0) return
@@ -749,22 +753,30 @@ export class Inspection {
       c.height = h
     }
     const aspect = w / h
-    if (!this.rig) this.animate(now, dt, calm.matches)
-    const top = this.held
-      ? Math.max(.81, this.held.span / (2 * aspect)) / this.zoom
-      : this.rig ? Math.max(this.extent, this.width / aspect) * 1.32 / this.zoom
-        : h / (2 * this.pixelsPerMetre(w, h))
-    Object.assign(this.camera, { left: -top * aspect, right: top * aspect, top, bottom: -top })
-    this.camera.updateProjectionMatrix()
     const reduced = calm.matches
+    let top: number, feet: number | undefined
     if (this.rig) {
+      // An equipped prop stays in her hand for the head-to-toe view.
+      // Selecting a weapon moves the lens in, never the world camera.
+      this.closeUp = reduced ? target : THREE.MathUtils.damp(this.closeUp, target, 12, dt)
+      const span = (this.held?.span ?? this.width * 2) / (2 * aspect)
+      const full = Math.max(1.13, span)
+      const focus = Math.max(.81, span)
+      top = THREE.MathUtils.lerp(full, focus, this.closeUp) / this.zoom
+      const centre = .97 + .32 * this.closeUp
+      feet = .5 + centre / (2 * top)
       this.stride = THREE.MathUtils.damp(this.stride, c.dataset.walk === 'yes' ? 1 : 0, 10, dt)
       const time = reduced && this.stride < 0.01 ? 0 : now / 1000
-      this.rig.root.position.set(-(this.held?.side ?? 0), this.held ? -1.29 : -1.05, 0)
+      this.rig.root.position.set(-(this.held?.side ?? 0), -centre, 0)
       this.rig.pose({ time, move: this.stride, gait: time * 8.6, forward: 1, weapon: this.held?.id, display: !!this.held })
+      this.pose(now)
+    } else {
+      this.animate(now, dt, reduced)
+      top = h / (2 * this.pixelsPerMetre(w, h))
     }
-    if (this.rig) this.pose(now)
-    else this.bench?.frame(0, 0, c.clientWidth, c.clientHeight, c.clientWidth, c.clientHeight)
+    this.bench.frame(c.clientWidth, c.clientHeight, feet)
+    Object.assign(this.camera, { left: -top * aspect, right: top * aspect, top, bottom: -top })
+    this.camera.updateProjectionMatrix()
     renderer.getViewport(this.viewport)
     renderer.setViewport(0, 0, w / scale, h / scale)
     try {

@@ -1,7 +1,7 @@
 import { isWear, WEAR } from './sets.ts'
 import type { Item } from './progression.ts'
 
-export const BAG_ORDERS = ['Rarity', 'Newest', 'In use', 'Set', 'Locked'] as const
+export const BAG_ORDERS = ['Rarity', 'Level', 'Newest', 'In use', 'Set', 'Locked'] as const
 export type BagOrder = (typeof BAG_ORDERS)[number]
 
 export function itemSet(item: Item) {
@@ -20,6 +20,8 @@ export function orderBag(
   switch (order) {
     case 'Rarity':
       return pool
+    case 'Level':
+      return [...pool].sort((a, b) => b.level - a.level)
     case 'Newest': {
       const visible = new Set(pool.map((i) => i.id))
       return acquired.filter((i) => visible.has(i.id)).reverse()
