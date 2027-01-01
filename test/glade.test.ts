@@ -58,11 +58,13 @@ test('each tuft uses all 24 vertices, with three fine stems and three bent blade
     world.setBiome(biome,11)
     const tufts = scene.getObjectByName('wind-grass') as THREE.InstancedMesh
     assert.ok(tufts && tufts.isInstancedMesh)
-    const {position, normal, color} = tufts.geometry.attributes
+    const {position, normal, color, stem} = tufts.geometry.attributes
     const index = tufts.geometry.index!
     assert.equal(index.count,36)
     assert.equal(new Set(index.array).size,24)
     assert.equal(position.count,24)
+    assert.equal(stem.count,position.count)
+    const phases = new Set<number>()
     assert.ok(tufts.count <= 12800)
     let roots = 0
     for (let i = 0; i < position.count; ++i) {
@@ -70,9 +72,21 @@ test('each tuft uses all 24 vertices, with three fine stems and three bent blade
       if (!position.getY(i)) {
         roots++
         assert.ok(color.getY(i) < .35)
+        assert.deepEqual([stem.getX(i), stem.getY(i), stem.getZ(i)], [0, 0, 0])
+      } else if (stem.getZ(i) === 1) {
+        phases.add(stem.getW(i))
+      } else {
+        // Both edges of the fold follow the same centreline and phase.
+        const other = position.getY(i - 1) === position.getY(i) ? i - 1 : i + 1
+        assert.ok(stem.getZ(i) > 0 && stem.getZ(i) < 1)
+        assert.equal(stem.getX(i), stem.getX(other))
+        assert.equal(stem.getY(i), stem.getY(other))
+        assert.equal(stem.getZ(i), stem.getZ(other))
+        assert.equal(stem.getW(i), stem.getW(other))
       }
     }
     assert.equal(roots,12)
+    assert.equal(phases.size,6)
     const version = tufts.instanceMatrix.version
     const colors = tufts.instanceColor!.version
     world.update(.7)

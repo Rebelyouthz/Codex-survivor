@@ -1,4 +1,4 @@
-import { canopyWind } from './wind.ts'
+import { canopyWind, grassWind } from './wind.ts'
 import { FRONT_SPEED, ballisticBurst } from './pressure.ts'
 import * as THREE from 'three'
 import type { CombatEvent, CombatSim } from './combat.ts'
@@ -170,8 +170,9 @@ export class Turf {
   }
 
   /** Feet, paws and falling bodies. The grass lies down the way they went and away from where they stood. */
-  tread(x: number, z: number, dx: number, dz: number, radius: number, weight: number) {
+  tread(x: number, z: number, dx: number, dz: number, radius: number, weight: number, part = false) {
     const r = radius + TURF.cell * 0.5
+    const brush = part && !this.forgets && (dx !== 0 || dz !== 0)
     const x0 = Math.floor((x - r) / TURF.cell),
       x1 = Math.floor((x + r) / TURF.cell),
       z0 = Math.floor((z - r) / TURF.cell),
@@ -187,12 +188,17 @@ export class Turf {
         if (press > this.flat[i]!) {
           // Newly pressed: note the way, and count this pass toward the path.
           const out = far > 0.05 ? 0.62 / far : 0
-          const wx = dx + ox * out,
-            wz = dz + oz * out,
+          // A moving leg parts stems on either side of the stride. Give
+          // the spring one impulse as the leading edge reaches this cell.
+          const across = brush ? (oz * dx - ox * dz) * 3.2 / radius : 0
+          const wx = brush ? dx - dz * across : dx + ox * out,
+            wz = brush ? dz + dx * across : dz + oz * out,
             long = Math.sqrt(wx * wx + wz * wz)
           if (long > 0.01) {
             this.wayX[i] = wx / long
             this.wayZ[i] = wz / long
+            if (brush && !this.awake[i])
+              this.kick(i, 2.8 * this.wayX[i]!, 2.8 * this.wayZ[i]!)
           }
           if (!this.forgets && this.flat[i]! < this.worn[i]! + 0.25)
             this.worn[i] = Math.min(WORN, this.worn[i]! + PASS * weight * press * (1 - this.worn[i]!))
@@ -488,54 +494,88 @@ vec4 turfAt(vec2 place) {
 export const readsTurf = (shader: { uniforms: Record<string, THREE.IUniform> }) =>
   Object.assign(shader.uniforms, uniforms)
 
-/**
- * Let instanced plants follow the field: they bow about their own root without growing longer, lie down where they
- * were trodden, stand short where they were cut and black where they burnt. `flower` is for what floats at the
- * height of the grass instead of growing from the ground.
- */
-export function bowing(material: THREE.Material, wind: { value: number }, flower = false) {
-  material.customProgramCacheKey = () => (flower ? 'bowing flower' : 'bowing')
+// Work in blade-local coordinates. Rotate the centreline about the *individual*
+// root, preserving its length and taper. A folded blade flexes most at its
+// tip. Roots never evaluate the breeze or leave the soil.
+const bendStem = /* glsl */ `
+  float tip = stem.z;
+  if (tip > 0.) {
+    float pushed = min(1., length(field.xy));
+    vec2 breeze = grassWind(root.xz, windTime, stem.w);
+    vec2 force = field.xy * (.78 + .22 * tip)
+      + breeze * ((.18 + .82 * tip) * (1. - .82 * cut) * (1. - max(field.z, pushed)));
+    vec2 local = vec2(dot(instanceMatrix[0].xz, force), dot(instanceMatrix[2].xz, force))
+      * inversesqrt(dot(instanceMatrix[0].xz, instanceMatrix[0].xz));
+    vec3 rest = vec3(stem.xy, position.y);
+    vec3 bent = vec3(stem.xy * (1. - .9 * pushed) + local * position.y, position.y * (1. - .86 * pushed));
+    bent *= sqrt(dot(rest, rest) / max(dot(bent, bent), 1.e-8)) * (1. - .62 * cut - .2 * burnt);
+    transformed.xz += bent.xy - stem.xy;
+    transformed.y = bent.z;
+  }
+  #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+    vColor.rgb *= mix(vec3(.79, .84, .89), vec3(1.12, 1.07, .97), tip * (1. - cut));
+  #endif
+`
+
+// A blossom is a whole mesh at the top of an implicit stalk. All its
+// petals travel together, including on non-uniformly scaled instances.
+const bendFlower = /* glsl */ `
+  float height = root.y * (1. - .6 * cut);
+  vec2 lean = field.xy + grassWind(root.xz, windTime, .5) * (.74 - .65 * field.z);
+  vec3 axis = normalize(vec3(lean.x, 1. - .8 * min(1., length(lean)), lean.y));
+  vec3 world = axis * height;
+  world.y += .03 - root.y;
+  transformed *= 1. - burnt;
+  for (int i = 0; i < 3; i++)
+    transformed[i] += dot(instanceMatrix[i].xyz, world) / dot(instanceMatrix[i].xyz, instanceMatrix[i].xyz);
+`
+
+// The submerged abbey keeps its rolling current.
+const driftKelp = /* glsl */ `
+  vec3 air = canopyWind(root.xz, windTime);
+  vec2 lean = field.xy + air.xy * (1. - field.z * .85);
+  float far = length(lean);
+  vec2 way = far > .001 ? lean / far : vec2(0.);
+  float tall = position.y * (1. - .62 * cut - .2 * burnt);
+  float bow = min(far, 1.15) * (.75 + 1.05 * clamp(position.y * 1.9, 0., 1.)) * (.88 + .24 * fract(root.x * 7.3 + root.z * 3.1));
+  bow = min(bow, 1.46);
+  vec2 off = way * tall * sin(bow) / length(instanceMatrix[1].xyz);
+  transformed.x += dot(instanceMatrix[0].xz, off);
+  transformed.z += dot(instanceMatrix[2].xz, off);
+  transformed.y = tall * cos(bow);
+  #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+    float tip = clamp(position.y * 2., 0., 1.) * (1. - cut);
+    vColor.rgb *= mix(vec3(.79, .84, .92), vec3(1.08, 1.06, 1.) + tip * vec3(.17, .092, .03), air.z);
+  #endif
+`
+
+/** Keep ambient motion, footsteps, cuts and fire in one instanced pass. */
+export function bowing(material: THREE.Material, wind: { value: number }, kind: 'grass' | 'flower' | 'kelp' = 'grass') {
+  material.customProgramCacheKey = () => 'bowing ' + kind
   material.onBeforeCompile = (shader) => {
     shader.uniforms.windTime = wind
     readsTurf(shader)
+    if (kind === 'grass') {
+      // Keep leaf lighting continuous when a moving edge turns away from
+      // the camera. Undo Lambert's back-face flip for these thin blades.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nnormal *= faceDirection;',
+      )
+    }
     shader.vertexShader =
-      'uniform float windTime;\n' +
-      TURF_GLSL + canopyWind +
+      'uniform float windTime;\n' + (kind === 'grass' ? 'attribute vec4 stem;\n' : '') +
+      TURF_GLSL + (kind === 'kelp' ? canopyWind : grassWind) +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         {
           vec3 root = instanceMatrix[3].xyz;
-          float size = length(instanceMatrix[1].xyz);
           vec4 field = turfAt(root.xz);
-          float cut = min(field.w * 2.0, 1.0), burnt = max(field.w * 2.0 - 1.0, 0.0);
-          vec3 air = canopyWind(root.xz, windTime);
-          vec2 lean = field.xy + air.xy * (1.0 - field.z * .85);
-          float far = length(lean);
-          vec2 way = far > 0.001 ? lean / far : vec2(0.0);
-          ${
-            flower
-              ? `float stem = root.y * (1.0 - 0.6 * cut);
-          float bow = min(far, 1.0) * 1.25;
-          vec2 off = way * stem * sin(bow);
-          vec3 world = vec3(off.x, stem * cos(bow) - root.y + 0.03, off.y);
-          transformed *= 1.0 - burnt;
-          for (int i = 0; i < 3; i++)
-            transformed[i] += dot(instanceMatrix[i].xyz, world) / dot(instanceMatrix[i].xyz, instanceMatrix[i].xyz);`
-              : `float tall = position.y * (1.0 - 0.62 * cut - 0.2 * burnt);
-          // The tip bows further than the foot, and no two tufts quite alike.
-          float bow = min(far, 1.15) * (0.75 + 1.05 * clamp(position.y * 1.9, 0.0, 1.0)) * (0.88 + 0.24 * fract(root.x * 7.3 + root.z * 3.1));
-          bow = min(bow, 1.46);
-          vec2 off = way * tall * sin(bow) / size;
-          transformed.x += dot(instanceMatrix[0].xz, off);
-          transformed.z += dot(instanceMatrix[2].xz, off);
-          transformed.y = tall * cos(bow);`
-          }
+          float cut = min(field.w * 2., 1.), burnt = max(field.w * 2. - 1., 0.);
+          ${kind === 'grass' ? bendStem : kind === 'kelp' ? driftKelp : bendFlower}
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
-            // Warm exposed tips, keep trampled and cut stems low in the shade.
-            float tip = ${flower ? '1.' : 'clamp(position.y*2.,0.,1.)*(1.-cut)'};
-            vColor.rgb *= mix(vec3(.79,.84,.92), vec3(1.08,1.06,1.) + tip*vec3(.17,.092,.03), air.z);
-            ${flower ? '' : 'vColor.rgb = mix(vColor.rgb, vColor.rgb * vec3(1.32, 1.1, 0.62) + vec3(0.03, 0.024, 0.0), min(1.0, field.z * 1.1));'}
+            ${kind === 'flower' ? '' : 'vColor.rgb = mix(vColor.rgb, vColor.rgb * vec3(1.32, 1.1, 0.62) + vec3(0.03, 0.024, 0.0), min(1.0, field.z * 1.1));'}
             vColor.rgb = mix(vColor.rgb, vec3(0.035, 0.03, 0.026), burnt * 0.94);
           #endif
         }`,

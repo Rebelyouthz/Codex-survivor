@@ -46,6 +46,7 @@ export function weatherGround(
   time: { value: number },
   site?: Site | 'hideout',
   coast?: Shore,
+  grassTime = time,
 ) {
   const water = surface === 'rain' || surface === 'flood'
   const alive = surface === 'flood' || surface === 'ember'
@@ -73,7 +74,10 @@ export function weatherGround(
       return
     }
     if (shore) Object.assign(shader.uniforms, shore.uniforms)
-    shader.uniforms.seasonTime = time
+    // Canopy shade stays attached to the meadow. A little slow light
+    // variation is enough here. Preserve the moving masks on water and ice.
+    const meadow = !shore && (surface === 'grass' || surface === 'leaf' || surface === 'rain' || site === 'gobekli')
+    shader.uniforms.seasonTime = meadow ? grassTime : time
     readsTurf(shader)
     if (surface === 'ember') shader.uniforms.crackMap = { value: crackMap() }
     shader.vertexShader =
@@ -82,9 +86,10 @@ export function weatherGround(
         '#include <begin_vertex>',
         `#include <begin_vertex>
    vec2 worldXZ=position.xz;
-   float cloud=cloudBand(worldXZ,seasonTime);
    groundAt=worldXZ;
-   weatherMask=vec2(cloud,sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*.47));
+   float dapple=sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*${meadow ? '.094' : '.47'});
+   float cloud=${meadow ? 'cloudBand(worldXZ,0.) + .12*dapple' : 'cloudBand(worldXZ,seasonTime)'};
+   weatherMask=vec2(cloud,dapple);
   `,
       )
     const pattern = {

@@ -25,6 +25,25 @@ test('grass lies down under a foot, rises again, and keeps the path', () => {
   assert.equal(turf.restless, 0, 'and then nothing is left to work out')
 })
 
+test('a stride parts nearby stems, then each side recoils and settles without repeated impulses', () => {
+  const turf = new Turf()
+  const stride = () => turf.tread(.16, 0, 1, 0, .46, 1, true)
+  stride()
+  turf.update(1 / 60)
+  assert.ok(turf.read(.16, -.16).z < 0 && turf.read(.16, .16).z > 0)
+  assert.equal(turf.read(.16, .96).flat, 0)
+  settle(turf, .3)
+  assert.ok(turf.read(.16, -.16).z > 0 && turf.read(.16, .16).z < 0)
+  for (let i = 0; i < 180; ++i) {
+    stride()
+    turf.update(1 / 60)
+  }
+  assert.ok(Math.abs(turf.read(.16, .16).z) < .001)
+  settle(turf, 4)
+  assert.equal(turf.restless, 0)
+  assert.ok(turf.read(.16, .16).flat < .4)
+})
+
 test('standing still does not wear the ground', () => {
   const turf = new Turf()
   for (let i = 0; i < 600; i++) {

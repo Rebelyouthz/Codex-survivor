@@ -3,6 +3,7 @@ import type { Site } from './landmarks.ts'
 import { inCut } from './tepePlan.ts'
 import { matte } from './shading.ts'
 import { drift as windDrift, unitStone, weathered } from './nature.ts'
+import { grassStems } from './wind.ts'
 import { isle, isleDressing } from './blakulla.ts'
 
 /**
@@ -208,8 +209,10 @@ function steppe(site: Site, random: Random, height: Height): Dressing {
   // Same blade layout as the meadow, thinner and straw coloured.
   const grass = new THREE.BufferGeometry()
   const stalks: number[] = []
+  const starts: number[] = []
   const hues: number[] = []
   for (let i = 0; i < 5; i++) {
+    starts.push(stalks.length / 3)
     const a = i * 2.39
     const x = Math.sin(a),
       z = Math.cos(a)
@@ -220,7 +223,7 @@ function steppe(site: Site, random: Random, height: Height): Dressing {
   }
   grass.setAttribute('position', new THREE.Float32BufferAttribute(stalks, 3))
   grass.setAttribute('color', new THREE.Float32BufferAttribute(hues, 3))
-  grass.computeVertexNormals()
+  grassStems(grass, starts)
   const blades = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   const dry = new THREE.Color(0xe8d6a0)
   const tufts = layer('Steppe grass', grass, blades, 7400, (dummy, color) => {

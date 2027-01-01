@@ -33,6 +33,7 @@ import {
   blossom,
 } from './nature.ts'
 import { bowing, turf } from './turf.ts'
+import { grassStems } from './wind.ts'
 import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
@@ -639,6 +640,8 @@ export class World {
   }
   private prints?: Footfalls
   private readonly wind = { value: 0 }
+  private readonly grassTime = { value: 0 }
+  private readonly stillGrass = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
   get building() {
     return this.construction.length > 0
   }
@@ -792,7 +795,8 @@ export class World {
     const ground = yield* groundMesh(theme, random, groundOf(themes[site]))
     this.visibleGround = new GroundWindow(ground.geometry)
     const surface = surfaceFor(name)
-    weatherGround(ground.material, surface, this.wind, after ? undefined : site, after?.build.shore(after.index, phase))
+    weatherGround(ground.material, surface, this.wind, after ? undefined : site,
+      after?.build.shore(after.index, phase), this.grassTime)
     if (site === 'hideout') this.lightLanes(ground)
     this.prints = new Footfalls(surface, this.wind)
     this.root.add(sunlight, sunlight.target, rim, ground, this.prints.mesh)
@@ -844,7 +848,7 @@ export class World {
     // A separate stream leaves every existing placement in the site untouched.
     const dressing = groundDressing(site, randomStream(seed ^ 0x5eed17), (x, z) => terrainHeight(x, z))
     if (!dressing) return
-    if (dressing.sway) bowing(dressing.sway, this.wind)
+    if (dressing.sway) bowing(dressing.sway, this.grassTime, site === 'abbey' ? 'kelp' : 'grass')
     this.root.add(...dressing.meshes)
     this.visibleGround?.register(...dressing.meshes)
   }
@@ -852,7 +856,7 @@ export class World {
   private clipStructures(group: THREE.Group) {
     group.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return
-      if (object.material.userData.rushes) return bowing(object.material, this.wind)
+      if (object.material.userData.rushes) return bowing(object.material, this.grassTime)
       this.cutAway(object.material)
       if (object.material.userData.wears) weathered(object.material, object.material.userData.wears)
     })
@@ -902,6 +906,8 @@ export class World {
     const delta = Math.min(0.06, Math.max(0, seconds - this.time))
     this.time = seconds
     this.wind.value = breeze.value = seconds
+    // Pausing the ambient breeze never freezes player contact or the tide.
+    if (!this.stillGrass || !this.stillGrass.matches) this.grassTime.value += delta
     if (this.work) return
     const plan = this.preparing
     if (plan && !plan.ready) {
@@ -981,10 +987,9 @@ export class World {
     const dx = hero.x - trod.x,
       dz = hero.y - trod.y
     const far = Math.sqrt(dx * dx + dz * dz)
-    if (far > 3) trod.copy(hero)
     const k = far > 0.004 && far < 3 ? 1 / far : 0
-    turf.tread(hero.x, hero.y, dx * k, dz * k, 0.4, 1)
-    if (far > 0.1) trod.copy(hero)
+    turf.tread(hero.x, hero.y, dx * k, dz * k, 0.46, 1, true)
+    trod.copy(hero)
   }
 
   /** A blast close by: every tree around it is thrown away from it. */
@@ -2267,6 +2272,7 @@ export class World {
     // Wind, steps, shots and blades all reach the grass on the card, through the field in turf.ts.
     const grass = new THREE.BufferGeometry()
     const stalks: number[] = [],
+      starts: number[] = [],
       indices: number[] = []
     const hues: number[] = []
     for (let i = 0; i < 6; i++) {
@@ -2279,6 +2285,7 @@ export class World {
       // Fine stems alternate with folding blades. Store only vertices the
       // index actually references. A narrow, curved tip catches the sun.
       const j = stalks.length / 3
+      starts.push(j)
       const half = .022 + height * .028
       const curl = .14 * (reach - height * .46)
       stalks.push(
@@ -2302,12 +2309,12 @@ export class World {
     grass.setIndex(indices)
     grass.setAttribute('position', new THREE.Float32BufferAttribute(stalks, 3))
     grass.setAttribute('color', new THREE.Float32BufferAttribute(hues, 3))
-    grass.computeVertexNormals()
+    grassStems(grass, starts)
     const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
-    bowing(leaves, this.wind)
+    bowing(leaves, this.grassTime)
     const tufts = new THREE.InstancedMesh(grass, leaves, 12800)
     const petals = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true })
-    bowing(petals, this.wind, true)
+    bowing(petals, this.grassTime, 'flower')
     const blooms = new THREE.InstancedMesh(blossom(), petals, 1350)
     const gravel = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1),

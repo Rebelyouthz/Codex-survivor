@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { cos, sin, turn, type Survey } from './afterworldKit.ts'
+import { grassStems } from './wind.ts'
 
 // Colour scripts follow the route, e.g. from a blue-grey harbour through
 // the warm lamplit theatre and back into the cool night at the clock.
@@ -196,6 +197,7 @@ export function* patina(s: Survey, ground: T.PlaneGeometry) {
  * and travelling shock waves as the older grass. All tops stay low. */
 function rushes(broad = false) {
   const vertices: number[] = [],
+    starts: number[] = [],
     colors: number[] = [],
     faces: number[] = []
   for (let i = 0; i < 7; i++) {
@@ -205,6 +207,7 @@ function rushes(broad = false) {
       length = 0.313 + 0.094 * cos(i * 2.15),
       short = i % 2 === 1 || i === 4,
       base = vertices.length / 3
+    starts.push(base)
     const blade = short
       ? [
           [0, 0.028],
@@ -230,7 +233,7 @@ function rushes(broad = false) {
   geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.setIndex(faces)
-  geo.computeVertexNormals()
+  grassStems(geo, starts)
   return geo
 }
 
