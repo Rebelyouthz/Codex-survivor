@@ -10,6 +10,7 @@ const dark = 0x352a29, copper = 0x996040, gold = 0xd79c49, lamp = 0xffc566, ice 
 const gate = -3.27, nest = 2.45
 const trackX = (i: number, t: number) => (i - 1) * (2.66 - t*t*2.35 + sin(t*PI)*.22)
 const trackZ = (t: number) => gate + (nest - gate) * t
+const scaleToFit = (box: DOMRect) => Math.max(1,Math.min(box.width/9.72,box.height/8.64))
 const columnX = [-3.27, -.81, 3.27], columnZ = [.24, -.35, .24]
 const channel = () => new T.InstancedBufferAttribute(new Float32Array(4*32), 4).setUsage(T.DynamicDrawUsage)
 
@@ -235,13 +236,21 @@ export class NestWatchBoard {
     if (event.type === 'fire' || event.type === 'claw' && (!this.flash || this.flash.age > .42)) this.flash=f
     this.flashes.push(f)
   }
+  /** The board is height-constrained on wide screens. Align touch zones
+   * to the projected gates, so both outer lanterns stay tappable. */
+  trailAt(clientX: number): Lane {
+    const box = this.board.getBoundingClientRect()
+    const x = (clientX - box.left - box.width / 2) / scaleToFit(box)
+    const edge = trackX(2, 0) * .5
+    return x < -edge ? 0 : x > edge ? 2 : 1
+  }
   private lens(w:number,h:number) {
     if (!this.resize && w===this.width && h===this.height) return
     this.width=w
     this.height=h
     this.resize=false
     const box=this.board.getBoundingClientRect()
-    const scale=Math.max(1,Math.min(box.width/9.72,box.height/8.64))
+    const scale=scaleToFit(box)
     const x=box.left+box.width*.5,y=box.top+box.height*.505
     Object.assign(this.camera,{ left:-x/scale, right:(w-x)/scale, top:y/scale, bottom:(y-h)/scale })
     this.camera.updateProjectionMatrix()
@@ -284,6 +293,21 @@ export class NestWatchBoard {
     }
     if(game.phase==='plan' && game.wave>0 && game.improve===i)
       this.ring.place(x,.08,z,1.21,.8,1.21,lamp)
+  }
+  /** A stationary chevron identifies the next gate even with reduced motion. */
+  private beacon(game: NestWatch, lane: Lane, calm: boolean) {
+    const x = trackX(lane, 0)
+    const lit = game.lit(lane), next = lane === game.target && game.phase !== 'lost'
+    const rise = calm || !next ? 0 : .055 * sin(this.clock * 4)
+    this.box.place(x,.71,gate,.8,.08,.08,copper)
+    this.gem.place(x,1.08+rise,gate,.46,.64,.27,lit ? lamp : next ? ice : 0x746550)
+    if (lit || next) {
+      this.ring.place(x,1.08+rise,gate,.82,.9,.82,lit ? lamp : ice,0,PI*.32)
+      if (next) {
+        for (const sign of [-1,1])
+          this.glow.place(x+sign*.083,1.71+rise,gate,.067,.25,.07,0xc0fbff,0,0,-sign*.82)
+      }
+    }
   }
   private intruders(game:NestWatch) {
     const {mesh}=this.bats
@@ -353,12 +377,15 @@ export class NestWatchBoard {
     this.lens(innerWidth,innerHeight)
     this.clock+=dt
     for(const g of this.groups) g.reset()
-    for(const lane of lanes) this.tower(game,lane)
+    for (const lane of lanes) {
+      this.tower(game,lane)
+      if (game.call) this.beacon(game,lane,calm)
+    }
     this.intruders(game)
     this.effects(dt,calm)
     const {body,fire} = this.kit
     const firing=this.flash && this.flash.age<.47 ? this.flash : undefined
-    const grown=game.night===2
+    const grown=game.night>1
     body.root.scale.setScalar(grown ? .54 : 1.16)
     const gaze=firing ? PI-Math.atan2(trackX(firing.lane,firing.t),nest-trackZ(firing.t)) : PI
     this.yaw=T.MathUtils.damp(this.yaw,gaze,firing?38:4,dt)

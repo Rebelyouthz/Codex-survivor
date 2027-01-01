@@ -1837,11 +1837,17 @@ function prepareNest() {
   }).catch(() => { loadingNest = undefined })
 }
 
+function pendingWatch(c: typeof progression.state.campaign) {
+  const wins = c.log?.firewatch ?? 0
+  if (wins < nestWatches(c)) return wins === 2 ? 'The Ninth Light' : 'Night ' + (wins + 1)
+}
+
 function nestButton() {
   const c = progression.state.campaign
   if (c.cleared.liv !== 4) return ''
   const count = nestLevel(c), care = c.log?.care ?? 0
-  const label = count === 0 ? 'A Borrowed Sky' : care < count ? 'Nest · ' + bondActions[care] : 'Nest · ' + care + '/3'
+  const label = count === 0 ? 'A Borrowed Sky' :
+    'Nest · ' + (care < count ? bondActions[care] : pendingWatch(c) ?? care + '/3')
   return '<button class="sky-link" data-action="' + (count ? 'sky-nest' : 'sky-route') + '">' +
     lootIcon('sky-' + (count || 1)) + '<span><small>ACT II</small>' + label + '</span><b>›</b></button>'
 }
@@ -1886,7 +1892,7 @@ function showNest() {
   const name = care < 2 ? 'The time egg' : 'Kindle'
   const nights = nestWatches(c)
   const defend = nights ? '<button data-action="sky-watch">Defend camp · ' +
-    ((c.log?.firewatch ?? 0) < nights ? 'Night ' + ((c.log?.firewatch ?? 0) + 1) : 'Replay') + '</button>' : ''
+    (pendingWatch(c) ?? (nights === 3 ? 'Replay The Ninth Light' : 'Replay')) + '</button>' : ''
   const badge = care < 2 ? lootIcon('sky-' + count) :
     '<span class="nest-portrait">' + portraitMarkup('kindle') + '</span>'
   showModal('sky-nest','<div class="nest-head">' + badge +

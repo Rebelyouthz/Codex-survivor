@@ -5,7 +5,7 @@ import type { Progression } from './progression.ts'
 import type { GameSound } from './sound.ts'
 import { watchPrizes } from './aerie.ts'
 import { lootIcon } from './rewards.ts'
-import { lanes, NestWatch, nextNight, towers, trails, works, type Lane, type Night, type Tower } from './nestWatch.ts'
+import { lanes, LIGHT_SECONDS, NestWatch, nextNight, towers, trails, works, type Lane, type Night, type Tower } from './nestWatch.ts'
 import { NestWatchBoard } from './nestWatchBoard.ts'
 
 const seals = ['crossbow', 'frost', 'guard']
@@ -27,6 +27,7 @@ export class NestWatchView {
   private shelter: HTMLElement
   private buttons: HTMLButtonElement[] = []
   private label?: HTMLElement
+  private callLabel?: HTMLElement
   private rewarded = false
   private act: HTMLButtonElement
   private leave: () => void
@@ -51,11 +52,7 @@ export class NestWatchView {
       } else leave()
     }
     const field = host.querySelector<HTMLElement>('.watch-field')!
-    field.onclick = e => {
-      const area = field.getBoundingClientRect()
-      const i = Math.floor((e.clientX - area.left) / area.width * 3)
-      if (lanes[i] !== undefined && !this.pause) this.trail(lanes[i])
-    }
+    field.onclick = e => this.trail(this.board.trailAt(e.clientX))
     this.sound.warmWatch()
     this.board = new NestWatchBoard(field, kindle)
     this.game = this.begin(night)
@@ -82,7 +79,13 @@ export class NestWatchView {
   }
   private trail(lane: Lane) {
     const g = this.game
-    if (g.phase === 'rush') g.breathe(lane)
+    if (this.pause) return
+    if (g.phase === 'rush') {
+      const before = g.lights
+      if (!g.breathe(lane)) return
+      if (before < g.lights) this.sound.fitKnock('sight', 'set', .63)
+      this.refresh()
+    }
     if (g.phase === 'plan') {
       g.plan(lane, this.chosen)
       this.sound.fitKnock('sight', 'set', .63)
@@ -118,7 +121,13 @@ export class NestWatchView {
       this.shelter.classList.toggle('danger', g.heart <= 3)
     }
     if (g.phase !== 'rush' || this.pause) return
-    const cooldown = g.blaze ? 'Flame ready in ' + (g.blaze / 60).toFixed(1) + 's' : 'Burn a trail'
+    const target = g.target
+    if (this.callLabel) {
+      const task = target === undefined ? 'Burn any trail' : 'Light ' + trails[target] + ' · ' + g.secondsLeft + 's left'
+      const note = task + ' · ' + g.lights + '/9 lit'
+      if (this.callLabel.textContent !== note) this.callLabel.textContent = note
+    }
+    const cooldown = g.blaze ? 'Flame ready in ' + (Math.ceil(g.blaze / 6) / 10).toFixed(1) + 's' : 'Flame ready · Tap a trail'
     if (this.label!.textContent !== cooldown) this.label!.textContent = cooldown
     for (const lane of lanes) {
       const b = this.buttons[lane]
@@ -130,7 +139,13 @@ export class NestWatchView {
       const note = count ? count + (count > 1 ? ' threats' : ' threat') : 'Clear'
       const status = b.lastElementChild!
       if (status.textContent !== note) status.textContent = note
-      const disabled = !!g.blaze || count === 0
+      if (this.callLabel) {
+        const name = trails[lane] + (target === lane ? ' ◆' : g.lit(lane) ? ' ✓' : '')
+        const title = b.firstElementChild!
+        if (title.textContent !== name) title.textContent = name
+        if (b.classList.contains('beacon') !== (target === lane)) b.classList.toggle('beacon', target === lane)
+      }
+      const disabled = !!g.blaze || (count === 0 && target !== lane)
       if (b.disabled !== disabled) b.disabled = disabled
       if (b.classList.contains('danger') !== (near > .67)) b.classList.toggle('danger', near > .67)
     }
@@ -141,15 +156,21 @@ export class NestWatchView {
     const live = g.phase === 'rush'
     this.act.textContent = !live ? '‹ Nest' : this.pause ? 'Play' : 'Pause'
     this.act.setAttribute('aria-label', !live ? 'Return to nest' : this.pause ? 'Resume' : 'Pause')
+    this.host.querySelector('.watch-head h2')!.textContent = g.call ? 'The Ninth Light' : 'Night watch'
     this.host.querySelector('.watch-head small')!.textContent = 'Night ' + g.night + ' · Wave ' + (g.wave + 1) + '/3'
     const trailsRow = '<div class="watch-row watch-trails">' + routeButtons + '</div>'
+    const order = g.call?.map(lane => trails[lane]).join(' → ')
     const top = g.night === 1 ? 'Danakil’s salt is moving.' : 'The sky has cracked.'
+    const prepare = order ? 'Build all posts. Light ' + order + ' in ' + LIGHT_SECONDS + 's.' :
+      top + ' Pick a tower, then tap a trail. Numbers show incoming threats.'
+    const nextWave = order ? 'Light ' + order + ' in ' + LIGHT_SECONDS + 's. Keep the nest safe.' :
+      g.wave === 1 ? 'Fast embers slip past the rocks.' : 'Last push. Salt rollers cost three nest points.'
     const prize = '<div class="watch-loot">' + (cleared ? 'Practice · reward claimed' : 'First win ' + prizes(g.night)) + '</div>'
     if (g.phase === 'plan') {
       const towersRow = '<div class="watch-row">' + towers.map((t, i) =>
         '<button data-post="' + t + '">' + lootIcon(seals[i]) + works[t].name + '</button>').join('') + '</div>'
-      orders.innerHTML = (!g.wave ? prize + '<p>' + top + ' Pick a tower, then tap a trail. Numbers show incoming threats.</p>' + towersRow :
-        '<p>' + (g.wave === 1 ? 'Fast embers slip past the rocks.' : 'Last push. Salt rollers cost three nest points.') + '</p>') +
+      orders.innerHTML = (!g.wave ? prize + '<p>' + prepare + '</p>' + towersRow :
+        '<p>' + nextWave + '</p>') +
         '<div class="watch-hint"></div>' + trailsRow + '<div class="watch-go">' +
         (g.wave && g.repair ? '<button data-patch>Repair +' + g.repair + '</button>' : '') + '<button data-start></button></div>'
       orders.querySelectorAll<HTMLButtonElement>('[data-post]').forEach((btn, i) => btn.onclick = () => {
@@ -170,29 +191,41 @@ export class NestWatchView {
       orders.querySelector<HTMLButtonElement>('[data-start]')!.onclick = () => this.act.click()
       orders.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = this.leave
     } else if (live) {
-      orders.innerHTML = '<p>Kindle guards the nest. Tap a trail to scorch every threat on it.</p><div class="watch-hint"></div>' + trailsRow
+      orders.innerHTML = (order ? '<p class="watch-call"></p>' :
+        '<p>Kindle guards the nest. Tap a trail to scorch every threat on it.</p>') +
+        '<div class="watch-hint"></div>' + trailsRow
     } else {
       const next = nextNight(this.book.state.campaign)
-      const story = !g.complete ? 'Liv takes Kindle to the cellar. The walls can wait. Your stores are safe.' :
+      const retry = g.complete && !cleared && !this.rewarded
+      const story = !g.complete ? (g.heart && order ?
+        'The last knock faded. Fire on the blue gates in order, even when a trail is clear.' :
+        'Liv takes Kindle to the cellar. The walls can wait. Your stores are safe.') :
         g.night === 1 ? 'Kindle brings Liv a shard of warm salt. Her little dragon has kept its first watch.' :
-          'At dawn, Liv finds a line of dragon tracks circling every sleeping tent.'
+        g.night === 2 ? 'At Sera’s door, Liv finds nine tiny prints. Three knocks answer from each of the gates.' :
+          'At the ninth light, Kindle taps once on Sera’s window. This time, Sera knocks back.'
       orders.innerHTML = '<strong role="status">' + (g.complete ? 'Nest held' : 'Fallback') + ' · ' + g.stopped + ' stopped</strong><p>' + story + '</p>' +
         (this.rewarded ? '<div class="watch-loot">Received ' + prizes(g.night) + '</div>' :
-          g.complete && !cleared ? '<p>Could not save. This reward remains available.</p>' : prize) +
+          retry ? '<p>Could not save. This reward remains available.</p>' : prize) +
         '<div class="watch-go"><button data-leave>Back to nest</button><button data-start>' +
-        (next && next > g.night ? 'Next night' : 'Try again') + '</button></div>'
+        (retry ? 'Retry save' : next && next > g.night ? 'Next night' : 'Try again') + '</button></div>'
       orders.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = () => this.act.click()
       orders.querySelector<HTMLButtonElement>('[data-start]')!.onclick = () => {
         if (!next) return this.act.click()
-        this.game = this.begin(next)
+        if (retry) this.claim()
+        else this.game = this.begin(next)
         this.panel()
       }
     }
+    this.callLabel = orders.querySelector<HTMLElement>('.watch-call') ?? undefined
     this.label = orders.querySelector<HTMLElement>('.watch-hint') ?? undefined
     this.buttons = Array.from(orders.querySelectorAll('[data-trail]'))
     this.buttons.forEach((b,i) => b.onclick = () => this.trail(lanes[i]))
     if (g.phase === 'plan') this.prepare()
     this.refresh()
+  }
+  private claim() {
+    try { this.rewarded = this.book.secureNest(this.game) }
+    catch { /* Keep the completed watch on screen so the player can retry. */ }
   }
   draw(renderer: WebGLRenderer, delta: number, calm: boolean) {
     const g = this.game, dt = this.pause ? 0 : Math.min(.12, delta)
@@ -200,10 +233,7 @@ export class NestWatchView {
     if (!this.pause && g.phase === 'rush') {
       g.step(dt)
       if (g.phase !== 'rush') {
-        if (g.complete) {
-          try { this.rewarded = this.book.secureNest(g) }
-          catch { /* A rejected write leaves the prize unclaimed for a later watch. */ }
-        }
+        if (g.complete) this.claim()
         this.sound.sky(g.complete ? 'answer' : g.heart ? 'alight' : 'wing')
         this.panel()
       } else this.refresh()

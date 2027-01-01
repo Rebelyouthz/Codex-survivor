@@ -32,10 +32,17 @@ export function nestLevel(c: Campaign) {
 export const watchPrizes = {
   1: { scrap: 5, essence: 2 },
   2: { ore: 6, essence: 4 },
+  3: { ore: 8, essence: 8 },
 }
-/** A hatchling can guard the first watch. A fledged dragon opens the second. */
+export function watchLimit(bonds: number) {
+  return bonds < 2 ? 0 : bonds < 3 ? 1 : 3
+}
+/** The hatchling keeps one watch. The grown dragon unlocks a second,
+ * then the final watch once both previous nights are in the log. */
 export function nestWatches(c: Campaign) {
-  return Math.max(0, Math.min(nestLevel(c), c.log?.care ?? 0) - 1)
+  const bonds = Math.min(nestLevel(c), c.log?.care ?? 0)
+  const limit = watchLimit(bonds)
+  return limit === 3 && (c.log?.firewatch ?? 0) < 2 ? 2 : limit
 }
 export function readyToFly(c: Campaign) {
   return nestLevel(c) === 3 && c.log?.care === 3

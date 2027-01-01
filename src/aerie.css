@@ -27,6 +27,7 @@
 #modal-content .nest-head h2 { font-size:clamp(23px,6vw,34px); line-height:1; color:#fff1d2; margin:.12em 0 }
 #modal-content[data-view="sky-nest"] p { font-size:15px; line-height:1.35; color:#e7ede2; margin:14px 0 }
 .nest-actions { display:grid; grid-template-columns:1fr auto; gap:8px }
+.nest-actions button[data-action="sky-watch"] { grid-column:1 / -1 }
 #modal-content .nest-actions button { min-height:47px; font-size:15px; padding:8px 14px }
 @media (min-aspect-ratio: 118 / 100) {
   #modal:has([data-view="sky-nest"]) {

@@ -16,6 +16,12 @@ Defeat each Keeper to earn a stamp and one act of care. Care can wait until your
 
 With all three bonds, **Dash** in a campaign expedition to fly for four seconds. Steer and aim as usual. Kindle breathes fire three times along your aim. Her flight takes 36 seconds to recharge from takeoff. You can still dash on the ground during that time. In the Nest, choose **Dismount** to leave Kindle home or **Saddle up** to bring her again.
 
+### Camp → Nest → Defend camp
+
+After hatching Kindle, build one tower per trail. The number above each post shows how many enemies will approach. Tap a trail to burn every attacker on it. Between waves, strengthen a tower or repair up to three nest points. Offering the saddle and winning the first night unlock Night 2.
+
+Win both nights to open **The Ninth Light**. Each wave gives you 12 seconds to answer three knocks. Fire down the trail marked ◆, even if it's empty. A ✓ means that gate is lit. Use the rest of the wave to stop attackers. Light all nine gates and keep the nest standing to earn eight ore and eight essence. Each night pays once. Losing or replaying costs nothing.
+
 ## Rescue Nine
 
 Finish **The Fourth Knock** as Liv. Choose **The Lost Hours** in the story selector on the title screen or at Expedition. You can play as Liv, Sera or Inez. The three travellers share the rescue log and the things they bring home. Their original Story and Hard chapter records remain independent.

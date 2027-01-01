@@ -1,4 +1,4 @@
-import { SOCOTRA, eyries, flightLog, isAerie } from './aerie.ts'
+import { SOCOTRA, eyries, flightLog, isAerie, watchLimit } from './aerie.ts'
 import { doorsAt, isStation, stationFor, stationPrefix, stations, type Station } from './farStations.ts'
 import { canAnswer, crewLessons, readCrew, taught, type CrewBook } from './crewLessons.ts'
 import { isCourse, readCourses, type Course } from './voyageChoice.ts'
@@ -122,7 +122,7 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
     }
     const care = read((raw as ShipsLog).care, milestones)
     if (care) log.care = care
-    const nights = read((raw as ShipsLog).firewatch, care - 1)
+    const nights = read((raw as ShipsLog).firewatch, watchLimit(care))
     if (nights) log.firewatch = nights
     if (care === eyries.length && (raw as ShipsLog).mounted === true) log.mounted = true
   }
