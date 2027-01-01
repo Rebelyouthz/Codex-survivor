@@ -24,7 +24,7 @@ import { RiteView } from './riteView.ts'
 import { FEATS, type FeatId } from './feats.ts'
 import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
 import { Gore } from './gore.ts'
-import { cavityScale, fluidTrace } from './impactMotion.ts'
+import { cavityScale, directWeapon, fluidTrace } from './impactMotion.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { flightHull, flightMetal, HOSTILE_CAPACITY, HostileFlight } from './hostileFlight.ts'
 import { claw } from './hunt.ts'
@@ -2698,8 +2698,8 @@ export class Actors {
     const creature = !!body
     const living = body
       ? SPECIES[body].inside !== 'bone'
-      : !!event.bug || !!event.hunter || weaverEvent(event) || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
-    const direct = !event.lingering && !arc && !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
+      : !!event.denizen || !!event.bug || !!event.hunter || weaverEvent(event) || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
+    const direct = !!directWeapon(event)
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
     const current = electricRound(event)
@@ -2708,7 +2708,7 @@ export class Actors {
     const ballistic = !solar && !storm && direct && !UNBORED.has(event.weapon)
     const profile = direct ? signature(event.weapon) : undefined
     const heavy =
-      (!event.lingering && event.powerId === 'meteor') ||
+      (!event.lingering && (event.powerId === 'meteor' || event.powerId === 'twinfall')) ||
       (direct &&
         (event.weapon === 'rocket' || event.weapon === 'shotgun' || event.weapon === 'censer' || (event.weapon === 'mortar' && event.source !== 'pool')))
     const cut = solar || (event.weapon === 'katana' && direct)
@@ -2739,7 +2739,7 @@ export class Actors {
         this.poolFx('smoke', event.x, event.y, finishing ? event.z : 0.44, event.dx * 0.3, event.dy * 0.3, 1.6, 0.64, 0.65, tint)
       }
       if (heavy || storm || solar || event.element === 'ice') {
-        const brightness = heavy ? 23 : 14
+        const brightness = heavy ? 10 : 6
         if (this.light.intensity < brightness) {
           this.light.position.set(event.x, 1.22, event.y)
           this.light.color.copy(tint)
@@ -2759,7 +2759,7 @@ export class Actors {
       const angle = Math.atan2(event.dx, event.dy)
       if (!elemental && direct && event.weapon !== 'enemy') {
         const strike = STRIKES[event.weapon]
-        const size = strike.size * (living ? strike.flesh : 1) * (event.zone === 'head' ? 1.15 : 1)
+        const size = strike.size * (living ? .72 * strike.flesh : 1) * (event.zone === 'head' ? 1.15 : 1)
         // A volley lands as one blow: the first pellets carry the accent.
         if (size > 0 && ((!spray && event.weapon !== 'censer') || this.strikes < 4)) {
           this.strikes++
@@ -2783,7 +2783,7 @@ export class Actors {
         tint,
         false,
         angle,
-      ).soft = this.effects.blood > 0 && (event.element === 'physical' || event.weapon === 'censer' || event.weapon === 'mortar')
+      ).soft = this.effects.blood > 0 && (living || event.element === 'physical')
       if (ballistic && event.zone === 'head') {
         this.poolFx('headshot', event.x, event.y, event.z + 0.17, 0, 0, 0, 0.24, 0.44, GOLD)
       }
@@ -2877,8 +2877,9 @@ export class Actors {
 
     // A conducted arc or delayed collapse owns a reaction, never another impact.
     if (arc || event.lingering) return
+    const fluid = event.bug ? FLY_ICHOR : event.denizen === 'scarab' ? SHEETS.ichor : FLESH
     if (this.effects.blood > 0) {
-      const tone = event.bug ? FLY_ICHOR : this.sap(event.enemyKind, this.creatures.bodyIn(event), event.hunter)
+      const tone = event.bug || event.denizen === 'scarab' ? fluid : this.sap(event.enemyKind, body, event.hunter)
       if (tone) {
         this.bleed(event, sim, tone, killed)
         if (!killed && direct && (event.weapon === 'shotgun' || event.weapon === 'harpoon' || event.weapon === 'katana' || event.weapon === 'censer'))
@@ -2890,7 +2891,9 @@ export class Actors {
       // Neither its contact nor the kill notification should cast it again.
       if (!chain && !elemental) this.burst(event, killed ? 7 : 4, tint, heavy ? 6 : 3.6, false, 2.5)
     } else if (living) {
-      this.burst(event, killed ? 7 : ballistic ? 3 : 5, tint, killed ? 6.7 : 4.8, false, killed ? 3.8 : 2.7)
+      // A lethal contact also emits a kill. Keep sparks off the entry
+      // and leave the shared budget for the wound and exit on soft tissue.
+      if (!killed && !this.effects.blood) this.burst(event, ballistic ? 2 : 3, tint, 3.1, false, 2.7)
     } else {
       this.burst(event, killed ? 8 : 5, STONE, 5, false, 2.35)
       if (!killed) {
@@ -2898,9 +2901,9 @@ export class Actors {
       }
     }
 
-    if (event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined) {
+    if (!killed && event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined) {
       if (living && this.effects.blood > 0) {
-        this.burst(event, (creature ? 3 : 9) * this.effects.blood, event.bug ? FLY_ICHOR : FLESH, 6.5, true, 0.9, event.exitX, event.exitY, event.exitZ)
+        this.burst(event, (creature ? 3 : 9) * this.effects.blood, body && SPECIES[body].inside === 'ichor' ? SHEETS.ichor : fluid, 6.5, true, 0.9, event.exitX, event.exitY, event.exitZ)
       } else if (!living) {
         this.burst(event, 3, STONE, 3, false, 1.15, event.exitX, event.exitY, event.exitZ)
       }
@@ -2913,7 +2916,7 @@ export class Actors {
     this.burst(
       event,
       droplets,
-      FLESH,
+      fluid,
       (profile?.impulse ?? (heavy ? 1.57 : 1)) * 4.7,
       true,
       event.powerId === 'meteor'
@@ -2942,14 +2945,14 @@ export class Actors {
           Math.random() * 4,
           3.8,
           0.05 + Math.random() * 0.075,
-          i % 2 ? FLESH : GIB,
+          fluid !== FLESH ? fluid : i % 2 ? FLESH : GIB,
           true,
         )
       }
     }
     if (!killed) return
     if (heavy || cut) {
-      const tint = event.zone === 'head' ? BONE : GIB
+      const tint = fluid !== FLESH ? fluid : event.zone === 'head' ? BONE : GIB
       this.poolFx('debris', event.x, event.y, event.z, event.dx * 4.5, event.dy * 4.5, 3.2, 5, 0.13, tint, true)
     }
     if (Math.hypot(event.x - sim.player.x, event.y - sim.player.y) < 1.9) {
@@ -2979,21 +2982,22 @@ export class Actors {
     const trace = fluidTrace(event)
     const severity = intensity(event)
     const strength = Math.sqrt(this.effects.blood) * severity * momentum(event) * cavityScale(event)
-    const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
-    const wound = direct && event.weapon !== 'enemy' ? WOUNDS[event.weapon] : undefined
+    const weapon = directWeapon(event)
+    const direct = !!weapon
+    const wound = weapon ? WOUNDS[weapon] : undefined
     let { dx, dy } = event
     if (!dx && !dy) {
       const a = Math.random() * TAU
       dx = Math.cos(a)
       dy = Math.sin(a)
     }
-    const crown = killed ? crownLoss(event) : 0
+    const crown = killed && direct ? crownLoss(event) : 0
     const physical = event.element === 'physical'
     const fractured = physical && (crown || (event.grouping ?? 0) >= 3 || (event.round === 'dumdum' && event.exitX !== undefined))
     const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot' ||
       event.weapon === 'cindermaw')
     const close = pellet && (event.pelletTravel ?? Infinity) < (event.weapon === 'shotgun' ? 3.6 : 2.8)
-    const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'scythe' ||
+    const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'twinfall' || event.edge === 'sweep' || event.edge === 'saw' ||
       (direct && (event.weapon === 'rocket' || close || (event.weapon === 'katana' && event.bladeCut !== 'stab'))))
     const shot = direct && isBullet(event.weapon)
     const scatter = shot ? (event.scatter ?? 0) : 0
@@ -3055,18 +3059,20 @@ export class Actors {
       this.gore.lay('splat',bx,by,dx,dy,.67*strength,.87*strength*trace.run,10,tone,.25)
       return
     }
-    if (event.powerId === 'blades' || event.powerId === 'scythe' || event.powerId === 'razorwing' || event.powerId === 'bloodmill') {
+    if (event.edge && event.edge !== 'hook') {
       // Steel on its way round: the blood leaves with the edge, low and long.
-      const reap = event.powerId === 'scythe' || event.powerId === 'bloodmill'
-      const length = (reap ? 2.1 : 1.05) * strength * (killed ? 1.3 : 0.9)
-      const width = (reap ? 1.05 : 0.6) * strength
-      this.gore.fan(event.x + dx * 0.15, event.y + dy * 0.15, event.z, dx, dy, reap ? 0.18 : 0.3, width, length, reap ? 0.36 : 0.26, tone)
+      const reap = event.edge === 'sweep' || event.edge === 'saw'
+      const low = event.edge === 'ring' || event.edge === 'saw'
+      const length = (reap ? 2.1 : 1.05) * strength * (killed ? 1.3 : 0.9) * trace.run
+      const width = (reap ? 1.05 : 0.6) * strength * (.72 + .28 * trace.spread)
+      this.gore.fan(event.x + dx * 0.15, event.y + dy * 0.15, event.z, dx, dy,
+        low ? .08 : (reap ? .18 : .3) * trace.lift, width, length, reap ? 0.36 : 0.26, tone)
       if (reap || killed || Math.random() < 0.3)
         this.gore.lay('fan', event.x + dx * 0.5, event.y + dy * 0.5, dx, dy, width * 1.3, length * 1.25, 10, tone, 0.12)
-      this.flare.spot('star', event.x, event.y, event.z, reap ? 0.95 : 0.6, 0.09, STEEL, 0.7)
+      if (!killed && !low) this.flare.spot('star', event.x, event.y, event.z, reap ? 0.67 : 0.44, 0.07, STEEL, 0.48)
       return
     }
-    if (event.powerId === 'meteor' || (direct && (event.weapon === 'rocket' || event.weapon === 'mortar'))) {
+    if (event.powerId === 'meteor' || event.powerId === 'twinfall' || weapon === 'rocket' || weapon === 'mortar') {
       const jets = killed ? 4 : 2
       const phase = Math.atan2(dy, dx) + Math.random() * 0.46
       for (let i=0; i<jets; i++) {
@@ -3096,16 +3102,23 @@ export class Actors {
         }
       }
     }
-    if (event.element==='electric' || event.element==='ice' || event.source==='shatter' || event.weapon==='flame' || event.source==='pool') {
+    if (event.element==='electric' || event.element==='ice' || event.source==='shatter' || weapon==='flame' || event.source==='pool') {
       if(killed)this.gore.lay('pool',event.x,event.y,dx,dy,.7*strength,.97*strength,10,tone,.38)
       return
     }
     if (!wound) {
-      // Powers and shockwaves: one splash, and only a full one for the kill.
-      if (!killed && Math.random() > 0.34) return
-      const reach = (killed ? 1.25 : 0.6) * strength
-      this.gore.fan(event.x, event.y, event.z, dx, dy, 0.35, reach * 0.7, reach, 0.3, tone)
-      if (killed) this.gore.lay('splat', event.x + dx * 0.4, event.y + dy * 0.4, dx, dy, 1.5 * strength, 1.6 * strength, 11, tone, 0.12)
+      // Match the same impulse as the body without increasing the sheet
+      // budget. Rifts pull inward, geysers rise, waves skim the terrain.
+      if (this.gore.budget <= 0 || (!killed && Math.random() > .34)) return
+      const profile = reaction(event)
+      if (profile.velocity < 0) { dx = -dx; dy = -dy }
+      const reach = (killed ? 1.25 : .6) * strength * (.45 + .083 * Math.abs(profile.velocity)) * trace.speed
+      const width = strength * (.36 + .16 * profile.turn) * trace.spread
+      this.gore.fan(event.x, event.y, event.z, dx, dy, (.1 + .21 * profile.lift) * trace.lift,
+        width, reach, .19 + .27 * profile.recovery, tone)
+      if (killed) this.gore.lay(profile.velocity < 0 ? 'fan' : 'splat',
+        event.x + dx * reach * .29, event.y + dy * reach * .29, dx, dy,
+        width * 1.7, reach * 1.3 * trace.run, 11, tone, .12)
       return
     }
     const scale = strength * (event.zone === 'head' ? 1.12 : event.zone === 'arm' || event.zone === 'leg' ? 0.8 : 1)
@@ -6168,7 +6181,7 @@ export class Actors {
           const light = scale * lifetime
           // A plain wound is told by its blood; only two thin sparks of metal remain.
           const { soft } = effect
-          this.color.copy(effect.color).multiplyScalar((soft ? 1.5 : 3.2) * lifetime)
+          this.color.copy(effect.color).multiplyScalar((soft ? .86 : 2.1) * lifetime)
           if (!soft) {
             this.draw(this.flares, x, y, z, light * 0.86, light * 0.95, light, rotation, this.color)
             // An edge across the stroke, in the colour of the charge, then short rays that separate and fade.

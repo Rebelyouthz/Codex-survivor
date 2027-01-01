@@ -1,3 +1,4 @@
+import { contactLight } from './impactLight.ts'
 import { impactTransfer, impactWeight, responseIndex, transfers } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
@@ -395,7 +396,7 @@ export class FliesView {
       ALL,
       flies.lostWing[id] ? (flies.lostWing[id]! > 0 ? 0b1100 : 0b0011) : ALL,
       swell,
-      enemy.flash > 0 ? 1 : 0,
+      contactLight(enemy.flash),
       wet,
       frozen,
     )
@@ -417,7 +418,7 @@ export class FliesView {
     wet: number,
     frozen: number,
   ) {
-    const tone = flash ? 2 : frozen ? -1 : wet
+    const tone = frozen ? -1 : flash ? 1 + flash : wet
     // Combat refers to each side by a pair of bits. The two exports have a single membrane on each side.
     const membranes = (wings & 3 ? 1 : 0) | (wings & 12 ? 2 : 0)
     if (parts || membranes) this.bodies[bug].add(at, turn, size, beat, curl, step, fold, parts, swell, tone, membranes)
@@ -780,7 +781,7 @@ function flyMaterial(kind: number, hinges: { value: THREE.Vector3[] }) {
   // A dark shell needs a lit edge against a dark forest floor.
   float brim = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.);
   totalEmissiveRadiance += vec3(.12,.17,.075) * brim * mix(.7,.25,vWing);
-  if (vLook.z > 1.5) totalEmissiveRadiance += vec3(.55,.16,.08);`,
+  if (vLook.z > 1.) totalEmissiveRadiance += vec3(.15,.093,.017) * (vLook.z - 1.) * brim;`,
       )
   }
   material.customProgramCacheKey = () => 'fly-shell'

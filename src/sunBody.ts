@@ -503,7 +503,7 @@ export class SunBody {
       this.blade.position.z += Math.sin(this.root.rotation.y) * 1.85 * dt * Math.exp(-3.2 * p.age)
       this.blade.quaternion.slerpQuaternions(p.start, p.end, T.MathUtils.smoothstep(p.age, 0, 0.39))
     }
-    for (const m of this.materials) m.emissiveIntensity = Math.max(0, m.emissiveIntensity - dt * 6)
+    for (const m of this.materials) m.emissiveIntensity = Math.max(0, m.emissiveIntensity - dt * 2.4)
     for (const p of this.pieces) {
       p.age += dt
       if (p.age > 7) {
@@ -528,7 +528,7 @@ export class SunBody {
     const m = this.materials[this.parts.indexOf(part)]
     if (m) {
       m.emissive.setHex(0xf47128)
-      m.emissiveIntensity = 0.9
+      m.emissiveIntensity = 0.17
     }
   }
   detach(part: Part, scene: T.Scene, dir: number) {

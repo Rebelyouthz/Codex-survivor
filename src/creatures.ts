@@ -1,3 +1,4 @@
+import { packContact } from './impactLight.ts'
 import { LastStand } from './keeperMotion.ts'
 import type { WardenFinale } from './wardenFinale.ts'
 import { MeshyMotionBank } from './meshyBank.ts'
@@ -6,8 +7,9 @@ import { isTrialManual } from './trialArms.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
 import { selectMeshyAction, type MeshyTrack } from './meshyAction.ts'
-import { cavityScale, fluidTrace, impactTransfer } from './impactMotion.ts'
-import { channelRadius, intensity, pressureAt, transfer, widening } from './woundTrack.ts'
+import { footprint } from './impactSurface.ts'
+import { cavityScale, directWeapon, fluidTrace, impactTransfer } from './impactMotion.ts'
+import { intensity, pressureAt, transfer, widening } from './woundTrack.ts'
 import { Recoil, frozenTilt, releaseAccent } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -1079,7 +1081,7 @@ export class Creatures {
     d[o + FIELD.edge * 4 + 2] = scorch > m.char * 0.42 ? -scorch : m.char * 0.42
     d[o + FIELD.body * 4 + 3] = 0.9 * m.char
     d[o + FIELD.edge * 4 + 3] = m.seed
-    d[o + FIELD.state * 4] = m.flash
+    d[o + FIELD.state * 4] = packContact(m.flash, this.gore > 0 ? m.channel : -1)
     d[o + FIELD.state * 4 + 1] = m.frost * 0.62
     d[o + FIELD.state * 4 + 2] = m.charge.signal(m.shock)
     d[o + FIELD.state * 4 + 3] = m.venom * 0.75
@@ -1228,7 +1230,7 @@ export class Creatures {
     // Put the pose in slow motion, but age the surface at camera speed.
     // Otherwise an electric hit blacks out the armour for the second cue.
     const film = enemy === this.closeup ? this.shotFrame : dt
-    m.flash = Math.max(0, m.flash - film * 7.5)
+    m.flash = Math.max(0, m.flash - film * 6)
     // The combat clock pauses at the first prompt. Finish the last
     // discharge once rather than exciting the muscles every rendered frame.
     const ill = enemy !== this.closeup && enemy.statusTime > 0 ? enemy.statusElement : undefined
@@ -1699,7 +1701,9 @@ export class Creatures {
     const at = this.wound(m, rig, event, seed)
     const exit = event.exitX !== undefined && this.gore > 0 ? this.wound(m, rig, event, seed, at) : -1
     const round = m.charge.strike(event, m.channel)
-    m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
+    // The freshest channel catches light. A volley may widen a wound,
+    // but never add one whole-body flash per pellet.
+    m.flash = at < 0 || event.lingering ? 0 : Math.min(.48, .18 + force * .26)
     this.flinch(m, event, force, !!round, seed, rig.species.height, rig.motion)
     this.splash(rig, at, m, event, force * transfer(event), exit)
     return true
@@ -1755,8 +1759,8 @@ export class Creatures {
   }
 
   private force(event: CombatEvent) {
-    if (event.powerId) return reaction(event).force * 0.7
     if (event.source === 'pool') return 0.12
+    if (!directWeapon(event)) return reaction(event).force * 0.7
     if (isFieldWeapon(event.weapon) || isTrialManual(event.weapon)) return reaction(event).force * .58
     switch (event.weapon) {
       case 'sunspike':
@@ -1815,9 +1819,7 @@ export class Creatures {
     }
     if (this.gore <= 0) return at
     // The shader uses a signed radius. A borrowed spell graphic is not a cutting edge.
-    const base = event.edge ? (event.edge === 'ring' ? -.053 : event.edge === 'saw' ? -.079 : -.067)
-      : event.powerId ? (event.powerId === 'meteor' || event.powerId === 'twinfall' ? .068 : .036)
-      : event.weapon === 'enemy' ? .022 : channelRadius[event.weapon]
+    const base = footprint(event)
     let radius = Math.max(-.139, Math.min(.117, base * widening(event, exit) * cavityScale(event)))
     if (slot < 0) {
       slot = m.nextWound++ % 4
@@ -1873,11 +1875,14 @@ export class Creatures {
 
   /** Throw matter from the point of a hit, in the direction the shot leaves. */
   private splash(rig: Rig, at: number, m: Mover, event: CombatEvent, force: number, exit = -1) {
-    if (!this.effects || this.gore <= 0) return
+    // Conducted voltage and delayed damage don't punch new exit jets.
+    if (!this.effects || this.gore <= 0 || at < 0 || event.lingering || event.source === 'round-arc') return
     const {x,y,z} = this.skinAnchor(rig,at,m)
     const pattern = fluidTrace(event)
     const { inside } = rig.species
-    const slash = !!event.edge || (!event.powerId && (event.weapon === 'katana' || event.weapon === 'sun'))
+    const weapon = directWeapon(event)
+    const power = weapon ? undefined : reaction(event)
+    const slash = footprint(event) < 0
     // skinAnchor returns a shared vector. Keep the entry coordinates in
     // scalars before skinning the far point once for the forward spray.
     // Sparse rigs may lack a far sample. The simulation still has the
@@ -1885,13 +1890,17 @@ export class Creatures {
     const outlet = exit >= 0 ? this.skinAnchor(rig,exit,m) :
       event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined
         ? va.set(event.exitX, event.exitZ, event.exitY) : undefined
-    const spread = pattern.spread * (event.powerId ? .39 :
-      event.weapon === 'shotgun' || event.weapon === 'saltshot' || event.weapon === 'cindermaw' ? .74 :
-      event.weapon === 'rifle' ? .075 : event.weapon === 'smg' ? .19 : .31)
+    const scatter = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
+    const spread = pattern.spread * (power ? .16 + .17 * power.turn :
+      scatter ? .74 : weapon === 'rifle' ? .075 : weapon === 'smg' ? .19 : .31)
+    // A pull travels towards its source. Updrafts rise, while lateral waves
+    // and ground-level cutters carry the spray farther along the ground.
+    const drive = power ? Math.sign(power.velocity) * (.2 + Math.abs(power.velocity) * .075) : 1
+    const lift = pattern.lift * (event.edge === 'ring' ? .33 : power ? .6 + .22 * power.lift : 1)
     const n = Math.min(19, Math.max(2, Math.round((2 + force * 5) * this.gore * cavityScale(event))))
     for (let i = 0; i < n; i++) {
       // Most of it leaves with the round; a little spits back towards the shooter.
-      const back = i % 4 === 3 || (!outlet && !slash && event.weapon !== 'shotgun') ? -0.45 : 1
+      const back = i % 4 === 3 || (!power && !outlet && !slash && !scatter) ? -0.45 : drive
       const side = (i & 1 ? 1 : -1) * pattern.fork + (slash
         ? Math.sign(event.eccentricity || 1)*.84
         : (i & 1 ? 1 : -1)*spread*(.24 + Math.random()*.76))
@@ -1902,7 +1911,7 @@ export class Creatures {
         far ? far.y : y,
         far ? far.z : z + event.dy * 0.12 * back,
         (event.dx - event.dy * side) * speed,
-        pattern.lift*(0.5 + Math.random() * 2.4 * (0.5 + force)),
+        lift*(0.5 + Math.random() * 2.4 * (0.5 + force)),
         (event.dy + event.dx * side) * speed,
         pattern.drop * (0.045 + Math.random() * 0.06 * (0.6 + force * 0.6)),
         inside,
@@ -2946,7 +2955,7 @@ export class Creatures {
     d[e + 2] = part.charge.scar > 0 || part.plan?.lightning ? -soot : part.char
     d[e + 3] = part.seed
     const s = o + FIELD.state * 4
-    d[s] = Math.max(0, 0.7 - part.age * 7)
+    d[s] = 0 // Dissolving pieces should never fire a second hit flash.
     d[s + 1] = part.frost
     d[s + 2] = part.charge.signal(Math.min(1, part.shock * 2))
     d[s + 3] = part.venom

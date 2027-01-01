@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mediaFile } from './media.ts'
 import { matte } from './shading.ts'
-import { canopyWind } from './wind.ts'
+import { cloudBand, grassWind } from './wind.ts'
 
 /**
  * Stone, bark and boughs. The shapes are hewn in code and wear photographed material (scripts/materials.py).
@@ -647,7 +647,7 @@ export function needles<T extends THREE.Material>(material: T): T {
     before.call(material, shader, renderer)
     Object.assign(shader.uniforms, { breeze, capTint: settled.tint, capCover: settled.cover })
     shader.vertexShader =
-      'uniform float breeze; varying float lies;\n' + canopyWind +
+      'uniform float breeze; varying float lies;\n' + cloudBand + grassWind +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -656,18 +656,19 @@ export function needles<T extends THREE.Material>(material: T): T {
           #ifdef USE_INSTANCING
             stands = instanceMatrix[3].xz;
           #endif
-          vec3 air = canopyWind(stands,breeze);
+          vec2 tips = grassWind(stands, breeze, .41);
+          float light = smoothstep(-1.28,1.63,cloudBand(stands,0.));
           // The texture runs from the stem (v=.985) out to the free needles.
           // Ease into the bend so anchored boughs stay attached when gusts pass.
           float tip = clamp((.985-uv.y)/.97,0.,1.);
           float bend = tip*tip;
-          transformed.y += .051 * bend * sin(breeze*1.7 + dot(stands,vec2(.7,.4)) + dot(position.xz,vec2(2.3,1.7)));
+          transformed.y += .27 * bend * tips.y;
           #ifdef USE_INSTANCING
-            vec2 sway = air.xy * (.085*bend / max(.001,length(instanceMatrix[0].xz)));
+            vec2 sway = tips * (.26*bend / max(.001,length(instanceMatrix[0].xz)));
             transformed.xz += vec2(dot(instanceMatrix[0].xz,sway),dot(instanceMatrix[2].xz,sway));
           #endif
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
-            vColor.rgb *= mix(vec3(.87,.91,.98),vec3(1.06,1.04,.99) + tip*vec3(.1,.065,.01),air.z);
+            vColor.rgb *= mix(vec3(.87,.91,.98),vec3(1.06,1.04,.99) + tip*vec3(.1,.065,.01),light);
           #endif
           lies = smoothstep(.3,1.05,color.g) * (.49+.5*tip);
         }`,

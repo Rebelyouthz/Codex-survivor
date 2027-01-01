@@ -1,3 +1,4 @@
+import { contactLight } from './impactLight.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DenizenFall } from './denizenFall.ts'
@@ -202,8 +203,8 @@ export class DenizenRig {
     body.position.set(e.x-offset*sin(h.bearing),e.z+size*bottom,e.y-offset*cos(h.bearing))
     body.rotation.set(0,h.bearing+(h.strike||e.telegraph?0:h.sweep*.55),0,'YXZ')
     const status=e.statusTime>0
-    body.material.emissive.setHex(e.flash>0?0xffd18a:e.statusElement==='fire'?metal:e.statusElement==='poison'?0x7fbb22:blue)
-    body.material.emissiveIntensity=e.flash>0?e.flash*4:status?(e.held?.48:.16):0
+    body.material.emissive.setHex(!status?0xb15b30:e.statusElement==='fire'?metal:e.statusElement==='poison'?0x7fbb22:blue)
+    body.material.emissiveIntensity=status?(e.held?.48:.16):.14*contactLight(e.flash)
     body.scale.setScalar(size)
     poseDenizen(body,type,h.age,h.stride,wind,snap,0,0)
     if(!e.held)this.impact.recoil(body,type)

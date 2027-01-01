@@ -1,3 +1,4 @@
+import { contactLight } from './impactLight.ts'
 import * as THREE from 'three'
 import { FLIGHT, SPECIES } from './bestiary.ts'
 import type { CombatEvent, ElementId, Enemy } from './combat.ts'
@@ -245,7 +246,7 @@ export class DevilBats {
     )
     const twist = THREE.MathUtils.clamp(hold*b.carrySkew + b.torque*kick*.47 - contact.side*trail,-.85,.85)
     b.skew = THREE.MathUtils.clamp(twist,b.skew-14*dt,b.skew+14*dt)
-    if (visible) this.draw(b, open, hit * hit * .64, b.skew,
+    if (visible) this.draw(b, open, .105 * contactLight(b.burstLeft + .01), b.skew,
       (down ? .72 : .09) * stroke + .48 * brake - .33 * snap)
     return true
   }
@@ -505,7 +506,7 @@ export class DevilBats {
       this.draw(
         f,
         0,
-        Math.max(0, 0.8 - f.age * 6),
+        .075 * contactLight(.105 - f.age),
         twist,
         0,
         smoothstep(f.age, f.life - Math.min(0.8, f.life * 0.26), f.life),

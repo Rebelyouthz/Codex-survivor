@@ -1,4 +1,5 @@
-import { impactTransfer, impactWeight } from './impactMotion.ts'
+import { contactLight } from './impactLight.ts'
+import { directWeapon, impactTransfer, impactWeight } from './impactMotion.ts'
 import { intensity, pressureAt, transfer } from './woundTrack.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -135,7 +136,7 @@ export class SkinwalkerView {
     this.motion?.react(e,this.yaw)
     this.side = Math.sign(e.eccentricity ?? e.dy) || 1
     this.force = Math.min(1.3, (.33 + e.power / 70) * impulse * this.contact(e))
-    if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
+    if (blood > 0 && !e.lingering && (directWeapon(e) || e.edge || (e.powerId && e.element === 'physical'))) {
       this.damage?.mark(e)
       if (e.exitX !== undefined) this.damage?.mark(e, true)
     }
@@ -217,10 +218,10 @@ export class SkinwalkerView {
     this.motion.fall(a-delay)
     this.material.emissive.setHex(shock ? 0x8beeff : this.fall === 'freeze' ? 0x579dee : 0xee4e19)
     this.material.emissiveIntensity = shock
-      ? 2 * (1 - smooth(a, 0.08, 0.22))
+      ? .51 * (1 - smooth(a, 0.06, 0.19))
       : this.fall === 'freeze'
         ? 0.55 * (1 - f)
-        : 0.25 * (1 - fold)
+        : 0.075 * (1 - fold)
     this.material.color.setScalar(shock || this.fall === 'wither' ? 1 - 0.79 * fold : 1)
     this.root.updateMatrixWorld(true)
     this.fragments.visible = true
@@ -258,7 +259,7 @@ export class SkinwalkerView {
     const load = this.motion.live(e, this.yaw, dt, fresh, kick, 1-this.woundTime/this.recovery)
     this.root.position.y += this.motion.clearance
     this.material.emissive.setHex(e.statusTime > 0 && e.statusElement === 'electric' ? 0x6daaff : 0xff4924)
-    this.material.emissiveIntensity = 0.016 + kick * 0.49 + load * 0.045 + e.flash * 0.8
+    this.material.emissiveIntensity = 0.016 + load * 0.045 + .082 * contactLight(e.flash)
     this.root.updateMatrixWorld(true)
     if (e.torn && !this.torn && blood > 0) {
       this.torn = e.torn

@@ -50,18 +50,21 @@ export function grassStems(geometry: BufferGeometry, starts: readonly number[]) 
   }
 }
 
-// A gust pushes neighbouring tufts downwind, never to and fro as a sheet.
-// The stable world position survives culling and instance-buffer compaction.
-// Each leaf has a different stiffness and a quicker, independent tip flutter.
+// Land plants spend most of their time at rest. No travelling sine front:
+// every tuft gets its own sheltered interval and a fixed exposure to the
+// wind. Two vertices on a fold share the same gust and tip flutter.
 export const grassWind = /* glsl */ `
 vec2 grassWind(vec2 p, float t, float blade) {
-  vec2 seed = fract(vec2(dot(p, vec2(3.71, 5.37)), dot(p, vec2(-7.23, 2.69))));
-  float eddy = sin(dot(p, vec2(.43, -.79)) + t * .43);
-  float gust = max(0., sin(t * 1.24 - dot(p, vec2(.62, .28)) + eddy + seed.x * .92));
-  gust *= gust;
-  float sway = sin(t * (2.2 + 1.37 * seed.x) + 6.283 * (seed.y + .28 * blade) + .38 * gust);
-  float flick = sin(t * (4.1 + 2.5 * seed.y + blade) + 6.283 * blade + .45 * sway);
-  float push = .062 + .13 * gust + (.066 + .033 * gust) * sway;
-  return vec2(push + .032 * flick, .36 * push + .044 * eddy - .049 * flick) * (.83 + .34 * blade);
+  vec3 h = fract(p.xyx * vec3(.1031, .11369, .13787));
+  h += dot(h, h.yzx + 19.19);
+  vec2 seed = fract((h.xx + h.yz) * h.zy);
+  float phase = fract(seed.x + t * (.109 + .127 * seed.y));
+  float breath = max(0., 1. - abs(phase - .5) * 5.);
+  breath = breath * breath * (3. - 2. * breath);
+  float spring = fract(seed.x * 17. + blade);
+  float flick = sin(t * (3.1 + spring * 2.2) + 6.283 * fract(seed.y + blade));
+  float draft = (.016 + .068 * seed.y) * breath * (.45 + .55 * spring);
+  float twitch = flick * (.0025 + .012 * breath) * spring;
+  return vec2(draft + twitch, draft * (.3 - .5 * seed.x) - twitch);
 }
 `

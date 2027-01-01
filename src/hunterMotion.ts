@@ -1,4 +1,5 @@
-import { impactTransfer, transfers, type Transfer } from './impactMotion.ts'
+import { reaction } from './reaction.ts'
+import { directWeapon, impactTransfer, transfers, type Transfer } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { AnimationAction, AnimationClip, AnimationMixer, Group, MathUtils, Vector3 } from 'three'
 import type { CombatEvent, Enemy } from './combat.ts'
@@ -134,7 +135,7 @@ export class HunterMotion {
   react(e: CombatEvent, yaw = 0) {
     const family = deliveryOf(e)
     const blunt = family === 'scatter' || family === 'explosion' || family === 'blunt' ||
-      e.weapon === 'machineGun' || e.affinity === 'water'
+      directWeapon(e) === 'machineGun' || e.affinity === 'water' || (e.powerId && reaction(e).force > 1.3)
     this.hit = e.zone==='leg' || (blunt && e.zone!=='head') ? 'back' : 'flinch'
     this.trace = impactTransfer(e)
     // In the actual 'back' take the right rear paw rises at 0 s, the
@@ -257,7 +258,8 @@ export class HunterMotion {
     this.releaseTime = this.actions[this.hit].weight > 0 ? this.actions[this.hit].time : .02
     this.ending = fall==='blast' || fall==='shock' || fall==='crush' || fall==='slice' ? 'fall' : 'death'
     this.delayed = !!e.lingering
-    this.settle = !this.delayed && this.ending==='death' && !e.powerId && (e.zone==='head' || e.weapon==='rifle' || e.weapon==='pistol')
+    const gun = directWeapon(e)
+    this.settle = !!gun && this.ending==='death' && (e.zone==='head' || gun==='rifle' || gun==='pistol')
     this.finishAt = fall==='crush' ? .6 : fall==='blast' ? .89 : fall==='snap' ? 1.05 :
       fall==='kneel' ? 1.33 : fall==='wither' ? 1.87 : this.ending==='fall' ? 1.16 : 1.59
     this.finishAt = Math.min(1.84,this.finishAt * this.trace.duration)

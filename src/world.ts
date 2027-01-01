@@ -905,9 +905,10 @@ export class World {
   update(seconds: number, hero?: GroundPoint) {
     const delta = Math.min(0.06, Math.max(0, seconds - this.time))
     this.time = seconds
-    this.wind.value = breeze.value = seconds
+    this.wind.value = seconds
     // Pausing the ambient breeze never freezes player contact or the tide.
     if (!this.stillGrass || !this.stillGrass.matches) this.grassTime.value += delta
+    breeze.value = this.grassTime.value
     if (this.work) return
     const plan = this.preparing
     if (plan && !plan.ready) {

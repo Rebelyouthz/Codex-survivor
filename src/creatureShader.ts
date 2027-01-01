@@ -137,7 +137,7 @@ vec4 edge = cell(vBase + ${FIELD.edge}), state = cell(vBase + ${FIELD.state}), t
 vec3 ember = vec3(0.);
 // Whole numbers mark a body in pieces, the fraction is how hot it still is.
 float heat = fract(body.w) * 1.02;
-float wet = 0., cap = 0., rough = -1.;
+float wet = 0., cap = 0., rough = -1., impact = 0.;
 vec3 capNormal = vec3(0., 1., 0.);
 // The arena is lit for bold colours: lift the photographic skins to the same key.
 {
@@ -194,14 +194,11 @@ for (int i = 0; i < 4; i++) {
   float soak = 1. - smoothstep(.7, 2.7, length(run) / r + g * 1.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, juice, soak * .88);
   float lip = max(0., 1. - 4.5 * abs(rim - .56));
+  if (!splash && floor(state.x) == float(i + 1)) impact = fract(state.x) * (soak * .38 + lip);
   diffuseColor.rgb = mix(diffuseColor.rgb, juice * (.12 + lip * 1.35), hole);
   wet = max(wet, soak * (body.y < 1.5 ? 1. : .2));
 }
 #endif
-if (state.x > 0.) {
-  diffuseColor.rgb *= mix(vec3(1.), vec3(.92, .46, .43), min(1., state.x));
-  wet = max(wet, state.x * .6);
-}
 if (state.w > 0.) {
   float v = smoothstep(.1, .8, state.w * 1.5 - n3(vBind * 11.) * .8);
   diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(.5)) * vec3(.42, .72, .2) + vec3(.012, .035, .004), v);
@@ -347,8 +344,8 @@ const light = /* glsl */ `
     if (edge.z < 0.) totalEmissiveRadiance += state.z * (vec3(.52,.38,2.4) * (skim * 3. + .045) + vec3(2.,2.3,4.) * pow(vein, 13.));
     else totalEmissiveRadiance += vec3(.55, .82, 1.9) * state.z * (pow(vein, 9.) * 3.4 + .12 + skim * 1.6) * (.45 + .55 * step(.35, fract(clock * 13.)));
   }
-  // A blow never lights the body up. The skin goes wet and dark red for a beat, strongest at the rim.
-  totalEmissiveRadiance += state.x * vec3(.34, .012, .008) * (.06 + .9 * skim) * (1. - .8 * min(1., state.y));
+  // Keep the material readable under repeated hits. Catch light at the fresh lip only.
+  totalEmissiveRadiance += juice * impact * (1. - .8 * min(1., state.y));
 }
 `
 

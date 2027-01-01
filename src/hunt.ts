@@ -1,3 +1,5 @@
+import { directWeapon } from './impactMotion.ts'
+import { reaction } from './reaction.ts'
 import type { CombatEvent } from './combat.ts'
 
 // Both the painted warning and the fixed tick hit test use this same sector.
@@ -9,13 +11,15 @@ export function inClaw(dx: number, dy: number, x: number, y: number) {
 
 export function hunterFall(e: CombatEvent) {
   if (e.lingering) return e.source === 'bleed' ? 'kneel' : 'wither'
-  if (e.powerId === 'meteor') return 'crush'
+  const weapon = directWeapon(e)
+  if (e.powerId === 'meteor' || e.powerId === 'twinfall' || e.source === 'rockfall') return 'crush'
   if (e.element === 'electric') return 'shock'
   if (e.element === 'ice' || e.source === 'shatter') return 'freeze'
-  if (!e.powerId && (e.weapon === 'rocket' || (e.weapon === 'mortar' && e.source !== 'pool'))) return 'blast'
+  if (weapon === 'rocket' || weapon === 'mortar') return 'blast'
   if (e.element === 'fire' || e.element === 'poison') return 'wither'
-  if (!e.powerId && (e.weapon === 'katana' || e.weapon === 'sun')) return 'slice'
-  if (!e.powerId && (e.weapon === 'shotgun' || e.weapon === 'machineGun')) return 'blast'
+  if (e.edge || weapon === 'katana' || weapon === 'sun' || weapon === 'chakram') return 'slice'
+  if (weapon === 'shotgun' || weapon === 'machineGun' || weapon === 'blunderbuss' || weapon === 'saltshot' ||
+      weapon === 'cindermaw' || e.powerId === 'quake' || e.powerId === 'floodgate') return 'blast'
   return e.zone === 'head' ? 'snap' : e.zone === 'leg' ? 'kneel' : 'fold'
 }
 
@@ -53,11 +57,21 @@ const recoil = {
   shard: [0.2, 0.98, 1.38, 3.6, 2.7],
   viper: [0.23, 0.75, 1.11, 1.6, 1.9],
 } as const satisfies Record<Exclude<CombatEvent['weapon'], 'enemy'>, Response>
-const indirect: Response = [0.24, 0.94, 1, 2.7, 2]
+// The combat profiles are stable objects. Reuse an adapted quadruped
+// take on the paired kill and future hits without retaining a pooled event.
+const indirect = new WeakMap<ReturnType<typeof reaction>, Response>()
 const collapse: Response = [.3, 0, 0, 0, 0]
 export function hunterImpulse(e: CombatEvent): Response {
   if (e.lingering) return collapse
-  return e.powerId || e.weapon === 'enemy' || e.source === 'level' || e.source === 'pet' || e.source === 'pool'
-    ? indirect
-    : recoil[e.weapon]
+  const weapon = directWeapon(e)
+  if (weapon) return recoil[weapon]
+  const profile = reaction(e)
+  const cached = indirect.get(profile)
+  if (cached) return cached
+  const impulse: Response = [
+    profile.recovery, profile.force, .42 + .33 * profile.turn,
+    .82 * profile.velocity, 1.64 * profile.turn,
+  ]
+  indirect.set(profile, impulse)
+  return impulse
 }

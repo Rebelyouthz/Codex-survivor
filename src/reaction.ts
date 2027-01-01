@@ -102,13 +102,20 @@ const powers = {
 const bite = response(1.02, 0.28, 4.4, 0.9, 0.5, 5)
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
 const fallingStone = response(1.48, 0.48, 2.9, 0.08, 0.32, 6)
+const reflected = response(.71, .26, 2.92, .37, .82, 5.2)
+const conductive = response(.41, .18, .4, .11, .26, 6.4)
+const embers = response(.21, .22, .43, .18, .12, 6)
 const collapse = response(0, .35, 0, 0, 0, 6)
 export function reaction(e: CombatEvent) {
   if (e.lingering) return collapse
   if (e.source === 'rockfall') return fallingStone
   if (e.source === 'timber' || e.source === 'bloom') return pulse
   if (e.powerId) return powers[e.powerId]
-  if (e.source === 'level' || e.source === 'counter') return pulse
+  if (e.source === 'level' || e.source === 'counter' || e.source === 'garb') return pulse
+  if (e.source === 'round-arc' || e.source === 'twin') return conductive
+  if (e.source === 'mirror') return reflected
+  if (e.source === 'pool' || e.source === 'embers') return embers
+  if (e.source === 'nails') return manual.nailer
   if (e.source === 'pet') return e.element === 'electric' ? manual.storm : e.element === 'ice' ? manual.shard : bite
   return manual[e.weapon]
 }

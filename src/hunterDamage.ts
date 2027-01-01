@@ -1,3 +1,5 @@
+import { directWeapon } from './impactMotion.ts'
+import { footprint } from './impactSurface.ts'
 import { widening, crownLoss } from './woundTrack.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import * as T from 'three'
@@ -15,26 +17,20 @@ const HEAD = 1,
   UPPER = 128
 export const arm = (side: number) => (side < 0 ? LEFT : RIGHT)
 export function breakMask(e: CombatEvent, side: number) {
-  if (
-    e.lingering ||
-    e.powerId ||
-    e.source === 'level' ||
-    e.source === 'pet' ||
-    e.source === 'counter' ||
-    e.element === 'electric' ||
-    e.source === 'pool' ||
-    e.element === 'ice'
-  )
-    return 0
-  const loss = crownLoss(e)
+  if (e.lingering || e.element === 'electric' || e.element === 'ice') return 0
+  const weapon = directWeapon(e)
+  if (!weapon && !e.edge) return 0
+  const loss = weapon ? crownLoss(e) : 0
   if (loss) return loss > .25 ? CAP | UPPER : CAP
-  const blade = e.weapon === 'katana' || e.weapon === 'sun'
-  const heavy = e.weapon === 'machineGun' || e.weapon === 'shotgun' || e.weapon === 'rocket' || e.weapon === 'mortar'
+  const blade = footprint(e) < 0
+  const scatter = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
+  const close = scatter && ((e.pelletTravel ?? 0) <= 4.5 || (e.grouping ?? 0) >= 3)
+  const heavy = weapon === 'machineGun' || close || weapon === 'rocket' || weapon === 'mortar'
   if (!blade && !heavy) return 0
   if (e.zone === 'head' || e.source === 'execution') return HEAD
   if (e.zone === 'arm') return arm(side)
   if (e.zone === 'leg') return side < 0 ? LEG_L : LEG_R
-  if (e.weapon === 'rocket' || e.weapon === 'mortar' || e.source === 'launch' || e.source === 'air') return TORSO
+  if (weapon === 'rocket' || weapon === 'mortar' || e.source === 'launch' || e.source === 'air') return TORSO
   return blade ? 0 : arm(side)
 }
 /** Meshy's quadruped includes toes, dewclaws and toe tips. GLTFLoader strips the
@@ -195,10 +191,12 @@ export class HunterDamage {
         scar.tag = region
       }
     }
-    scar.radius =
-      (e.weapon === 'machineGun' ? 0.077 : e.weapon === 'smg' ? 0.04 : e.weapon === 'shotgun' ? 0.065 : 0.052) *
-      widening(e, exit)
-    scar.cut = e.weapon === 'katana' || e.weapon === 'sun'
+    const radius = footprint(e)
+    const weapon = directWeapon(e)
+    const bore = weapon === 'machineGun' ? .077 : weapon === 'smg' ? .04 : weapon === 'shotgun' ? .065 :
+      radius < 0 ? Math.abs(radius) : .03 + 1.1 * radius
+    scar.radius = bore * widening(e, exit)
+    scar.cut = radius < 0
     scar.angle = Math.atan2(e.dx, e.dy)
   }
   detach(mask: number, dx: number, dz: number, force: number) {

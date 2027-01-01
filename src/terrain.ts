@@ -74,8 +74,7 @@ export function weatherGround(
       return
     }
     if (shore) Object.assign(shader.uniforms, shore.uniforms)
-    // Canopy shade stays attached to the meadow. A little slow light
-    // variation is enough here. Preserve the moving masks on water and ice.
+    // The light pattern is fixed to the soil. Only water and ice drift.
     const meadow = !shore && (surface === 'grass' || surface === 'leaf' || surface === 'rain' || site === 'gobekli')
     shader.uniforms.seasonTime = meadow ? grassTime : time
     readsTurf(shader)
@@ -87,7 +86,7 @@ export function weatherGround(
         `#include <begin_vertex>
    vec2 worldXZ=position.xz;
    groundAt=worldXZ;
-   float dapple=sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*${meadow ? '.094' : '.47'});
+   float dapple=sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*${meadow ? '0.' : '.47'});
    float cloud=${meadow ? 'cloudBand(worldXZ,0.) + .12*dapple' : 'cloudBand(worldXZ,seasonTime)'};
    weatherMask=vec2(cloud,dapple);
   `,

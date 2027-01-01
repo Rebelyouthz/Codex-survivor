@@ -1,5 +1,16 @@
 import type { CombatEvent } from './combat.ts'
 
+export function directWeapon(e: Partial<CombatEvent>) {
+  if (e.lingering) return
+  // Contact effects inherit the equipped weapon for rendering. A pet bite,
+  // falling meteor or chained discharge must not play that weapon's take.
+  const source = e.source
+  const ordnance = source === 'explosion' && (e.weapon === 'rocket' || e.weapon === 'mortar')
+  const direct = !e.powerId && (ordnance || (source === 'wire' && e.weapon === 'foldbow') || !source || source === e.weapon ||
+    source === 'launch' || source === 'air' || source === 'execution')
+  return direct && e.weapon !== 'enemy' ? e.weapon : undefined
+}
+
 // No retained CombatEvent references: the renderer can outlive the pooled event.
 // Fallback uses contact identity only, so a fatal hit and its fall always agree.
 export function responseIndex(e: Partial<CombatEvent>) {
@@ -54,6 +65,7 @@ export function fluidTrace(e: Partial<CombatEvent>) {
 export function cavityScale(e: Partial<CombatEvent>) {
   const prior = Math.max(0, (e.tissue ?? 0) - (e.trauma ?? 0))
   const extra = Math.min(5, Math.max(0, (e.strikeCount ?? 1) - 1))
-  const fine = !e.powerId && (e.weapon === 'smg' || e.weapon === 'pistol' || e.weapon === 'hornetgun')
+  const gun = directWeapon(e)
+  const fine = gun === 'smg' || gun === 'pistol' || gun === 'hornetgun'
   return Math.sqrt(1 + Math.min(fine ? .36 : 1.41, 1.45*prior + .058*extra))
 }

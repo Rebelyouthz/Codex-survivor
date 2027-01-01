@@ -1,3 +1,4 @@
+import { contactLight } from './impactLight.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { loadSceneBody, mediaFile } from './media.ts'
@@ -587,6 +588,7 @@ export class RingBody {
       lit * (0.64 + 0.074 * alive + 0.33 * wind + 0.46 * extension + 0.42 * step + 0.71 * chest + 0.45 * pain)
     this.heat.set(glow * 1.75, glow * (d.enraged ? 1.1 : 0.51), d.enraged ? 1 : 0)
     if (d.recalling) this.heat.set(glow * 1.65 + snap, glow * (1.55 - 0.63 * kneel), -1)
-    this.metal?.emissive.setRGB(0.22 + 0.92 * hit, 0.193 + 0.31 * hit, 0.164 + 0.13 * hit)
+    const glint = contactLight(d.foe?.flash ?? 0)
+    this.metal?.emissive.setRGB(0.22 + 0.12 * glint, 0.193 + 0.06 * glint, 0.164 + 0.018 * glint)
   }
 }

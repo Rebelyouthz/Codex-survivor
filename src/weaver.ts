@@ -1,3 +1,5 @@
+import { contactLight } from './impactLight.ts'
+import { reaction } from './reaction.ts'
 import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { WeaverPieces } from './weaverPieces.ts'
@@ -207,7 +209,7 @@ export class WeaverPose {
     this.pressure(event)
     const family = deliveryOf(event)
     const load = family === 'scatter' || family === 'explosion' ? .6 : family === 'blade' ? .4
-      : this.wash ? .35 : event.zone === 'head' ? .32 : .18
+      : event.powerId ? reaction(event).force * .34 : this.wash ? .35 : event.zone === 'head' ? .32 : .18
     this.recoil = Math.min(.69, load * impactWeight(event))
   }
 
@@ -259,7 +261,7 @@ export class WeaverPose {
         ? this.recoil * (Math.sin(time * (this.wash ? 11 : 17)) - this.trace.recoil * Math.sin(time * 29)) *
           (1 - smoothstep(time, 0.05, 0.34))
         : 0
-    this.tint.setRGB(0.052 * this.brace + 0.34 * Math.abs(pain), 0.012 * this.brace, 0)
+    this.tint.setRGB(0.052 * this.brace + 0.075 * contactLight(enemy.flash), 0.012 * this.brace, 0)
     if (enemy.held) this.tint.setRGB(-0.45, 0.18, 0.29)
     else if (enemy.statusTime > 0) {
       if (enemy.statusElement === 'electric') this.tint.setRGB(-0.31, 0.09, 0.26)

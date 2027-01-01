@@ -1,8 +1,10 @@
-import { impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
+import { footprint } from './impactSurface.ts'
+import { reaction } from './reaction.ts'
+import { directWeapon, impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
 import * as T from 'three'
 import { denizens, type Denizen } from './burrow.ts'
 import type { CombatEvent, ElementId } from './combat.ts'
-import { channelRadius, intensity, transfer, widening } from './woundTrack.ts'
+import { intensity, transfer, widening } from './woundTrack.ts'
 
 type Skin = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>
 const { sin, cos, PI, exp } = Math
@@ -17,21 +19,21 @@ const surface = {
   snake:  { head: [-.21,.359,.04], core: [-.13,.14,-.066], leg: [0,-.339,.014] },
   scarab: { head: [0,.018,.229], core: [0,.105,-.099], leg: [0,-.077,.046] },
 }
-function edged(e: CombatEvent) {
-  return e.powerId === 'blades' || e.powerId === 'scythe' ||
-    (!e.powerId && (e.weapon === 'katana' || e.weapon === 'sun' || e.weapon === 'chakram'))
-}
 function kick(e: CombatEvent) {
   if (e.lingering) return 0
+  // A torn-off leech drops close to Liv, regardless of her held weapon.
+  if (e.denizen === 'worm' && e.source === 'counter') return .25
   if (e.source === 'pool' || e.source === 'flame' || e.source === 'bleed') return .04
-  if (e.powerId) return e.powerId === 'meteor' || e.powerId === 'avalanche' ? .98 : edged(e) ? .47 : .28
-  switch (e.weapon) {
+  const weapon = directWeapon(e)
+  if (!weapon) return reaction(e).force * .56
+  switch (weapon) {
     case 'rocket': case 'mortar': return .96
     case 'shotgun': case 'blunderbuss': case 'saltshot': return .78
     case 'rifle': case 'railgun': case 'harpoon': return .54
     case 'machineGun': case 'crossbow': case 'revolver': return .4
     case 'smg': case 'nailer': return .16
-    default: return edged(e) ? .46 : .25
+    case 'pistol': return .25
+    default: return footprint(e) < 0 ? .46 : reaction(e).force * .36
   }
 }
 
@@ -106,8 +108,9 @@ class Scuffs {
         this.channel[slot] = id
       }
     }
-    const cut = edged(e)
-    const bore = e.weapon === 'enemy' || e.powerId ? .061 : Math.abs(channelRadius[e.weapon])
+    const radius = footprint(e)
+    const cut = radius < 0
+    const bore = Math.abs(radius)
     const r = Math.min(.131, (.043 + bore*.74)*Math.sqrt(widening(e,exit))) / (cut ? 1.68 : 1)
     const cx = pos.getX(at), cy = pos.getY(at), cz = pos.getZ(at)
     const red = e.element === 'physical' && blood > 0
@@ -180,7 +183,7 @@ export class DenizenFall {
     const dist = Math.hypot(rx,rz) || 1
     const grazing = e.eccentricity ?? 0
     this.element = e.source === 'shatter' ? 'ice' : e.element
-    this.cut = !e.lingering && edged(e)
+    this.cut = footprint(e) < 0
     const swap = e.bladeStep ?? ((e.targetGeneration ?? 0) + (e.targetId ?? 0))
     this.side = Math.sign(Math.abs(rx)>.14 ? rx : grazing || (swap & 1 ? -1 : 1))
     this.forward = rz/dist
@@ -205,7 +208,9 @@ export class DenizenFall {
     this.scale.copy(body.scale)
     this.orientation.copy(body.quaternion)
     for (let i=0;i<body.skeleton.bones.length;i++) this.saved[i].copy(body.skeleton.bones[i].quaternion)
-    const travel = this.force * (type === 'scarab' ? 1.11 : .94) * (this.wash ? 1.25 : 1)
+    const profile = reaction(e)
+    const carry = e.powerId ? Math.sign(profile.velocity) * (.28 + Math.abs(profile.velocity) * .1) : 1
+    const travel = this.force * (type === 'scarab' ? 1.11 : .94) * (this.wash ? 1.25 : 1) * carry
     const lateral = this.side * this.trace.turn * .17
     this.x = (e.dx*this.trace.drive + e.dy*lateral)/dist*travel
     this.z = (e.dy*this.trace.drive - e.dx*lateral)/dist*travel
@@ -310,7 +315,7 @@ export class DenizenFall {
       for (let i=0;i<bones.length;i++) bones[i].quaternion.slerp(this.saved[i],1-blend)
     }
     body.material.emissive.setHex(rim[this.element])
-    body.material.emissiveIntensity=.33*(1-ease(t/.14)) + (cold ? .51 : hot ? .32*pulse :
+    body.material.emissiveIntensity=.065*(1-ease(t/.074)) + (cold ? .51 : hot ? .32*pulse :
       shock ? .48*exp(-3*t) : this.element==='poison' ? .22*pulse : 0)
   }
 }

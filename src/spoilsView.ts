@@ -1,3 +1,4 @@
+import { contactLight } from './impactLight.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -1180,7 +1181,7 @@ export class SpoilsView {
     this.body.visible = true
     this.body.matrix.copy(matrix)
     this.body.matrixWorldNeedsUpdate = true
-    this.body.material.emissiveIntensity = 1.1 + .3 * Math.sin(elapsed * 7) + flinch * 2
+    this.body.material.emissiveIntensity = 1.1 + .3 * Math.sin(elapsed * 7) + .17 * contactLight(foe.flash)
     const beat = 0.35 + Math.sin(elapsed * 58) * 0.75
     if (this.wing) for (const side of [1, -1]) {
       this.local.makeRotationZ(side * beat)

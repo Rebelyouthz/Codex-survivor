@@ -1,3 +1,4 @@
+import { directWeapon } from './impactMotion.ts'
 import type { Strike } from './bestiary.ts'
 import type { CombatEvent, WeaponId } from './combat.ts'
 import { reactionClip, type Collection } from './meshImpacts.ts'
@@ -44,17 +45,6 @@ const delivery = {
   rocket: 'explosion', mortar: 'explosion', prism: 'beam', glassgun: 'beam', flame: 'flame',
   storm: 'magic', lantern: 'magic',
 } satisfies Record<WeaponId, string>
-
-function directWeapon(e: Partial<CombatEvent>) {
-  if (e.lingering) return
-  // Contact effects inherit the equipped weapon for rendering. A pet bite,
-  // falling meteor or chained discharge must not play that weapon's take.
-  const source = e.source
-  const ordnance = source === 'explosion' && (e.weapon === 'rocket' || e.weapon === 'mortar')
-  const direct = !e.powerId && (ordnance || !source || source === e.weapon ||
-    source === 'launch' || source === 'air' || source === 'execution')
-  return direct && e.weapon !== 'enemy' ? e.weapon : undefined
-}
 
 export function deliveryOf(e: Partial<CombatEvent>) {
   const weapon = directWeapon(e)

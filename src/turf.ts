@@ -503,7 +503,7 @@ const bendStem = /* glsl */ `
     float pushed = min(1., length(field.xy));
     vec2 breeze = grassWind(root.xz, windTime, stem.w);
     vec2 force = field.xy * (.78 + .22 * tip)
-      + breeze * ((.18 + .82 * tip) * (1. - .82 * cut) * (1. - max(field.z, pushed)));
+      + breeze * (tip * tip * tip * (1. - .82 * cut) * (1. - max(field.z, pushed)));
     vec2 local = vec2(dot(instanceMatrix[0].xz, force), dot(instanceMatrix[2].xz, force))
       * inversesqrt(dot(instanceMatrix[0].xz, instanceMatrix[0].xz));
     vec3 rest = vec3(stem.xy, position.y);
