@@ -1,0 +1,31 @@
+import{b8 as b,C as y,Q as x,aX as H,S as N,R as P,b9 as T,ba as L,bb as R,bc as D,bd as M,be as O}from"./huntLedger-BUGXnesA.js";import{x as $,y as f,n as F,z,A as I,v as j,c as w,w as B}from"./voyageSites-BXzA7uzZ.js";import{e as K,b as Q}from"./aerie-DBn-lvZj.js";import{m as V}from"./session-C-jRjww7.js";import"./breakfast-CUwvJ-LC.js";import"./crewLessons-BwYJfaCB.js";import"./talents-CPycVaPP.js";import"./champions-D6zbdGOh.js";import"./pets-Bchcdqdr.js";import"./farStations-Bowx6KZG.js";import"./progression-C5c5GjPa.js";import"./goods-BY2uJc_8.js";import"./campLayout-KIfsu_GN.js";import"./campBrook-vBkc9UQS.js";import"./campPeople-ChNN0H-R.js";const W={liv:"Nine minutes away from her daughter cost Liv a lifetime. Follow Sera’s signal into the chalk.",sera:"A trail of white chalk leads from an empty kitchen to a girl who never stopped waiting.",inez:"One life, paid in full. Find the buyer behind a bill signed by a dead woman."};function X(n,l){switch(n){case"liv":return"<strong>Red Thread</strong> Fight with your full camp build. Draw your blade or use a loaded gun to counter after a perfect dodge.";case"sera":return"<strong>Resonance</strong> A perfect dodge sends out a 3 m pulse for "+L(l)+" base damage and gives you 1.4 s to counter. +4 damage per chapter.";case"inez":return"<strong>Paid in full</strong> A perfect reload restores 12 guard and adds "+T(l)+"% damage to the next volley. +4 percentage points per chapter."}}function G(n,l){if(!n&&!l)return"Play four chapters in order. Hard keeps its own progress.";const d=n==="eclipse",a=Math.round((d?R:D)*100)-100,r=Math.round((d?M:O)*100)-100;return n==="aerie"?"Hard · Enemy base speed +"+a+"%, damage +"+r+"%.":(d?"Eclipse":"Hard")+" · Enemy speed +"+a+"%, damage +"+r+"% before Threat."}function C(n,l,d,a){if(n.cleared.liv!==4||a&&!f(n,a))return;const r={...n,hero:l,hard:!!a||d,voyage:a},o=x(r),p=H(r),s=j(r,p),e=s===void 0?V[p-1]:w(s),h=a==="aerie"?K.length:4;return{done:o,stage:p,index:s,current:n.hero===l&&n.hard===r.hard&&n.voyage===a,label:P(r),title:s===void 0?N[l]:w(s).title,intro:s===void 0?W[l]:B(r,s),next:(o===h?"Complete · ":"Next · 0"+p+" / 0"+h+" · ")+e.location.split(" · ")[0]}}function J(n,l){const d=n.log?.care??0;return d<l?"Camp → Nest · "+Q[d]:["Bring the egg to camp. Tend it after each chapter.","The nest is ready. Carry the egg to the Red Well.","Kindle knows your voice. Find the way through the mountain.","Kindle trusts you. All three heroes can ride."][l]}function ue(n,l,d){const a=n.state.campaign;if(a.cleared.liv!==4||document.querySelector(".chronicle-picker[open]"))return;let{hero:r,voyage:o}=a;const p=!a.log?.aerie?.[0]?.trips;let s=a.hard&&!o;const e=document.createElement("dialog");e.className="chronicle-picker",e.setAttribute("aria-labelledby","chronicle-heading"),e.innerHTML=`
+    <header><div><small>Expedition archive</small><h2 id="chronicle-heading">Choose your story</h2></div>
+      <button type="button" aria-label="Close" data-dismiss>×</button></header>
+    <div class="chronicle-books" role="group" aria-label="Story">
+      <button type="button" data-book="original">Original<span>Story / Hard</span></button>
+      ${$.filter(t=>f(a,t)).map(t=>'<button type="button" data-book="'+t+'">'+F[t]+"<span>"+(t==="aerie"&&p?"New ":"")+z[t]+"</span></button>").join("")}
+    </div>
+    <div class="chronicle-grid">
+      <section>
+        <div class="chronicle-party" role="group" aria-label="Character">${b.map(t=>`
+          <button type="button" data-hero="${t}">
+            <i aria-hidden="true" class="chronicle-face ${t}"></i>
+            <b>${y[t]}</b><span></span>
+          </button>`).join("")}
+        </div>
+        <div class="chronicle-modes" role="group" aria-label="Original difficulty">
+          <button type="button" data-level="normal">Story</button>
+          <button type="button" data-level="hard">Hard</button>
+        </div>
+        <p data-gift></p>
+        <p data-mode></p>
+        <p data-shared></p>
+      </section>
+      <section aria-live="polite">
+        <div class="voyage-plate" hidden></div>
+        <small data-next></small>
+        <h3></h3><p data-intro></p>
+        <button type="button" data-choose></button>
+        <p role="alert" hidden>Couldn’t save. Check storage and try again.</p>
+      </section>
+    </div>`;const h=e.querySelector("[data-choose]"),A=e.querySelectorAll("[data-hero]"),q=e.querySelectorAll("[data-book]"),k=e.querySelectorAll("[data-level]"),v=e.querySelector("[role=alert]"),E=e.querySelector(".voyage-plate");function S(){const t=C(a,r,s,o);if(t){v.hidden=!0,e.toggleAttribute("data-voyage",!!o);for(const i of q)i.setAttribute("aria-pressed",String(i.dataset.book===(o??"original")));A.forEach((i,g)=>{const c=b[g],u=x(a,c,s);i.setAttribute("aria-pressed",String(c===r));const m=i.querySelector("span");m.hidden=!!o,m.textContent=o?"":u===4?"Complete":u+" / 4"}),e.querySelector(".chronicle-modes").hidden=!!o;for(const i of k)i.setAttribute("aria-pressed",String(s===(i.dataset.level==="hard")));d(E,t.index),e.querySelector("h3").textContent=t.title,e.querySelector("[data-intro]").textContent=t.intro,e.querySelector("[data-gift]").innerHTML=X(r,a.cleared[r]),e.querySelector("[data-next]").textContent=t.next,e.querySelector("[data-mode]").textContent=G(o,s),e.querySelector("[data-shared]").textContent=o==="aerie"?J(a,t.done):o?"All three heroes share the voyage and camp gear.":"Share camp gear. Switch heroes between expeditions.",h.textContent=o==="aerie"?(t.current?"Continue":"Choose")+" Act II · "+y[r]:(t.current?"Continue with ":"Choose ")+(o?y[r]:t.label)}}e.onkeydown=t=>t.stopPropagation(),e.onclick=t=>{t.stopPropagation();const i=t.target instanceof Element&&t.target.closest("button");if(!i)return;if(i.hasAttribute("data-dismiss"))return e.close();if(i===h){const u=C(a,r,s,o);if(!u)return;if(!u.current)try{if(!(o?n.chooseVoyage(o,r):n.chooseCampaign(r,s)))return e.close()}catch{v.hidden=!1;return}e.close(),l();return}const g=b.find(u=>u===i.dataset.hero);g&&(r=g);const c=i.dataset.book;c==="original"?o=void 0:I(c)&&f(a,c)&&(o=c),i.dataset.level&&!o&&(s=i.dataset.level==="hard"),S()},e.onclose=()=>e.remove(),document.body.append(e),e.showModal(),S(),e.querySelector("[data-book][aria-pressed=true]").focus({preventScroll:!0})}export{ue as openCampaign,C as previewRoute};

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="896" height="1024" viewBox="0 0 896 1024">
-<title>Eight honours, nineteen camp contracts, eight field trials and sixteen deed seals</title>
+<title>Eight honours, nineteen camp contracts, eleven field trials and sixteen deed seals</title>
 <defs>
   <linearGradient id="gold" x2=".28" y2="1">
     <stop stop-color="#fff4b0"/><stop offset=".23" stop-color="#f8ad46"/><stop offset=".51" stop-color="#ffe390"/>
@@ -622,5 +622,35 @@
   <use xlink:href="#sealed"/>
   <path d="M-30-15 0-36 29-15 21-9 0-21-21-9ZM-30 3 0-18 30 3 22 10 0-2-22 10Z" class="a cut"/>
   <path d="M-25 17 0 0 25 17 16 21 0 12-16 21Z" class="g cut"/>
+</g>
+<g id="trial-watch" transform="translate(320 960)" fill="url(#malachite)">
+  <use xlink:href="#trial"/>
+  <path d="M0-40 9-21 25-32 19-16 34-19 25-7H-25L-34-19-19-16-25-32-9-21Z" class="g cut"/>
+  <path d="M0 39 12 22 27 24 20 12H-20L-27 24-12 22Z" class="b cut"/>
+  <path d="M-39 1Q0-36 39 1Q0 41-39 1Z" class="g cut"/>
+  <path d="M-32 1Q0-27 32 1Q0 32-32 1Z" class="k"/>
+  <circle cy="1" r="15" class="a cut"/>
+  <path d="M0-14Q-11 0 0 16Q11 0 0-14Z" class="k"/>
+  <path d="M0-33 3-24 0-21-3-24ZM0 32 4 25 0 22-4 25Z" class="w"/>
+  <use xlink:href="#star" transform="translate(8 -6) scale(.8)"/>
+</g>
+<g id="trial-twin" transform="translate(448 960)" fill="url(#indigo)">
+  <use xlink:href="#trial"/>
+  <path d="M-21 3-13 5-11 23 0 36-16 29ZM21 3 13 5 11 23 0 36 16 29Z" class="b cut"/>
+  <path d="M-14 3Q-35 5-30-19L-24-11Q-26-23-14-35Q-18-26-9-18Q6-4-14 3Z" class="r cut"/>
+  <path d="M14 3Q35 5 30-19L24-11Q26-23 14-35Q18-26 9-18Q-6-4 14 3Z" class="a cut"/>
+  <path d="M-16 3Q-26 0-16-16Q-16-9-10-6Q-8 0-16 3ZM16 3Q26 0 16-16Q16-9 10-6Q8 0 16 3Z" class="h"/>
+  <path d="M-32 1-3 3-10 12-24 11ZM32 1 3 3 10 12 24 11Z" class="g cut"/>
+  <path d="M0 11 6 19 0 29-6 19Z" class="g cut"/>
+  <use xlink:href="#star" transform="translate(0 -26) scale(.8)"/>
+</g>
+<g id="trial-backdraft" transform="translate(576 960)" fill="url(#claret)">
+  <use xlink:href="#trial"/>
+  <path d="M-33 8Q-41-29-4-34L9-33 4-41 36-23 8-11 12-21Q-17-31-33 8Z" class="g cut"/>
+  <path d="M33-8Q41 29 4 34L-9 33-4 41-36 23-8 11-12 21Q17 31 33-8Z" class="a cut"/>
+  <path d="M-27-12Q-15-33 13-29Q-10-31-27-12ZM27 12Q15 33-13 29Q10 31 27 12Z" class="h"/>
+  <path d="M1-18Q-11-8-7-2L-15-8C-19 21 17 20 14-7L10-3Q9-11 1-18Z" class="r cut"/>
+  <path d="M1-9Q-14 11 1 12Q12 10 1-9Z" class="g"/>
+  <use xlink:href="#star" transform="translate(0 6) scale(.64)"/>
 </g>
 </svg>
