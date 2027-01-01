@@ -127,6 +127,9 @@
   clip-path: circle(49%);
   background: url('/kort/marks.webp') var(--mark,34.35%) 95.16% / 421.805% 527.067% no-repeat;
 }
+.type-crest.cast-crest {
+  background: #0c202a url('./castSeal.svg') center / contain no-repeat;
+}
 .tablet-socket .type-crest {
   position: absolute;
   z-index: 3;

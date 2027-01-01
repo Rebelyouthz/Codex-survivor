@@ -1,0 +1,23 @@
+{
+  "provider": "ElevenLabs",
+  "role": "Narrator",
+  "voice": "Robert - Dark Story Narrator",
+  "voice_id": "7jdbVhj8rpQolvH3UmBW",
+  "model": "eleven_flash_v2_5",
+  "flow": "8EXrw0eGeGyFu5yl6kQW",
+  "guides": {
+    "narrator-1boid9s": "pysl7Ia67ukez8s5tNUg",
+    "narrator-pz820e": "Tsvb1Xt0cTJfMMON6mUp",
+    "narrator-10kczh7": "FoxnXgmVds2wbvu1R3ks",
+    "narrator-rmbrtt": "ZUsCqyI5UGOL3qKXIddm",
+    "narrator-qsm7hz": "4uWBIdJ2br8KDiP2K5ia",
+    "narrator-7z1q7u": "D444r8oFGsGBaDluqHbJ",
+    "narrator-rh6839": "3xWFfwP7y5XWlm827pCX",
+    "narrator-1fklvkg": "4Mr3v2VT3KKGpQ9vRvN0",
+    "narrator-1ndw3uh": "NEOcXXDVOy9iC6bM0ZUB",
+    "narrator-xpnc0f": "fJeKFr82ladcvixYRghg",
+    "narrator-10jiw42": "4GK3nIjRBGRdQEj4T0Wx",
+    "narrator-w1bdjv": "tQlwK2zngQABVnB0C5tS",
+    "narrator-1vwqnt4": "QxosQ7h044tl00fbmYBz"
+  }
+}

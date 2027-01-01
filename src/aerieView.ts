@@ -102,6 +102,11 @@ export class AerieView {
     this.root.visible=false
     parent.add(this.root)
   }
+  /** The watch borrows these objects while the camp is paused. Their next
+   * ordinary camp pose resets position, scale and visibility on return. */
+  watchKit() {
+    return { body: this.body, bed: this.bed, fire: this.fire, home: this.root }
+  }
   answer(care:number){
     this.bond=care
     this.wake=this.clock

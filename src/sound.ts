@@ -68,7 +68,7 @@ export class GameSound {
   /** Called whenever a voice line is cut off, so its caption can go too. */
   onVoiceStop?: () => void
   voice(speaker: Speaker, line: string, started?: (seconds: number) => void) {
-    if (this.enabled && this.assets) this.assets.voice(voiceAsset(speaker, line), started)
+    if (this.enabled && this.levels.voices && this.assets) this.assets.voice(voiceAsset(speaker, line), started)
     else started?.(0)
   }
   warmVoice(speaker: Speaker, line: string) {

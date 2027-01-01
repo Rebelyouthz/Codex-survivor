@@ -1,0 +1,19 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="rim" x2=".25" y2="1">
+      <stop stop-color="#fffad5"/><stop offset=".23" stop-color="#f8cc6f"/><stop offset=".5" stop-color="#94532b"/><stop offset=".72" stop-color="#f9d793"/><stop offset="1" stop-color="#9f6039"/>
+    </linearGradient>
+    <radialGradient id="core">
+      <stop stop-color="#3c5960"/><stop offset=".45" stop-color="#0b333b"/><stop offset="1" stop-color="#05121c"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#core)" stroke="url(#rim)" stroke-width="3"/>
+  <g fill="none" stroke="url(#rim)">
+    <circle cx="32" cy="32" r="26.5" stroke-dasharray="3 2" stroke-width="1.5"/>
+    <path d="M25 10a23 23 0 0 0-7 40m28 0a23 23 0 0 0-7-40" stroke-width="1.5"/>
+    <path d="m18 13 14 27 14-27M13 44l19-20 19 20" opacity=".65"/>
+  </g>
+  <path d="M30 7 19 34l9 1-4 23 22-33-10-1 6-14z" fill="#030f18"/>
+  <path d="M32 9 22 32l9 1-4 18 16-24-10-1 6-16z" fill="url(#rim)"/>
+  <path d="m32 9 1 17-11 6zm-1 24 12-6-16 24zM9 29l4-4 4 4-4 4zm38 0 4-4 4 4-4 4z" fill="#b9fff0"/>
+</svg>

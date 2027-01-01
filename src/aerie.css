@@ -19,6 +19,10 @@
   border:1px solid #b69258; box-shadow:inset 0 0 0 3px #0f1919,0 6px 22px #0007;
   border-radius:9px;
 }
+.nest-portrait {
+  flex:none; width:60px; height:60px; border-radius:50%;
+  border:2px solid #d5ab59; box-shadow:0 0 0 3px #102123,0 0 15px #e58b3533;
+}
 .nest-head { display:flex; align-items:center; gap:12px }
 #modal-content .nest-head h2 { font-size:clamp(23px,6vw,34px); line-height:1; color:#fff1d2; margin:.12em 0 }
 #modal-content[data-view="sky-nest"] p { font-size:15px; line-height:1.35; color:#e7ede2; margin:14px 0 }
@@ -43,3 +47,10 @@
   pointer-events:none;
 }
 .touch-actions button[data-flight="FLY"]::after { background:#813917; color:#fffcea; border-color:#ffe7a4 }
+
+#modal-content .nest-actions [data-action="sky-watch"] {
+  grid-column:1/-1;
+  background:linear-gradient(100deg,#452f1a,#302516);
+  border:1px solid #e1b467;
+  color:#ffe7b0;
+}

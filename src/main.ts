@@ -101,6 +101,7 @@ import { fieldLines } from './fieldLines.ts'
 import { endIdent, menuReady } from './ident.ts'
 import { outfit, outfitStats } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
+import { portraitMarkup } from './cardPortrait.ts'
 import { Narrator } from './narrator.ts'
 import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
 import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
@@ -116,6 +117,7 @@ import { moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
 import {
   lensVoices,
+  firstGuide,
   narration,
   crewGuide,
   merchantGreeting,
@@ -168,7 +170,7 @@ import { TRAIL, TRADE_POST, World } from './world'
 import { audio, settings, session, paintMission, title, pickChapter, pickOptional, padMenus, bindGame, showBuild, campaignSwitch, paintArrivals } from './title.ts'
 import { crossingReturn, missionRecord } from './missionRecord.ts'
 import { campaignScene, chapterLimit, heroNames } from './campaign.ts'
-import { bondActions, bondMessages, isAerie, nestLevel, readyToFly } from './aerie.ts'
+import { bondActions, bondMessages, isAerie, nestLevel, nestWatches, readyToFly } from './aerie.ts'
 import './aerie.css'
 import {
   type SaveTrouble,
@@ -951,6 +953,7 @@ function showScreen(next: Screen): void {
 const desks = ['settings', 'gauge', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory', 'reliquary']
 
 function showModal(kind: string, content: string, wide = false): void {
+  leaveWatch()
   leaveYard()
   audio.stopVoice()
   if (modal.hidden) modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -1050,6 +1053,7 @@ function storageTrouble(kind: SaveTrouble) {
 }
 
 function closeModal(): void {
+  leaveWatch()
   leaveYard()
   audio.stopVoice()
   backdrop.close()
@@ -1546,7 +1550,7 @@ hideout.survey = () => {
     progression,
   )
 }
-hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
+hideout.describe = (text, guide) => (text ? narrator.once(text, 'Narrator', !!guide) : audio.stopVoice())
 hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 }, trackedBuilding, campErrand?.node)
 hideout.trackBuilding = (site) => {
   resumeCamp()
@@ -1634,6 +1638,8 @@ function showProfile() {
   controller.setEnabled(false)
   audio.rewardCue('drop')
   const gun = weaponNames[sidearm(progression)]
+  if (screen === 'camp' && progression.buildInfo('home').completed)
+    narrator.once(firstGuide.profile)
   openProfile(progression, gun, {
     done: () => {
       claiming = false
@@ -1827,6 +1833,31 @@ function nestButton() {
     lootIcon('sky-' + (count || 1)) + '<span><small>ACT II</small>' + label + '</span><b>›</b></button>'
 }
 
+let watch: import('./nestWatchView.ts').NestWatchView | undefined
+function leaveWatch() {
+  if (!watch) return
+  watch.dispose()
+  watch = undefined
+}
+async function openWatch(button: HTMLElement) {
+  if (modalKind !== 'sky-nest' || !sim?.inCamp || !nestWatches(progression.state.campaign)) return
+  button.textContent = 'Lighting the watchfires…'
+  try {
+    const [{ NestWatchView }] = await Promise.all([import('./nestWatchView.ts'), prepareNest()])
+    if (!button.isConnected || modalKind !== 'sky-nest' || !sim?.inCamp) return
+    if (!kindle) throw new Error('Missing dragon')
+    showModal('sky-watch', '')
+    watch = new NestWatchView(modalContent, kindle, progression, audio, () => {
+      refreshCamp()
+      showNest()
+    })
+  } catch {
+    if (modalContent.dataset.view === 'sky-watch' || button.isConnected && modalKind === 'sky-nest')
+      showModal('sky-retry', '<h2 id="modal-heading">Watch unavailable</h2><p>Your nest is safe.</p>' +
+        '<button data-action="sky-nest">Back to Kindle</button>')
+  }
+}
+
 function showNest() {
   const c = progression.state.campaign, count = nestLevel(c), care = c.log?.care ?? 0
   if (!sim?.inCamp || !count) return
@@ -1840,9 +1871,16 @@ function showNest() {
         (c.log?.mounted ? 'Dismount · Stay home' : 'Saddle up · Fly on Dash') + '</button>'
     : '<button class="primary" data-action="sky-route">Choose expedition</button>'
   const name = care < 2 ? 'The time egg' : 'Kindle'
-  showModal('sky-nest','<div class="nest-head">' + lootIcon('sky-' + count) +
+  const nights = nestWatches(c)
+  const defend = nights ? '<button data-action="sky-watch">Defend camp · ' +
+    ((c.log?.firewatch ?? 0) < nights ? 'Night ' + ((c.log?.firewatch ?? 0) + 1) : 'Replay') + '</button>' : ''
+  const badge = care < 2 ? lootIcon('sky-' + count) :
+    '<span class="nest-portrait">' + portraitMarkup('kindle') + '</span>'
+  showModal('sky-nest','<div class="nest-head">' + badge +
     '<div><small>A BORROWED SKY · BOND ' + care + ' / 3</small><h2 id="modal-heading">' + name + '</h2></div></div>' +
-    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button></div>')
+    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button>' + defend + '</div>')
+  if (care < 1) narrator.once(firstGuide.egg)
+  else if (care >= 3) narrator.once(firstGuide.flight)
   if (!kindle) void prepareNest().then(() => {
     if (!kindle && modalKind === 'sky-nest') showModal('sky-retry',
       '<h2 id="modal-heading">Nest offline</h2><p>Your progress is safe.</p><button data-action="sky-nest">Retry</button><button data-action="close">Close</button>')
@@ -1889,7 +1927,11 @@ function visit(station: Building, target?: HouseTarget, passenger?: number) {
   returnStation = undefined
   stationHeader(station)
   hideout.visit(station, target, passenger)
-  if (!target && passenger === undefined) narrator.once(crewGuide[station], 'Narrator', false)
+  const greeting = !target && passenger === undefined && narrator.once(crewGuide[station], 'Narrator', false)
+  if (!greeting) {
+    if (station === 'ripperdoc') narrator.once(firstGuide.core)
+    else if (station === 'stash') narrator.once(hideout.selectedTab === 'mods' ? firstGuide.fit : firstGuide.gear)
+  }
 }
 
 let returnStation: ReturnType<typeof hideout.checkpoint> | undefined
@@ -4757,19 +4799,19 @@ document.addEventListener('click', async (event) => {
     closeModal()
     if (advance) {
       const title = paired ? paired[2] + ' + ' + advance.title : advance.title
-      narrator.say(title + '. ' + (paired ? paired[3] + '. ' : '') + advance.text + (choice ? '. ' + choice.text : ''))
+      narrator.once(title + '. ' + (paired ? paired[3] + '. ' : '') + advance.text + (choice ? '. ' + choice.text : ''))
       note(title, advance.kind, advance.text)
       updateHud()
       return
     }
     if (paired) {
-      narrator.say(paired[2] + '. ' + paired[3] + (choice ? ' ' + choice.text : ''))
+      narrator.once(paired[2] + '. ' + paired[3] + (choice ? ' ' + choice.text : ''))
       note(paired[2], 'Fusion', paired[3])
       updateHud()
       return
     }
     if (spokenCard) {
-      narrator.say(
+      narrator.once(
         choice
           ? choice.id === 'focus' || choice.id === 'rapid'
             ? fieldLines[choice.id]
@@ -4893,6 +4935,9 @@ document.addEventListener('click', async (event) => {
     }
     case 'sky-nest':
       showNest()
+      break
+    case 'sky-watch':
+      void openWatch(target)
       break
     case 'sky-care': {
       if (!sim?.inCamp || modalKind !== 'sky-nest' || !kindle) break
@@ -6238,6 +6283,12 @@ function frame(now: number): void {
   ) {
     phone?.suspend()
     gauge.rest()
+    return
+  }
+  if (watch) {
+    phone?.suspend()
+    gauge.rest()
+    watch.draw(renderer, delta, calmMotion.matches)
     return
   }
   if (studio) {

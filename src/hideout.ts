@@ -76,6 +76,7 @@ import { GEAR, specialistFit, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS, intrinsicFor } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
+import { firstGuide } from './voiceLines.ts'
 import { isEarnedArm } from './fieldArms.ts'
 import { isTrialPower } from './trialArms.ts'
 import { CIRCUITS, tuneCosts, type Skill } from './talents.ts'
@@ -435,7 +436,7 @@ export class HideoutPanel {
   /** `trial` is the socket of a part that is only being tried. */
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string, trial?: string, focus?: string, install?: string) => void
   letter?: (index: number) => void
-  describe?: (text?: string) => void
+  describe?: (text?: string, guide?: boolean) => void
   /** Where the camp sends Liv once a house has shown what it does. */
   next?: () => { chapter: string; title: string }
   private coached = false
@@ -461,6 +462,7 @@ export class HideoutPanel {
   private readonly workBook: WorkBook = {}
   private station: Building = 'hearth'
   private activeTab: Tab = 'build'
+  get selectedTab() { return this.activeTab }
   private message = ''
   private selectedItem = ''
   /** The one on the stage of the hatchery. */
@@ -674,7 +676,13 @@ export class HideoutPanel {
         const button = choice('tab-' + tab, serviceName(this.station, tab), this.activeTab === tab, () => {
           if (tab === this.activeTab && useTable(button)) return
           if (tab === 'skills') this.openSkills()
-          else this.select(tab)
+          else {
+            this.select(tab)
+            if (tab === 'mods') this.describe?.(firstGuide.fit, true)
+            else if (tab === 'arsenal') this.describe?.(firstGuide.gear, true)
+            else if (tab === 'guns' || tab === 'outfits' || tab === 'spells' || tab === 'etch' ||
+                     tab === 'mastery' || tab === 'circuits') this.describe?.(firstGuide[tab], true)
+          }
         })
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
         if (tab !== this.activeTab && ((tab === 'mastery' && unspentTraining(this.progression.state.disciplines)) ||
@@ -1487,6 +1495,7 @@ export class HideoutPanel {
       this.describe,
       focus,
     )
+    if (!focus) this.describe?.(firstGuide.skills, true)
   }
   private talentBanner(tree = true) {
     const game = this.progression

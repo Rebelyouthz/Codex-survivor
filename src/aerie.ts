@@ -29,6 +29,14 @@ export const bondMessages = [
 export function nestLevel(c: Campaign) {
   return c.cleared.liv === 4 ? flightLog(c) : 0
 }
+export const watchPrizes = {
+  1: { scrap: 5, essence: 2 },
+  2: { ore: 6, essence: 4 },
+}
+/** A hatchling can guard the first watch. A fledged dragon opens the second. */
+export function nestWatches(c: Campaign) {
+  return Math.max(0, Math.min(nestLevel(c), c.log?.care ?? 0) - 1)
+}
 export function readyToFly(c: Campaign) {
   return nestLevel(c) === 3 && c.log?.care === 3
 }

@@ -1,4 +1,5 @@
-import { eyries, isAerie, flightLog, nestLevel, readyToFly } from './aerie.ts'
+import { eyries, isAerie, flightLog, nestLevel, nestWatches, readyToFly, watchPrizes } from './aerie.ts'
+import type { NestWatch } from './nestWatch.ts'
 import { canSing, type CallForm } from './nightCalls.ts'
 import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
 import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
@@ -1740,6 +1741,19 @@ export class Progression {
     })
   }
 
+  /** Each nest defence is a first-clear reward, not a new expedition.
+   * The stamp and resources commit together, never on a loss or replay. */
+  secureNest(watch: NestWatch) {
+    const { night, complete } = watch
+    if (!complete) return false
+    return this.#change(state => {
+      const { campaign } = state, log = campaign.log
+      if (!log || night > nestWatches(campaign) || night !== (log.firewatch ?? 0) + 1) return false
+      log.firewatch = night
+      addStock(state, watchPrizes[night])
+      return true
+    })
+  }
   rideDragon(enabled: boolean) {
     return this.#change(({ campaign }) => {
       if (!readyToFly(campaign) || typeof enabled !== 'boolean' || !!campaign.log!.mounted === enabled) return false

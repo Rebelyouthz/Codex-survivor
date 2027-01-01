@@ -17,6 +17,23 @@ export const narration = {
     'Your supplies are secured. Open the journal in the Hideout to check completed quests and collect their rewards.',
 } as const
 
+// Short lessons. Menu text and first-use audio share the same copy.
+export const firstGuide = {
+  skills: "Skills stay with Liv when an expedition ends. Open a node to see the move, its cost, and what you need to learn first.",
+  fit: "Choose a weapon, then a fitting. Check the change in damage, capacity, and spread before you fit the part.",
+  core: "Raise an implant to rare to power the ancient socket. Try a seal, check Liv's stats, and change it for free.",
+  profile: "Choose where to spend Liv's points. Luck improves the odds of better experience runes.",
+  gear: "Select a slot to compare it with what Liv is wearing. A higher rarity can still cost you a set bonus.",
+  egg: "Something is moving in that shell. Tuck Liv's coat under the egg. A dragon needs warmth long before it needs wings.",
+  flight: "Kindle is ready. Dash to take flight and breathe fire. The next few seconds belong to both of you.",
+  guns: 'Choose which weapon to bring. Check its ammunition before leaving camp.',
+  outfits: 'Compare the pieces in a set. Matching pieces can unlock a bonus.',
+  spells: 'Learn a spell and bind it. A well timed reload triggers the spell you chose.',
+  mastery: 'Practice with a weapon to earn its own training marks. Learn a technique before choosing a partner.',
+  circuits: 'Choose the card you want to improve. Each circuit changes that card alone.',
+  etch: 'Select a card to study its upgrades and the path to its fusion.',
+} as const
+
 export const merchantGreeting = 'The gold vein is northeast. Mint coins at the forge.'
 export const seraLetterPreface = 'It’s Tuesday. Your turn to do the dishes. '
 export const seraLetterAlternate = 'I read your letter this morning. '

@@ -2,9 +2,11 @@
 // gets a live caption: words light up as they are said, then the bubble fades.
 // Lines the player asks for (a Listen button) always play.
 import type { GameSound } from './sound.ts'
+import { audioClips } from './audioIndex.ts'
 import { voiceAsset, type Speaker } from './voiceLines.ts'
 
 const HEARD = 'noll.heard'
+const recordings = new Set(audioClips)
 /** Words per second when the line has no voice to time it (sound off, or no recording). */
 const READING = 2.6
 const HOLD = 1.4
@@ -27,10 +29,10 @@ export class Narrator {
   private spaced?: HTMLElement
   private anchor?: () => HTMLElement | null
 
-  constructor(
-    private readonly audio: GameSound,
-    host: HTMLElement,
-  ) {
+  private readonly audio: GameSound
+
+  constructor(audio: GameSound, host: HTMLElement) {
+    this.audio = audio
     this.heard = new Set(read())
     this.bubble = document.createElement('div')
     this.bubble.id = 'caption'
@@ -62,20 +64,26 @@ export class Narrator {
    */
   once(line: string, speaker: Speaker = 'Narrator', caption = true) {
     if (speaker === 'Narrator' && !this.enabled) return false
-    const key = voiceAsset(speaker, line)
-    if (this.heard.has(key)) return false
-    this.heard.add(key)
-    write(this.heard)
-    this.say(line, speaker, caption)
+    const asset = voiceAsset(speaker, line)
+    const recorded = recordings.has(asset)
+    // A written cue must never consume the first playback of a future take.
+    const key = recorded ? asset : 'caption/' + asset
+    if (this.heard.has(key) || !line.trim()) return false
+    if (!recorded && !caption) return false
+    this.say(line, speaker, caption, (seconds) => {
+      if (recorded && seconds <= 0) return
+      this.heard.add(key)
+      write(this.heard)
+    })
     return true
   }
 
   /** Speak a line now, whether or not it was heard before. */
-  say(line: string, speaker: Speaker = 'Narrator', caption = true) {
+  say(line: string, speaker: Speaker = 'Narrator', caption = true, started?: (seconds: number) => void) {
     if (speaker === 'Narrator' && !this.enabled) return
     if (!caption) {
       this.hide()
-      this.audio.voice(speaker, line)
+      this.audio.voice(speaker, line, started)
       return
     }
     const request = ++this.request
@@ -84,12 +92,17 @@ export class Narrator {
     this.duration = 0
     this.render(0)
     this.show()
-    this.audio.voice(speaker, line, (seconds) => {
+    const begin = (seconds: number) => {
       if (request !== this.request) return
+      started?.(seconds)
       this.started = performance.now()
       this.duration = seconds > 0 ? seconds : Math.max(2.2, words(line) / READING)
       this.tick()
-    })
+    }
+    // A caption with no take is text only. Never let a device TTS engine
+    // read Liv's story or change the voice in the middle of a tutorial.
+    if (!recordings.has(voiceAsset(speaker, line))) begin(0)
+    else this.audio.voice(speaker, line, begin)
   }
 
   /** Where the bubble sits: beside this element when it has room, else above the HUD. */

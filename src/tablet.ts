@@ -212,7 +212,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     </div>
     <div class="tablet-body">
       <header><div class="tablet-heading">
-        <small>${card.rarity} · ${families[cardType(card)]} · ${rank}</small>
+        <small>${card.rarity} · ${familyTitle(card)} · ${rank}</small>
         <h2>${title}</h2></div>
         ${hasPaths ? '<div class="path-head"><button data-edit aria-expanded="false">Priority</button><button data-reset>Reset</button></div>' : ''}
       </header>
@@ -416,6 +416,11 @@ export { rarityColors }
 const families = {
   manual: 'Manual', auto: 'Auto', environment: 'Auto · Environment', passive: 'Passive skill',
 }
+// The frame only determines the shape. A skill shares the hand-operated
+// frame without occupying a weapon slot.
+export function familyTitle(card: Pick<CardChoice, 'id' | 'kind'>) {
+  return petSlot(card.id) ?? (isAction(card.id) ? 'Active' : families[cardType(card)])
+}
 /** The summary keeps two facts. The inspection always uses the complete metric. */
 export function handLines(before: string, after: string) {
   const parts = gain(before, after)
@@ -469,7 +474,7 @@ export function handFit(card: CardChoice, run: CombatSim) {
   }
   const pet = petSlot(id)
   if (pet) return pet
-  if (isAction(id)) return run.actionSwap(id).startsWith('Replaces') ? 'Swap skill' : 'Active skill'
+  if (isAction(id)) return run.actionSwap(id).startsWith('Replaces') ? 'Swap skill' : level ? 'Upgrade skill' : 'Tap to cast'
   if (id === 'opener') return 'First volley'
   if (id === 'pierce') return 'Shoot through rows'
   if (id === 'split') return run.powerLevels.blades ? 'More blades' : 'More projectiles'
@@ -520,7 +525,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   paintPortrait(icon, card.id, unlock?.[0])
 
   const rank = node('small', 'card-rank')
-  rank.append(node('b', 'card-grade', card.rarity), node('span', 'card-kind', families[family]))
+  rank.append(node('b', 'card-grade', card.rarity), node('span', 'card-kind', familyTitle(card)))
   const title = card.title.replace(/^(Trained|Evolution|Research|Vault|Mastery) · /, '')
   const simultaneous = unlock && schoolNotice(run, card)?.kind === 'Weapon fusion'
   const name = node('strong', 'tablet-name', unlock ? 'Fuse · ' + (simultaneous ? fusionNames[card.id] : unlock[2]) : title)
@@ -573,7 +578,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   if (secondary.textContent) face.append(secondary)
   face.append(growth, reason)
   const socket = node('span', 'tablet-socket')
-  const crest = node('i', 'type-crest')
+  const crest = node('i', isAction(card.id) ? 'type-crest cast-crest' : 'type-crest')
   crest.setAttribute('aria-hidden', 'true')
   socket.append(icon, crest)
   const cover = node('span', 'tablet-seal')
@@ -588,7 +593,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     const width = [...text].reduce((w, c) => w + (/[iljt1 .·]/.test(c) ? .24 : c === 'r' ? .31 : /[WMOQmw%→]/.test(c) ? .66 : .46), 0)
     label.style.setProperty('--ems', String(width))
   }
-  button.setAttribute('aria-label', [card.rarity, families[family], name.textContent, reason.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
+  button.setAttribute('aria-label', [card.rarity, familyTitle(card), name.textContent, reason.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
   return button
 }
 function slotLine(id: string, run: CombatSim) {

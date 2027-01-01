@@ -32,6 +32,7 @@ export type ShipsLog = {
   aerie?: RecordPage[]
   care?: number
   mounted?: boolean
+  firewatch?: number
   stations?: Partial<Record<Station, RecordPage>>
   carrying?: number
   lessons?: CrewBook
@@ -121,6 +122,8 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
     }
     const care = read((raw as ShipsLog).care, milestones)
     if (care) log.care = care
+    const nights = read((raw as ShipsLog).firewatch, care - 1)
+    if (nights) log.firewatch = nights
     if (care === eyries.length && (raw as ShipsLog).mounted === true) log.mounted = true
   }
   return log.pages.length || log.aerie?.length ? log : undefined
