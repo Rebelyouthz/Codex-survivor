@@ -23,14 +23,16 @@ export class BatSurface {
   ready = false
 
   private readonly gilded: boolean
-  constructor(gilded: boolean, count: number) {
+  private readonly wounds: boolean
+  constructor(gilded: boolean, count: number, wounds = false) {
+    this.wounds = wounds
     this.gilded = gilded
     const geometry = new THREE.BufferGeometry()
     geometry.setIndex([])
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
-    const material = batSkin(new THREE.MeshStandardMaterial(), gilded)
+    const material = batSkin(new THREE.MeshStandardMaterial(), gilded, wounds)
     this.mesh = new THREE.InstancedMesh(geometry, material, count)
-    this.mesh.customDepthMaterial = batSkin(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), gilded)
+    this.mesh.customDepthMaterial = batSkin(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), gilded, wounds)
     this.mesh.frustumCulled = this.mesh.visible = false
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -62,9 +64,10 @@ export class BatSurface {
     geometry.deleteAttribute('_tendons')
     for (const name of ['hinges', 'temper', 'motion'])
       geometry.setAttribute(name, this.mesh.geometry.getAttribute(name))
+    if (this.wounds) geometry.setAttribute('membrane', this.mesh.geometry.getAttribute('membrane'))
     discard(this.mesh.geometry, this.mesh.material)
     this.mesh.geometry = geometry
-    this.mesh.material = batSkin(material, this.gilded)
+    this.mesh.material = batSkin(material, this.gilded, this.wounds)
     if (crew) {
       crew.picture(material.map)
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))

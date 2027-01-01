@@ -1,3 +1,4 @@
+import { webCut, webVertex } from './devilBatWounds.ts'
 import * as THREE from 'three'
 
 // This deform runs for the colour pass and the depth pass. The wrist leads
@@ -5,6 +6,10 @@ import * as THREE from 'three'
 const deform = /* glsl */ `
 attribute vec4 skin, hinges, temper, motion;
 attribute vec2 tendons;
+#ifdef WEB_DAMAGE
+attribute vec4 membrane;
+varying vec3 vTear;
+#endif
 
 varying vec4 vWeb, vMood;
 mat2 swivel(float a) {
@@ -68,18 +73,26 @@ vec3 batPose(vec3 p,float point) {
 }
 `
 // Keep the full colour atlas, including its painted wing veins and edge
-// damage. Only live elemental effects and hit flashes modify the surface.
+// damage. Mask the opening in both passes and tint only its surviving rim.
 const tissue = /* glsl */ `
   float element = abs(vMood.z);
+#ifdef WEB_DAMAGE
+  if (lip > 0.) {
+    vec3 torn = element == 2. || tear == 6. ? vec3(.38,.57,.72) :
+      element == 1. || tear == 5. ? vec3(.05,.016,.009) : vec3(.078,.002,.0015) * (.44 + .56*lip);
+    diffuseColor.rgb = mix(diffuseColor.rgb,torn,lip);
+  }
+#endif
   if (element == 1.) diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.11,.06,.052),.68);
   if (element == 2.) diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.19,.62,1.),.66);
   if (element == 3.) diffuseColor.rgb *= vec3(.68,1.,.52);
   if (element == 4.) diffuseColor.rgb *= vec3(.64,.69,1.);
 `
 
-export function batSkin<M extends THREE.MeshStandardMaterial | THREE.MeshDepthMaterial>(material: M, gilded: boolean) {
+export function batSkin<M extends THREE.MeshStandardMaterial | THREE.MeshDepthMaterial>(material: M, gilded: boolean, wounds = false) {
   const depth = material instanceof THREE.MeshDepthMaterial
   material.side = THREE.DoubleSide
+  if (wounds) material.defines = { ...material.defines, WEB_DAMAGE: 1 }
   if (gilded) material.defines = { ...material.defines, GILDED: 1 }
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -89,15 +102,17 @@ export function batSkin<M extends THREE.MeshStandardMaterial | THREE.MeshDepthMa
         `
         vec3 transformed=batPose(position,1.);
         vWeb=vec4(skin.yzw,motion.w);
-        vMood=temper;`,
+        vMood=temper;
+        ${webVertex}`,
       )
     shader.fragmentShader =
-      'varying vec4 vWeb, vMood;\n' +
+      'varying vec4 vWeb, vMood;\n#ifdef WEB_DAMAGE\nvarying vec3 vTear;\n#endif\n' +
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `
         #include <clipping_planes_fragment>
-        if (vWeb.w > 0. && fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.005837)))) < vWeb.w) discard;`,
+        if (vWeb.w > 0. && fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.005837)))) < vWeb.w) discard;
+        ${webCut}`,
       )
     if (depth) return
     shader.fragmentShader = shader.fragmentShader

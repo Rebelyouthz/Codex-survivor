@@ -1,8 +1,5 @@
 import { RiteTime, impactTime } from './riteTime.ts'
-import { directWeapon, impactWeight, responseIndex } from './impactMotion.ts'
-import { tightVolley } from './volleyImpact.ts'
-import { impulsePath } from './impulsePath.ts'
-import { reaction } from './reaction.ts'
+import { ringContact, readRingContact, sameContact } from './ringResponse.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 import { RingFault } from './ringFault.ts'
@@ -42,52 +39,32 @@ export const beats = [
 /** Fixed steps. Time in the field stops, but the performers keep a continuous clock across cuts and retries. */
 export class RingDuel {
   foe?: Enemy
-  // Visual only. Keep the impact for every draw between fixed ticks.
-  readonly recoil = {
-    at: -100, variant: 0, power: 0, charged: false, frozen: false, arc: false,
-    side: 1, high: false, tempo: 1, bank: 0, bow: 0, reach: 0, lag: 0,
-  }
+  // The field reports a cluster of contacts in a single fixed tick. Keep
+  // two reusable samples, never a reference to a pooled CombatEvent.
+  recoil = ringContact()
+  trailing = ringContact()
 
   noteContact(e: CombatEvent) {
     if (e.lingering || !this.foe || this.foe.id !== e.targetId || this.foe.generation !== e.targetGeneration) return
-    const response = this.recoil
-    const weapon = directWeapon(e), path = impulsePath(e, weapon)
-    const profile = weapon || e.powerId ? reaction(e) : undefined
-    // A wide pattern at range no longer takes the same weight as a
-    // point-blank volley. The range upgrade travels on the impact.
-    const volley = tightVolley(e)
-    const scattered = e.pelletTravel !== undefined && !volley
-    const bullet = e.round === 'armor' ? .82 : e.round === 'dumdum' ? 1.21 : e.round === 'hollow' ? 1.12 : 1
-    const load = (.63 + .37 * (profile?.force ?? 1)) * (scattered ? .52 : bullet)
-    const power = Math.min(.51, load * impactWeight(e) * (.21 + (e.zone === 'head' ? .08 : 0) +
-      (e.affinity === 'water' ? .07 : 0) + Math.min(.17, (e.trauma ?? 0)*3)))
-    // Do not repeatedly restart anticipation under automatic fire.
-    if (this.clock - response.at < 7 && !this.finishing) {
-      response.power = Math.max(response.power,power)
+    const age = this.clock - this.recoil.at
+    const c = Math.cos(this.face), s = Math.sin(this.face)
+    const length = Math.sqrt(e.dx*e.dx + e.dy*e.dy) || 1
+    const across = (e.dx*c - e.dy*s) / length
+    const along = (e.dx*s + e.dy*c) / length
+    const side = Math.sign(e.eccentricity || -across) || 1
+    if (age < 7 && !this.finishing) {
+      // More pellets in a channel can increase its weight without repeatedly
+      // restarting anticipation. A different joint still gets a local impulse.
+      const same = sameContact(this.recoil,e,side)
+      const sample = same ? this.recoil : this.trailing
+      const reinforce = same || (this.clock - sample.at < 7 && sameContact(sample,e,side))
+      readRingContact(sample,e,this.clock,side,across,along,reinforce)
       return
     }
-    const across = e.dx * Math.cos(this.face) - e.dy * Math.sin(this.face)
-    response.side = Math.sign(e.eccentricity || -across) || 1
-    response.high = e.zone === 'head'
-    response.arc = e.powerId === 'lightning' || e.powerId === 'thunderhead'
-    const overhead = path === 'overhead' || e.bladeCut === 'plunge'
-    const hooked = path === 'hook' || path === 'draw'
-    const cut = !!e.edge || path === 'sweep' || weapon === 'katana'
-    const rising = path === 'upthrow' || e.bladeCut === 'rising'
-    const shaft = weapon === 'longbow' || weapon === 'crossbow' || weapon === 'thornjack' ||
-      weapon === 'harpoon' || weapon === 'foldbow' || weapon === 'sunspike'
-    response.tempo = .72 + .83 * (profile?.recovery ?? .30)
-    response.bank = cut ? .63 : overhead ? .055 : path === 'push' ? .17 : e.zone === 'arm' ? .44 : .22
-    response.bow = overhead ? .59 : rising ? -.57 : hooked ? .32 : path === 'push' ? -.33 :
-      response.high ? -.43 : e.zone === 'leg' ? .19 : -.16
-    response.reach = overhead ? 1 : hooked ? .79 : shaft ? .6 : cut ? .41 :
-      path === 'push' || volley ? .68 : .07
-    response.lag = shaft ? (e.perforated ? 1.2 : 5.3) : hooked ? 4.2 : cut ? 3.1 : overhead ? 0 : 1.7
-    response.at = this.clock
-    response.variant = responseIndex(e)
-    response.power = power
-    response.charged = e.element === 'electric'
-    response.frozen = e.element === 'ice'
+    const previous = this.recoil
+    this.recoil = this.trailing
+    this.trailing = previous
+    readRingContact(this.recoil,e,this.clock,side,across,along,false)
   }
 
   mode: Action = 'sleep'
@@ -308,8 +285,8 @@ export class RingDuel {
   wake(foe: Enemy, door: Point, player: Point, radius = Infinity) {
     this.arena = radius
     this.foe = foe
-    this.recoil.at = -100
-    this.recoil.power = 0
+    this.recoil.at = this.trailing.at = -100
+    this.recoil.power = this.trailing.power = 0
     foe.x = door.x
     foe.y = door.y + 1.6
     this.face = Math.atan2(player.x - foe.x, player.y - foe.y)

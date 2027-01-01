@@ -1,6 +1,7 @@
 import { transfers } from './impactMotion.ts'
+import type { RingContact } from './ringResponse.ts'
 import * as T from 'three'
-import { liftDuration, type RingDuel } from './ringbreaker.ts'
+import { contactFrames, liftDuration, type RingDuel } from './ringbreaker.ts'
 
 const { smoothstep: s } = T.MathUtils
 const { min, max } = Math
@@ -24,6 +25,7 @@ export class RingRig {
   private readonly a = q()
   private readonly b = q()
   private readonly point = v()
+  private readonly normal = v()
   private readonly parents: number[]
 
   constructor(bytes: ArrayBuffer) {
@@ -117,6 +119,118 @@ export class RingRig {
     }
   }
 
+  // Turn the knee around the actual hip-to-ankle line. Conjugate the
+  // inverse rotation into the boot's frame to leave its sole planted.
+  private buckle(root: number, angle: number) {
+    const thigh = this.bones[root], knee = this.bones[root+1], boot = this.bones[root+2]
+    this.point.copy(boot.position).applyQuaternion(knee.quaternion).add(knee.position)
+    if (this.point.lengthSq() < 1e-6) return
+    this.a.setFromAxisAngle(this.point.normalize(),angle)
+    thigh.quaternion.multiply(this.a)
+    this.b.copy(knee.quaternion).invert().multiply(this.a.invert()).multiply(knee.quaternion)
+    boot.quaternion.premultiply(this.b)
+  }
+
+  // The supporting and the loaded elbow can start on different axes.
+  // Use the two live links and taper the impulse near full extension.
+  private fold(arm: number, angle: number) {
+    const elbow = this.bones[arm+2]
+    this.point.copy(this.bones[arm+3].position).applyQuaternion(elbow.quaternion)
+    this.normal.crossVectors(elbow.position,this.point)
+    const length = this.normal.length()
+    if (length < 1e-6) return
+    const dot = elbow.position.dot(this.point)
+    const span = Math.sqrt(length*length+dot*dot)
+    const room = angle > 0 ? dot/span+.85 : .99-dot/span
+    if (room <= 0) return
+    const bend = angle * min(1,5*length/span) * room / Math.sqrt(room*room+angle*angle)
+    elbow.quaternion.premultiply(this.a.setFromAxisAngle(this.normal.multiplyScalar(1/length),bend))
+  }
+
+  private absorb(hit: RingContact, since: number, available: number, take: number) {
+    if (!hit.power || !available || since < 0 || since > 45) return
+    const trace = transfers[hit.variant]!
+    const t = since / (trace.duration * hit.tempo)
+    if (t >= 27) return
+    const side = hit.side
+    const mix = available * hit.power * s(t,0,hit.primed ? 4.4 : 5.3) * (1-s(t,hit.frozen ? 15 : 7,27))
+    const current = hit.charged ? Math.cos(since * (hit.arc ? .89 : .64)) *
+      (hit.arc ? .19 : .13 * (1 - s(since, 2, 8))) : 0
+    const arm = side > 0 ? 8 : 13, other = 21-arm
+    if (take) {
+      // Use the original upper-body recording. The feet still belong to
+      // the approach or to the captured recovery, including a broken guard.
+      const frame = hit.frozen ? min(t,6) : t
+      this.sample(hit.variant === 2 ? 'collapse' : 'stagger',
+        5 + hit.variant*6 + frame*1.14, mix * take * (1 + current), 1, 8)
+      this.sample('stagger', 10 + frame*1.52, mix * take * trace.drive, arm, arm+5)
+    }
+    const held = s(t,hit.lag,hit.lag+5)*mix
+    const follow = held * s(t,4,10)
+    const snap = mix * (1 - s(t,4,11))
+    const give = hit.give*follow
+    const site = hit.section
+    const bones = this.bones
+    if (hit.zone === 'leg') {
+      // A low sweep takes the shin inwards, a blow above the joint tips
+      // the chest first. No displacement of the ankle or of the far leg.
+      const knee = site === 'knee' ? 1 : site === 'foot' ? .34 : .47 + .33*hit.point
+      this.buckle(side > 0 ? 18 : 23,side * knee * (.86*snap + .48*held))
+      bones[1].rotateZ(-side*(site === 'hip' ? .54 : .31)*held)
+      bones[other+1].rotateZ(-side * .46 * held)
+    } else if (hit.zone === 'arm') {
+      const distal = site === 'hand' || site === 'forearm'
+      bones[arm].rotateX((distal ? -.18 : -.45)*snap)
+      bones[arm+1].rotateZ(side*((.57-.32*hit.point)*snap - hit.check*follow))
+      this.fold(arm,(site === 'elbow' ? .89 : distal ? .32 : -.22)*snap)
+      if (distal) bones[arm+3].rotateY(side*(site === 'hand' ? .71 : .3)*snap)
+    } else if (hit.high) {
+      // Neck leads a glancing strike below the jaw. A blow to the crown
+      // rolls the helm over the shoulder and returns a fraction later.
+      bones[4].rotateX((site === 'neck' ? -.44 : -.14)*snap)
+      bones[5].rotateX((site === 'jaw' ? -.46 : site === 'crown' ? .34 : .1)*snap)
+      bones[5].rotateY(side*(.33*snap - .26*follow))
+    } else {
+      const low = site === 'pelvis' || site === 'abdomen'
+      bones[low ? 1 : 3].rotateX((low ? .27 : -.17)*snap + hit.check*held)
+      if (site === 'abdomen') bones[2].rotateX(.29*held)
+      if (site === 'ribs') bones[2].rotateY(-side*.31*held)
+      if (site === 'waist') bones[1].rotateZ(side*.38*snap)
+    }
+    bones[2].rotateX(hit.bow * held + give)
+    bones[3].rotateY(side * hit.bank * mix)
+    bones[3].rotateZ(hit.roll*held)
+    bones[5].rotateX((hit.high ? hit.bow * .88 : -.24 * hit.bow) * mix + (hit.arc ? current * held : 0))
+    bones[5].rotateZ(side * (hit.high ? .32 : .1) * mix)
+    this.fold(arm,hit.curl * held + current*mix)
+    bones[arm+2].rotateY(side * hit.reach * held * .72)
+    bones[other+1].rotateZ(side * (hit.reach + (hit.arc ? current : 0)) * held * .43)
+  }
+
+  /** After the visor shot the wounded arm checks first, then the weight
+   * leaves the other hand. Only free limbs move, away from the contact
+   * markers shared by Liv's blade and the camera. */
+  private release(hit: RingContact, age: number) {
+    if (!hit.power || age <= 0 || age >= 49) return
+    const side = hit.side, arm = side > 0 ? 8 : 13, other = 21-arm
+    const trace = transfers[hit.variant]!
+    const hand = hit.section === 'hand'
+    const catchAt = (hit.high ? 2 : hand ? 4.5 : 3) + hit.lag * .61
+    const delay = catchAt + 2 + trace.delay*17
+    const force = hit.power * (1 + .26*trace.drive)
+    const kick = force*s(age,0,catchAt)*(1-s(age,catchAt,17))
+    const drift = force*s(age,catchAt,delay+4)*(1-s(age,delay+4,hit.frozen ? 48 : 34))
+    const slack = force*s(age,delay,delay+8)*(1-s(age,delay+8,49))
+    const current = hit.charged ? .29*Math.cos(.82*age)*drift : 0
+    this.bones[arm+1].rotateZ(side * ((.18+hit.bank)*kick - .23*slack))
+    const grip = hit.section === 'elbow' ? .76 : hand ? .23 : .49
+    this.fold(arm,(grip+hit.curl)*kick + hit.check*drift + current)
+    this.bones[arm+3].rotateY(side*((hand ? .87 : .54)*drift - (.32+hit.give)*slack))
+    if (hit.zone === 'leg') this.buckle(side > 0 ? 18 : 23,side * (.28*kick - .31*drift))
+    this.fold(other,(.21+hit.reach*.39)*drift - .19*slack + (hit.arc ? current : 0))
+    this.bones[other+3].rotateZ(side * (.18*drift - (.41+.22*trace.turn)*slack))
+  }
+
   pose(d: RingDuel) {
     const age = d.performanceAge
     const idle = d.clock % (this.clips.idle.frames - 1)
@@ -126,6 +240,7 @@ export class RingRig {
     if (d.finishing || d.mode === 'dead') {
       // The scripted contacts keep the two actors together, including while
       // a prompt is waiting. The impact itself releases the giant's arms.
+      if (d.phase === 3 && d.moving) this.release(hit,age-contactFrames[3])
       if (d.phase === 1 && d.moving) {
         const free = s(age, 22, 38) * (1 - s(age, 70, 96))
         // The last strike changes which shoulder gives way and when the
@@ -189,29 +304,19 @@ export class RingRig {
       const a = d.breakAge
       this.sample('stagger', 12 + a, s(a, 0, 7) * (1 - s(a, 45, 71)))
     }
-    // A clenched weapon and its release stay on the scripted track.
-    // Blend only the actual stagger/collapse recordings above the hips
-    // while stalking. The approach and attack clocks remain untouched.
-    const since = d.clock - hit.at
-    if (d.mode === 'hunt' && hit.power && since >= 0 && since < 42) {
-      const t = since / (trace.duration * hit.tempo)
-      const mix = hit.power * s(t,0,4) * (1-s(t,7,27))
-      // Current from a round dies in the first few ticks. An overhead
-      // discharge runs through both shoulder plates into the upper spine.
-      const current = hit.charged ? Math.cos(since * (hit.arc ? .89 : .64)) *
-        (hit.arc ? .19 : .13 * (1 - s(since, 2, 8))) : 0
-      const frame = hit.frozen ? min(t,6) : t
-      const catchArm = hit.side > 0 ? 8 : 13
-      this.sample(hit.variant === 2 ? 'collapse' : 'stagger',
-        5 + hit.variant*6 + frame*1.14, mix * (1 + current), 1, 8)
-      this.sample('stagger', 10 + frame*1.52, mix * trace.drive, catchArm, catchArm+5)
-      const held = s(t, hit.lag, hit.lag + 5) * mix
-      this.bones[2].rotateX(hit.bow * held)
-      this.bones[3].rotateY(hit.side * hit.bank * mix)
-      this.bones[5].rotateX((hit.high ? hit.bow * .88 : -.24 * hit.bow) * mix + current * held)
-      this.bones[5].rotateZ(hit.side * (hit.high ? .32 : .1) * mix)
-      this.bones[catchArm + 2].rotateY(hit.side * hit.reach * held)
-      this.bones[(catchArm === 8 ? 13 : 8) + 1].rotateZ(hit.side * (hit.reach + current) * held * .43)
+    // Keep the planted knuckle and the cast locked on the simulation tick.
+    // Once the strike has landed, a guard break is the strongest opening.
+    const available = d.mode === 'hunt' ? 1 : d.mode === 'rest' ? s(age,8,19)
+      : d.mode === 'fault' ? s(age,d.fault.release+1,d.fault.release+14) : 0
+    if (available) {
+      const weight = available * (d.guardBroken ? 1.16 : 1)
+      // Keep the planted hammer recovery. A large blend toward the upright
+      // stagger would teleport the fist upward in the first few samples.
+      const take = d.mode === 'hunt' ? 1 : .48
+      const elapsed = d.clock-hit.at, previous = d.trailing
+      const older = previous.at < hit.at
+      this.absorb(previous,d.clock-previous.at,weight*(older ? 1-s(elapsed,0,7) : .68),older ? take : 0)
+      this.absorb(hit,elapsed,weight,take)
     }
     this.bones[0].updateWorldMatrix(false, true)
   }

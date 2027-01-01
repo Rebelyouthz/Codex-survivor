@@ -1,3 +1,4 @@
+import { wingMark } from './devilBatWounds.ts'
 import { contactLight } from './impactLight.ts'
 import * as THREE from 'three'
 import { FLIGHT, SPECIES } from './bestiary.ts'
@@ -46,6 +47,28 @@ class Flight {
   tearAlong = 0
   tearAcross = 0
   shorted = false
+  leftWeb = 0
+  rightWeb = 0
+  hitWeb = 0
+  pendingWeb = 0
+
+  // A glancing shot can remove a wing on this very tick. Wait for the
+  // simulation's final side before handing its mark to a loose membrane.
+  mark(e: CombatEvent, hit: ContactMotion, side: number) {
+    if (this.hitWeb && this.hitWeb !== side) this.commitWeb()
+    const old = this.pendingWeb || (side < 0 ? this.leftWeb : this.rightWeb)
+    this.pendingWeb = wingMark(e,hit,old)
+    this.hitWeb = side
+  }
+  commitWeb(side = this.hitWeb) {
+    if (side < 0) this.leftWeb = this.pendingWeb
+    else this.rightWeb = this.pendingWeb
+    this.hitWeb = this.pendingWeb = 0
+  }
+  cleanWeb() {
+    this.leftWeb = this.rightWeb = this.hitWeb = this.pendingWeb = 0
+  }
+
   recoil = 0
   roll = 0
   pitch = 0
@@ -94,11 +117,16 @@ function instance() {
 /** The saved breed key 'mothman' now wears the Sable Devil. Every wing, body
  * and loose piece shares one indexed mesh, including the animated shadow. */
 export class DevilBats {
-  readonly surface = new BatSurface(false, LIVE + FALLS)
+  readonly surface = new BatSurface(false, LIVE + FALLS, true)
   readonly mesh = this.surface.mesh
   private readonly hinges = instance()
   private readonly temper = instance()
   private readonly motion = instance()
+  // Eight bytes per bat, updated only when a marked instance changes.
+  private readonly membrane = new THREE.InstancedBufferAttribute(new Uint16Array((LIVE+FALLS)*4),4)
+    .setUsage(THREE.DynamicDrawUsage)
+  private webStart = LIVE+FALLS
+  private webEnd = 0
   private readonly bats = Array.from({ length: LIVE }, () => new Flight())
   private readonly falls = Array.from({ length: FALLS }, () => new Fall())
   private next = 0
@@ -108,6 +136,7 @@ export class DevilBats {
     m.geometry.setAttribute('hinges', this.hinges)
     m.geometry.setAttribute('temper', this.temper)
     m.geometry.setAttribute('motion', this.motion)
+    m.geometry.setAttribute('membrane', this.membrane)
     m.count = 0
   }
   begin() {
@@ -125,6 +154,12 @@ export class DevilBats {
     this.hinges.setXYZW(i, b.arm, b.wrist, b.fold, b.jaw)
     this.temper.setXYZW(i, warn, flash, b.status, b.lost)
     this.motion.setXYZW(i, b.beat, twist, stride, fade)
+    const web = this.membrane.array, k = 4*i
+    if ((web[k]<<16 | web[k+1]) !== b.leftWeb || (web[k+2]<<16 | web[k+3]) !== b.rightWeb) {
+      this.membrane.setXYZW(i,b.leftWeb>>>16,b.leftWeb & 65535,b.rightWeb>>>16,b.rightWeb & 65535)
+      this.webStart = Math.min(this.webStart,i)
+      this.webEnd = Math.max(this.webEnd,i+1)
+    }
     this.mesh.count++
   }
 
@@ -139,8 +174,11 @@ export class DevilBats {
       b.burstLeft = b.hitTime = b.bank = b.lost = b.pitch = b.roll = b.airspeed = 0
       b.driftX = b.driftZ = b.skew = b.impulse = 0
       b.tear = -1
+      b.cleanWeb()
     }
     const torn = e.crippled || e.lostArm || 0
+    if (gore <= 0) b.cleanWeb()
+    else if (b.hitWeb) b.commitWeb(torn && !b.lost ? torn : b.hitWeb)
     if (torn && !b.lost && !first && gore > 0) this.detach(b, torn, b.hitTime ? b.contact : undefined)
     b.tear = -1
     b.lost = gore > 0 ? torn : 0
@@ -264,6 +302,12 @@ export class DevilBats {
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
     const contact = b.contact
     contact.read(event, event.dx * s + event.dy * c, event.dx * c - event.dy * s, b.beat)
+    if (event.zone === 'arm' && !b.lost && event.source !== 'round-arc') {
+      // The bat faces +Z. Convert the actual world contact to local X
+      // before recoil changes its bearing. A central hit uses the zone.
+      const offset = (event.x-b.at.x)*c - (event.y-b.at.z)*s
+      b.mark(event,contact,Math.abs(offset) > .6*b.size ? Math.sign(offset) : contact.side)
+    }
     if (event.zone==='arm' && b.tear<0 && !b.lost) {
       b.tear = wingImpulse(contact)
       b.tearAlong = contact.along
@@ -311,6 +355,8 @@ export class DevilBats {
     f.pitch = b.pitch
     f.yaw = b.yaw
     f.lost = b.lost
+    f.leftWeb = b.leftWeb
+    f.rightWeb = b.rightWeb
     f.status = b.status
     f.beat = b.beat
     f.skew = b.skew
@@ -353,6 +399,7 @@ export class DevilBats {
   fell(e: CombatEvent, distance: number, gore: number) {
     const b = this.bats[(e.targetId ?? 0) % LIVE]
     if (b.gen !== e.targetGeneration) {
+      b.cleanWeb()
       b.at.set(e.x, Math.max(e.z, .17), e.y)
       b.offset.setScalar(0)
       b.tear = -1
@@ -363,6 +410,9 @@ export class DevilBats {
     }
     const plan = planDemise(e, SPECIES.mothman, (e.targetId ?? 0) * 43 + (e.targetGeneration ?? 0) * 17, distance)
     const impulse = reaction(e)
+    const struck = b.hitWeb
+    if (gore <= 0) b.cleanWeb()
+    else if (struck) b.commitWeb(e.lostWing || struck)
     const fall = this.drop(b)
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
     const contact = fall.contact
@@ -371,15 +421,25 @@ export class DevilBats {
     fall.payload = !!e.openedPayload && !e.lingering
     const side = contact.side
     if (gore <= 0) fall.lost = 0
+    // A hit and its paired kill share one hole. If the body appeared and
+    // died between draws, only the kill has a live instance to write to.
+    else if (e.zone === 'arm' && !struck && !e.lingering && !b.lost) {
+      b.mark(e,contact,e.lostWing || side)
+      b.commitWeb()
+      fall.leftWeb = b.leftWeb
+      fall.rightWeb = b.rightWeb
+    }
     // Lightning can char the carcass as well. Keep its initial lock
     // separate from the much smaller local electric-round discharge.
     fall.status = plan.frost ? element.ice : e.element === 'electric' ? element.electric
       : plan.char ? element.fire : element[e.element]
     // Two impacts can land before live() has a chance to detach the first wing.
     // Honour the original side even when the fatal shot hit the opposite shoulder.
-    if (!b.lost && gore > 0 && (e.lostWing || plan.slice || plan.burst || plan.finish === 'clean' || e.zone === 'arm')) {
+    const sever = !e.lingering && e.source !== 'round-arc' &&
+      (plan.slice || plan.burst || plan.finish === 'clean' || e.zone === 'arm')
+    if (!b.lost && gore > 0 && (e.lostWing || sever)) {
       b.status = fall.status
-      fall.lost = e.lostWing || side
+      fall.lost = e.lostWing || (e.zone === 'arm' && struck) || side
       this.detach(b, fall.lost, contact)
     }
     // Preserve part of the flight vector. A diving bat carries past
@@ -415,6 +475,16 @@ export class DevilBats {
   finish(dt: number, fx: CreatureEffects | undefined, gore: number) {
     for (const f of this.falls) {
       if (!f.life) continue
+      if (gore <= 0) {
+        f.cleanWeb()
+        // Switching gore off while a wing is still in flight restores the
+        // intact body. Retire the detached part to avoid a duplicate.
+        if (Math.abs(f.lost) > 1) {
+          f.life = 0
+          continue
+        }
+        f.lost = 0
+      }
       f.age += dt
       if (f.age >= f.life) {
         f.life = 0
@@ -521,6 +591,11 @@ export class DevilBats {
     upload(this.hinges, 0, this.mesh.count)
     upload(this.temper, 0, this.mesh.count)
     upload(this.motion, 0, this.mesh.count)
+    if (this.webEnd) {
+      upload(this.membrane,this.webStart,this.webEnd)
+      this.webStart = LIVE+FALLS
+      this.webEnd = 0
+    }
   }
 
   get remains() {
