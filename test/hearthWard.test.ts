@@ -177,3 +177,26 @@ test('the first prepared crossing softens even a single hit without spending a f
   }
   assert.ok(Math.abs(loss(false) / loss(true) - .8) < 1e-8)
 })
+
+test('only the first choice on a sealed Stonehenge trip comes at 18 XP', () => {
+  const early = crossing({preparationBlocked:true})
+  const press = {moveX:0,moveY:0,aimX:1,aimY:0,attack:false}
+  assert.equal(early.xpRequired,18)
+  early.xp = 17
+  early.step(press)
+  assert.equal(early.status,'active')
+  early.xp += 1
+  early.step(press)
+  assert.equal(early.status,'surge')
+  for(let i=0;i<180 && !early.cardChoices.length;i++) early.step(press)
+  assert.ok(early.chooseCard(early.cardChoices[0]!.id))
+  assert.equal(early.xp,0)
+  assert.equal(early.level,2)
+  assert.equal(early.xpRequired,160)
+  assert.equal(early.hearthWard,undefined)
+  assert.ok(early.preparationBlocked)
+  assert.equal(crossing().xpRequired,30)
+  assert.equal(crossing({preparationBlocked:true,trainingOpening:true}).xpRequired,12)
+  for(const opt of [{threat:1},{ringbreaker:false},{campaign:campaignFrom(null,1)}])
+    assert.equal(crossing({...opt,preparationBlocked:true}).xpRequired,30)
+})

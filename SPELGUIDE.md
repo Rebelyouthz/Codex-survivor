@@ -201,6 +201,8 @@ Open the map from the minimap, **M** or Pause. The journal includes story replay
 
 **Hit back** helps Liv until her first Stonehenge victory. If a wound leaves you at half health or below, land a manual weapon hit within 1.5 seconds to recover 20% of the health lost in that hit. A new wound replaces the previous chance. A shotgun blast pays once. Automatic attacks do not count.
 
+While the first stairs are sealed by your camp tasks, your first level choice costs 18 XP. Once you finish both tasks, the first choice returns to 30 XP. The second choice costs 160 XP in either case.
+
 Once you have trained Liv and improved a weapon, **Hearth Ward** reduces incoming damage by 20% until your first Stonehenge victory. The ward also softens up to three follow-up hits within three seconds of a wound. Pick a level card to recover 15 HP. Stairs and boss entrances restore 30 HP. At Ringbreaker and the Warden, one carried gun gets at least 75% of its reserve capacity. You still need to reload it.
 
 At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker punches through the ground and rises under the gate. The field pauses until his boot lands. Keep moving until he commits, then leave the marked circle. From half health he attacks faster and each new impact sends out a second, expanding ring. Dash through it, or move beyond its reach. The centre is safe once the stone has hit. When all six stones have fallen, watch for his fists.

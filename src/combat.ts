@@ -14483,7 +14483,12 @@ export class CombatSim {
 
   trackedPair?: string
   private levelCost(earned: number) {
-    if (!this.sounding && this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) return earned ? 160 : 30
+    if (!this.sounding && this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) {
+      // Before both camp preparations the starting blade can take an entire
+      // phrase per pack. Bring only the first choice forward on that trip.
+      if (earned === 0 && this.preparationBlocked && this.hitBack) return 18
+      return earned ? 160 : 30
+    }
     // Preserve the tutorial, then leave room for a focused pair before the Warden.
     if (this.profileRun && !this.perimeter && earned >= 2) {
       // Nine completed picks put Liv at level ten. The next card is the first costlier one.
