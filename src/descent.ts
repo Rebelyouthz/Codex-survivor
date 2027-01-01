@@ -194,7 +194,7 @@ export class Descent {
     )
   }
   /** `t` is how far the scene has come. `clock` goes on while she waits on the last step, so she keeps breathing. */
-  draw(renderer: THREE.WebGLRenderer, aspect: number, t: number, step: (side: number) => void, clock = t) {
+  draw(renderer: Pick<THREE.WebGLRenderer, 'render'>, aspect: number, t: number, step: (side: number) => void, clock = t) {
     const { x, y, z, w: foot } = descentPose(t, this.pose)
     const a = foot * pitch
     const lift = smooth(t, 0.12, 1.04)
@@ -208,21 +208,28 @@ export class Descent {
     this.dust.position.y = 0.6 * t
     this.liv.root.position.set(x, y, z)
     this.liv.root.rotation.y = a + Math.PI * 0.5
+    // Both the contact shadow and the world-space cloth rest on the current tread.
+    const ground = -rise * Math.round(foot)
+    this.liv.sash.floorY = ground
     this.motion.time = clock
     this.motion.move = smooth(t, 0.88, 1.22) * (1 - smooth(t, 4.27, 4.56))
     this.motion.gait = foot * Math.PI
     this.motion.bank = -0.13 * this.motion.move
     this.liv.pose(this.motion)
-    this.halo.position.set(x, -rise * Math.round(foot) + 0.03, z)
+    this.halo.position.set(x, ground + 0.03, z)
     if (this.lastStep !== Math.floor(foot)) {
       this.lastStep = Math.floor(foot)
       if (this.lastStep) step(this.lastStep % 2 ? 1 : -1)
     }
     const follow = smooth(t, 0.23, 1.85)
     const look = a - 0.83
-    const distance = aspect < 0.8 ? 4.25 : 3.26
+    // In a narrow frame the running scarf needs room behind her as we come alongside.
+    const portrait = 1 - smooth(aspect, 0.5, 1.22)
+    const lead = 0.35 - 0.52 * portrait * follow
+    const distance = 3.26 + 0.99 * portrait
     if (this.camera.aspect !== aspect) {
       this.camera.aspect = aspect
+      this.camera.zoom = Math.min(1, aspect / 0.48)
       this.camera.updateProjectionMatrix()
     }
     this.camera.position.set(
@@ -230,7 +237,7 @@ export class Descent {
       y + distance + 2.7 * (1 - follow),
       3.7 * (1 - follow) + 0.92 * Math.cos(look) * follow,
     )
-    this.camera.lookAt(x * 0.93 + Math.cos(a) * 0.35, y + 0.7, z * 0.93 - Math.sin(a) * 0.35)
+    this.camera.lookAt(x * 0.93 + Math.cos(a) * lead, y + 0.7, z * 0.93 - Math.sin(a) * lead)
     this.camera.updateMatrixWorld()
     renderer.render(this.scene, this.camera)
   }

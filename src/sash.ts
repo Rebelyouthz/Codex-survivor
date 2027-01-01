@@ -67,6 +67,8 @@ function weave() {
  */
 export class Sash {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  /** Height of the supporting surface in world space, just like the threads. */
+  floorY = 0
   private readonly now = new Float32Array(COUNT * 3)
   private readonly was = new Float32Array(COUNT * 3)
   private readonly pinned = new Float32Array(COUNT * 3)
@@ -384,10 +386,11 @@ export class Sash {
         for (let k = at; k < at + 3; k++) was[k] += (now[k] - was[k]) * 0.06
       }
     }
+    const floor = this.floorY + 0.03
     for (let at = W * 3; at < COUNT * 3; at += 3) {
       if (at === PANEL * 3 || at === (PANEL + SLEEVE) * 3) continue
-      if (now[at + 1] < 0.03) {
-        now[at + 1] = 0.03
+      if (now[at + 1] < floor) {
+        now[at + 1] = floor
         was[at] += (now[at] - was[at]) * 0.5
         was[at + 2] += (now[at + 2] - was[at + 2]) * 0.5
       }
