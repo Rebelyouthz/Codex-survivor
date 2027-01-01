@@ -87,3 +87,26 @@ test('a catch-up pickup stays on the ground, outside the attack and rune random 
   assert.equal(field['pockets'](), base['pockets']())
   assert.equal(field['fortune'](), base['fortune']())
 })
+
+test('merging at the 110th object keeps the next rune and dodge independent of extra scrap on the ground', () => {
+  for (const [dx,dy,height] of [[0,0,0.2],[1,1,1.4]]) {
+    const run = (withScrap: boolean) => {
+      const sim = new CombatSim({ seed:102, route:true, expedition:true, profileLevel:2 })
+      // In flight there is nothing to merge with until the first rune lands.
+      for (let k=0;k<109;k++) sim['spawnPickup'](4,4,'xp',1)
+      if (withScrap) {
+        const saved = sim['scatterState']
+        sim['spawnPickup'](6,5,'scrap',2)
+        sim['scatterState'] = saved
+      }
+      const first = sim['activePickups'][0]
+      first.landed = true
+      const next = sim['spawnPickup'](4,4,'xp',8,dx,dy,.31,2,height)
+      assert.equal(!!next,!withScrap)
+      assert.equal(first.value,withScrap ? 9 : 1)
+      assert.equal(sim['activePickups'].length,110)
+      return [sim['scatterState'],sim['scatter'](),sim['scatter']()]
+    }
+    assert.deepEqual(run(true),run(false))
+  }
+})

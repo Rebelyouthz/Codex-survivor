@@ -1,19 +1,18 @@
-import { prepared } from '../src/progression.ts'
-import { bankedOnLoss } from '../src/goods.ts'
 // A whole campaign played with the real save file: fight, build, spend, fight again.
 // Shows how strong Liv is on her first night, and how many nights each map takes.
 // Node 22.6+: node --experimental-strip-types scripts/campaign.mjs [nights] [seeds] [expert|casual]
 import { CAMP_GROUND, groundKey } from '../src/campFinds.ts'
 import { CombatSim } from '../src/combat.ts'
-import { deposits, FieldWork } from '../src/field.ts'
+import { campGoal, deposits, FieldWork } from '../src/field.ts'
 import { familyOf } from '../src/coffer.ts'
+import { bankedOnLoss } from '../src/goods.ts'
 import { heroKit } from '../src/heroKit.ts'
+import { sites } from '../src/homecoming.ts'
 import { PET_SPECIES, petDamage } from '../src/pets.ts'
-import { BODY_SLOTS, ITEMS, MOD_SLOTS, Progression, RARITIES, SKILLS, petBuild } from '../src/progression.ts'
+import { BODY_SLOTS, ITEMS, MOD_SLOTS, Progression, RARITIES, SKILLS, petBuild, prepared } from '../src/progression.ts'
 import { alike, best, prizeGrade } from '../src/reliquary.ts'
 import { runXp } from '../src/session.ts'
 import { cutOf, piecesOf, SET_IDS } from '../src/sets.ts'
-import { phases } from '../src/workshop.ts'
 import { pilotStep, rng } from './pilot.ts'
 
 const nights = Number(process.argv[2] ?? 16)
@@ -26,6 +25,7 @@ if (!Number.isInteger(until) || until < 0 || until > 4) throw Error('UNTIL_STAGE
 const ORDER = ['strength', 'vitality', 'haste', 'precision', 'grit', 'agility', 'evasion', 'area', 'luck']
 
 function run(game, seed, pilot) {
+  if (game.nextDuty) throw Error('Cannot depart before ' + game.nextDuty + ' at seed ' + seed)
   const packed = game.shoulder()
   const kit = heroKit(game, 'standard', packed)
   const stage = game.state.unlockedStage
@@ -38,6 +38,7 @@ function run(game, seed, pilot) {
     stage,
     threat,
     route: true,
+    campaign: game.state.campaign,
     ringbreaker: stage === 1,
     preparationBlocked: !prepared(game.state),
     wardenFinales: true,
@@ -79,6 +80,17 @@ function run(game, seed, pilot) {
     id: 'night-' + seed,
     outcome: won ? 'victory' : safeReturn ? 'extract' : 'death',
     safeReturn,
+    defeatMove: sim.status === 'dead' ? sim.defeatMove : undefined,
+    perfectReloads: sim.perfectReloads,
+    perfectDodges: sim.perfectDodges,
+    wings: sim.wingKills,
+    timberHits: sim.timberHits,
+    powerPicks: Object.keys(sim.powerLevels).filter(id => sim.powerLevels[id] > 0),
+    tally: sim.tally,
+    hunt: sim.hunt,
+    practice: sim.study?.practice,
+    seals: sim.study?.seals,
+    unsealed: sim.unsealed,
     activity: sim.activity,
     fieldGoal: sim.objectives.some((o) => o.complete),
     stage,
@@ -89,7 +101,7 @@ function run(game, seed, pilot) {
       time: Math.floor(sim.elapsed),
       kills: sim.kills,
       score: sim.score,
-      depth: sim.phase,
+      depth: sim.depth,
       level: sim.level,
       mode: 'map' + stage,
     },
@@ -116,23 +128,39 @@ function run(game, seed, pilot) {
   }
 }
 
-/** An honest evening in camp: build what is open, then spend everything in a sensible order. */
+/** Follow the same visible plot and first-use gate as the camp HUD. */
 function camp(game, seed) {
   // Only the few things that turned up round the camp since last time.
   for (const place of CAMP_GROUND) {
     const key = groundKey(...place)
     if (!game.state.depleted.includes(key)) game.gather(place[0], deposits[place[0]].amount, key)
   }
-  // A new house often waits for the first use of the last one: build, use, build again.
-  for (let pass = 0; pass < 3; pass++) {
-    for (const id of phases.flat()) while (!game.buildInfo(id).completed && game.build(id));
-    for (const id of phases.flat()) game.visitStation(id)
-    spend(game, seed + pass * 31)
+  // Keep the new induction rolls independent of the pilot and equipment rolls.
+  const lesson = rng(seed ^ 0x484f4d45)
+  const field = new FieldWork(true, 0, game.state.depleted)
+  const duties = []
+  while (game.nextDuty) {
+    const id = game.nextDuty
+    field.revealPlots(game)
+    const { node, title } = campGoal(game, field, { x: 0, y: 0 })
+    if (node?.kind !== id || duties.includes(id)) throw Error('Blocked camp guide at ' + id + ' · ' + title)
+    while (!game.buildInfo(id).completed) {
+      if (!field.canWork(node, game) || !game.build(id)) throw Error('Cannot build ' + id + ' · ' + title)
+    }
+    game.visitStation(id)
+    if (id === 'hearth') game.claimQuest('hearth')
+    else if (id === 'home') game.learnSkill('keen')
+    else game.commission(id, lesson())
+    if (game.nextDuty === id) throw Error('First use did not complete at ' + id + ' · camp seed ' + seed)
+    duties.push(id)
   }
+  for (let pass = 0; pass < 3; pass++) spend(game, seed + pass * 31)
   for (const id of ['edge', 'broth']) if (!game.state.workshop.packed.includes(id)) game.pack(id)
+  return duties
 }
 
 function spend(game, seed) {
+  if (!game.buildInfo('hearth').completed) return
   let roll = seed * 0.137
   const chance = () => (roll = (roll * 9301 + 0.49297) % 1)
   for (const id of [
@@ -149,7 +177,8 @@ function spend(game, seed) {
   ])
     game.claimQuest(id)
   game.findBlade()
-  game.claimSupply(game.state.stats.runs)
+  // Treat a campaign as one play session. A second night is not a new UTC day.
+  game.claimSupply(1)
   for (let grade = 6; grade >= 0; grade--) while (game.openChest(grade, chance(), chance()));
   // Every token goes into the Reliquary. She pushes a lone wheel once and keeps the best of the three.
   while (game.spinReliquary(chance)) {
@@ -165,7 +194,7 @@ function spend(game, seed) {
   const size = (id) => owned.filter((other) => familyOf(other) === familyOf(id)).length
   for (const id of box.equipped) game.equipArtifact(id)
   for (const id of owned.sort((a, b) => size(b) - size(a) || familyOf(a) - familyOf(b))) game.equipArtifact(id)
-  // One companion is raised first and comes along. PETS=0 leaves the hatchery empty.
+  // PETS=0 still completes the nursery lesson, but leaves the companion at home.
   if (process.env.PETS !== '0' && game.buildInfo('hatchery').completed) {
     const species = PET_SPECIES[(process.env.PET ? PET_SPECIES.indexOf(process.env.PET) : seed) % PET_SPECIES.length]
     if (!game.state.pets.length) game.findEgg(species, chance)
@@ -179,6 +208,8 @@ function spend(game, seed) {
   for (let i = 0; game.state.hero.attributePoints && i < 60; i++) game.spendAttribute(ORDER[i % ORDER.length])
   game.ascendHero()
   while (game.research(chance()));
+  // A found piece is hers, but fitting it needs the actual loadout room.
+  if (!game.buildInfo('stash').completed) return
   const bag = () => game.state.inventory
   for (const kind of ['pistol', 'smg', 'shotgun', 'rifle', 'armor', 'boots', 'trousers', 'amulet', 'rings'])
     if (!bag().items.some((i) => i.kind === kind) && game.forge(kind)) game.equip(bag().items.at(-1).id)
@@ -193,6 +224,7 @@ function spend(game, seed) {
       .sort((a, b) => (cutOf(b.kind).set === favour) - (cutOf(a.kind).set === favour) || rate(b) - rate(a))[0]
     if (pick && bag().equipped[slot] !== pick.id) game.equip(pick.id)
   }
+  if (!game.buildInfo('forge').completed) return
   // The best loose part goes into every empty seat.
   for (const base of [bag().equipped.melee, bag().equipped.ranged]) {
     const weapon = bag().items.find((i) => i.id === base)
@@ -223,13 +255,19 @@ for (const pilot of pilots)
     game.findBlade()
     const rows = []
     for (let night = 1; night <= nights; night++) {
-      const r = run(game, 700 * seed + night, pilot)
-      camp(game, seed + night)
+      const fieldSeed = 700 * seed + night
+      const r = run(game, fieldSeed, pilot)
+      const duties = camp(game, seed + night)
       const s = game.state
       rows.push({
         night,
+        fieldSeed,
         map: r.stage + (r.threat ? '+' + r.threat : ''),
         end: r.won ? 'WON' : r.sim.atReturnRelay ? 'relay' : 'dead',
+        cause: r.sim.status === 'dead' ? r.sim.fallenTo || r.sim.endReason : '',
+        readyAtStart: !r.sim.preparationBlocked,
+        readyForNext: prepared(s),
+        duties: duties.join(' + '),
         ring: r.sim.guardian?.mode ?? '',
         sector: r.sim.phase,
         kills: r.sim.kills,
@@ -245,7 +283,7 @@ for (const pilot of pilots)
         artifacts: s.coffer.ranks.filter(Boolean).length,
         boxes: s.workshop.boxes,
         skills: s.hero.skills.length,
-        built: phases.flat().filter((id) => game.buildInfo(id).completed).length,
+        built: sites.filter((id) => game.buildInfo(id).completed).length,
         'champ/trial/chest': r.sim.championsSlain + '/' + r.sim.trialsWon + '/' + r.sim.chestsOpened,
         parts: s.workshop.parts,
         couplings: s.workshop.couplings,

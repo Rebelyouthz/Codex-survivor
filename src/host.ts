@@ -111,7 +111,7 @@ export function harms(h: Hazard, doors: readonly Door[], x: number, y: number, a
   }
 }
 
-export type Act = 'arrive' | 'walk' | 'leap' | 'knock' | 'table' | 'bells' | 'charge' | 'wheel' | 'fourth' | 'kneel'
+export type Act = 'arrive' | 'walk' | 'leap' | 'knock' | 'table' | 'bells' | 'charge' | 'gate' | 'wheel' | 'fourth' | 'kneel'
 /** What the world hears and sees at the moment it happens. */
 export type Cue =
   | 'part'
@@ -215,6 +215,7 @@ export const THRESHOLDS = [2 / 3, 1 / 3] as const
 
 const LEAP = { crouch: 0.62, air: 0.72, height: 5.2 }
 const CHARGE = { windup: 0.78, again: 0.56, speed: 25, length: 15 }
+const SILL = { windup: 0.96, turn: 0.45, burn: 0.47, offset: 3.25, room: 1.23 }
 const KNOCKS = { first: 0.95, apart: [1.2, 1.05, 0.92], count: [3, 4, 4] } as const
 /** The four knocks, and the doors that close on the way. */
 export const FOURTH = { apart: 1.02, first: 1.0, doors: 3, ring: 6.6, room: [2.35, 2.1] } as const
@@ -255,6 +256,13 @@ export class Host {
   private state: number
   private trail = new Footwork()
   private tick = 0
+  private chargeSets = 0
+  private pinned = false
+  private slam = 0
+
+  private get returnGate() {
+    return this.chargeSets > 1 && (this.part === 2 || this.chargeSets % 2 === 0)
+  }
 
   constructor(seed: number) {
     this.state = (seed ^ 0x5bd1e995) >>> 0
@@ -291,7 +299,7 @@ export class Host {
   }
 
   arrive(goat: Goat, hall: Hall) {
-    this.tick = 0
+    this.tick = this.chargeSets = 0
     this.evening = 0
     this.clear()
     this.here = true
@@ -439,6 +447,9 @@ export class Host {
       case 'charge':
         this.charging(goat, hall, dx, dy)
         break
+      case 'gate':
+        this.barring(goat, hall)
+        break
       case 'wheel':
         this.turning(goat, hall)
         break
@@ -490,6 +501,17 @@ export class Host {
         if (t >= windup) break
         goat.gesture = 'pounce'
         goat.beat = 0.5 * ease(t / (windup * 0.6))
+        break
+      }
+      case 'gate': {
+        const stop = this.slam - SILL.turn
+        if (t < stop) {
+          goat.gesture = 'pounce'
+          goat.beat = 0.56 * ease(t / (SILL.windup * 0.7)) + 0.44 * ease((t - SILL.windup) / (stop - SILL.windup))
+        } else {
+          goat.gesture = 'chop'
+          goat.beat = swingBeat(t - stop, SILL.turn, 1, 1)
+        }
         break
       }
       case 'wheel':
@@ -554,8 +576,10 @@ export class Host {
       this.angle = this.roll() * TAU
     } else if (act === 'table') this.begin('table', this.part ? 4 : 2.9)
     else if (act === 'bells') this.begin('bells', 3.3)
-    else if (act === 'charge') this.begin('charge', 30)
-    else if (act === 'wheel') this.begin('wheel', 1.25 + 7.2)
+    else if (act === 'charge') {
+      this.chargeSets++
+      this.begin('charge', 30)
+    } else if (act === 'wheel') this.begin('wheel', 1.25 + 7.2)
     else {
       this.begin('fourth', FOURTH_AT + 0.75)
       this.openDoors(hall)
@@ -655,6 +679,7 @@ export class Host {
   private charging(goat: Goat, hall: Hall, dx: number, dy: number) {
     const windup = this.count ? CHARGE.again : CHARGE.windup
     if (this.at(STEP)) {
+      if (this.count === 1 && this.returnGate && !this.owed && this.barDoor(goat, hall, dx, dy)) return
       // The first pass is straight. He leads a sidestep on the return,
       // then the lane and his shoulders stay locked through the dash.
       const lead = this.count > 1 ? Math.min(0.27, Math.hypot(dx, dy) * 0.045) : 0
@@ -674,8 +699,8 @@ export class Host {
       lane.width = 1.15
       lane.speed = CHARGE.speed
       this.angle = length / CHARGE.speed
-      if (this.part === 2) {
-        // In the end the floor burns where he has been.
+      if (this.part === 2 && !(this.count === 0 && this.returnGate)) {
+        // Keep the first track clear when a door is due on the return.
         const track = this.band(
           (goat.x + this.toX) / 2,
           (goat.y + this.toY) / 2,
@@ -701,6 +726,89 @@ export class Host {
       return
     }
     hall.cue('stuck', goat.x, goat.y, 1)
+    this.rest('charge')
+  }
+
+  /** The returning run can drive his horns into the sill. The transverse
+   * fire has a real opening, cut into its two rows, so the gold mark is
+   * safe without ignoring damage or teleporting Liv through a hazard. */
+  private barDoor(goat: Goat, hall: Hall, dx: number, dy: number) {
+    const distance = Math.hypot(dx, dy)
+    const p = hall.player
+    if (distance < 2.5 || distance > CHARGE.length || Math.hypot(p.x, p.y) > hall.radius - 1) return false
+    const ux = dx / distance, uy = dy / distance
+    // He bars the side she has been circling towards. Prefer the other
+    // jamb at the wall; if neither fits, take the ordinary pass instead.
+    const drift = this.trail.vy * ux - this.trail.vx * uy
+    let side = Math.abs(drift) > 0.8 ? -Math.sign(drift) : (this.chargeSets & 2 ? 1 : -1)
+    const fits = () => Math.hypot(p.x - uy * side * SILL.offset, p.y + ux * side * SILL.offset) <= hall.radius - SILL.room
+    if (!fits()) {
+      side = -side
+      if (!fits()) return false
+    }
+    const nx = -uy * side, ny = ux * side
+    const door = this.doors[0]!
+    door.x = p.x + nx * SILL.offset
+    door.y = p.y + ny * SILL.offset
+    door.r = SILL.room
+    door.shut = false
+    this.pinned = false
+    this.act = 'gate'
+    this.dx = ux
+    this.dy = uy
+    this.fromX = goat.x
+    this.fromY = goat.y
+    this.toX = p.x
+    this.toY = p.y
+    this.angle = Math.atan2(ny, nx)
+    this.slam = SILL.windup + distance / CHARGE.speed + SILL.turn
+    this.length = door.shutAt = this.slam + SILL.burn + STEP
+    const lane = this.place('lane', goat.x, goat.y, SILL.windup, distance / CHARGE.speed, 21)
+    lane.dx = ux
+    lane.dy = uy
+    lane.reach = distance
+    lane.width = 1.15
+    lane.speed = CHARGE.speed
+    const jamb = (left: number, right: number) => {
+      const centre = (left + right) / 2
+      this.band(p.x + nx * centre, p.y + ny * centre, this.angle,
+        (right - left) / 2, this.slam, SILL.burn).width = 2.2
+    }
+    jamb(-10, SILL.offset - SILL.room - BODY)
+    jamb(SILL.offset + SILL.room + BODY, 10)
+    return true
+  }
+
+  private barring(goat: Goat, hall: Hall) {
+    const stop = this.slam - SILL.turn
+    const drive = clamp((this.time - SILL.windup) / (stop - SILL.windup), 0, 1)
+    goat.x = this.fromX + (this.toX - this.fromX) * drive
+    goat.y = this.fromY + (this.toY - this.fromY) * drive
+    if (this.at(SILL.windup)) hall.cue('charge', goat.x, goat.y, 1)
+    if (this.time < stop) return
+    // Plant the forefeet and turn the staff across the shut side.
+    const bearing = Math.atan2(this.toY - this.fromY, this.toX - this.fromX)
+    const aim = bearing + wrap(this.angle + Math.PI - bearing) * ease((this.time - stop) / SILL.turn)
+    this.dx = Math.cos(aim)
+    this.dy = Math.sin(aim)
+    const door = this.doors[0]!
+    if (this.at(this.slam)) {
+      this.count++
+      this.pinned = Math.hypot(hall.player.x - door.x, hall.player.y - door.y) < door.r
+      hall.cue('knock', goat.x, goat.y, 1.5)
+      if (!this.pinned) {
+        door.shut = true
+        hall.cue('shut', door.x, door.y, door.r)
+      }
+    }
+    if (this.time < this.length) return
+    door.shut = true
+    if (!this.pinned && !this.owed) {
+      this.begin('charge', 30)
+      this.count = 2
+      return
+    }
+    if (this.pinned) hall.cue('stuck', goat.x, goat.y, 1)
     this.rest('charge')
   }
 
@@ -821,8 +929,9 @@ export class Host {
     return false
   }
 
-  /** The nearest door that is still open while he counts. */
+  /** The nearest surviving door during the count, or the one open jamb on a return. */
   haven(x: number, y: number) {
+    if (this.here && this.act === 'gate' && !this.doors[0]!.shut) return this.doors[0]
     let best: Door | undefined,
       near = Infinity
     if (this.here && this.act === 'fourth' && this.time < FOURTH_AT + DOOM_BURNS + 0.05)

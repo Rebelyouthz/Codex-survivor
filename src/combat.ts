@@ -9070,7 +9070,7 @@ export class CombatSim {
         continue
       }
       if (enemy.warden) {
-        const acted = enemy.warden.step(enemy, player, this.tick, this.drag(enemy), this.rift)
+        const acted = enemy.warden.step(enemy, player, this.tick, this.drag(enemy), this.rift, this.objectives[2])
         enemy.warden.separate(enemy, player, this.arenaRadius, this.dashTimer > 0)
         if (acted) continue
       }
@@ -9762,8 +9762,9 @@ export class CombatSim {
         enemy.chargeX = enemy.chargeY = 0
         return
       }
-      const originX = enemy.x - y * (plan.flank ?? 0)
-      const originY = enemy.y + x * (plan.flank ?? 0)
+      const source = enemy.warden?.channel ?? enemy
+      const originX = source.x - y * (plan.flank ?? 0)
+      const originY = source.y + x * (plan.flank ?? 0)
       const start = plan.inward ? convergenceRadius : enemy.radius
       const direction = plan.inward ? -1 : 1
       const bearing = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
@@ -11515,6 +11516,25 @@ export class CombatSim {
     rarity = 0,
     height = DROP_START,
   ) {
+    // A neighbouring scrap pile can push the field over PILE_AT.
+    // Always draw the same trajectory, even for an instant merge, or
+    // this visual optimisation rerolls the next rune grade and dodge.
+    const length = Math.hypot(dx, dy)
+    const heading =
+      (length > 0.01 ? Math.atan2(dy, dx) : this.scatter() * TWO_PI) + (this.scatter() - 0.5) * (1.6 - force * 0.9)
+    // Vary the arc without consuming a second random draw from the loot stream.
+    const roll = this.scatter()
+    const rune = this.profileRun && kind === 'xp'
+    if (rune) force = roll < .14 ? .04 : Math.min(1, force * (.72 + .62 * roll))
+    const reach = 0.1 + (rune ? 2.64 : 2.4) * force ** 1.5 * (0.8 + 0.2 * roll) * 0.76
+    const lift = height > DROP_START ? 0 : 2.6 + 2.4 * force + this.scatter() * 0.6
+    const spin = 7 + 19 * force
+    const rx = this.scatter() * TWO_PI
+    const ry = this.scatter() * TWO_PI
+    const rz = this.scatter() * TWO_PI
+    const spinX = spin * (0.55 + this.scatter() * 0.9) * (this.scatter() < 0.5 ? -1 : 1)
+    const spinY = spin * (0.45 + this.scatter() * 0.9) * (this.scatter() < 0.5 ? -1 : 1)
+    const spinZ = spin * (0.35 + this.scatter() * 0.8) * (this.scatter() < 0.5 ? -1 : 1)
     if ((kind === 'xp' || isGood(kind)) && this.activePickups.length >= PILE_AT && this.pile(x, y, kind, value, rarity))
       return
     const id = this.pickupFree.pop()
@@ -11530,15 +11550,6 @@ export class CombatSim {
     pickup.born = this.tick
     pickup.ox = x
     pickup.oy = y
-    const length = Math.hypot(dx, dy)
-    const heading =
-      (length > 0.01 ? Math.atan2(dy, dx) : this.scatter() * TWO_PI) + (this.scatter() - 0.5) * (1.6 - force * 0.9)
-    // Vary the arc without consuming a second random draw from the loot stream.
-    const roll = this.scatter()
-    const rune = this.profileRun && kind === 'xp'
-    if (rune) force = roll < .14 ? .04 : Math.min(1, force * (.72 + .62 * roll))
-    const reach = 0.1 + (rune ? 2.64 : 2.4) * force ** 1.5 * (0.8 + 0.2 * roll) * 0.76
-    const lift = height > DROP_START ? 0 : 2.6 + 2.4 * force + this.scatter() * 0.6
     const flight = (lift + Math.sqrt(lift * lift + 2 * DROP_GRAVITY * height)) / DROP_GRAVITY
     const speed = reach / flight
     pickup.z = height
@@ -11546,13 +11557,12 @@ export class CombatSim {
     pickup.vy = Math.sin(heading) * speed
     pickup.vz = lift
     // Flip and spin on every axis at once; harder blows spin faster.
-    const spin = 7 + 19 * force
-    pickup.rx = this.scatter() * TWO_PI
-    pickup.ry = this.scatter() * TWO_PI
-    pickup.rz = this.scatter() * TWO_PI
-    pickup.spinX = spin * (0.55 + this.scatter() * 0.9) * (this.scatter() < 0.5 ? -1 : 1)
-    pickup.spinY = spin * (0.45 + this.scatter() * 0.9) * (this.scatter() < 0.5 ? -1 : 1)
-    pickup.spinZ = spin * (0.35 + this.scatter() * 0.8) * (this.scatter() < 0.5 ? -1 : 1)
+    pickup.rx = rx
+    pickup.ry = ry
+    pickup.rz = rz
+    pickup.spinX = spinX
+    pickup.spinY = spinY
+    pickup.spinZ = spinZ
     pickup.landed = false
     pickup.bounces = 0
     pickup.claimed = Math.hypot(this.player.x - x, this.player.y - y) <= this.attractRadius

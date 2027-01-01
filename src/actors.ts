@@ -5270,8 +5270,9 @@ export class Actors {
         return
       }
       const flank = plan.flank ?? 0
-      const originX = enemy.x - (enemy.chargeY ?? 0) * flank
-      const originY = enemy.y + (enemy.chargeX ?? 0) * flank
+      const source = enemy.warden?.channel ?? enemy
+      const originX = source.x - (enemy.chargeY ?? 0) * flank
+      const originY = source.y + (enemy.chargeX ?? 0) * flank
       const extent = plan.inward ? convergenceRadius : 14
       const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
       const tint = plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER

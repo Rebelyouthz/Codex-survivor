@@ -1,4 +1,4 @@
-import type { CombatSim, ElementId, Enemy, Player } from './combat.ts'
+import type { CombatObjective, CombatSim, ElementId, Enemy, Player } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 import { afterWarden, type KeeperMotion } from './afterWardens.ts'
 
@@ -16,6 +16,8 @@ export type Volley = {
   /** A reflected beam can point the weapon through one half of a radial cast. */
   aim?: number
   slam?: boolean
+  /** May borrow the charged structure if the fight is close enough. */
+  relay?: boolean
   motion?: KeeperMotion
   cue?: string
 }
@@ -81,6 +83,31 @@ const stands = [
   [corridor(0, true), corridor(0, false), corridor(0.5, true), corridor(0.5, false)],
 ]
 
+// A second phrase replaces a repeat. The first demonstration, attack
+// budget and 5% execution remain intact. No dice rolls in the combat loop.
+const stepHammer: Volley = { ...hammer, motion: 'slam', windup: 1.02, delay: .44,
+  cue: 'Mace · Sidestep, then watch the bolts' }
+const longStroke: Volley = { ...ring, offsets: [-.45,-.22,0,.22,.45], motion: 'chop',
+  windup: .66, delay: .4, cue: 'Long stroke · Cut across' }
+const fulcrum: Volley = { ...ring, offsets: [-.93,-.62,-.31,0,.31,.62,.93], motion: 'swing',
+  windup: .74, delay: 1.53, relay: true, cue: 'Arc · Slip between bolts' }
+const refract = (side: number, count: 2 | 3): Volley[] => [
+  { ...prism(-side*.48,.24), flank: side*2.85, windup:.71, motion:'cut',
+    cue: 'Fire 1/' + count + ' · Pass the near wing' } as Volley,
+  ...(count === 3 ? [{ ...prism(0,.27), windup:.68, motion:'cast' as const, relay:true,
+    cue:'Fire 2/3 · Dodge the centre' }] : []),
+  { ...prism(side*.52,1.56), flank:-side*2.85, windup:.66, motion:'slash',
+    cue: 'Fire ' + count + '/' + count + ' · Cross behind' },
+]
+const glassReply = [refract(1,2),refract(-1,2)]
+const glassTrio = [refract(1,3),refract(-1,3)]
+const frostReply: Volley[] = [
+  { ...corridor(0,true), motion:'howl', relay:true, windup:1.04, delay:.37,
+    cue:'Ice closes · Take a wide lane' },
+  { ...corridor(0,false), motion:'swing', relay:true, windup:.81, delay:1.47,
+    cue:'Ice opens · Hold that lane' },
+]
+
 export function lockedVolley(stage: number, late: boolean, index: number): Volley | undefined {
   // The host of the last map fights by rules of his own (host.ts).
   if (stage === 4) return undefined
@@ -116,6 +143,10 @@ export class Warden {
   private releaseX = 0
   private releaseY = 0
   private catchingUp = false
+  private readonly stone = { x: 0, y: 0 }
+  /** Snapshot of the caster for this channel. Moving Liv or the landmark
+   * after the signal cannot drag the ray, hit or counter timing. */
+  channel?: Readonly<{ x: number; y: number }>
   /** Heading in the actor's X/Z frame, independent of the locked firing axis. */
   shoulder?: number
 
@@ -217,6 +248,7 @@ export class Warden {
     const cast = e.volley ?? ((this.keeper || e.volleyIndex) && e.attackTimer > 0 ? this.lastCast : undefined)
     if (this.canCounter(e)) return this.answered ? 'Counter landed · Keep moving' : openings[Math.min(this.stage, 3) - 1]
     if (this.keeper) return cast?.cue ?? this.keeper.hints[this.phase(e)]
+    if (cast?.cue) return this.channel ? 'Relay · ' + cast.cue : cast.cue
     if (this.lastStand) return lastStandHint(e, this.stage, cast)
     if (!cast) return wardenHints[this.stage - 1][Number(!!e.secondPhase)]
     if (this.stage === 1) {
@@ -250,7 +282,7 @@ export class Warden {
   }
 
   /** Return control to the shared cast timer only while a shot is committed. */
-  step(e: Enemy, p: Player, tick: number, slow: number, rift: CombatSim['rift']) {
+  step(e: Enemy, p: Player, tick: number, slow: number, rift: CombatSim['rift'], relay?: CombatObjective) {
     this.inRift = !!rift && Math.hypot(p.x - rift.x, p.y - rift.y) < rift.radius
     this.trail.watch(p, tick)
     if (e.telegraph > 0) {
@@ -260,17 +292,18 @@ export class Warden {
         const step = u * u * (3 - 2 * u)
         e.x = this.fromX + this.strideX * step
         e.y = this.fromY + this.strideY * step
-      } else if (e.volley && (this.keeper || e.volley.delay >= 1) && e.telegraph <= 1 / 60) {
+      } else if (e.volley && (e.volley.motion || e.volley.delay >= 1) && e.telegraph <= 1 / 60) {
         // Do not call for a counter on the frame the bolts leave the staff.
         // In the final ice pair the returning spokes are still converging.
         const flank = e.volley.flank ?? 0
-        const distance = Math.hypot(p.x - e.x + e.chargeY! * flank, p.y - e.y - e.chargeX! * flank)
+        const origin = this.channel ?? e
+        const distance = Math.hypot(p.x - origin.x + e.chargeY! * flank, p.y - origin.y - e.chargeX! * flank)
         const travel = (distance + p.radius + wardenBoltRadius - e.radius) / e.volley.speed
-        if (this.keeper) {
+        if (e.volley.motion) {
           // A returning wave lives until it reaches the caster. An earlier
           // return can still be in the lane when the outgoing follow-up fires.
-          this.releaseX = e.x - e.chargeY! * flank
-          this.releaseY = e.y + e.chargeX! * flank
+          this.releaseX = origin.x - e.chargeY! * flank
+          this.releaseY = origin.y + e.chargeX! * flank
           const seconds = e.volley.inward ? (convergenceRadius - e.radius) / e.volley.speed : travel
           this.clearTick = Math.max(this.clearTick, tick + Math.ceil(seconds * 60))
           this.clearAfter = (this.clearTick - tick) / 60
@@ -279,7 +312,7 @@ export class Warden {
       return false
     }
     const previous = this.lastCast
-    if (this.keeper && previous) {
+    if (previous?.motion) {
       // Hold the arm through release, not a snap towards Liv in the
       // brief link between two opposing shots from a fixed bearing.
       const spent = previous.delay - e.attackTimer
@@ -360,6 +393,28 @@ export class Warden {
       const series = stands[this.stage - 1]
       // Beyond a safe stride, answer kiting with the aimed fan, never a teleport.
       plan = closing && d > 7.4 ? ring : this.lastStand ? series[index % series.length] : lockedVolley(this.stage, late, index)!
+      const size = this.stage === 2 && late && !this.lastStand ? 3 : 2
+      const length = this.stage === 3 && late ? 4 : size
+      if (Math.floor(index / length) % 2) {
+        if (this.stage === 1) plan = beat ? fulcrum : d <= 7.4 ? stepHammer : longStroke
+        else if (this.stage === 2) {
+          if (!beat) this.sweep = across < -.8 ? -1 : 1
+          plan = (size === 3 ? glassTrio : glassReply)[this.sweep < 0 ? 1 : 0][beat]
+        } else plan = frostReply[beat]
+      }
+    }
+    // A close relay would put a bolt inside Liv. In that case cast from
+    // the body instead. Both halves of an ice wheel keep the same pivot.
+    if (!(plan.relay && this.stage === 3 && beat)) {
+      this.channel = undefined
+      if (plan.relay && relay?.complete && Math.hypot(relay.x-e.x,relay.y-e.y) <= 12) {
+        const reach = Math.hypot(p.x-relay.x,p.y-relay.y)
+        if (reach >= 3.2 && reach <= 10.5) {
+          this.stone.x = relay.x
+          this.stone.y = relay.y
+          this.channel = this.stone
+        }
+      }
     }
     if (plan.slam) {
       const travel = Math.max(0, d - 2.2)
@@ -371,6 +426,12 @@ export class Warden {
       this.impactY = e.y + y * (travel + 2.2)
     } else if (this.keeper) {
       angle = this.axis
+    } else if (this.channel) {
+      angle = Math.atan2(p.y-this.channel.y, p.x-this.channel.x)
+      if (this.stage === 3) {
+        if (!beat) this.axis = angle + Math.PI / 6
+        angle = this.axis
+      }
     } else if (this.stage === 1) {
       // Lead a sustained orbit. A reversal after the flash beats the read.
       angle += clamp(Math.atan2(across * (late ? 0.7 : 0.42), Math.max(3, d)), 0.52)
@@ -384,12 +445,15 @@ export class Warden {
       angle = plan.flank ? this.axis : this.axis + (this.sweep - 1) * centre
     } else {
       // Ice comes back through the gaps left by the preceding spokes.
-      if (!beat) this.axis = this.lastStand
+      if (!beat) this.axis = plan.relay ? bearing + Math.PI/6 : this.lastStand
         ? bearing + (index % 4 === 0 ? Math.PI / 6 : 0)
         : bearing + clamp(Math.atan2(across * 0.34, Math.max(3, d)), 0.23)
       angle = this.axis
     }
-    if (this.keeper) {
+    this.shoulder = undefined
+    if (this.channel) {
+      this.shoulder = Math.atan2(this.channel.x - e.x, this.channel.y - e.y)
+    } else if (plan.motion) {
       // A sweep is cast through the centre of its fan. Radial and
       // converging wheels keep the original open shoulder.
       let left = Infinity, right = -Infinity

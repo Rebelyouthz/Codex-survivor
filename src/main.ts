@@ -2969,6 +2969,7 @@ function updateHud(): void {
     guide = sim.route
       ? boss.warden
         ? boss.warden.hint(boss)
+        : sim.host.here && sim.host.act === 'gate' ? 'Stand in gold · Trap his horns'
         : sim.host.opportunity ? 'Strike now · Speed up special'
         : (sim.keeper?.hints ?? wardenHints[sim.stage - 1])[sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
