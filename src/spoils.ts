@@ -3,7 +3,7 @@ import { MODEL, modelIds, type ModelId } from './makers.ts'
 import type { PetSpecies } from './pets.ts'
 import type { ItemKind, Rarity } from './progression.ts'
 import type { ElementId } from './combat.ts'
-import { altarTrial, type Altar } from './champions.ts'
+import { ALTAR, altarTrial, type Altar } from './champions.ts'
 
 /**
  * What a run holds besides foes: sealed caches, the parts inside them, the golden scarab,
@@ -210,5 +210,11 @@ export function furnish(
   }
   taken.push({ ...altar, clear: 2.8 })
   const shrine = approach && siteShrine(seed, stage, phase, far, approach, taken, clear)
+  if (trial === 'twin') {
+    if (shrine) taken.push({ ...shrine, clear: 2 })
+    altar.beacon = beside(altar, ALTAR.flame + 0.25)
+    // Show an attainable objective even if every safe spoke is occupied.
+    if (!altar.beacon) altar.trial = 'watch'
+  }
   return { traps, cache: { ...chest, phase, grade, worked: 0, openedAt: -1 }, altar, shrine }
 }

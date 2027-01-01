@@ -203,7 +203,7 @@ Open the map from the minimap, **M** or Pause. The journal includes story replay
 
 While the first stairs are sealed by your camp tasks, your first level choice costs 18 XP. Once you finish both tasks, the first choice returns to 30 XP. The second choice costs 160 XP in either case.
 
-Once you have trained Liv and improved a weapon, **Hearth Ward** reduces incoming damage by 20% until your first Stonehenge victory. The ward also softens up to three follow-up hits within three seconds of a wound. Pick a level card to recover 15 HP. Stairs and boss entrances restore 30 HP. At Ringbreaker and the Warden, one carried gun gets at least 75% of its reserve capacity. You still need to reload it.
+Once you have trained Liv and improved a weapon, **Hearth Ward** reduces incoming damage by 30% until your first Stonehenge victory. The ward also softens up to three follow-up hits within three seconds of a wound. Pick a level card to recover 15 HP. Stairs and boss entrances restore 30 HP. At Ringbreaker and the Warden, one carried gun gets at least 75% of its reserve capacity. You still need to reload it.
 
 At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker punches through the ground and rises under the gate. The field pauses until his boot lands. Keep moving until he commits, then leave the marked circle. From half health he attacks faster and each new impact sends out a second, expanding ring. Dash through it, or move beyond its reach. The centre is safe once the stone has hit. When all six stones have fallen, watch for his fists.
 
@@ -649,6 +649,16 @@ Liv names each of these the first time she walks up to one.
 - **The Golden Scarab** flies past at most three times in an expedition and stays about 17 seconds. Hit it before it leaves. It sheds XP and coins, and drops gear when it falls.
 
 Installing a weapon part costs one fitting kit for a Common part and up to five for a Mythical one. Raising it costs one fitting kit, plus one more for every three levels it already has. Fitting kits come from sealed caches, hunters and Wardens.
+
+## Trials at the stone
+
+Check the trial on the map or step near its carved stone to read the challenge. Stand on the stone for 0.9 seconds to accept. You can finish the sector without it. The timer takes over the usual objective while the trial runs.
+
+- **Last Watch** — Lure eight foes into the teal circle in 32 seconds. Kill them there. You can shoot from outside.
+- **Twin Flames** — Hold fire 1 for six seconds, then follow the gold 2 on the map. Hold the second fire for six seconds before the 24-second clock expires. Leave a ring and its charge falls at half speed. A finished fire stays lit.
+- **Backdraft** — Stand in the teal ring for two kills. Move between the two gold rims for the next pair. Repeat once within 32 seconds. Your position counts when a foe falls.
+
+A win leaves one Rare or better chest at the original stone. Finish with more than 40% of the clock left for Epic or better. Unscathed always uses the whole timer. After a loss the stone rests for 45 seconds. Each campaign stone pays once. In Endless a win brings a different trial after 130 seconds. Entering a boss duel interrupts the trial.
 
 ## Field choices
 

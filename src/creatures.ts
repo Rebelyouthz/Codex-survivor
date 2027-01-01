@@ -1,5 +1,6 @@
 import { upload } from './instanceUpload.ts'
 import { packContact } from './impactLight.ts'
+import { guards } from './sentryCuts.ts'
 import { LastStand } from './keeperMotion.ts'
 import { riteTransfer, throwRite } from './riteTransfer.ts'
 import type { WardenFinale } from './wardenFinale.ts'
@@ -80,6 +81,21 @@ const FOLLOW = 0.5
 // named counter. Use the same move identifiers as the imported tracks.
 const COUNTER: Partial<Record<Breed, ClipName>> = {
   acolyte: 'slash', reptile: 'sword', skeleton: 'chop', hexer: 'howl',
+  // The wolf bank's secondary slot is its captured fist, not a jump.
+  werewolf: 'pounce',
+}
+
+// Heavy sentries keep their broad contact circle and longer warning.
+const HEAVY_TEMPO = {
+  skeleton: { lead: .27, load: .25, recovery: .50 },
+  werewolf: { lead: .30, load: .12, recovery: .45 },
+}
+
+// These four captures walk with the free wrist alongside the blade.
+// Set the free shoulder lower, preserving the captured elbow, wrist,
+// handedness and weapon grip. Radians measured in the shipped bind space.
+const LOWER_HAND: Partial<Record<Breed, number>> = {
+  acolyte: .94, goblin: .89, skeleton: .55, goatman: .93,
 }
 
 interface Segment {
@@ -1299,6 +1315,10 @@ export class Creatures {
   private duel(m: Mover, rig: Rig, enemy: Enemy, dt: number) {
     const far = enemy.kind === 'shooter' || enemy.kind === 'seer'
     const [strike] = rig.species.strikes
+    const guard = enemy.kind === 'grunt' ? guards[rig.breed]
+      : enemy.kind === 'brute' && (rig.breed === 'skeleton' || rig.breed === 'werewolf')
+        ? HEAVY_TEMPO[rig.breed] : undefined
+    const follow = guard?.recovery ?? FOLLOW
     const warned = enemy.telegraph > 0
     m.after += dt
     if (m.warned && !warned && (enemy.attackTimer > 0.4 || (enemy.warden && enemy.attackTimer > 0))) {
@@ -1307,6 +1327,9 @@ export class Creatures {
       // Only a completed warning spends a swing. An enemy that backed
       // out of reach resumes the same preparation on the next attempt.
       m.nextAlternate = !m.alternate
+      // At close range the next lift can overlap the old recovery.
+      // Retire that take now or the same blade stroke rewinds forever.
+      if (guard) m.striking = false
       const x = Math.cos(m.yaw),
         z = -Math.sin(m.yaw)
       if (far) {
@@ -1317,10 +1340,10 @@ export class Creatures {
       this.effects?.slash(enemy.x, enemy.y, x, z, m.size, m.breed!)
     }
     m.warned = warned
-    const lead = far ? RAISE.far : RAISE.near
+    const lead = guard?.lead ?? (far ? RAISE.far : RAISE.near)
     const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
     const close = distance < (far ? 10.4 : enemy.radius + 0.95)
-    if (m.after < FOLLOW && !warned) {
+    if (m.after < follow && !warned) {
       const recovery = enemy.warden?.gestureRecovery
       if (recovery && m.strikeTake) {
         // Linked casts may switch hands before the full recovery plays.
@@ -1332,6 +1355,13 @@ export class Creatures {
         // whole long axe sweep here can turn the elbow 180° mid-release.
         m.strikeAt = Math.min(m.strikeTake.seconds, m.strikeTake.contact + Math.min(m.after, 1 / 30))
         m.strikeWeight = 1 - smoothstep(u, 0, 1)
+      } else if (guard && m.strikeTake) {
+        // Keep the recorded momentum. Some imported recoveries last
+        // over a second; blend back to guard before the next warning
+        // instead of squeezing the entire return into a half second.
+        const track = m.strikeTake
+        m.strikeAt = Math.min(track.seconds, track.contact + m.after * (m.alternate ? 1.16 : 1))
+        m.strikeWeight = Math.min(damp(m.strikeWeight, 1, 16, dt), 1 - smoothstep(m.after / follow, .4, 1))
       } else {
         if (m.strikeTake) m.strikeAt = lerp(m.strikeTake.contact, m.strikeTake.seconds, m.after / FOLLOW)
         m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
@@ -1366,7 +1396,10 @@ export class Creatures {
       } else {
         const duration = enemy.warningDuration || enemy.telegraph
         const u = clamp(1 - enemy.telegraph / duration, 0, 1)
-        m.strikeAt = contact * lerp(m.prepared, 1, u)
+        // Weightier cuts linger at the shoulder before accelerating.
+        // Quick returns keep more of their initial speed. Both hit on u=1.
+        const load = guard ? guard.load * (m.alternate ? .52 : 1) : 0
+        m.strikeAt = contact * lerp(m.prepared, 1, u - load * u * (1 - u))
       }
       m.strikeWeight = enemy.volley?.motion
         ? smoothstep(enemy.volley.windup - enemy.telegraph, 0, .19)
@@ -1441,6 +1474,10 @@ export class Creatures {
     else {
       const base = m.run >= .99 ? run : walk
       bank.sample(base, m.phase * base.seconds, poseA, m.mirror)
+      // Apply only to the walk before the existing cross-fades. The run,
+      // crawl, recoil and swing keep their original joint trajectories.
+      const lower = base === walk && LOWER_HAND[m.breed!]
+      if (lower) swing(poseA, 7, 10, 0, 0, 1, -lower)
       if (m.run > .01 && m.run < .99)
         blend(poseA, bank.sample(run, m.phase * run.seconds, poseB, m.mirror), m.run)
       if (m.walk < .99) blend(poseA, bank.sample(idle, m.clock, poseB, m.mirror), 1 - m.walk)

@@ -163,6 +163,7 @@ export const keeps = (gift: Gift) => !!(gift.token || gift.gun || gift.egg || gi
 export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number; chest: WarChest }
 
 export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights' | 'ferry' | 'snare'
+  | 'watch' | 'twin' | 'backdraft'
 export type TrialRule = { name: string; line: string; seconds: number; goal: number; unit: string }
 export const TRIALS: Record<TrialId, TrialRule> = {
   toll: { name: 'Blood Toll', line: 'Defeat 24 enemies in 26 seconds.', seconds: 26, goal: 24, unit: 'defeated' },
@@ -203,6 +204,21 @@ export const TRIALS: Record<TrialId, TrialRule> = {
     goal: 2,
     unit: 'field kills',
   },
+  watch: {
+    name: 'Last Watch',
+    line: 'Lure 8 foes into the ring and kill them inside it.',
+    seconds: 32, goal: 8, unit: 'in the ring',
+  },
+  twin: {
+    name: 'Twin Flames',
+    line: 'Hold the two fires in order for 6 seconds each.',
+    seconds: 24, goal: 12, unit: 'seconds held',
+  },
+  backdraft: {
+    name: 'Backdraft',
+    line: 'Make 2 kills per ring. Move out, in and out again.',
+    seconds: 32, goal: 8, unit: 'kills',
+  },
 }
 export const TRIAL_IDS = Object.keys(TRIALS) as TrialId[]
 export const ALTAR = {
@@ -210,6 +226,10 @@ export const ALTAR = {
   accept: 54,
   reach: 1.5,
   circle: 3.3,
+  inner: 2.4,
+  fringe: 4,
+  outer: 6.4,
+  flame: 2.1,
   /** Ticks a stone rests after a loss, and after a win in Endless. */
   again: 45 * 60,
   renew: 130 * 60,
@@ -221,6 +241,8 @@ export type Altar = {
   y: number
   phase: number
   trial: TrialId
+  /** Second brazier reserved when the map is built. */
+  beacon?: { x: number; y: number }
   state: 'waiting' | 'running' | 'won'
   worked: number
   readyAt: number
@@ -235,12 +257,67 @@ export type Trial = {
   goal: number
   lights: Light[]
   carrying?: boolean
+  /** Half-ticks of accumulated firelight. A completed brazier stays lit. */
+  heat?: number
 }
 /** The trial a stone asks for. Sectors never repeat one another. */
 export function altarTrial(seed: number, phase: number): TrialId {
-  const at = ((seed >>> 0) + (phase - 1) * 5 + Math.floor((phase - 1) / TRIAL_IDS.length)) % TRIAL_IDS.length
-  return TRIAL_IDS[at]!
+  // Keep the original three site layouts and the exact sector chosen for
+  // Deadfall, whose Storm Stone also changes the obstacle layout.
+  const roll = seed >>> 0
+  const original = (sector: number) => TRIAL_IDS[(roll + (sector - 1) * 5) % 8]!
+  const pick = (Math.imul(roll ^ (roll >>> 16), 0x9e3779b1) >>> 0) % 9
+  let replace = 1 + pick % 3
+  if (original(replace) === 'snare') replace = 1 + replace % 3
+  return phase === replace ? TRIAL_IDS[8 + Math.floor(pick / 3)]! : original(phase)
 }
+
+export const outsideFlame = (t: Trial) => t.id === 'backdraft' && Math.floor(t.progress / 2) % 2 === 1
+export const secondFlame = (t: Trial) => t.id === 'twin' && t.progress >= TRIALS.twin.goal / 2
+export const trialSite = (t: Trial) => secondFlame(t) && t.altar.beacon ? t.altar.beacon : t.altar
+export function trialBearing(t: Trial, player: { x:number; y:number }) {
+  if (t.id !== 'watch' && t.id !== 'backdraft' && t.id !== 'twin') return
+  const site = trialSite(t)
+  const reach = t.id === 'watch' ? ALTAR.circle : t.id === 'twin' ? ALTAR.flame :
+    outsideFlame(t) ? ALTAR.outer : ALTAR.inner
+  // A centre arrow pointing inwards would contradict a move to the outer ring.
+  return (player.x - site.x) ** 2 + (player.y - site.y) ** 2 > reach ** 2 ? site : undefined
+}
+export function trialGuide(t: Trial) {
+  if (t.id === 'watch') return t.progress + ' / ' + t.goal + ' · Kill foes inside'
+  if (t.id === 'backdraft')
+    return t.progress + ' / ' + t.goal + (outsideFlame(t) ? ' · Stand in gold band' : ' · Stand in teal ring')
+  if (t.id === 'twin') {
+    const target = TRIALS.twin.goal / 2
+    const second = secondFlame(t)
+    return (second ? 'Fire 2' : 'Fire 1') + ' · Hold ' + Math.floor(t.progress - (second ? target : 0)) + ' / ' + target + ' s'
+  }
+}
+
+/** Last Watch counts where the enemy falls. Backdraft counts Liv's
+ * position at that instant. An entire volley cannot bypass the next move. */
+export function riteKill(t: Trial, enemy: { x:number; y:number }, hero: { x:number; y:number }) {
+  if (t.progress >= t.goal) return false
+  const p = t.id === 'watch' ? enemy : hero
+  const range = (p.x - t.altar.x) ** 2 + (p.y - t.altar.y) ** 2
+  if (t.id === 'watch') return range <= ALTAR.circle ** 2
+  return t.id === 'backdraft' && (outsideFlame(t)
+    ? range >= ALTAR.fringe ** 2 && range <= ALTAR.outer ** 2
+    : range <= ALTAR.inner ** 2)
+}
+
+/** A tick inside adds two units. Leaving drains one, down to the last
+ * completed fire. Return true only on the handoff to the second brazier. */
+export function kindleTwin(t: Trial, p: { x:number; y:number }) {
+  const site = trialSite(t)
+  const lit = secondFlame(t)
+  const stage = TRIALS.twin.goal * 60
+  const inside = (p.x - site.x) ** 2 + (p.y - site.y) ** 2 <= ALTAR.flame ** 2
+  t.heat = Math.min(stage * 2, Math.max(lit ? stage : 0, (t.heat ?? 0) + (inside ? 2 : -1)))
+  t.progress = t.heat / 120
+  return !lit && secondFlame(t)
+}
+
 /** A trial won early is worth a better chest. */
 export const trialFloor = (left: number, id: TrialId) =>
   id !== 'unscathed' && left > TRIALS[id].seconds * 60 * 0.4 ? 3 : 2

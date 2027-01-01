@@ -15,8 +15,17 @@ export function starNav(tab: StarTab) {
   return `<nav class="star-nav" aria-label="Market shelves">${starTabs.map(name=>
     `<button data-stab="${name}" aria-pressed="${name===tab}">${name}</button>`).join('')}</nav>`
 }
+// One square atlas is fetched only in Constellation. Receipts and the field
+// keep their tiny inline emblems, even while the player is offline.
+function jewel(id: string) {
+  const pos = id === 'night-bands' ? '3% 3%' : id === 'night-drop' ? '97% 3%'
+    : id === 'night-shards' ? '3% 100%' : id === 'star-gem' ? '97% 97%' : ''
+  return pos
+    ? `<span aria-hidden="true" class="star-jewel" style="background-image:url(art/challenges/nightglass.webp);background-position:${pos}"></span>`
+    : lootIcon(id)
+}
 function art(o: StarOffer) {
-  return o.kind==='gear' ? lootIcon(o.id) : portraitMarkup(o.id)
+  return o.kind==='gear' ? jewel(o.id) : portraitMarkup(o.id)
 }
 function describe(o: StarOffer) {
   if (o.kind==='card') {
@@ -36,7 +45,7 @@ export function starShelf(s: ProgressionState, tab: StarTab, pending?: string) {
   const cash = stars(s)
   const open = canTradeStars(s)
   const wallet = `<div class="star-counter">
-    <span>${lootIcon('star-gem')}</span>
+    ${jewel('star-gem')}
     <div><small>Constellation · ${cash.earned} earned</small><h3>${cash.balance} Star Gems</h3></div>
     <details><summary>Sources</summary><p>${cash.codex} from the Codex · 1 per family<br>${s.ledger.claimed.length} from medals · 1 per claim<br>${cash.badges * 3} from badges · 3 per pair<br>${cash.hunts} from bosses · 18 per first map, 3 on return<br>${s.constellation.spent} spent</p></details>
     </div>`

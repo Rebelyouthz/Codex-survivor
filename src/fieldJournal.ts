@@ -9,7 +9,7 @@ import { BREEDS, SPECIES } from './bestiary.ts'
 import { describeAttack } from './lessonAttack.ts'
 import { legSpeed } from './weaverDamage.ts'
 import { endingOptions, scenes } from './story.ts'
-import { TRIALS, TRIAL_IDS } from './champions.ts'
+import { TRIALS, TRIAL_IDS, trialGuide } from './champions.ts'
 import { deedProgress, shelfOrder } from './deeds.ts'
 import { missions } from './session.ts'
 import { wardenNames } from './wardens.ts'
@@ -311,10 +311,10 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
         (trial
           ? row(
               TRIALS[trial.id].name,
-              TRIALS[trial.id].line + ' ' + Math.floor(trial.progress) + ' / ' + trial.goal + ' · ' + TRIALS[trial.id].unit,
+              TRIALS[trial.id].line + ' ' + (trialGuide(trial) ?? Math.floor(trial.progress) + ' / ' + trial.goal + ' · ' + TRIALS[trial.id].unit),
               Math.ceil(trial.left / 60) + ' s', trialMark(trial.id),
             )
-          : '<p>Find an altar in a sector to begin a timed trial.</p>') +
+          : '<p>Stand on a trial stone for 0.9 s. A win grants a Rare or better chest. Finish with over 40% of the clock left for Epic or better. Unscathed runs the entire clock.</p>') +
         TRIAL_IDS.filter(id => id !== trial?.id)
           .map(id => row(TRIALS[id].name, TRIALS[id].line, TRIALS[id].seconds + ' s', trialMark(id)))
           .join('')

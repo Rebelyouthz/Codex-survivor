@@ -14,7 +14,7 @@ import { missions } from './session.ts'
 import { crossingAt } from './voyageSites.ts'
 import { heroNames } from './campaign.ts'
 import { chartRoad, chartSign, signDrawing, voyageAction } from './afterworldChart.ts'
-import { TRIALS } from './champions.ts'
+import { TRIALS, outsideFlame, secondFlame, trialGuide, trialSite } from './champions.ts'
 import { GRADES } from './deal.ts'
 import { rarityColors } from './tablet.ts'
 
@@ -77,9 +77,16 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   for (const c of sim.chests) if (!c.burst && c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Chest')
   for (const c of sim.caches) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Cache')
   for (const a of sim.altars)
-    if (a.phase === sim.phase && a.state === 'waiting') add(a, 'altar', 'Trial · ' + TRIALS[a.trial].name)
+    if (a.phase === sim.phase && a.state === 'waiting' && a.readyAt <= sim.tick &&
+        !sim.bossSpawned && !sim.guardian?.foe?.active && !sim.sounding?.choiceTitle)
+      add(a, 'altar', 'Trial · ' + TRIALS[a.trial].name)
   const trial = sim.trial
-  if (trial?.carrying) add(trial.altar, 'altar', 'Return the light')
+  if (trial?.id === 'twin' || trial?.id === 'watch' || trial?.id === 'backdraft') {
+    const site = trialSite(trial)
+    const step = trial.id === 'twin' ? (secondFlame(trial) ? 2 : 1) : undefined
+    pins.push({ x: site.x, y: site.y, type: 'altar', anchor: site, label: trialGuide(trial)!,
+      number: step, tint: step || outsideFlame(trial) ? '#ffd36e' : '#80f7cc' })
+  } else if (trial?.carrying) add(trial.altar, 'altar', 'Return the light')
   else if (trial?.id === 'ferry' || trial?.id === 'lights') {
     for (const light of trial.lights) if (!light.taken) add(light, 'altar', 'Light')
   } else if (trial?.id === 'snare') {
@@ -480,7 +487,7 @@ export function drawSurvey(
     ctx.textBaseline = 'middle'
     ctx.font = 'bold ' + r * 1.6 + 'px sans-serif'
     ctx.fillStyle = '#061d23'
-    ctx.fillText(pin.tint ? '✦' : pin.number ? String(pin.number) : labels[pin.type], a, b + 0.5 * u)
+    ctx.fillText(pin.number ? String(pin.number) : pin.tint ? '✦' : labels[pin.type], a, b + 0.5 * u)
   }
   if (target) {
     const f = factor(target)

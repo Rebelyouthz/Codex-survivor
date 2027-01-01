@@ -38,7 +38,7 @@ test('each die occupies its own reachable cell, including below the Pages base p
   assert.deepEqual(new Set(TALLIES), new Set(DEEDS.map(deed => deed.count)))
 })
 
-test('the journal exposes the real contract progress, eight trials and unlock goals without leaking their prizes', () => {
+test('the journal exposes the real contract progress, all trials and unlock goals without leaking their prizes', () => {
   const p = new Progression({ buildings:{hearth:3, home:4, stash:3, forge:4, questboard:3}, perfectDodges:2, memories:['a1-shard','a3-shard'] })
   const log = journalText('Quests',p)
   for (const key of contractsInCamp) assert.ok(log.includes(contractMark(key)), key)

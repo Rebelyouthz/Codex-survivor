@@ -1,4 +1,4 @@
-// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky] [--katana] [--scene]
+// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky] [--katana | --stars] [--scene]
 // CPU only. No renderer, terrain, collision callback for scenery, DOM or audio.
 // Run on an idle machine. Never compare a paced trial to an unpaced baseline.
 import assert from 'node:assert/strict'
@@ -7,6 +7,7 @@ import { Scene } from 'three'
 import { CombatSim } from '../src/combat.ts'
 import { Actors } from '../src/actors.ts'
 import { Idle } from '../src/graphics.ts'
+import { CONSTELLATION_WEAPONS } from '../src/fieldWeapons.ts'
 
 // Optional scene pass for diagnosing stalls. Keep the original workload for historical comparisons.
 const includeScene = process.argv.includes('--scene')
@@ -21,6 +22,7 @@ async function measure(primary, rank = 0) {
   const autoPowers = rank ? { sunbee: rank, lodestar: rank, sandclock: 8 } : undefined
   const skills = primary === 'katana' ? ['fourth', 'fifth'] : []
   const sim = new CombatSim({ seed: 82, primary, autoPowers, skills })
+  assert.equal(sim.currentWeapon, primary, 'benchmark must start with the requested weapon')
   let fall = false, grains = false, bee = false
   const scene = new Scene()
   const actors = new Actors(scene)
@@ -95,7 +97,13 @@ async function measure(primary, rank = 0) {
 }
 
 console.log(JSON.stringify({ node: process.version, paced, includeScene, warmup, samples, budget }))
-if (process.argv.includes('--katana')) {
+if (process.argv.includes('--stars')) {
+  for (const primary of CONSTELLATION_WEAPONS) {
+    for (const rank of process.argv.includes('--sky') ? [0, 7, 8] : [0]) {
+      console.log(JSON.stringify(await measure(primary, rank)))
+    }
+  }
+} else if (process.argv.includes('--katana')) {
   for (const rank of process.argv.includes('--sky') ? [0, 7, 8] : [0]) console.log(JSON.stringify(await measure('katana', rank)))
 } else if (process.argv.includes('--sky')) {
   for (const rank of [0, 7, 8]) console.log(JSON.stringify(await measure('pistol', rank)))

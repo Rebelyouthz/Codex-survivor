@@ -2,6 +2,7 @@ import { SPECIES, BINDER_NAME, WEAVER_NAME, type Breed } from './bestiary.ts'
 import type { ElementId, Enemy, Projectile } from './combat.ts'
 import { claw } from './hunt.ts'
 import { dive } from './shrike.ts'
+import { guards } from './sentryCuts.ts'
 
 export type LessonAttack =
   | { type: 'projectile'; speed: number; element: ElementId; radius: number; z: number; damage: number }
@@ -107,7 +108,9 @@ export function describeAttack(move: LessonAttack) {
         name:
           (move.guise ? SPECIES[move.guise].name : move.kind) +
           (move.kind === 'brute' ? ' · Heavy blow' : ' · Quick cut'),
-        tell: 'Watch the wind-up. Guard as the weapon comes down.',
+        tell: move.kind === 'grunt' && !move.opening && move.guise && guards[move.guise]
+          ? 'Guard as the blade drops. In the field, dodge behind the fan.'
+          : 'Watch the wind-up. Guard as the weapon comes down.',
         warning: meleeWarning(move.kind === 'brute' || !!move.opening),
       }
   }

@@ -108,7 +108,7 @@ import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
 import { openHaul } from './haul.ts'
 import { isCaptain } from './captains.ts'
 import { isRaider, RAIDERS } from './raiders.ts'
-import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS } from './champions.ts'
+import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS, trialBearing, trialGuide } from './champions.ts'
 import { giftWorth } from './giftWorth.ts'
 import { CACHE_TICKS } from './spoils.ts'
 import { SHRINE_REACH, SHRINE_TICKS } from './shrines.ts'
@@ -3168,6 +3168,7 @@ function updateHud(): void {
     if (test.id === 'ferry')
       guide = test.progress + ' / ' + test.goal + ' · ' + (test.carrying ? 'Return to the stone' : 'Collect a light')
     if (test.id === 'snare') guide = test.progress + ' / ' + test.goal + ' · Lure foes into traps'
+    guide = trialGuide(test) ?? guide
     hide(bar, false)
     // Unscathed counts up on its own, so its bar and its clock tell the same thing.
     setProgress('objective-progress', test.progress, test.goal)
@@ -3194,7 +3195,7 @@ function updateHud(): void {
           ? nearestLight(test, player)
           : test.id === 'circle' || test.id === 'ferry'
             ? test.altar
-            : test.id === 'snare' ? nearestTrap(sim) : undefined
+            : test.id === 'snare' ? nearestTrap(sim) : trialBearing(test, player)
       : (boss ?? fires?.current ?? objective)
   const side = element('echo-track')
   const echo =
@@ -3208,7 +3209,7 @@ function updateHud(): void {
   if (echo) {
     side.setAttribute('aria-pressed', String(trackEcho))
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
-    if (trackEcho && !fires?.heat && !fires?.lighting) {
+    if (trackEcho && !test && !fires?.heat && !fires?.lighting) {
       goalPoint = echo
       kind = 'SIDE QUEST · SONG ' + sim.stage + ' / 4'
       goal = 'Break the purple Echo Shard'
@@ -3217,7 +3218,7 @@ function updateHud(): void {
   } else trackEcho = false
   const rescue = eliasObjective(progression, sim, rescuePod)
   if (trackRescue && !rescue) trackRescue = false
-  if (rescue && trackRescue && !sim.perimeter) {
+  if (rescue && trackRescue && !test && !sim.perimeter) {
     goalPoint = rescue
     kind = 'RESCUE · ELIAS'
     goal = 'Reach the sealed capsule'
@@ -5685,7 +5686,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       '</span>'
   }
   // A trial stone says what it asks before she has stood there long enough to accept.
-  const run = screen === 'run' && !sim?.trial && !duelling ? sim : undefined
+  const run = screen === 'run' && !sim?.trial && !sim?.sounding?.choiceTitle && !duelling ? sim : undefined
   const altar = run?.altars.find(
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,

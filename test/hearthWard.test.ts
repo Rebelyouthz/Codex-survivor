@@ -165,17 +165,18 @@ test('one first-clear reserve floor on duel entry respects selection, higher sto
   }
 })
 
-test('the first prepared crossing softens even a single hit without spending a follow-up charge', () => {
-  function loss(preparationBlocked: boolean) {
+test('the prepared first crossing absorbs 30% before armour without spending a follow-up charge', () => {
+  function loss(preparationBlocked: boolean, force = 20) {
     const s = crossing({preparationBlocked})
     s.tick = 10000
     const hp = s.player.health
     s.player.invulnerable = 0
-    s['hurt'](20, false)
+    s['hurt'](force, false)
     if (!preparationBlocked) assert.equal(s.hearthWard!.charges(s.tick), 3)
     return hp - s.player.health
   }
-  assert.ok(Math.abs(loss(false) / loss(true) - .8) < 1e-8)
+  assert.ok(Math.abs(loss(false) / loss(true) - .7) < 1e-8)
+  assert.ok(Math.abs(loss(false,40) - loss(true,28)) < 1e-8)
 })
 
 test('only the first choice on a sealed Stonehenge trip comes at 18 XP', () => {

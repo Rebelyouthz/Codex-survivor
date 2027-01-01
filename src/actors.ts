@@ -32,6 +32,7 @@ import { cavityScale, directWeapon, fluidTrace } from './impactMotion.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { flightHull, flightMetal, HOSTILE_CAPACITY, HostileFlight } from './hostileFlight.ts'
 import { claw } from './hunt.ts'
+import { holdsCut } from './sentryCuts.ts'
 import { redKnot, KNOT_TIP, curve } from './redKnot.ts'
 import { finishMotion, wardenMotion } from './ringHero.ts'
 import type { RingDuel } from './ringbreaker.ts'
@@ -5351,7 +5352,7 @@ export class Actors {
       const held = enemy.held > 0
       if (!held) this.heldAt[enemy.id] = -1
       let heading =
-        enemy.breed && enemy.strike !== undefined
+        (enemy.breed && enemy.strike !== undefined) || holdsCut(enemy)
           ? Math.atan2(enemy.strikeX ?? 0, enemy.strikeY ?? 1)
           : enemy.volley || (enemy.telegraph > 0 && sim.lockedVolley(enemy)) || ((ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY))
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
@@ -5506,6 +5507,13 @@ export class Actors {
       const range = seer ? 6.4 : enemy.kind === 'shooter' ? 3.2 : enemy.kind === 'boss' ? 5.2 : 1.5
       this.omens.add('ray', enemy.x + x * enemy.radius, enemy.y + y * enemy.radius,
         x, y, range, .06, progress, seer ? STORM : DANGER, 1, true)
+      return
+    }
+    if (enemy.cutAngle) {
+      // The centre of Liv's stance must clear the fan. Use the locked
+      // weapon vector even when the actor is culled or still turning.
+      this.omens.add('arc', enemy.x, enemy.y, enemy.strikeX!, enemy.strikeY!,
+        enemy.radius + sim.player.radius + .5, enemy.cutAngle, progress, DANGER, .92, true)
       return
     }
     // A regular swing checks distance in every direction. Draw the edge

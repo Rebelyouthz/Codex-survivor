@@ -9,7 +9,7 @@ import { CACHE_TICKS, ROCKFALL, TRAP } from './spoils.ts'
 import { SHATTER } from './urns.ts'
 import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
-import { ALTAR, CHEST_TICKS, TEMPERS, type WarChest } from './champions.ts'
+import { ALTAR, CHEST_TICKS, TEMPERS, outsideFlame, secondFlame, trialSite, type WarChest } from './champions.ts'
 import { loadProps, PropBatch, propMaterial } from './props.ts'
 import { RUNE_COLORS } from './runes.ts'
 import { hewnStone, weathered } from './nature.ts'
@@ -688,7 +688,7 @@ export class SpoilsView {
           for (const [name, batch] of Object.entries(this.fine)) batch.wear(geometry[name as keyof typeof this.fine])
         })
         .catch(() => undefined)
-    this.altar = new Batch('Trial stones', altarGeometry(), solid, 5)
+    this.altar = new Batch('Trial stones', altarGeometry(), solid, 6)
     this.mark = new Batch('Trial lights', markGeometry(), solid, 20)
     this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
     this.crate = new Batch('Part cases', caseGeometry(), solid, 12)
@@ -1007,22 +1007,21 @@ export class SpoilsView {
       const { x, y } = altar
       if (altar.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
       const running = altar.state === 'running'
-      const rests = altar.state === 'won' || sim.tick < altar.readyAt || sim.bossSpawned
+      const rests = altar.state === 'won' || sim.tick < altar.readyAt || sim.bossSpawned ||
+        !!sim.guardian?.foe?.active || !!sim.sounding?.choiceTitle
       const work = Math.min(1, altar.worked / ALTAR.accept)
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.6)
-      this.altar.add(
-        this.pose(x, 0, y, x + y * 2, 1),
-        MINT,
-        rests ? 0.05 : running ? 2.4 : 0.7 + 0.35 * pulse + 2 * work,
-      )
+      const dye = altar.trial === 'twin' || (running && sim.trial && outsideFlame(sim.trial)) ? GOLD : MINT
+      this.altar.add(this.pose(x, 0, y, x + y * 2, 1), dye,
+        rests ? 0.05 : running ? 2.4 : 0.7 + 0.35 * pulse + 2 * work)
       if (rests) continue
-      this.mark.add(
-        this.pose(x, 1.35 + 0.09 * Math.sin(t * 2.1) + work * 0.35, y, t * (running ? 5 : 1.3 + work * 5), 1.15),
-        MINT,
-        1 + pulse * 0.4 + work * 2,
-      )
-      if (!running) this.beam(x, y, 5, 1.2, MINT, 0.6 + 0.15 * pulse)
-      if (work) omens.add('disc', x, y, 0, 1, 0, ALTAR.reach, work, MINT, 0.8)
+      if (!(running && altar.trial === 'twin')) {
+        this.mark.add(
+          this.pose(x, 1.35 + 0.09 * Math.sin(t * 2.1) + work * 0.35, y, t * (running ? 5 : 1.3 + work * 5), 1.15),
+          dye, 1 + pulse * 0.4 + work * 2)
+      }
+      if (!running) this.beam(x, y, 5, 1.2, dye, 0.6 + 0.15 * pulse)
+      if (work) omens.add('disc', x, y, 0, 1, 0, ALTAR.reach, work, dye, 0.8)
     }
     // The trial stones, light shafts and hazard rings already have instanced passes.
     const fires = sim.fireWatch ?? sim.securedFires
@@ -1043,7 +1042,40 @@ export class SpoilsView {
       }
     }
     const { trial } = sim
-    if (trial?.id === 'circle')
+    if (trial?.id === 'twin' && trial.altar.beacon) {
+      // Both flames use the existing stone and fire passes. The unlit
+      // second plinth rises only when the first is secured.
+      const second = secondFlame(trial)
+      const { x, y } = trialSite(trial)
+      const heat = (trial.progress / trial.goal * 2) - Number(second)
+      if (second) {
+        this.flame(trial.altar.x, .28, trial.altar.y, 1.15, 1.05, EMBER, .87)
+        this.altar.add(this.pose(x, 0, y, x + y, .83, .67), GOLD, 1.4 + heat)
+      }
+      this.flame(x, .18, y, .6 + heat * 1.8, 1.35, EMBER, .85 + heat * .6)
+      this.mark.add(this.pose(x, 1.5 + .8 * heat, y, t * 1.85, .96), GOLD, 2)
+      omens.add('disc', x, y, 0, 1, 0, ALTAR.flame, heat, GOLD, .77)
+    } else if (trial?.id === 'watch' || trial?.id === 'backdraft') {
+      const { x, y } = trial.altar
+      const outer = outsideFlame(trial)
+      const light = outer ? GOLD : MINT
+      const radius = trial.id === 'watch' ? ALTAR.circle : outer ? ALTAR.outer : ALTAR.inner
+      if (outer) {
+        omens.add('disc', x, y, 0, 1, 0, ALTAR.fringe, 0, GOLD, .55)
+        // Moving studs sit *between* the two rims, where a kill counts.
+        const mid = (ALTAR.fringe + ALTAR.outer) / 2
+        for (let i = 0; i < 6; i++) {
+          const a = i * TAU / 6 + t * .19
+          this.mark.add(this.pose(x + Math.sin(a) * mid, .18, y + Math.cos(a) * mid, a, .51), GOLD, 1.65)
+        }
+      }
+      omens.add('disc', x, y, 0, 1, 0, radius, trial.progress / trial.goal, light, .7)
+      // Eight sockets in the stone. Each scored kill sets one in place.
+      for (let i = 0; i < trial.progress; i++) {
+        const a = i * TAU / trial.goal
+        this.mark.add(this.pose(x + Math.sin(a) * .79, .44, y + Math.cos(a) * .79, a, .51), light, 1.75)
+      }
+    } else if (trial?.id === 'circle')
       omens.add(
         'disc',
         trial.altar.x,

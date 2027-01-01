@@ -291,3 +291,74 @@ test('a fresh round interrupts the glacerifle link without snapping a half-turne
     assert.equal(mover.palette[HEADER*4],123)
   }
 })
+
+test('standing toe to toe spends a new Meshy take on every blow without rewinding the recoveries', t => {
+  const view = new Creatures()
+  t.after(() => view.dispose())
+  const mover = view['movers'][0]
+  for (const breed of ['goblin','visitor','acolyte','hollow','reptile','draugr','skeleton','werewolf'] as const) {
+    const rig = sentryRig(breed)
+    for (const fps of [30,60,120]) {
+      const kind = rig.species.kind
+      const warningDuration = kind === 'grunt' ? .27 : .48
+      const enemy = {id:1,generation:2,x:0,y:0,radius:.4,guise:breed,kind,warningDuration} as Enemy
+      mover.reset(enemy,breed)
+      mover.nextAlternate = false
+      const step = 1/fps
+      let take: string | undefined
+      for (let hit=0;hit<4;hit++) {
+        for (let i=0;i<warningDuration*fps;i++) {
+          enemy.telegraph = warningDuration - i*step
+          enemy.attackTimer = 0
+          view['duel'](mover,rig,enemy,step)
+        }
+        enemy.telegraph = 0
+        enemy.attackTimer = .78
+        view['duel'](mover,rig,enemy,step)
+        assert.equal(mover.strikeCount,hit+1,breed)
+        assert.notEqual(mover.strikeTake!.clip,take,breed)
+        if (rig.armed) assert.equal(mover.strikeMirror,false)
+        assert.equal(mover.strikeAt,mover.strikeTake!.contact)
+        take = mover.strikeTake!.clip
+        const seen = mover.strikeCount
+        for (let i=1;i<.78*fps;i++) {
+          const at = mover.strikeAt
+          enemy.attackTimer = .78-i*step
+          view['duel'](mover,rig,enemy,step)
+          if (seen === mover.strikeCount) {
+            assert.ok(mover.strikeAt >= at && mover.strikeAt <= at+1.17*step,breed)
+          }
+        }
+      }
+    }
+  }
+})
+
+test('armed walkers keep a low free hand without changing the weapon, stride or run', t => {
+  const view = new Creatures()
+  t.after(() => view.dispose())
+  const mover = view['movers'][0], take = new Pose()
+  for (const id of ['skeleton','acolyte','goblin','goatman'] as const) {
+    const {motion} = sentryRig(id)
+    const file = readFileSync(new URL('../public/media/'+id+'.glb',import.meta.url))
+    const {parents} = JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString()).scenes[0].extras
+    const rig = new Skeleton(motion.joints,parents,motion.joints)
+    const turns = new Float32Array(rig.count*4)
+    const points = new Float32Array(rig.count*3)
+    mover.reset({id:1,generation:2,x:0,y:0} as Enemy,id)
+    mover.walk = 1
+    for (let frame=0;frame<60;frame++) {
+      mover.phase = frame/60
+      mover.run = 0
+      const pose = view['gait'](mover,motion)
+      rig.solve(pose,turns,points)
+      assert.ok(points[28]-points[22]<-.14,id+' wrist above low guard')
+      assert.ok(Math.min(points[27]-points[21],points[42]-points[36])<.08,id+' two-handed reach')
+      motion.sample(motion.walk,mover.phase*motion.walk.seconds,take)
+      assert.deepEqual(pose.q.subarray(44),take.q.subarray(44))
+      mover.run = 1
+      motion.sample(motion.run,mover.phase*motion.run.seconds,take)
+      assert.deepEqual(view['gait'](mover,motion),take)
+    }
+  }
+})

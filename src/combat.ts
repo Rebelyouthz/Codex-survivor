@@ -154,6 +154,7 @@ import {
 import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach, Sky, type SkyId } from './eclipse.ts'
 import { fused, unisons, combinedAuto } from './mastery.ts'
 import { claw, inClaw } from './hunt.ts'
+import { beginCut, CUT_REST, holdsCut, insideCut, packTurn } from './sentryCuts.ts'
 import { AutoRelics, isAutoRelic } from './autoRelics.ts'
 import {
   Arsenal,
@@ -230,6 +231,7 @@ import {
   temperOfFoe,
   TRIAL_IDS,
   trialFloor,
+  kindleTwin, outsideFlame, riteKill, trialSite,
   TRIALS,
   type Altar,
   type ChestSource,
@@ -562,8 +564,10 @@ export interface Enemy {
   grazed?: boolean
   /** One of the hunted creatures. It keeps the weapon response of its kind. */
   breed?: Breed
-  /** The body a plain foe wears. It changes nothing in the rules. */
+  /** The body a plain foe wears. Its grip sets the sweep of a committed cut. */
   guise?: Breed
+  /** Half-angle of a sentry’s committed melee swing. */
+  cutAngle?: number
   /** The strike it has committed to, seconds into it, and its locked direction. */
   strike?: number
   strikeTime?: number
@@ -2908,12 +2912,24 @@ export class CombatSim {
       if (laid.shrine) keep.push({ ...laid.shrine, clear: 2 })
       for (const trap of laid.traps) keep.push({ ...trap, clear: 1.5 })
       this.hearths = fires.place(keep, clear) ? fires : undefined
+      // The main route owns its four watch fires. Never displace one for a side trial.
+      const beacon = laid.altar.beacon
+      if (beacon && this.hearths?.sites.some(p =>
+          (p.x - beacon.x) ** 2 + (p.y - beacon.y) ** 2 < (fires.core + ALTAR.flame) ** 2)) {
+        laid.altar.beacon = undefined
+        laid.altar.trial = 'watch'
+      }
     }
     const others = this.traps.filter((t) => t.phase !== phase),
       sealed = this.caches.filter((c) => c.phase !== phase)
     this.traps.splice(0, Infinity, ...others, ...laid.traps)
-    this.caches.splice(0, Infinity, ...sealed, laid.cache)
-    this.altars.splice(0, Infinity, ...this.altars.filter((a) => a.phase !== phase), laid.altar)
+    const spent = this.caches.find(c => c.phase === phase && c.openedAt >= 0)
+    this.caches.splice(0, Infinity, ...sealed, spent ?? laid.cache)
+    // A redraw after a vault trip must not recreate a used or resting
+    // stone, or detach a running trial from its live objective.
+    const previous = this.altars.find(a => a.phase === phase)
+    if (!previous || (previous.state === 'waiting' && !previous.readyAt))
+      this.altars.splice(0, Infinity, ...this.altars.filter((a) => a.phase !== phase), laid.altar)
     // A rebuild can move an unreachable site, never reopen a spent one.
     if (this.shrines[phase - 1]?.lit === undefined) this.shrines[phase - 1] = laid.shrine
     this.openGround = clear ?? this.openGround
@@ -3627,7 +3643,7 @@ export class CombatSim {
     const p = this.player
     const { trial } = this
     if (!trial) {
-      if (this.bossSpawned) return
+      if (this.inDuel || this.finale || this.sounding?.choiceTitle) return
       for (const altar of this.altars) {
         if (altar.phase !== this.phase || altar.state !== 'waiting' || this.tick < altar.readyAt) continue
         const near = (altar.x - p.x) ** 2 + (altar.y - p.y) ** 2 < ALTAR.reach ** 2
@@ -3640,7 +3656,9 @@ export class CombatSim {
     trial.left--
     if (altar.phase !== this.phase) return this.endTrial(false)
     if (id === 'unscathed') trial.progress += STEP
-    else if (id === 'circle') {
+    else if (id === 'twin') {
+      if (kindleTwin(trial, p)) this.ritePulse(trial)
+    } else if (id === 'circle') {
       if (Math.hypot(altar.x - p.x, altar.y - p.y) < ALTAR.circle) trial.progress += STEP
     } else if (id === 'ferry' && trial.carrying) {
       if ((altar.x - p.x) ** 2 + (altar.y - p.y) ** 2 <= ALTAR.reach ** 2) {
@@ -3664,7 +3682,10 @@ export class CombatSim {
   }
 
   private beginTrial(altar: Altar) {
+    if (this.inDuel || this.finale || this.trial || altar.state !== 'waiting' ||
+        this.sounding?.choiceTitle || altar.readyAt > this.tick) return
     let id = altar.trial
+    if (id === 'twin' && !altar.beacon) id = altar.trial = 'watch'
     if (id === 'marked') {
       if (!this.callChampion()) {
         // A full pool must neither start an unwinnable countdown nor assign
@@ -3699,12 +3720,23 @@ export class CombatSim {
     const event = this.emit('objective', altar.x, altar.y, 0.6, 1)
     if (event) event.source = 'trial'
   }
+  private ritePulse(t: Trial) {
+    const target = trialSite(t)
+    const event = this.emit('rune', target.x, target.y, 1.15, 1, 0, 0, 'enemy',
+      t.id === 'twin' || outsideFlame(t) ? 'fire' : 'electric')
+    if (event) event.source = 'light'
+  }
   private markedFoe?: Enemy
   private countTrial(enemy: Enemy, byBlade: boolean) {
     const { trial } = this
     if (!trial) return
     if (trial.id === 'toll' || (trial.id === 'steel' && byBlade)) trial.progress++
     else if (trial.id === 'marked' && enemy === this.markedFoe) trial.progress = 1
+    else if ((trial.id === 'watch' || trial.id === 'backdraft') &&
+        !enemy.practiceDummy && !enemy.gilded && enemy.kind !== 'boss' && riteKill(trial, enemy, this.player)) {
+      trial.progress++
+      if (trial.progress % 2 === 0 && trial.progress < trial.goal) this.ritePulse(trial)
+    }
   }
   private endTrial(won: boolean) {
     const { altar, id, left } = this.trial!
@@ -3721,6 +3753,9 @@ export class CombatSim {
         // Another stone rises somewhere else, with another question.
         altar.readyAt = this.tick + ALTAR.renew
         altar.trial = TRIAL_IDS[(TRIAL_IDS.indexOf(id) + 1 + Math.floor(this.fortune() * 4)) % TRIAL_IDS.length]!
+        // A relocated Endless stone has no reserved second clearing.
+        altar.beacon = undefined
+        if (altar.trial === 'twin') altar.trial = id === 'watch' ? 'backdraft' : 'watch'
         for (let i = 0; i < 24; i++) {
           const a = this.fortune() * TWO_PI,
             r = 7 + this.fortune() * Math.max(1, Math.min(15, this.arenaRadius - 12))
@@ -7930,7 +7965,7 @@ export class CombatSim {
             const radius = enemy.radius
             // Once the strike locks, dodging to its flank exposes the
             // forward foot. Do not swivel that foot to follow the shooter.
-            const locked = enemy.strike !== undefined && (enemy.strikeX || enemy.strikeY)
+            const locked = holdsCut(enemy) || (enemy.strike !== undefined && (enemy.strikeX || enemy.strikeY))
             const ax = locked ? enemy.strikeX ?? 0 : player.x - enemy.x
             const ay = locked ? enemy.strikeY ?? 0 : player.y - enemy.y
             const len = Math.sqrt(ax * ax + ay * ay) || 1
@@ -9069,6 +9104,7 @@ export class CombatSim {
     e.swiping = move.type === 'swipe'
     if (move.type === 'swipe') e.rakeStyle = move.style
     e.chargeX = e.strikeX = -1
+    if (move.type === 'melee' && move.kind === 'grunt' && !move.opening) beginCut(e, -1, 0, 1)
     e.warningDuration = e.telegraph = describeAttack(move).warning
     e.attackTimer = 4
     if (move.type === 'strike' && strike) {
@@ -9159,6 +9195,7 @@ export class CombatSim {
     enemy.raider = enemy.needles = undefined
     enemy.strike = undefined
     enemy.strikeTime = enemy.strikeX = enemy.strikeY = enemy.strikeReach = 0
+    enemy.cutAngle = 0
     enemy.practiceDummy = false
     enemy.missingLegs = 0
     enemy.stagger = enemy.lostArm = enemy.lostLeg = 0
@@ -9615,7 +9652,7 @@ export class CombatSim {
             enemy.volleyIndex = (enemy.volleyIndex ?? 0) + 1
             continue
           }
-        } else if (distance <= reach + 0.18) {
+        } else if (distance <= reach + 0.18 && insideCut(enemy, dx, dy, distance)) {
           if (this.parryTimer > 0 && this.facing(-directionX, -directionY) && player.invulnerable <= 0) {
             this.parry(spec.damage)
             this.hit(
@@ -9652,7 +9689,7 @@ export class CombatSim {
               ? enemy.kind === 'boss'
                 ? 1.65
                 : 2.15
-              : 0.78
+              : CUT_REST
         continue
       }
       const attackDistance = enemy.kind === 'ram' ? 7.3 * legSpeed(enemy.missingLegs) : ranged ? (enemy.kind === 'boss' ? 13 : 10.5) : reach
@@ -9683,6 +9720,7 @@ export class CombatSim {
           enemy.warningDuration = enemy.telegraph = enemy.swiping ? swipeWarning(enemy.rakeStyle ?? 0) : rushWarning(!!enemy.hunter)
           continue
         }
+        if (enemy.kind === 'grunt' && !trainingGrunt) beginCut(enemy, dx, dy, distance)
         enemy.warningDuration = enemy.telegraph =
           enemy.kind === 'seer' ? 0.72 : ranged ? 0.46 : meleeWarning(enemy.kind === 'brute' || trainingGrunt)
         continue
@@ -9696,7 +9734,8 @@ export class CombatSim {
       // Cut across the approach only between attacks. A committed pounce never steers.
       const flank = enemy.hunter && !enemy.limping && distance > claw.reach && distance < 8 &&
         enemy.health < enemy.maxHealth * 0.74 && enemy.health > enemy.maxHealth * 0.29
-      const angle = flank ? (enemy.id % 2 ? -0.75 : 0.75) : 0
+      const angle = flank ? (enemy.id % 2 ? -0.75 : 0.75)
+        : enemy.swarm && !enemy.lostLeg && (this.stage > 1 || this.phase > 1) ? packTurn(enemy, distance) : 0
       const forward = angle ? Math.cos(angle) : 1
       const lateral = angle ? Math.sin(angle) : 0
       enemy.x += (directionX * forward - directionY * lateral) * speed * STEP

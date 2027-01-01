@@ -16,6 +16,7 @@ const contracts: Record<Contract, number> = {
 }
 const trials: Record<TrialId, number> = {
   toll:27, steel:28, unscathed:29, circle:30, marked:31, lights:32, ferry:33, snare:34,
+  watch:51, twin:52, backdraft:53,
 }
 // Locked seals convey the objective alone. Neither a card key nor its
 // illustration appears in the DOM before it actually enters the vault.
