@@ -212,12 +212,16 @@ test('the three weapons can fire, move and reload on the live rig without adding
   for (const primary of ['sunspike', 'foldbow', 'glassgun'] as const) {
     const sim = new CombatSim({ primary, seed: 17, traceScenery: wall })
     let fired = 0
+    actors.prepareLoadout(sim.loadout)
     const mesh = actors['hero'].guns.get(primary)!
+    const rackSize = actors['hero'].guns.size
+    assert.ok(mesh && !mesh.model.visible)
     const batches = actors['batches'].length
     for (let i = 0; i < 180; i++) {
       sim.step({ ...aim, aimY: Math.sin(i * 0.05), reload: i === 110, attack: i < 110 })
       actors.sync(sim, 1 / 60)
       if (sim.events.some((e) => e.type === 'attack' && e.weapon === primary)) fired++
+      assert.equal(actors['hero'].guns.size,rackSize)
       assert.ok(mesh.model.visible)
       assert.ok(mesh.action.matrixWorld.elements.every(Number.isFinite))
       assert.equal(actors['batches'].length, batches)

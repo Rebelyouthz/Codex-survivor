@@ -7,7 +7,7 @@ import { travelSlip } from './travelSlip.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { fieldArmNames } from './fieldArms.ts'
-import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
+import { trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { mountedWeapon } from './discipline.ts'
 import { DUEL_STOCK, HAND_HEAL, LANDMARK_HEAL, REPLY_SECONDS, REPLY_SHARE, WARD_HITS, WARD_REDUCTION, WARD_SECONDS } from './hearthWard.ts'
@@ -421,6 +421,7 @@ function warmScene() {
         // Stream the first foes alongside the chapter rigs. Both spider
         // materials must be in the scene when the shader walk starts.
         const chapter = prepareChapter(sim, move)
+        actors.prepareLoadout(sim.loadout)
         cast = actors.creatures.muster(sim.realm ?? selectedStage, undefined, !!sim.keeper)
         await Promise.all([chapter, actors.prepareWeavers()])
       }
@@ -2524,7 +2525,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   const worn = outfit(profile.inventory)
   actors.dress(worn, profile.clinic.ranks, route ? profile.campaign.hero : 'liv')
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
-  for (const id of Object.values(weapons)) actors.equipModel(id)
+  actors.clearFittings()
   actors.equipModel('katana', melee, bladeRune?.kind)
   actors.equipModel(firearm, ranged, rune?.kind, profile.inventory.items)
   for (const id of Object.values(profile.inventory.holsters ?? {})) {
@@ -4805,9 +4806,8 @@ document.addEventListener('click', async (event) => {
       if (choice) audio.rewardCue('slam')
       audio.tablet('choose')
       audio.tablet('dust')
-      // A challenge gun's first use should never compile its mesh mid-shot.
-      // Bake the chosen model while the level-up prompt still has play paused.
-      if (isTrialManual(spokenCard.id)) actors.modelFor(spokenCard.id)
+      // Build the selected manual before the simulation resumes.
+      if (Object.hasOwn(WEAPON_SPECS, spokenCard.id)) actors.modelFor(spokenCard.id as WeaponId)
       await sealCard(target)
     } finally {
       tools.inert = false

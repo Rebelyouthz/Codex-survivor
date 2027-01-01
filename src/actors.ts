@@ -8,7 +8,7 @@ import { crownLoss, intensity, momentum, plumeContact, widening } from './woundT
 import { isFieldArm } from './fieldArms.ts'
 import { heronBody, heronWing, saltCrown, throwingKnife, thrownAxe, ramHead, fuseGrenade, hailStone } from './fieldArmModels.ts'
 import { lashAngle } from './fieldStrikes.ts'
-import { isTrialManual, isTrialPower } from './trialArms.ts'
+import { isTrialPower } from './trialArms.ts'
 import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { discharge, electricRound, roundStatus } from './electric.ts'
@@ -738,8 +738,8 @@ function buildHero() {
   weapon.add(sword)
 
   const guns = new Map<Gun, { model: THREE.Group; action: THREE.Object3D; magazine: THREE.Object3D }>()
-  // Challenge weapons are never paid for during boot. Build a model once,
-  // when its card is first equipped, and reuse it across later swaps.
+  // Only the two off-hand copies need a source at boot. Prepare other
+  // firearms under the travel cover or before the card leaves the screen.
   function gunFor(key: Gun) {
     const cached = guns.get(key)
     if (cached) return cached
@@ -751,13 +751,12 @@ function buildHero() {
     addSockets(gun.model, key, length, gun.magazine)
     return gun
   }
-  for (const key of Object.keys(gunProfiles) as Gun[]) if (!isTrialManual(key)) gunFor(key)
 
   const relics = buildRelics(weapon)
   addSockets(sword, 'katana', 1)
   addSockets(relics.sun, 'sun', 0.42)
   addSockets(relics.storm, 'storm', 0.97)
-  const secondary = guns.get('pistol')!.model.clone()
+  const secondary = gunFor('pistol').model.clone()
   secondary.visible = false
   rig.left.add(secondary)
   const leftPistol = {
@@ -765,7 +764,7 @@ function buildHero() {
     action: secondary.getObjectByName('action')!,
     magazine: secondary.getObjectByName('magazine')!,
   }
-  const model = guns.get('smg')!.model.clone()
+  const model = gunFor('smg').model.clone()
   model.visible = false
   rig.left.add(model)
   const leftSMG = { model, action: model.getObjectByName('action')!, magazine: model.getObjectByName('magazine')! }
@@ -1195,8 +1194,18 @@ export class Actors {
           ? this.hero.sun
           : this.hero.gunFor(id).model
   }
+  private readonly fittedModels = new Set<WeaponId>()
+  /** Remove the last expedition's fittings without building the whole armoury. */
+  clearFittings() {
+    for (const id of this.fittedModels) this.equipModel(id)
+  }
+  prepareLoadout(weapons: readonly WeaponId[]) {
+    for (const id of weapons) this.modelFor(id)
+  }
   equipModel(id: WeaponId, item?: Item, rune?: string, items?: readonly Item[]) {
     fit(this.modelFor(id), item, rune, items)
+    if (item || rune) this.fittedModels.add(id)
+    else this.fittedModels.delete(id)
     this.extensions[id] = item?.mods.muzzle ? 0.216 : 0
     if (id === 'smg') fit(this.hero.leftSMG.model, item, rune, items)
     if (id === 'pistol') fit(this.hero.secondary, item, rune, items)
@@ -4451,7 +4460,7 @@ export class Actors {
     this.hero.sword.visible = weapon === 'katana'
     this.hero.sun.visible = weapon === 'sun'
     this.hero.storm.visible = weapon === 'storm'
-    if (isTrialManual(weapon)) this.hero.gunFor(weapon)
+    if (weapon !== 'katana' && weapon !== 'storm' && weapon !== 'sun') this.hero.gunFor(weapon)
     for (const [id, gun] of this.hero.guns) gun.model.visible = id === weapon
   }
 
@@ -4769,7 +4778,7 @@ export class Actors {
       crystal.scale.setScalar(1 + 0.48 * this.recoil - 0.5 * Math.sin(reload * Math.PI))
       crystal.getWorldPosition(this.muzzle)
     } else if (!sword) {
-      const gun = this.hero.guns.get(weapon)!
+      const gun = this.hero.gunFor(weapon)
       const length = gunProfiles[weapon].length + (this.extensions[weapon] || 0)
       const action = weapon === 'shotgun' ? pump * 0.19 : this.kick.slide * (weapon === 'pistol' ? 0.055 : 0.035)
       const chamber = weapon === 'shotgun' || weapon === 'rocket' ? 0 : chamberStroke(reload)
