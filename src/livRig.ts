@@ -391,7 +391,14 @@ export class Pattern {
           metalnessFactor = vFinish.x;
           roughnessFactor -= 0.59 * vFinish.x;
           float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-          totalEmissiveRadiance += diffuseColor.rgb * vFinish.y + vec3(0.061,0.17,0.21) * rim * rim * rim;
+          // A narrow key-side glint catches the hardware, a much wider
+          // cool edge keeps the dark fabric legible on the night route.
+          vec3 edgeLight = vec3(.049,.139,.174);
+          #if NUM_DIR_LIGHTS > 0
+            float lit = max(dot(normal, directionalLights[0].direction), 0.);
+            edgeLight += directionalLights[0].color * (lit * (.027 + .058 * vFinish.x));
+          #endif
+          totalEmissiveRadiance += diffuseColor.rgb * vFinish.y + edgeLight * rim * rim * rim;
         `,
         )
     }

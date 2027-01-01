@@ -119,12 +119,14 @@ export function weathered<T extends THREE.Material>(material: T, dress: Dress): 
       vec3 dressed(vec3 p, vec3 n) {
         vec3 dx = dFdx(p), dy = dFdy(p);
         n = abs(n);
-        ivec3 major = (n.x > n.y && n.x > n.z) ? ivec3(0, 1, 2) : (n.y > n.z) ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
+        // A tie on a bevel (or at the corner of a cube) must still
+        // select two distinct planes. The former min/max test could
+        // derive a negative third index on the exact diagonal.
+        ivec3 major = (n.x >= n.y && n.x >= n.z) ? ivec3(0, 1, 2) : (n.y >= n.z) ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
         vec2 u = vec2(p[major.y], p[major.z]), ux = vec2(dx[major.y], dx[major.z]), uy = vec2(dy[major.y], dy[major.z]);
         vec3 seen = textureGrad(detailMap, u, ux, uy).rgb;
         // Only where the surface turns from one side to the next does it take a second look.
-        ivec3 minor = (n.x < n.y && n.x < n.z) ? ivec3(0, 1, 2) : (n.y < n.z) ? ivec3(1, 2, 0) : ivec3(2, 0, 1);
-        ivec3 median = ivec3(3) - minor - major;
+        ivec3 median = n[major.y] >= n[major.z] ? major.yzx : major.zxy;
         float share = clamp((n[median.x] - 0.52) / 0.187, 0.0, 1.0) * 0.5;
         if (share > 0.0) {
           u = vec2(p[median.y], p[median.z]);
@@ -137,6 +139,7 @@ export function weathered<T extends THREE.Material>(material: T, dress: Dress): 
       shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+        float creviceLight;
         {
           vec3 up = inverseTransformDirection(normal, viewMatrix);
           vec3 grit = dressed(dressAt * detailSpan, ${
@@ -148,8 +151,17 @@ export function weathered<T extends THREE.Material>(material: T, dress: Dress): 
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
           vec3 rx = cross(sy, normal), ry = cross(normal, sx);
           float area = dot(sx, rx);
-          vec3 slope = sign(area) * (dFdx(height) * rx + dFdy(height) * ry) * 0.034 * relief;
-          normal = normalize(abs(area) * normal - clamp(slope, -0.38 * abs(area), 0.38 * abs(area)));
+          // Keep the entire slope tangent to the facet. A smooth vector
+          // limit avoids a checkerboard of clipped X/Y components at
+          // grazing angles and the 2x2 derivative steps in close shots.
+          vec3 slope = (dFdx(height) * rx + dFdy(height) * ry) * (.023 * relief);
+          float divisor = max(1.e-10, area * area + 5.76 * dot(slope, slope));
+          normal = normalize(normal - slope * (sign(area) * inversesqrt(divisor)));
+          // Only the sky is occluded. Sunlight can still reach a crack.
+          creviceLight = 1. - .32 * grain * smoothstep(.015,.22,1. - height);
+          #ifndef MATTE
+            roughnessFactor = clamp(roughnessFactor + (1.-height)*.34, .18, 1.);
+          #endif
           // In patches, thicker where the stone holds water and torn by its grain.
           if (capCover > 0.) {
             float patches = sin(dressAt.x * 1.9 + sin(dressAt.z * 1.3)) * sin(dressAt.z * 2.3 - dressAt.x * 0.7 + dressAt.y);
@@ -157,6 +169,9 @@ export function weathered<T extends THREE.Material>(material: T, dress: Dress): 
             diffuseColor.rgb = mix(diffuseColor.rgb, capTint * (0.42 + 0.58 * height), cap);
           }
         }`,
+      ).replace(
+        '#include <lights_fragment_end>',
+        '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= creviceLight;',
       )
   }
   return material

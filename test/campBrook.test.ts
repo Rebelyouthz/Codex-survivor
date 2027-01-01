@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BROOK, BRIDGES, FALL, MILL, bankZ, brookApproach, bridgeHeight, deckLength, deckWidth, keepOnBank } from '../src/campBrook.ts'
 import { PLOTS, doorstep, keepOut, SPAWN, SKILL_TREE, campFootprint, clearedPlots } from '../src/campLayout.ts'
-import { brookSurface, fallSurface } from '../src/brookView.ts'
+import { brookSurface, fallSurface, imprintStones, lakeSurface, swell } from '../src/brookView.ts'
 import { PondLife } from '../src/pondLife.ts'
 import { CampView } from '../src/routeView.ts'
 import { InstancedMesh } from 'three'
@@ -18,12 +18,58 @@ test('the lip drops into the widened pool, and surface vertices agree with both 
     const x = position.getX(i), z = position.getZ(i)
     assert.ok(z > bankZ(x, -1) && z < bankZ(x, 1))
   }
-  const bank = brook.attributes.position
+  const { position: bank, uv, bed } = brook.attributes
   for (let i = 0; i < bank.count; i++) {
-    const side = i < bank.count / 2 ? -1 : 1
-    assert.ok(Math.abs(bank.getZ(i) - bankZ(bank.getX(i), side)) < 0.001)
+    const x = bank.getX(i), v = uv.getY(i)
+    const z = bankZ(x, -1) * v + bankZ(x, 1) * (1 - v)
+    assert.ok(Math.abs(bank.getZ(i) - z) < 0.001)
+    if (v === 1 || v === 0 || uv.getX(i) === 0 || uv.getX(i) === 1) assert.equal(bed.getX(i), 0)
   }
   assert.ok(bankZ(FALL.x, 1) - bankZ(FALL.x, -1) > 3)
+})
+
+test('gentle waves have at least four samples per wavelength and stop at both shores', () => {
+  const maxDisplacement = swell.amplitudes.reduce((total, a) => total + a, 0)
+  assert.ok(0.073 + maxDisplacement < 0.088, 'trout rings stay above the crest')
+  assert.ok(BROOK.level - maxDisplacement > 0, 'the channel stays above the ground')
+  const minLength = Math.min(...swell.wavelengths)
+  assert.ok(swell.steepness * 2 * Math.PI * maxDisplacement / minLength < 1)
+  for (const geo of [lakeSurface(27), brookSurface()]) {
+    const { position, bed } = geo.attributes
+    const stride = geo.parameters.widthSegments + 1
+    let deep = 0
+    assert.equal(bed.array.byteLength, position.count * 2)
+    for (let i = 0; i < position.count; i++) {
+      const row = i % stride
+      if (!row || row === stride - 1 || i < stride || i >= position.count - stride) assert.equal(bed.getX(i), 0)
+      if (bed.getX(i) === 1) deep++
+      for (const j of [row ? i - 1 : i, i >= stride ? i - stride : i]) {
+        if (!bed.getX(i) && !bed.getX(j)) continue // both ends pinned at the curved tip
+        const step = Math.hypot(position.getX(i) - position.getX(j), position.getZ(i) - position.getZ(j))
+        assert.ok(step < minLength / 4)
+      }
+    }
+    assert.ok(deep > position.count * 0.12)
+    geo.dispose()
+  }
+})
+
+test('the stone mask reaches the actual sill but leaves the open channel clear', () => {
+  const view = new CampView(() => 0.5)
+  const brook = brookSurface()
+  const { position, bed } = brook.attributes
+  const channel = Math.floor(bed.count / 2)
+  assert.equal(bed.getY(channel), 0)
+  imprintStones(brook, view.getObjectByName('mill-banks')!)
+  let shelf = 0, fringe = 0
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i)
+    if (bed.getY(i) > 0.65 && Math.abs(x - FALL.x) < 1 && Math.abs(z - FALL.z) < 0.58) shelf++
+    if (bed.getY(i) > 0.1 && x > 3 && bed.getX(i) > 0) fringe++
+  }
+  assert.ok(shelf > 0 && fringe > 0)
+  assert.equal(bed.getY(channel), 0)
+  brook.dispose()
 })
 
 test('crossings stay open in both directions while water and rails keep their footing boundary', () => {

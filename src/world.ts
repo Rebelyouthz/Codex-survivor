@@ -10,7 +10,7 @@ import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
 import { campKeepsake, letterPine } from './campKeepsakes.ts'
 import { BRIDGES, BROOK, FALL, MILL, bankZ, deckWidth, deckLength, nearBrook } from './campBrook.ts'
-import { brookSurface, currentMap, fallSurface, spillRate } from './brookView.ts'
+import { brookSurface, currentMap, fallSurface, imprintStones, lakeSurface, spillRate, waterOptics, waterVertex } from './brookView.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
@@ -615,10 +615,8 @@ export class World {
     this.lampScale = 1.48 - 0.68 * light
     this.pathGlow.value = .12 + .88 * (1-light)
     this.pond?.update(delta,light,this.hero.x,this.hero.y)
-    for (const material of this.water) {
-      material.uniforms.day.value = light
-      material.uniforms.sun.value = sun.position.x / 19
-    }
+    this.waterSun.copy(sun.position).normalize()
+    for (const material of this.water) material.uniforms.day.value = light
   }
   /** How bright the ground is, 0.4 at night to 1 at noon. Decals without lights of their own follow it. */
   get brightness() {
@@ -651,6 +649,11 @@ export class World {
   private buildingProgress: Record<string, number> = {}
   private time = 0
   private water: THREE.ShaderMaterial[] = []
+  // One uniform across the live sheets and the next camp visit. No material
+  // switch, shader compilation, topology change or restart of the ripples.
+  private readonly fineWater = { value: true }
+  set waterDetail(fine: boolean) { this.fineWater.value = fine }
+  private readonly waterSun = new THREE.Vector3(0, 1, 0)
   private emitters: Array<{ light: THREE.PointLight; intensity: number; phase: number }> = []
   private motes?: THREE.ShaderMaterial
   private biome?: Biome
@@ -771,6 +774,9 @@ export class World {
     this.scene.background = new THREE.Color(theme.sky)
     this.scene.fog = new THREE.FogExp2(theme.sky, theme.fog)
     this.skyFill = new THREE.HemisphereLight(theme.fill, 0x23252c, 1.78)
+    // One low-frequency bounce, tinted by the local soil, without another
+    // light, cubemap or scene pass. Camp time already scales its intensity.
+    this.skyFill.groundColor.lerp(new THREE.Color(theme.ground), .44)
     this.root.add(this.skyFill)
     this.trod.set(1000, 1000)
     turf.reset(name === 'abbey' || name === 'blakulla')
@@ -2469,27 +2475,25 @@ export class World {
     const waterfall = kind === 'cascade'
     const material = new THREE.ShaderMaterial({
       uniforms: {
-        day: { value: 1 }, sun: { value: 0 }, time: { value: 0 },
+        day: { value: 1 }, sun: { value: this.waterSun }, time: { value: 0 },
         wheel: { value: new THREE.Vector2(MILL.x,MILL.z) }, working: { value: 0 },
-        eddies: { value: currentMap() },
+        eddies: { value: currentMap() }, fineWater: this.fineWater,
         fall: { value: waterfall ? 1 : 0 }, brook: { value: kind === 'brook' ? 1 : 0 },
         impact: { value: new THREE.Vector2(FALL.x, FALL.z + FALL.reach) },
         span: { value: new THREE.Vector2(BRIDGES[0], deckWidth(BRIDGES[0]) / 2) },
       },
-      vertexShader: `
-        varying vec2 uvSurface, surfaceXZ;
-        void main() {
-          uvSurface = uv;
-          surfaceXZ = position.xz;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
+      vertexShader: waterVertex,
       fragmentShader: `
         uniform float time;
-        uniform float fall, brook;
+        // Each sheet has a permanent identity. Let the compiler remove
+        // the other two branches instead of running their uniform tests.
+        const float fall = ${waterfall ? '1.' : '0.'};
+        const float brook = ${kind === 'brook' ? '1.' : '0.'};
         uniform vec2 impact, span, wheel;
         uniform float working;
-        uniform float day, sun;
+        uniform float day;
         varying vec2 uvSurface, surfaceXZ;
+        ${waterOptics}
         uniform sampler2D eddies;
         float wave(vec2 p) {
           vec2 b = floor(p), f = fract(p);
@@ -2501,7 +2505,25 @@ export class World {
           vec3 water;
           vec3 reflected = vec3(0.);
           float alpha;
-          if (fall > .5) {
+          if (brook > .5 && !fineWater) {
+            // Keep the banks, sky reflection, moving crests and spill while
+            // the device cools. One linear read instead of the ripple stack.
+            vec2 field = vec2(surfaceXZ.x*4.-time*2.1,uv.y*13.);
+            float ripple = texture2D(eddies, field*(1./64.)).r;
+            float bank = abs(uv.y*2.-1.);
+            bank += .072*(ripple-.5);
+            float trees = smoothstep(.58,.78,uv.y+.2*ripple);
+            vec3 sky = mix(vec3(.48,.74,.9),vec3(.018,.075,.066),trees);
+            water = mix(vec3(.012,.148,.16), vec3(.19,.50,.53),ripple*(1.-trees*.86));
+            water = mix(water,sky,flow.z);
+            water = mix(water,vec3(.15,.31,.22),smoothstep(.59,.98,bank)*.42);
+            vec2 glint = flow.xy+(ripple-.5)*vec2(.13,.21);
+            water += vec3(.36,.28,.19)*day*(1.-trees)*(1.-smoothstep(.0,.015,dot(glint,glint)));
+            vec2 dist = surfaceXZ-impact;
+            water += (1.-smoothstep(.02,1.76,dot(dist,dist)))*(.25+.35*ripple) + .21*flow.w*ripple;
+            water *= .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-span.x)-span.y);
+            alpha = .91*(1.-smoothstep(.81,1.,bank));
+          } else if (fall > .5) {
             // Strands accelerate and fan out as they fall. Keep clear gaps between them.
             float flight = 1.-uv.y, h = flight*flight;
             float drift = wave(vec2(uv.x*9.,uv.y*3.+time*1.7));
@@ -2526,41 +2548,46 @@ export class World {
             vec2 p = surfaceXZ - impact;
             // The broad current runs with the banks. Finer capillary ripples
             // cross the current and shear around the fast-moving centre.
-            vec2 channel = vec2(p.x,uv.y + .08*p.y);
+            vec2 channel = vec2(p.x,.22*uv.y - .41*p.y);
             float drift = wave(channel*vec2(1.7,6.)-vec2(time*.86,0.));
             float glitter = wave(channel*vec2(8.,36.)+vec2(.65*drift-time*2.1,drift-time*.54));
             float fleck = wave(channel*vec2(15.,61.)+vec2(glitter-time*2.5,drift+time*.87));
-            float dist = length(vec2(max(0.,abs(p.x)-.27),p.y));
-            float rings = .5+.5*cos(dist*24.-time*6.2+drift*4.);
-            float froth = 1.-smoothstep(.06,.68,dist+.36*(drift-.5));
+            // The spill's ripples die out well before the mill.
+            float rings = .5, froth = 0., radiance = 0.;
+            if (p.x < 3.7) {
+              float dist = length(vec2(max(0.,abs(p.x)-.27),p.y));
+              rings += .5*cos(dist*24.-time*6.2+drift*4.);
+              froth = 1.-smoothstep(.06,.68,dist+.36*(drift-.5));
+              radiance = exp(-dist*1.52);
+            }
             float edge = abs(uv.y*2.-1.);
             float lip = smoothstep(.49,1.,edge+.14*(drift-.5));
-            float light = 1.-smoothstep(.12,1.08,abs(p.x-1.08-sun*.39+.68*(drift-.5)));
             float shade = .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-span.x)-span.y);
             float canopy = smoothstep(.47,.86,uv.y+.21*(drift-.5)+.12*glitter);
-            float sky = .5*drift + .38*glitter + .12*fleck;
-            water = mix(vec3(.018,.155,.184),vec3(.18,.56,.58),sky);
+            float sky = .61*drift + .25*glitter + .14*fleck;
+            water = mix(vec3(.016,.14,.164),vec3(.18,.55,.57),sky);
             water = mix(water,vec3(.04,.21,.17),canopy*.74);
             water = mix(water,vec3(.25,.42,.29),lip*.52);
-            float radiance = exp(-dist*1.52);
+            water = surfaceLight(water,vec2(glitter,fleck),.17+.69*lip,canopy);
             water += vec3(.19,.35,.37)*rings*radiance;
-            float flash = smoothstep(.58,.95,glitter+.52*(fleck-.5));
-            water += vec3(1.,.84,.58)*(.72*light+.11)*day*(flash*flash);
             // Paddle wash only appears once the first timbers have been raised.
             vec2 hub = surfaceXZ-wheel;
             float spray = 0.;
-            // Beyond .38+.41+.085 the wash is zero even at peak drift.
-            if (working > .5 && abs(hub.x) < .88) {
-              float wake = length(vec2(max(0.,abs(hub.x)-.38),max(0.,abs(hub.y)-.19)));
-              float stroke = .5+.5*cos(time*${(MILL_SPEED*MILL_PADDLES).toFixed(3)}-wake*18.+drift*2.);
-              spray = (1.-smoothstep(.06,.41,wake+.17*(drift-.5)))*(.33+.67*stroke);
+            // Paddle tips enter on the left and break the surface on the
+            // right. Offset their pulses and keep the axle free of froth.
+            if (working > .5 && abs(hub.x) < 1.) {
+              float wake = length(vec2(abs(hub.x)-.55,max(0.,abs(hub.y)-.24)));
+              float stroke = .5+.5*cos(time*${(MILL_SPEED*MILL_PADDLES).toFixed(3)}-2.7*hub.x-15.*wake+.8*(drift-.5));
+              spray = (1.-smoothstep(.03,.36,wake+.16*(drift-.5)))*(.33+.67*stroke);
             }
-            float lace = smoothstep(.54,.89,.54*glitter+.46*fleck+.12*rings);
+            float lace = smoothstep(.54,.89,.54*glitter+.46*fleck+.06+.12*(rings-.5)*radiance);
             float foam = (froth+spray)*(.39+.53*lace+.19*glitter);
+            // Pin a broken meniscus to the stones rather than the whole bank.
+            foam += smoothstep(.24,.74,flow.w)*(.09+.45*lace);
             // The same impulse fans out on the pool, with broken frothy rims.
-            foam += smoothstep(.74,.97,rings)*lace*radiance + .12*lip*glitter;
+            foam += smoothstep(.74,.97,rings)*lace*radiance;
             water = mix(water,vec3(.77,.94,.9),min(1.,foam));
-            water *= shade*(1.-.33*lip);
+            water *= shade*(1.-.19*lip-.22*flow.w);
             // Broken vertical gold streaks from the lanterns on both rails.
             float rail = abs(abs(surfaceXZ.x-span.x)-span.y-.09-.31*(drift-.5));
             reflected = vec3(.94,.53,.17) * (1.-smoothstep(.0,.46,rail)) * (.16+lace*.82) * (.2+.8*edge) * (1.-day*.85);
@@ -2569,16 +2596,14 @@ export class World {
             vec2 p = (uv-.5)*vec2(10.5,4.35);
             float turbulence = wave(p*vec2(2.6,7.)+vec2(time*.31,time*.53));
             float ripple = wave(p*vec2(6.,19.)-vec2(time*.4,time*1.23));
-            float reflection = 1.-smoothstep(.0,.21,abs(uv.x-.51-sun*.32+.19*(turbulence-.5)));
             float sky = smoothstep(.1,.94,uv.y+.21*(ripple-.5));
             float trees = smoothstep(.5,.8,uv.y + .17*turbulence + .05*sin(31.*uv.x)+.08*ripple);
             water = mix(vec3(.04,.23,.26),vec3(.20,.49,.59),sky);
             water = mix(water,vec3(.013,.083,.086),trees*.94);
             water += vec3(.06,.13,.14)*turbulence;
-            float flash = ripple*ripple;
-            water += vec3(.98,.77,.50)*(flash*flash)*reflection*day;
             float bank = length((uv-.5)*2.)+.07*(turbulence-.5);
             water = mix(water,vec3(.15,.31,.22),smoothstep(.59,.98,bank)*(.36+.24*ripple));
+            water = surfaceLight(water,vec2(turbulence,ripple),smoothstep(.23,.82,bank),trees);
             alpha = .91*(1.-smoothstep(.81,1.,bank));
           }
           water *= mix(vec3(.26,.41,.58),vec3(1.),day);
@@ -2606,8 +2631,9 @@ export class World {
       const height = i === 6 ? 5.4 : 2.7 + random() * 4
       this.rock(stone, 812 + i, x, z, 2.64, height, 3.7, random() * 6.28, -0.5)
     }
-    this.waterSurface(new THREE.PlaneGeometry(10.5, 4.35).rotateX(-Math.PI / 2).translate(0.2, 0.073, -FIELD_RADIUS - 1.51), 'lake')
-    this.waterSurface(brookSurface(), 'brook')
+    this.waterSurface(lakeSurface(FIELD_RADIUS), 'lake')
+    const brook = brookSurface()
+    this.waterSurface(brook, 'brook')
     this.waterSurface(fallSurface(), 'cascade')
     this.pond = new PondLife(FIELD_RADIUS)
     this.root.add(this.pond)
@@ -2615,6 +2641,7 @@ export class World {
     // The slate and bridge use the same photographed grain as the houses.
     // Apply each shared material once to avoid nested shader hooks.
     const bank = this.camp.getObjectByName('mill-banks')
+    if (bank) imprintStones(brook, bank)
     const dressed = new Set<THREE.Material>()
     for (const piece of bank?.children ?? []) {
       if (!(piece instanceof THREE.InstancedMesh)) continue

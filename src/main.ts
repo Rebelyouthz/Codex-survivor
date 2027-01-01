@@ -499,6 +499,7 @@ function applyGraphics() {
   const quality = settings.graphics
   if (usePhone16(quality, matches16)) phone ??= new Phone16()
   else phone = undefined
+  world.waterDetail = phone ? phone.tier.effects > .85 : quality !== 'low' && quality !== 'medium'
   renderer.shadowMap.enabled = quality !== 'low'
   renderer.shadowMap.autoUpdate = true
   renderer.shadowMap.needsUpdate = true

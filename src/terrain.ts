@@ -92,11 +92,13 @@ export function weatherGround(
   `,
       )
     const pattern = {
-      rain: `float wet=smoothstep(1.02,1.42,hollow+grain*.7);
-    // A soft rim of saturated soil between open water and dry ground.
-    diffuseColor.rgb*=mix(.78,1.22,lightPatch)*(1.-.82*wet*(1.-wet));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.099,.107)+vec3(.04,.073,.087)*(weatherMask.y+.6+grain),wet*.73);
-    diffuseColor.rgb+=vec3(.12,.19,.2)*wet*smoothstep(.22,.38,grain)*lightPatch;`,
+      rain: `float basin=hollow+grain*1.14;
+    float damp=smoothstep(.72,1.68,basin);
+    float wet=smoothstep(1.47,1.96,basin);
+    // Saturated soil darkens before it reflects the sky. A shallow pool
+    // still shows its bed rather than a solid disc of blue paint.
+    diffuseColor.rgb*=mix(.78,1.22,lightPatch)*(1.-.34*damp);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.034,.067,.074)+vec3(.023,.037,.042)*(weatherMask.y+.6+grain),wet*.56);`,
       grass: `diffuseColor.rgb*=mix(.67,1.33,lightPatch);
     diffuseColor.rgb+=vec3(.12,.067,.012)*smoothstep(.72,1.29,hollow+grain)*lightPatch;`,
       sand: `diffuseColor.rgb*=mix(.78,1.18,lightPatch);
@@ -141,6 +143,22 @@ export function weatherGround(
    ${wornGround[surface]}
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015),smoothstep(.5,1.,trodden.w)*.82);`,
       )
+    // Transform the texture gradient from pixels to the ground plane.
+    // The light follows the sun even when a cinematic circles Liv. Inland
+    // rain later flattens the soil normal only inside an actual puddle.
+    const relief = !shore && (surface === 'rain' || surface === 'grass' || surface === 'sand' || surface === 'leaf')
+      ? `   {
+     vec2 a=dFdx(groundAt), b=dFdy(groundAt);
+     vec2 dg=dFdx(grain)*vec2(b.y,-b.x)+dFdy(grain)*vec2(-a.y,a.x);
+     float lateral=a.x*b.y-a.y*b.x;
+     float energy=max(1.e-10,lateral*lateral+.004*dot(dg,dg));
+     dg*=sign(lateral)*inversesqrt(energy)*${surface === 'sand' ? '.006' : '.009'};
+     normal=normalize(normal-mat3(viewMatrix)*vec3(dg.x,0.,dg.y));
+   }`
+      : ''
+    if (relief && surface !== 'rain') shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + relief,
+    )
     if (alive)
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
@@ -177,6 +195,7 @@ export function weatherGround(
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+   ${relief}
    if(wet>.02){
      vec2 cell=groundAt*1.35,id=floor(cell),at=fract(cell)-.5;
      float seed=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453);
@@ -184,7 +203,7 @@ export function weatherGround(
      at-=(vec2(seed,fract(seed*7.13))-.5)*.46;
      float far=length(at)+.0001,wave=far-age*.42;
      float ring=sin(wave*62.)*exp(-wave*wave*330.)*(1.-age);
-     vec3 level=normalize(nonPerturbedNormal+(viewMatrix*vec4(at.x/far,0.,at.y/far,0.)).xyz*ring*.55);
+     vec3 level=normalize(nonPerturbedNormal+(viewMatrix*vec4(at.x/far,0.,at.y/far,0.)).xyz*ring*.28);
      normal=normalize(mix(normal,level,wet*.9));
    }`,
       )
