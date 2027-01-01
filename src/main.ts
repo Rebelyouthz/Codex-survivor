@@ -58,7 +58,7 @@ import { HOST_STAGE } from './bestiary.ts'
 import './expeditionMap.css'
 import './tablet.css'
 import { handTools, handError } from './handTools.ts'
-import { inspectTablet, handCard, spinHand, rarityColors } from './tablet.ts'
+import { inspectTablet, handCard, prizeTablet, spinHand, rarityColors } from './tablet.ts'
 import { mediaFile } from './media.ts'
 import { SurveyBook, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
 import { bindJournalGoals, journalText, pages, type JournalPage } from './fieldJournal.ts'
@@ -161,9 +161,8 @@ import {
   type RunSummary,
   ATTRIBUTE_GAINS,
   HERO,
-  VAULT_CARDS,
+  lensStudy,
   contracts,
-  vaultRarity,
   type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
@@ -686,30 +685,22 @@ const view = new THREE.Vector3()
 const introPosition: Location = { ...TRAIL.capsule }
 const displayNumber = new Intl.NumberFormat('en-US')
 const {storage, progression} = await session()
-/** What the wheel shows: the card that was drawn, and the others that are in the vault. */
-function vaultDraw(before: ProgressionState, state: ProgressionState, id: VaultCard): Draw {
-  const describe = (key: string, rarity: string) => {
-    const spec = VAULT.find((c) => c.id === key)!
-    return { id: key, title: spec.title, rarity, text: spec.description }
-  }
-  const { rarity, level = 1 } = state.vault.find((c) => c.id === id)!
-  const old = before.vault.find((c) => c.id === id)
-  const mix = VAULT_CARDS.filter((key) => key !== id).sort(() => Math.random() - 0.5)
-  // Every grade is somewhere on the wheel; the rest follow the odds on the board.
-  const others = mix.map((key, i) =>
-    describe(key, i % 5 === 2 ? ['Epic', 'Legendary', 'Mythical'][((i / 5) | 0) % 3]! : vaultRarity(Math.random())),
-  )
-  const grown = level > (old?.level ?? 1)
+/** Show only the saved card. Nothing on the presentation reel rerolls its grade. */
+function vaultDraw(before: ProgressionState, state: ProgressionState, id: VaultCard, fromChest = false): Draw {
+  const spec = VAULT.find(c => c.id === id)!
+  const entry = state.vault.find(c => c.id === id)!
+  const old = before.vault.find(c => c.id === id)
+  const { current, grade } = lensStudy(state, entry)
+  const level = entry.level ?? 1
+  const research = grade !== entry.rarity ? ' ' + grade + ' research raises the starting rank.' : ''
   return {
-    card: describe(id, rarity),
+    tablet: prizeTablet(spec, entry.rarity, current, state.tuning),
+    fromChest,
+    card: { title: spec.title, rarity: entry.rarity, text: spec.description + research },
     was: old?.rarity,
-    others,
-    instead:
-      old?.rarity !== 'Mythical'
-        ? undefined
-        : grown
-          ? 'It cannot go higher than Mythical, so it grows to level ' + level + ' of 3.'
-          : 'It is Mythical and at full level, so it turns into 8 essence.',
+    instead: old?.rarity !== 'Mythical' ? undefined
+      : level > (old.level ?? 1) ? 'Mythical copy · Card level ' + level + ' of 3'
+        : 'Already at maximum level · Converted to 8 essence',
   }
 }
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
@@ -739,6 +730,16 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const contract = state.claimed.find((id) => !before.claimed.includes(id))
     const { drawn } = progression
     progression.drawn = undefined
+    if (drawn && state.coffer.keys < before.coffer.keys) {
+      // The physical chest and its receipt still play first. Hide the identity
+      // until the sealed card turns. There is only one grant, in openChest.
+      const showCard = () => rewardScreen('Chest card', [], undefined,
+        { kind: 'draw', site: 'hearth', draw: vaultDraw(before, state, drawn, true) })
+      const goods = drops.map(item => item.key === drawn
+        ? { key: 'cards', label: 'Sealed card', amount: 1 } : item)
+      return rewardScreen('Chest opened', goods, showCard,
+        { kind: 'chest', grade: grades[chest], voice: (what, grade) => audio.haul(what, grade) })
+    }
     const [title, scene]: [string, Scene] = contract
       ? [contracts[contract].title, { kind: 'contract' }]
       : drawn
@@ -1150,7 +1151,17 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
   revealRewards(
     title,
     items,
-    (step) => audio.rewardCue(step),
+    (step) => {
+      if (scene?.draw) {
+        if (step === 'drop') return audio.tablet('turn')
+        if (step === 'fly') return audio.tablet('choose')
+        if (step === 'slam') {
+          const index = GRADES.findIndex(g => g === scene.draw!.card.rarity)
+          return audio.tablet('land', index < 0 ? 4 : index)
+        }
+      }
+      audio.rewardCue(step)
+    },
     () => {
       claiming = false
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
@@ -1512,6 +1523,7 @@ function reliquary() {
 }
 hideout.openBoard = showChallenges
 hideout.reliquary = reliquary
+hideout.wheelSound = (step, grade) => step === 'lever' ? audio.machine('lever', grade) : audio.reel(step, grade)
 hideout.cutting = () => {
   gemFamily = -1
   gemSlot = 'socket'

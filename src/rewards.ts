@@ -3002,7 +3002,7 @@ export function revealRewards(
   dialog.dataset.scene = scene.kind
   const look = occasions[scene.kind]
   const glow = rarityTints[(scene.draw?.card.rarity ?? scene.grade ?? '').toLowerCase()]?.[1]
-  const sealed = scene.kind === 'chest' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const sealed = (scene.kind === 'chest' || scene.kind === 'draw') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   dialog.style.setProperty('--accent', sealed ? rarityTints.common![1] : glow ?? look.tint)
   // Let Vite (or the one-file builder) resolve the interior in the CSS.
   // An absolute path in an inline style loses the GitHub Pages subdirectory.
@@ -3200,8 +3200,6 @@ export function revealRewards(
       dialog,
       draw: scene.draw,
       tint: glow ?? look.tint,
-      icon: lootIcon,
-      tints: (rarity) => (rarityTints[rarity.toLowerCase()] ?? rarityTints.common!)[1],
       cue: play,
       sparks: (anchor, color, count) => burst(layer, anchor, color, count),
       reduced,

@@ -542,7 +542,9 @@ Below 55% health, a heavy blow to an arm or a leg can take it off. The creature 
 
 Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery and spin the Lucky wheel once per UTC day. Delivery 3 includes eight extra coins and delivery 7 adds a Reliquary token. In the Reliquary, Push rerolls a single wheel once. Select highlights an artifact. Claim collects that one prize. A matching pair raises its grade by one and three alike by two. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
-Every reward opens in its own way. A contract is stamped, a chest breaks its seal in the colour of its grade, and a card draw spins past before it lands on the card you keep. Press Skip to go straight to the result. With reduced motion enabled the result appears at once.
+Each Lucky wheel slice has a 12.5% chance. You can receive 8 coins, 3 scrap, a Ward Key, an alloy, a Reliquary token, 2 parts, 2 essence or a sealed chest with its own key. The spin saves before the wheel moves. Return to this page to see today's prize.
+
+A chest reveals its grade when the seal breaks. Continue past the loot to turn over the card inside. The Card Vault spins through sealed backs first. Watch the glow for the grade, then read the card's base stats and starting rank. The grade bonus on a level-up pick rolls separately during the expedition. Press Skip to go straight to the result. With reduced motion enabled the result appears at once.
 
 ### Artifacts
 

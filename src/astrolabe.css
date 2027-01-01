@@ -1,5 +1,5 @@
 /* Each offer sizes its own dial from its safe grid cell. No measurements on resize. */
-#modal-content.desk .cards.tablets button.reward-card {
+:is(#modal-content.desk .cards.tablets, .draw-stage) button.reward-card {
   container: tablet / size;
   position: relative;
   place-self: center;
@@ -29,28 +29,28 @@
   --shine: color-mix(in srgb, var(--rarity) 76%, #ffffeb);
   --mark: 34.35%;
 }
-:is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=manual] {
+:is(:is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card,dialog.tablet-info)[data-family=manual] {
   --mark: 2.1%;
 }
-:is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=environment] {
+:is(:is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card,dialog.tablet-info)[data-family=environment] {
   --mark: 65.89%;
 }
-:is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=passive] {
+:is(:is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card,dialog.tablet-info)[data-family=passive] {
   --mark: 97.55%;
 }
-#modal-content.desk .cards.tablets .reward-card::before,
-#modal-content.desk .cards.tablets .reward-card::after { content: none }
-#modal-content.desk .cards.tablets .reward-card:is(:focus-visible, .pad-focus) {
+:is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card::before,
+:is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card::after { content: none }
+:is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card:is(:focus-visible, .pad-focus) {
   outline: 2px solid #ffd78b;
   outline-offset: -2px;
 }
-#modal-content.desk .cards.tablets[data-mode=banish] .reward-card { outline: 2px solid #ff7b71 }
+:is(#modal-content.desk .cards.tablets, .draw-stage)[data-mode=banish] .reward-card { outline: 2px solid #ff7b71 }
 @media (hover: hover) {
-  #modal-content.desk .cards.tablets .reward-card:enabled:hover { filter: brightness(1.19) }
+  :is(#modal-content.desk .cards.tablets, .draw-stage) .reward-card:enabled:hover { filter: brightness(1.19) }
 }
 /* The frame still turns with the seal. The illustration stays upright.
    Image and coloured mist share the inner edge of the engraved bezel. */
-#modal-content.desk .cards.tablets button.reward-card::after {
+:is(#modal-content.desk .cards.tablets, .draw-stage) button.reward-card::after {
   content: '';
   position: absolute;
   pointer-events: none;
@@ -61,7 +61,7 @@
   box-shadow: 0 0 min(4cqw,7cqh) color-mix(in srgb,var(--rarity) 36%, transparent);
   z-index: -1;
 }
-#modal-content .tablets .astrolabe,
+:is(#modal-content .tablets, .draw-stage) .astrolabe,
 .tablet-overview .astrolabe {
   position: absolute;
   inset: 0;
@@ -112,7 +112,7 @@
   border-radius: inherit;
   box-shadow: inset 0 0 11px #050403bd;
 }
-#modal-content .tablets .inlay-art .card-portrait,
+:is(#modal-content .tablets, .draw-stage) .inlay-art .card-portrait,
 .tablet-overview .inlay-art .card-portrait {
   position: absolute;
   left: 50%; top: 50%;
@@ -141,7 +141,7 @@
   border-radius: 50%;
   clip-path: none;
 }
-#modal-content .tablets .tablet-face {
+:is(#modal-content .tablets, .draw-stage) .tablet-face {
   --room: 44cqw;
   z-index: 3;
   text-shadow: 0 1px 3px #000, 0 0 7px #000b;
@@ -155,9 +155,9 @@
   text-transform: none;
   line-height: 1;
 }
-#modal-content .tablets .tablet-face { flex-direction: column }
-#modal-content .tablets .tablet-face > * { margin: 0; padding: 0; max-width: 100%; color: #fff; line-height: 1.06 }
-#modal-content .tablets .tablet-face :is(.card-rank,.card-growth) {
+:is(#modal-content .tablets, .draw-stage) .tablet-face { flex-direction: column }
+:is(#modal-content .tablets, .draw-stage) .tablet-face > * { margin: 0; padding: 0; max-width: 100%; color: #fff; line-height: 1.06 }
+:is(#modal-content .tablets, .draw-stage) .tablet-face :is(.card-rank,.card-growth) {
   display: flex;
   align-items: center;
   gap: 1cqw;
@@ -166,46 +166,46 @@
   text-transform: uppercase;
   color: var(--shine);
 }
-#modal-content .tablets .card-rank > * { color: inherit; font: inherit; letter-spacing: inherit }
-#modal-content .tablets .card-rank .card-kind { color: #fff }
+:is(#modal-content .tablets, .draw-stage) .card-rank > * { color: inherit; font: inherit; letter-spacing: inherit }
+:is(#modal-content .tablets, .draw-stage) .card-rank .card-kind { color: #fff }
 .card-kind::before { content: '◆ '; font-size: .73em }
-#modal-content .tablets .tablet-face .tablet-name {
+:is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-name {
   font: 700 min(6.6cqw,14.2cqh, var(--room) / var(--ems, 1))/1.07 var(--display);
   color: #fff0cf;
   letter-spacing: 0;
   text-transform: none;
 }
-#modal-content .tablets .tablet-face .tablet-name.long { font-size: min(5.1cqw,12cqh, var(--room) / var(--ems, 1)) }
-#modal-content .tablets .tablet-face :is(.card-stat,.card-extra) {
+:is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-name.long { font-size: min(5.1cqw,12cqh, var(--room) / var(--ems, 1)) }
+:is(#modal-content .tablets, .draw-stage) .tablet-face :is(.card-stat,.card-extra) {
   font: 600 min(4.85cqw,10.8cqh, var(--room) / var(--ems, 1))/1.08 var(--display);
 }
-#modal-content .tablets .tablet-face .card-extra { font-size: min(3.88cqw,9cqh, var(--room) / var(--ems, 1)) }
-#modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(4.3cqw,10cqh, var(--room) / var(--ems, 1)) }
-#modal-content .tablets .tablet-face .card-growth { margin-top: .45cqh; padding-right: .6cqw }
-#modal-content .tablets .pips { display: flex; gap: .45cqw; transform: skew(-16deg) }
-#modal-content .tablets .pips i { width: 1.28cqw; height: min(2.5cqw,6cqh); background: #433f41 }
-#modal-content .tablets .pips .past { background: var(--rarity) }
-#modal-content .tablets .pips .gain { background: #fff; box-shadow: 0 0 5px var(--rarity) }
+:is(#modal-content .tablets, .draw-stage) .tablet-face .card-extra { font-size: min(3.88cqw,9cqh, var(--room) / var(--ems, 1)) }
+:is(#modal-content .tablets, .draw-stage) .tablet-face :is(.card-stat,.card-extra).long { font-size: min(4.3cqw,10cqh, var(--room) / var(--ems, 1)) }
+:is(#modal-content .tablets, .draw-stage) .tablet-face .card-growth { margin-top: .45cqh; padding-right: .6cqw }
+:is(#modal-content .tablets, .draw-stage) .pips { display: flex; gap: .45cqw; transform: skew(-16deg) }
+:is(#modal-content .tablets, .draw-stage) .pips i { width: 1.28cqw; height: min(2.5cqw,6cqh); background: #433f41 }
+:is(#modal-content .tablets, .draw-stage) .pips .past { background: var(--rarity) }
+:is(#modal-content .tablets, .draw-stage) .pips .gain { background: #fff; box-shadow: 0 0 5px var(--rarity) }
 .tablets .perk-count { font-style: normal; font-size: .9em; letter-spacing: 0; color: #95f7be }
-#modal-content .tablets .tablet-seal { display: none }
-#modal-content .tablets .tablet-face .tablet-link {
+:is(#modal-content .tablets, .draw-stage) .tablet-seal { display: none }
+:is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-link {
   display: block;
   order: -1;
   color: #a7f6df;
   font: 600 min(3.96cqw, max(11.5px, 9.2cqh), var(--room) / var(--ems, 1))/1.06 var(--display);
 }
-#modal-content .tablets .tablet-face :is(.card-rank,.tablet-name) { order: -2 }
+:is(#modal-content .tablets, .draw-stage) .tablet-face :is(.card-rank,.tablet-name) { order: -2 }
 @container tablet (aspect-ratio > 2.2) or (height < 161px) {
-  #modal-content .tablets .tablet-face .card-extra:not(:has(.worse)) { display: none }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-extra:not(:has(.worse)) { display: none }
 }
 @container tablet (aspect-ratio < 1.2) {
-  #modal-content .tablets .tablet-face .tablet-link { font-size: min(6.6cqw, 3.9cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-link { font-size: min(6.6cqw, 3.9cqh, var(--room) / var(--ems, 1)) }
 }
 @container tablet (height < 108px) {
-  #modal-content .tablets .tablet-face .tablet-link { display: none }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-link { display: none }
 }
-#modal-content .tablets .reward-card.spinning:not(.revealed) :is(.inlay-art,.tablet-socket .type-crest,.tablet-face) { visibility: hidden }
-#modal-content .tablets .reward-card.spinning:not(.revealed) .tablet-seal {
+:is(#modal-content .tablets, .draw-stage) .reward-card.spinning:not(.revealed) :is(.inlay-art,.tablet-socket .type-crest,.tablet-face) { visibility: hidden }
+:is(#modal-content .tablets, .draw-stage) .reward-card.spinning:not(.revealed) .tablet-seal {
   position: absolute;
   z-index: 3;
   inset: 18%;
@@ -221,11 +221,11 @@
 }
 .tablet-seal .type-crest { height: min(46cqw,37cqh) }
 .tablet-seal .seal-grade { letter-spacing: .12em; text-shadow: 0 0 .7em var(--rarity), 0 1px 3px black }
-#modal-content .tablets .spinning:not(.revealed) .tablet-socket {
+:is(#modal-content .tablets, .draw-stage) .spinning:not(.revealed) .tablet-socket {
   background: radial-gradient(ellipse at center, color-mix(in srgb,var(--rarity) 32%,#0a0c12),#05080e 70%);
 }
 @container tablet (aspect-ratio < 1.2) {
-  #modal-content .tablets .astrolabe,
+  :is(#modal-content .tablets, .draw-stage) .astrolabe,
   .tablet-overview .astrolabe {
     width: 100cqh;
     height: 100cqw;
@@ -233,7 +233,7 @@
     left: 50%;
     transform: translate(-50%,-50%) rotate(90deg);
   }
-  #modal-content.desk .cards.tablets button.reward-card::after { inset: 45% 12% 9% }
+  :is(#modal-content.desk .cards.tablets, .draw-stage) button.reward-card::after { inset: 45% 12% 9% }
   .tablet-socket { inset: 10.5% 16.5% 10.5% 22%; border-radius: 49% / 12% }
   .tablet-socket::before {
     background: radial-gradient(ellipse 66% 40% at 50% 68%,#020408 30%,#040610b3 64%,transparent),
@@ -250,50 +250,50 @@
     mask-image: linear-gradient(#000 56%,#000e 62%,#0006 78%,transparent 99%);
   }
   .tablet-socket .type-crest { bottom: 60%; right: 3%; width: min(18cqw, 10cqh) }
-  #modal-content .tablets .tablet-face { --room: 55cqw; inset: 43% 19% 16% 24%; gap: min(.9cqh,2.4cqw) }
-  #modal-content .tablets .tablet-face .card-rank { display: grid; justify-items: center; font-size: min(5.5cqw,3.8cqh) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face { --room: 55cqw; inset: 43% 19% 16% 24%; gap: min(.9cqh,2.4cqw) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-rank { display: grid; justify-items: center; font-size: min(5.5cqw,3.8cqh) }
   .card-kind::before { content: none }
-  #modal-content .tablets .tablet-face .tablet-name { font-size: min(10.5cqw,6.65cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face .tablet-name.long { font-size: min(7.5cqw,4.7cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face :is(.card-stat,.card-extra) { font-size: min(8.5cqw,5.45cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face .card-extra { font-size: min(6.7cqw,3.9cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(5.7cqw,3.85cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face .card-growth { font-size: min(4.85cqw,3.55cqh) }
-  #modal-content .tablets .pips { gap: .6cqw }
-  #modal-content .tablets .pips i { width: 1.95cqw; height: 4cqw }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-name { font-size: min(10.5cqw,6.65cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-name.long { font-size: min(7.5cqw,4.7cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face :is(.card-stat,.card-extra) { font-size: min(8.5cqw,5.45cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-extra { font-size: min(6.7cqw,3.9cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face :is(.card-stat,.card-extra).long { font-size: min(5.7cqw,3.85cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-growth { font-size: min(4.85cqw,3.55cqh) }
+  :is(#modal-content .tablets, .draw-stage) .pips { gap: .6cqw }
+  :is(#modal-content .tablets, .draw-stage) .pips i { width: 1.95cqw; height: 4cqw }
 }
 /* A browser toolbar can leave less than 220px for a whole tall card.
    Preserve the name and primary change, with the full comparison on tap. */
 @container tablet (aspect-ratio < 1.2) and (height < 241px) {
   .tablet-socket .type-crest { bottom: 65% }
-  #modal-content .tablets .tablet-face { inset-block: 39% 16%; gap: .6cqh }
-  #modal-content .tablets .tablet-face .tablet-name { font-size: min(10.5cqw,9cqh,58cqw / var(--ems, 1)); letter-spacing: -.025em }
-  #modal-content .tablets .tablet-face .card-stat { font-size: min(8.5cqw,7.3cqh,var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face .card-extra { display: none }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face { inset-block: 39% 16%; gap: .6cqh }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-name { font-size: min(10.5cqw,9cqh,58cqw / var(--ems, 1)); letter-spacing: -.025em }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-stat { font-size: min(8.5cqw,7.3cqh,var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-extra { display: none }
 }
 /* Allow a second line for a comparison instead of shrinking the numbers. */
 @container tablet (aspect-ratio < 1.2) and (width < 200px) {
-  #modal-content .tablets .tablet-face .card-stat:not(.long) {
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-stat:not(.long) {
     font-size: max(13px,min(8.5cqw,5.45cqh, var(--room) / var(--ems, 1)));
     white-space: normal;
     text-wrap: balance;
   }
-  #modal-content .tablets .card-stat b { white-space: nowrap }
+  :is(#modal-content .tablets, .draw-stage) .card-stat b { white-space: nowrap }
 }
 /* A projected loss is red, regardless of whether an increase or decrease caused it. */
-#modal-content .tablets .better, dialog.tablet-info .better,
+:is(#modal-content .tablets, .draw-stage) .better, dialog.tablet-info .better,
 dialog.tablet-info .route-row button .better { color: #89ffc1 }
-#modal-content .tablets .worse, dialog.tablet-info .worse,
+:is(#modal-content .tablets, .draw-stage) .worse, dialog.tablet-info .worse,
 dialog.tablet-info .route-row button .worse { color: #ff9083 }
-#modal-content .tablets .tablet-face .better,
-#modal-content .tablets .tablet-face .worse { font: inherit; font-weight: 700 }
+:is(#modal-content .tablets, .draw-stage) .tablet-face .better,
+:is(#modal-content .tablets, .draw-stage) .tablet-face .worse { font: inherit; font-weight: 700 }
 @container tablet (aspect-ratio >= 1.2) and (height < 122px) {
-  #modal-content .tablets .tablet-face { gap: .8cqh }
-  #modal-content .tablets .tablet-face .card-extra { display: none }
-  #modal-content .tablets .tablet-face .tablet-name { font-size: min(7cqw,18.5cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face .card-rank { font-size: min(3.2cqw,10cqh) }
-  #modal-content .tablets .tablet-face .card-growth { font-size: min(3.8cqw,10cqh) }
-  #modal-content .tablets .reward-card .tablet-face .card-stat { font-size: min(5.5cqw,15cqh,46cqw / var(--ems, 1)); letter-spacing: -.018em }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face { gap: .8cqh }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-extra { display: none }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .tablet-name { font-size: min(7cqw,18.5cqh, var(--room) / var(--ems, 1)) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-rank { font-size: min(3.2cqw,10cqh) }
+  :is(#modal-content .tablets, .draw-stage) .tablet-face .card-growth { font-size: min(3.8cqw,10cqh) }
+  :is(#modal-content .tablets, .draw-stage) .reward-card .tablet-face .card-stat { font-size: min(5.5cqw,15cqh,46cqw / var(--ems, 1)); letter-spacing: -.018em }
 }
 dialog.refine.tablet-info .tune .pattern-stats b { font: inherit; position: static }
 dialog.tablet-info .tune button { min-height: 44px; animation: none }

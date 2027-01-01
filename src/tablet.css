@@ -1,69 +1,6 @@
 @import './cardArt.css';
 @import './astrolabe.css';
 @import './tabletReverse.css';
-.daily-wheel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  position: relative;
-}
-.daily-wheel ol {
-  font: 13px/1.5 system-ui;
-  text-align: left;
-  padding-left: 22px;
-}
-.daily-wheel .won {
-  color: #ffd47c;
-  font-weight: bold;
-}
-.daily-dial {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 122px;
-  aspect-ratio: 1;
-  border: 3px double #fdd175;
-  border-radius: 50%;
-  background: repeating-conic-gradient(#624327 0deg 45deg, #28283c 45deg 90deg);
-}
-.daily-dial b {
-  position: absolute;
-  color: #fff4d8;
-}
-.daily-dial::after {
-  content: '✦';
-  color: #ffdc91;
-  font-size: 30px;
-}
-.daily-wheel:has(.daily-dial) .daily-dial {
-  outline: 1px solid #d88d45;
-  outline-offset: 3px;
-}
-.daily-wheel:has(.daily-dial) .daily-dial::before {
-  content: '';
-  position: absolute;
-  inset: 23%;
-  border: 1px solid #ffdd90;
-  border-radius: 50%;
-  background: #15141b;
-}
-.daily-dial::after {
-  z-index: 1;
-}
-.daily-wheel .daily-axis {
-  position: relative;
-}
-.daily-axis::after {
-  content: '▼';
-  position: absolute;
-  left: 50%;
-  top: -13px;
-  transform: translateX(-50%);
-  color: #fff3b4;
-  text-shadow: 0 2px 3px black;
-}
 .slot-pick button[aria-pressed='true'] {
   box-shadow: 0 0 10px var(--tint);
   outline: 2px solid var(--tint);

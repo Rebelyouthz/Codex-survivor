@@ -14,7 +14,7 @@ import {
   grades,
   inscriptions,
   placesAt,
-  supplyRoute, wheelPrizes,
+  supplyRoute, wheelPrizes, wheelArc, wheelTurn, wheelPrizeName, wheelReceipt,
   utcDay,
 } from './coffer.ts'
 import { FEATS } from './feats.ts'
@@ -34,6 +34,8 @@ export type ChestDesk = {
   look(): void
   /** Walk up to the machine and play. */
   machine?: () => void
+  wheelSound?: (step: 'lever' | 'tick' | 'stop', grade: number) => void
+  collected?: () => void
 }
 export const GRADE_TINTS = ['#cfdddf', '#89df91', '#66baff', '#cf97f5', '#ffb04e', '#ff5469'] as const
 export const chestIcon = (grade: number) => 'chest-' + grades[grade]!.toLowerCase()
@@ -125,46 +127,91 @@ function daily(desk: ChestDesk) {
 }
 
 function luckyWheel(desk: ChestDesk) {
-  const box=desk.game.state.coffer
-  const ready=utcDay()>(box.wheel?.day??0)
-  const view=make('section','case')
-  view.append(heading(desk,'Lucky wheel','orbit'))
-  const panel=make('div','daily-wheel')
-  const dial=make('div','daily-dial')
-  const key=make('ol')
-  const turn=(index:number)=>'rotate('+(2160-index*45-22.5)+'deg)'
-  wheelPrizes.forEach((name,index)=>{
-    const digit=make('b','',String(index+1))
-    digit.style.transform='rotate('+(index*45+22.5)+'deg) translateY(-45px)'
-    dial.append(digit)
-    key.append(make('li','',name))
+  const prior = desk.game.state.coffer.wheel
+  const ready = utcDay() > (prior?.day ?? 0)
+  const view = make('section', 'case wheel-case')
+  view.append(heading(desk, 'Lucky wheel', 'orbit'))
+  const panel = make('div', 'daily-wheel')
+  const axis = make('div', 'daily-axis')
+  axis.setAttribute('aria-hidden', 'true')
+  const dial = make('div', 'daily-dial')
+  const key = make('ol')
+  const priorIndex = prior?.edition === 2 ? prior.result : undefined
+  wheelPrizes.forEach(({ icon, grade, amount }, index) => {
+    const coin = make('span', 'spin-spoke')
+    coin.style.setProperty('--arc', (index + .5) * wheelArc + 'deg')
+    const item = make('li')
+    for (const mark of [coin, item]) mark.style.setProperty('--tint', GRADE_TINTS[grade])
+    coin.append(desk.icon(icon, 'spin-icon'), make('b', '', String(amount)))
+    dial.append(coin)
+    item.append(desk.icon(icon, 'spin-icon'), wheelPrizeName(index))
+    if (!ready && index === priorIndex) item.className = 'won'
+    key.append(item)
   })
-  if(box.wheel) dial.style.transform=turn(box.wheel.result)
-  const axis=make('div','daily-axis')
-  axis.append(dial)
-  panel.append(axis,key)
-  const button=make('button','',ready?'Free spin · 1 per UTC day':'Next spin in '+untilMidnight())
-  const message=make('p','',ready?'Eight equal chances · no cost':'Received '+wheelPrizes[box.wheel!.result])
-  message.setAttribute('role','status')
-  button.disabled=!ready
-  button.onclick=()=>{
-    if(!desk.game.spinDaily()) return
-    const result=desk.game.state.coffer.wheel!.result
-    button.disabled=true
-    message.textContent='Spinning…'
-    const initial=box.wheel ? turn(box.wheel.result) : 'rotate(0deg)'
-    const end=turn(result)
-    dial.style.transform=end
-    const spin=dial.animate([{transform:initial},{transform:'rotate('+(4320-result*45-22.5)+'deg)'}],
-      {duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:2100,easing:'cubic-bezier(.14,.6,.18,1)'})
-    spin.onfinish=()=>{
-      if(!view.isConnected)return
-      message.textContent='Received '+wheelPrizes[result]
-      button.textContent='Next spin in '+untilMidnight()
-      key.children[result]!.classList.add('won')
+  const rotation = (deg: number) => 'rotate(' + deg + 'deg)'
+  dial.style.transform = rotation(wheelTurn(0, priorIndex).from)
+  axis.append(dial, make('div', 'spin-center'))
+  panel.append(axis, key)
+  const button = make('button', 'hideout-action', ready ? 'Spin free' : 'Next spin in ' + untilMidnight())
+  button.type = 'button'
+  button.dataset.campAction = 'daily-wheel'
+  const message = make('p', 'wheel-result', ready
+    ? 'One free spin per UTC day' : 'Received ' + wheelReceipt(prior!))
+  message.setAttribute('role', 'status')
+  const odds = make('small', 'wheel-odds', (100 / wheelPrizes.length) + '% per slice')
+  button.disabled = !ready
+  button.onclick = () => {
+    if (button.disabled || !view.isConnected) return
+    // Commit before motion. Leaving, skipping, or returning can never pay again.
+    button.disabled = true
+    try {
+      if (!desk.game.spinDaily()) return desk.look()
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : 'Could not save your spin.'
+      button.disabled = false
+      return
     }
+    const result = desk.game.state.coffer.wheel!.result
+    const { grade } = wheelPrizes[result]!
+    const { from, to } = wheelTurn(result, priorIndex)
+    button.textContent = 'Spinning…'
+    message.textContent = 'Prize secured'
+    dial.style.transform = rotation(to)
+    desk.collected?.()
+    const settle = () => {
+      if (!view.isConnected) return
+      if (!document.hidden) desk.wheelSound?.('stop', grade)
+      desk.look()
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !dial.animate) return settle()
+    desk.wheelSound?.('lever', grade)
+    const duration = 2450
+    // Sample one fixed curve for both animation and the clicks at actual boundaries.
+    const frames: Keyframe[] = []
+    const ticks: number[] = []
+    let prevSlice = 0
+    for (let i = 0; i <= 96; i++) {
+      const t = i / 96, angle = from + (to - from) * (1 - (1 - t) ** 2.8)
+      frames.push({ transform: rotation(angle) })
+      const slice = Math.floor(angle / wheelArc)
+      if (i && prevSlice !== slice && t * duration - (ticks.at(-1) ?? 0) > 85) ticks.push(t * duration)
+      prevSlice = slice
+    }
+    const spin = dial.animate(frames, duration)
+    let tick = 0
+    const click = () => {
+      if (!view.isConnected || spin.playState !== 'running') return
+      const time = Number(spin.currentTime)
+      if (ticks[tick] <= time) {
+        while (ticks[tick] <= time) tick++
+        if (!document.hidden) desk.wheelSound?.('tick', grade)
+      }
+      if (tick < ticks.length) requestAnimationFrame(click)
+    }
+    requestAnimationFrame(click)
+    spin.onfinish = spin.oncancel = settle
   }
-  view.append(panel,message,button)
+  view.append(panel, message, odds, button)
   return view
 }
 

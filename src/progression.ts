@@ -2447,13 +2447,14 @@ export class Progression {
   drawCard(roll: number, pick: number) {
     if (!isComplete(this.#state, 'questboard') || !(roll >= 0 && roll < 1) || !(pick >= 0 && pick < 1)) return false
     if (this.#state.coins < VAULT_COST) return false
-    return this.#change((state) => {
+    const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
+    const saved = this.#change((state) => {
       state.coins -= VAULT_COST
-      const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
-      this.drawn = id
       grantCard(state, id, vaultRarity(roll))
       return true
     })
+    if (saved) this.drawn = id
+    return saved
   }
 
   studySpell(id: SpellId, expectedRank: number) {
@@ -2557,12 +2558,18 @@ export class Progression {
       || !(roll >= 0 && roll < 1)) return false
     return this.#change(state=>{
       const result=Math.floor(roll*wheelPrizes.length)
-      state.coffer.wheel={day,result}
-      if(result===2) state.coffer.keys=count(state.coffer.keys+1)
-      else if(result===4) state.coffer.tokens=count(state.coffer.tokens+1)
-      else if(result===6) state.resources.essence=count(state.resources.essence+1)
-      else if(result===1 || result===5) state.resources.scrap=count(state.resources.scrap+(result===1?2:3))
-      else state.coins=count(state.coins+(result===0?6:result===3?4:8))
+      const { reward, amount } = wheelPrizes[result]!
+      state.coffer.wheel = { day, result, edition: 2 }
+      switch (reward) {
+        case 'coins': state.coins = count(state.coins + amount); break
+        case 'keys':
+        case 'tokens': state.coffer[reward] = count(state.coffer[reward] + amount); break
+        case 'chest': grantChest(state.coffer, 1); break
+        case 'parts':
+        case 'alloy': state.workshop[reward] = count(state.workshop[reward] + amount); break
+        case 'scrap':
+        case 'essence': addStock(state, { [reward]: amount }); break
+      }
       return true
     })
   }
@@ -2597,7 +2604,8 @@ export class Progression {
       !isComplete(this.#state, 'hearth')
     )
       return false
-    return this.#change((state) => {
+    let card: VaultCard | undefined
+    const saved = this.#change((state) => {
       const box = state.coffer
       box.keys--
       state.workshop.boxes++
@@ -2619,7 +2627,8 @@ export class Progression {
       // Epic or higher chests protect against duplicates until the set is complete.
       const missing = grade >= 3 ? VAULT_CARDS.filter((id) => !state.vault.some((c) => c.id === id)) : []
       const pool = missing.length ? missing : VAULT_CARDS
-      grantCard(state, pool[Math.floor(cardRoll * pool.length)]!, grades[grade]!)
+      card = pool[Math.floor(cardRoll * pool.length)]!
+      grantCard(state, card, grades[grade]!)
       box.chests[grade]--
       state.clinic.wire = count(state.clinic.wire + supplies.wire)
       state.clinic.cores = count(state.clinic.cores + supplies.cores)
@@ -2631,6 +2640,8 @@ export class Progression {
       }
       return true
     })
+    if (saved) this.drawn = card
+    return saved
   }
   equipArtifact(id: number, outgoing?: number) {
     const next = artifactLoadout(this.#state.coffer, this.#state.hero.level, id, outgoing)

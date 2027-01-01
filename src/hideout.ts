@@ -433,6 +433,7 @@ export class HideoutPanel {
   /** Opens the machine with three wheels. */
   cutting?: () => void
   reliquary?: () => void
+  wheelSound?: ChestDesk['wheelSound']
   fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks, held?: InventoryItem) => void
   /** `trial` is the socket of a part that is only being tried. */
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string, trial?: string, focus?: string, install?: string) => void
@@ -1609,6 +1610,8 @@ export class HideoutPanel {
       picked: this.picked,
       look: () => this.render(),
       machine: this.reliquary,
+      wheelSound: this.wheelSound,
+      collected: () => this.onChange?.(),
     })
   }
 

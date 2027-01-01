@@ -78,9 +78,35 @@ export function chestSupplies(grade: number) {
 }
 export const supplyRoute = [0, 1, 1, 2, 2, 3, 4] as const
 export const utcDay = () => Math.floor(Date.now() / 86400000)
-export const wheelPrizes = ['6 coins','2 scrap','1 key','4 coins','1 token','3 scrap','1 essence','8 coins'] as const
+// One table drives the dial, the receipt and the transaction. Existing saves
+// remember which wheel they spun so an old receipt never promises a new reward.
+const oldWheel = ['6 coins','2 scrap','1 key','4 coins','1 token','3 scrap','1 essence','8 coins']
+export const wheelPrizes = [
+  { icon:'coins',    reward:'coins',    amount:8, name:'coins',         grade:1 },
+  { icon:'scrap',    reward:'scrap',    amount:3, name:'scrap',         grade:0 },
+  { icon:'ward-key', reward:'keys',     amount:1, name:'Ward key',      grade:2 },
+  { icon:'alloy',    reward:'alloy',    amount:1, name:'alloy',         grade:2 },
+  { icon:'token',    reward:'tokens',   amount:1, name:'relic token',   grade:3 },
+  { icon:'parts',    reward:'parts',    amount:2, name:'parts',         grade:1 },
+  { icon:'essence',  reward:'essence',  amount:2, name:'essence',       grade:2 },
+  { icon:'chest-common', reward:'chest',amount:1, name:'chest + key',   grade:4 },
+] as const
+export const wheelArc = 360 / wheelPrizes.length
+export function wheelPrizeName(index: number) {
+  const prize = wheelPrizes[index]!
+  return prize.amount + ' ' + prize.name
+}
+export function wheelReceipt(spin: NonNullable<Coffer['wheel']>) {
+  return spin.edition === 2 ? wheelPrizeName(spin.result) : oldWheel[spin.result]
+}
+// The cursor is fixed at twelve. Always travel forwards from yesterday's slice.
+export function wheelTurn(index: number, previous?: number) {
+  const finish = (i: number) => -(i + .5) * wheelArc
+  const from = previous === undefined ? 0 : finish(previous)
+  return { from, to: finish(index) + 360 * (index <= (previous ?? -1) ? 4 : 5) }
+}
 export type Coffer = {
-  wheel?: {day:number; result:number}
+  wheel?: {day:number; result:number; edition?: 2}
   day: number
   visits: number
   keys: number
@@ -107,7 +133,8 @@ export function normalizeCoffer(raw: Record<string, unknown>, welcome = 0, level
   const spin = normalizeSpin(raw.spin)
   return {
     ...(raw.wheel && typeof raw.wheel==='object' && 'day' in raw.wheel && 'result' in raw.wheel
-      ? {wheel:{day:n(raw.wheel.day),result:n(raw.wheel.result,wheelPrizes.length-1)}} : {}),
+      ? {wheel:{day:n(raw.wheel.day),result:n(raw.wheel.result,wheelPrizes.length-1),
+          ...('edition' in raw.wheel && raw.wheel.edition === 2 ? { edition: 2 as const } : {})}} : {}),
     day: n(raw.day),
     visits: n(raw.visits),
     keys: n(raw.keys),

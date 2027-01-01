@@ -20,15 +20,15 @@ export type Occasion =
   | 'market'
   | 'power'
   | 'relic'
-export type DrawnCard = { id: string; title: string; rarity: string; family?: string; text?: string }
+export type DrawnCard = { title: string; rarity: string; text: string }
 export type Draw = {
   card: DrawnCard
   /** Its grade before the draw, when it was owned already. */
   was?: string
   /** Set when a mastered card turned into something else. */
   instead?: string
-  /** The rest of the wheel. */
-  others: DrawnCard[]
+  tablet: HTMLElement
+  fromChest: boolean
 }
 export type Scene = {
   kind: Occasion
@@ -357,95 +357,104 @@ export function wheelTicks() {
   return ticks
 }
 
-function face(card: DrawnCard, icon: (key: string) => string, tint: string) {
-  return (
-    '<div class="wheel-face" style="--tint:' +
-    tint +
-    '" data-rarity="' +
-    card.rarity.toLowerCase() +
-    '"><span class="wheel-art">' +
-    icon(card.id) +
-    '</span><b>' +
-    card.title +
-    '</b><i></i></div>'
-  )
-}
 type Wheel = Omit<Stage, 'scene' | 'tints' | 'chest'> & {
   draw: Draw
-  icon: (key: string) => string
-  tints: (rarity: string) => string
   reduced: boolean
 }
-/** The Card Vault: a wheel of cards spins, slows and lets one of them go. */
-export function spinWheel({ dialog, draw, tint, icon, tints, cue, sparks, done, reduced }: Wheel) {
-  const { card, was, instead, others } = draw
+
+/** The wheel never displays a fictitious winning card or grade. A card from
+ * a physical chest has already had an opening ceremony, so skip the reel. */
+export function spinWheel({ dialog, draw, tint, cue, sparks, done, reduced }: Wheel) {
+  const { card, was, instead, tablet, fromChest } = draw
   const stage = document.createElement('div')
   stage.className = 'draw-stage'
-  stage.style.setProperty('--beam', tint)
-  stage.dataset.rarity = card.rarity.toLowerCase()
-  const step = 360 / WHEEL
-  // The won card waits at the front of the last turn; the wheel runs backwards from it.
-  const ring = Array.from({ length: WHEEL }, (_, i) => (i ? others[(i - 1) % Math.max(1, others.length)]! : card))
-  stage.innerHTML =
-    '<div class="draw-head">New card<small>One of these is yours</small></div><div class="wheel-room"><div class="wheel">' +
-    ring
-      .map(
-        (c, i) =>
-          '<div class="wheel-card" style="--turn:' +
-          (i * step).toFixed(2) +
-          'deg">' +
-          face(c, icon, tints(c.rarity)) +
-          '<div class="wheel-back"></div></div>',
-      )
-      .join('') +
-    '</div></div><div class="wheel-mark"></div><div class="prize-beam"></div><div class="prize">' +
-    face(card, icon, tint) +
-    '</div><div class="prize-text" role="status"><span></span><h2></h2><em></em><p></p></div>'
+  const spin = !fromChest && !reduced
+  stage.innerHTML = (spin
+    ? '<div class="wheel-room" aria-hidden="true"><div class="wheel">' +
+      Array.from({ length: WHEEL }, (_, i) =>
+        '<div class="wheel-card" style="--turn:' + i * 360 / WHEEL + 'deg"></div>').join('') +
+      '</div></div><div class="wheel-mark"></div>'
+    : '') + '<div class="draw-head">Card Vault<small>Drawing a card</small></div>' +
+    '<div class="prize"></div><div class="prize-text" role="status"><h2></h2><p></p><em></em></div>'
   const text = stage.querySelector('.prize-text')!
-  const wheel = stage.querySelector<HTMLElement>('.wheel')!
+  const head = stage.querySelector('.draw-head')!
+  const wheel = stage.querySelector<HTMLElement>('.wheel')
+  const prize = stage.querySelector<HTMLElement>('.prize')!
+  tablet.setAttribute('aria-hidden', 'true')
+  tablet.classList.add('spinning')
+  prize.append(tablet)
   dialog.append(stage)
   dialog.classList.add('drawing')
+
+  // Reserve the exact line count before the seal moves, including long pet
+  // descriptions. The card stays anchored while the face becomes visible.
+  text.setAttribute('aria-hidden', 'true')
+  text.children[0]!.textContent = card.title
+  text.children[1]!.textContent = card.text
+  text.children[2]!.textContent = instead ?? (was ? was + ' → ' + card.rarity : 'Added to your expedition deck')
   let landed = false
   let motion: Animation | undefined
   const timers: ReturnType<typeof setTimeout>[] = []
+  function light() {
+    stage.classList.add('illuminated')
+    dialog.style.setProperty('--accent', tint)
+    head.textContent = fromChest ? 'From the chest' : 'Card Vault'
+  }
+  function showFace() {
+    tablet.classList.remove('spinning')
+    tablet.removeAttribute('aria-hidden')
+    head.textContent = instead ? 'Mythical copy' : was ? 'Grade raised' : 'New card'
+    text.removeAttribute('aria-hidden')
+    stage.classList.add('face-up')
+  }
   const land = () => {
     if (landed) return
     landed = true
     timers.forEach(clearTimeout)
     motion?.cancel()
-    stage.classList.add('landed')
-    text.children[0]!.textContent = instead ? 'Already mastered' : was ? 'Duplicate · grade raised' : 'New card'
-    text.children[1]!.textContent = card.title
-    text.children[2]!.textContent = (was && was !== card.rarity ? was + ' → ' : '') + card.rarity
-    text.children[3]!.textContent =
-      instead ?? (card.text ?? '') + (was ? '' : ' It can now turn up when you level up on any expedition.')
-    if (!reduced) {
+    if (!stage.classList.contains('illuminated')) light()
+    if (!stage.classList.contains('face-up')) showFace()
+    if (!reduced && !document.hidden) {
       cue('slam')
-      sparks(
-        stage.querySelector('.prize')!,
-        tint,
-        22 +
-          14 *
-            ['common', 'uncommon', 'rare', 'epic', 'legendary', 'relic', 'mythical'].indexOf(card.rarity.toLowerCase()),
-      )
+      sparks(prize, tint, 10 + 3 * Math.max(0, GRADES.findIndex(g => g === card.rarity)))
     }
     done()
   }
-  if (reduced) land()
+  function turn() {
+    motion = prize.animate([{transform:'rotateY(0)'},{transform:'rotateY(90deg)'}],
+      {duration:185, easing:'ease-in', fill:'forwards'})
+    motion.onfinish = () => {
+      if (landed) return
+      motion?.cancel()
+      showFace()
+      cue('fly')
+      motion = prize.animate([{transform:'rotateY(-90deg)'},{transform:'rotateY(0)'}],
+        {duration:285, easing:'cubic-bezier(.15,.64,.27,1)'})
+      motion.onfinish = land
+    }
+  }
+  function reveal() {
+    if (landed) return
+    motion?.cancel()
+    light()
+    cue('drop')
+    timers.push(setTimeout(turn, 680))
+  }
+  if (reduced || !prize.animate) land()
+  else if (!wheel) reveal()
   else {
-    const length = occasions.draw.length
+    const duration = occasions.draw.length - 1150
     const frames = Array.from({ length: 73 }, (_, i) => ({
       transform: 'translateZ(calc(var(--radius) * -1)) rotateY(' + (-wheelAngle(i / 72)).toFixed(3) + 'deg)',
     }))
-    motion = wheel.animate(frames, { duration: length, fill: 'forwards' })
+    motion = wheel.animate(frames, { duration, fill: 'forwards' })
     let last = -100
     for (const at of wheelTicks()) {
-      // Early on the cards fly past faster than separate clicks can be heard.
-      if (at * length - last < 62) continue
-      last = at * length
+      if (at * duration - last < 80) continue
+      last = at * duration
       timers.push(setTimeout(() => cue('tick'), last))
     }
-    timers.push(setTimeout(land, length + 60))
+    motion.onfinish = reveal
   }
   return land
 }

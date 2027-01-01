@@ -502,16 +502,32 @@ export function handFit(card: CardChoice, run: CombatSim) {
 
 /** Lay one card on the table. */
 export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
+  return tabletButton(card, run, tuning)
+}
+
+/** The prize shows the actual base stats at its learned opening rank. A run
+ * rolls its own extra grade effects later, when the player takes the card. */
+export function prizeTablet(def: Pick<CardChoice, 'id' | 'kind' | 'title' | 'rarity' | 'description'>,
+  ownedGrade: string, rank: number, tuning: Tuning) {
+  const button = tabletButton({ ...def, level: 0, nextLevel: rank }, undefined, tuning, ownedGrade)
+  button.type = 'button'
+  button.disabled = true
+  return button
+}
+
+function tabletButton(card: CardChoice, run: CombatSim | undefined, tuning: Tuning, ownedGrade?: string) {
   const button = document.createElement('button')
-  const unlock = completion(run.cardLevels, card.id, card.nextLevel)
+  const unlock = run && completion(run.cardLevels, card.id, card.nextLevel)
   button.className = 'upgrade-card reward-card'
   button.dataset.card = card.id
-  button.dataset.grade = card.rarity.toLowerCase()
+  // The permanent collection includes Relic, which cannot be rolled on a run.
+  const grade = ownedGrade ?? card.rarity
+  button.dataset.grade = grade.toLowerCase()
   button.dataset.rank = String(card.nextLevel)
   button.dataset.kind = card.kind
   const family = cardType(card)
   button.dataset.family = family
-  button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
+  button.style.setProperty('--rarity', grade === 'Relic' ? '#6bf6e5' : rarityColors[grade] ?? rarityColors.Common)
   const node = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = '') => {
     const child = document.createElement(tag)
     child.className = name
@@ -524,9 +540,9 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   paintPortrait(icon, card.id, unlock?.[0])
 
   const rank = node('small', 'card-rank')
-  rank.append(node('b', 'card-grade', card.rarity), node('span', 'card-kind', familyTitle(card)))
+  rank.append(node('b', 'card-grade', grade), node('span', 'card-kind', familyTitle(card)))
   const title = card.title.replace(/^(Trained|Evolution|Research|Vault|Mastery) · /, '')
-  const simultaneous = unlock && schoolNotice(run, card)?.kind === 'Weapon fusion'
+  const simultaneous = run && unlock && schoolNotice(run, card)?.kind === 'Weapon fusion'
   const name = node('strong', 'tablet-name', unlock ? 'Fuse · ' + (simultaneous ? fusionNames[card.id] : unlock[2]) : title)
   if (name.textContent!.length > 15) name.classList.add('long')
   const description = node(
@@ -538,21 +554,21 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   )
   if (!unlock && (card.id === 'lightning' || card.id === 'waterfall')) {
     const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
-    if (run.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
+    if (run?.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
   }
   const before = card.level || card.id === 'vital' ? cardMetric(card, tuning, run, true) : ''
   // Match the exact initial reverse, including its new force point. A
   // later branch or transfer to tempo changes only the live projection.
-  const projected = formFor(card.id) && card.level && pathMenu(run, card).options.length
+  const projected = run && formFor(card.id) && card.level && pathMenu(run, card).options.length
     ? run.tabletMetric(card.id, card.nextLevel, (run.quality[card.id] ?? 0) + (card.worth ?? 0),
         tuneRank(run.allocation(card.id), card.nextLevel))
     : undefined
-  const after = card.kind === 'slot' ? slotLine(card.id, run) : projected ?? cardMetric(card, tuning, run)
+  const after = run && card.kind === 'slot' ? slotLine(card.id, run) : projected ?? cardMetric(card, tuning, run)
   const [effect, extra] = handLines(before, after)
   const metric = node('em', 'card-stat')
   metric.innerHTML = compareMetric(effect)
   const secondary = node('span', 'card-extra')
-  const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
+  const swap = run && isAction(card.id) ? run.actionSwap(card.id) : ''
   secondary.innerHTML = swap.startsWith('Replaces') ? '<b class="worse">↓ ' + swap + '</b>' : compareMetric(extra)
   for (const stat of [metric, secondary]) {
     if (stat.textContent!.length > 20) stat.classList.add('long')
@@ -560,7 +576,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const growth = node('span', 'card-growth')
   if (oneShot(card)) growth.textContent = 'On pick'
   else {
-    growth.textContent = (card.level ? 'R' + card.level + ' → ' : 'New · ') + 'R' + card.nextLevel
+    growth.textContent = (!run ? 'Opens at ' : card.level ? 'R' + card.level + ' → ' : 'New · ') + 'R' + card.nextLevel
     const track = node('span', 'pips')
     track.innerHTML = Array.from(
       { length: MAX_RANK },
@@ -572,7 +588,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   if (perks.length) growth.append(node('i', 'perk-count', '+' + perks.length + (perks.length === 1 ? ' perk' : ' perks')))
   if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
   const face = node('span', 'tablet-face')
-  const reason = node('span', 'tablet-link', handFit(card, run))
+  const reason = node('span', 'tablet-link', run ? handFit(card, run) : 'Base stats')
   face.append(rank, name, metric)
   if (secondary.textContent) face.append(secondary)
   face.append(growth, reason)
@@ -582,7 +598,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   socket.append(icon, crest)
   const cover = node('span', 'tablet-seal')
   cover.setAttribute('aria-hidden', 'true')
-  cover.append(crest.cloneNode(), node('b', 'seal-grade', card.rarity))
+  cover.append(crest.cloneNode(), node('b', 'seal-grade', grade))
   button.title = description.textContent ?? ''
   button.append(node('span', 'astrolabe'), socket, face, cover)
   // Fit long names and metrics to the inner metal rim without a layout read or a resize callback.
@@ -592,7 +608,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     const width = [...text].reduce((w, c) => w + (/[iljt1 .·]/.test(c) ? .24 : c === 'r' ? .31 : /[WMOQmw%→]/.test(c) ? .66 : .46), 0)
     label.style.setProperty('--ems', String(width))
   }
-  button.setAttribute('aria-label', [card.rarity, familyTitle(card), name.textContent, reason.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
+  button.setAttribute('aria-label', [grade, familyTitle(card), name.textContent, reason.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
   return button
 }
 function slotLine(id: string, run: CombatSim) {
