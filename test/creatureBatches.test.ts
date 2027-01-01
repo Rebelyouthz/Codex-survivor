@@ -1,8 +1,30 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { CreatureBatch } from '../src/creatures.ts'
-import { creatureDepth } from '../src/creatureShader.ts'
+import { CreatureBatch, Creatures } from '../src/creatures.ts'
+import { creatureDepth, HEADER } from '../src/creatureShader.ts'
+
+test('reusing a pose slot keeps the hit history private and sends exactly the current rig, including a tail', t => {
+  const view = new Creatures()
+  t.after(() => view.dispose())
+  const mover = view['movers'][0]
+  const start = HEADER * 4
+  mover.palette.fill(-2, 0, start)
+  mover.palette.fill(1, start, start + 24 * 12)
+  mover.palette.fill(9, start + 24 * 12)
+
+  const short = mover.matrixRows(24)
+  assert.equal(short.length, 24 * 12)
+  assert.ok(short.every(v => v === 1))
+  mover.palette[start] = 4
+  assert.equal(mover.matrixRows(24), short)
+  assert.equal(short[0], 4)
+  const long = mover.matrixRows(27)
+  assert.equal(long.length, 27 * 12)
+  assert.equal(long[24 * 12], 9)
+  assert.deepEqual(mover.matrixRows(24), short)
+  assert.equal(mover.palette[start - 1], -2)
+})
 
 const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(), group = new THREE.Group()
 const sun = new THREE.OrthographicCamera(-26, 26, 26, -26, .5, 77)

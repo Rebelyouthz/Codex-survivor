@@ -1,4 +1,4 @@
-// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky] [--katana | --stars] [--scene]
+// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--rigged] [--arc] [--sky] [--katana | --stars] [--scene]
 // CPU only. No renderer, terrain, collision callback for scenery, DOM or audio.
 // Run on an idle machine. Never compare a paced trial to an unpaced baseline.
 import assert from 'node:assert/strict'
@@ -11,11 +11,57 @@ import { CONSTELLATION_WEAPONS } from '../src/fieldWeapons.ts'
 
 // Optional scene pass for diagnosing stalls. Keep the original workload for historical comparisons.
 const includeScene = process.argv.includes('--scene')
+const rigged = process.argv.includes('--rigged')
 const paced = process.argv.includes('--paced')
 const budget = 1000 / 60
 const warmup = 300
 const samples = 1200
 const kinds = ['grunt', 'brute', 'ram', 'grunt']
+
+// Node has no image decoder. Keep the two shipping meshes, skin weights,
+// palette, fractures and captured takes. Only GPU texture bindings are omitted.
+async function prepareGroundBodies(actors, sim) {
+  const { readFile } = await import('node:fs/promises')
+  const { creatures } = actors
+  const breeds = new Set(sim.enemies.filter(e => e.active).map(e => e.breed ?? e.guise).filter(Boolean))
+  assert.ok(breeds.size > 0)
+  const { fetch, window } = globalThis
+  const { loader, pause, slim } = creatures
+  const local = (url) => {
+    assert.match(url, /^\.\/media\/(?:meshy\/)?[a-z0-9._-]+(?:\?v=\w+)?$/i)
+    return readFile(new URL('../public/' + url.split('?')[0], import.meta.url))
+  }
+  try {
+    globalThis.window = {}
+    globalThis.fetch = async url => new Response(await local(url))
+    creatures.slim = true
+    creatures.pause = 0
+    loader.loadAsync = async url => {
+      const file = await local(url)
+      const length = file.readUInt32LE(12)
+      const model = JSON.parse(file.subarray(20, 20 + length))
+      model.materials = model.materials.map(() => ({}))
+      const json = JSON.stringify(model)
+      assert.ok(Buffer.byteLength(json) <= length)
+      file.fill(32, 20, 20 + length)
+      file.write(json, 20)
+      return loader.parseAsync(new Uint8Array(file).buffer, '')
+    }
+    for (const breed of breeds) {
+      await creatures.unpack(breed)
+      assert.ok(creatures.ready(breed), 'missing ' + breed)
+    }
+    return [...breeds]
+  } finally {
+    globalThis.fetch = fetch
+    if (window === undefined) delete globalThis.window
+    else globalThis.window = window
+    delete loader.loadAsync
+    creatures.pause = pause
+    creatures.slim = slim
+  }
+}
+
 
 // Hold the primary weapon constant while comparing three powers with their fused form.
 async function measure(primary, rank = 0) {
@@ -32,6 +78,7 @@ async function measure(primary, rank = 0) {
     await actors.prepareWeavers()
     for (let i = 0; i < 64; i++) sim.spawnEnemy(kinds[i % kinds.length], 4 + (i % 8), 2.4 * i)
     assert.equal(sim.enemyCount, 64)
+    const bodies = rigged ? await prepareGroundBodies(actors, sim) : undefined
     // Keep every trial running long enough for the same sample size.
     for (const foe of sim.enemies) if (foe.active) foe.health = foe.maxHealth = 100000
     sim.player.invulnerable = 60
@@ -94,15 +141,18 @@ async function measure(primary, rank = 0) {
     const at = (p, values = times) => Number(values[Math.ceil(values.length * p) - 1].toFixed(3))
     const visibilityMs = idle ? { p99: at(.99, visibility), max: at(1, visibility),
       total: Number(visibility.reduce((sum, t) => sum + t, 0).toFixed(2)) } : undefined
-    return { primary, autoPowers, low, high, medianMs: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1),
+    if (rigged) assert.ok(actors.creatures.used > 0, 'empty creature palette')
+    return { primary, bodies, autoPowers, low, high, medianMs: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1),
       visibilityMs, overBudget: stalls.length, stalls }
   } finally {
     actors.dispose()
   }
 }
 
-console.log(JSON.stringify({ node: process.version, paced, includeScene, warmup, samples, budget }))
-if (process.argv.includes('--stars')) {
+console.log(JSON.stringify({ node: process.version, paced, includeScene, rigged, warmup, samples, budget }))
+if (process.argv.includes('--arc')) {
+  console.log(JSON.stringify(await measure('arcfork')))
+} else if (process.argv.includes('--stars')) {
   for (const primary of CONSTELLATION_WEAPONS) {
     for (const rank of process.argv.includes('--sky') ? [0, 7, 8] : [0]) {
       console.log(JSON.stringify(await measure(primary, rank)))

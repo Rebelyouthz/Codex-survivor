@@ -1944,6 +1944,27 @@ function createEnemy(id: number): Enemy {
     wardUntil: 0,
     wardLoad: 0,
     crippled: 0,
+    // Keep every slot in the same shape. Adding these fields on demand used
+    // to invalidate the movement and draw loops mid-wave. Large wound and
+    // attack buffers are still created only when the foe actually needs them.
+    gesture: undefined, beat: undefined, volley: undefined, warden: undefined,
+    volleyIndex: undefined, secondPhase: undefined, hunter: undefined, returnPounce: undefined,
+    swiping: undefined, rakeStyle: undefined, followThrough: undefined, torn: undefined,
+    limping: undefined, shrike: undefined, swarm: undefined, grazed: undefined, breed: undefined,
+    guise: undefined, cutAngle: undefined, strike: undefined, strikeTime: undefined,
+    strikeX: undefined, strikeY: undefined, strikeReach: undefined, stagger: undefined,
+    legCut: undefined, legSide: undefined, crownCut: undefined, armCut: undefined,
+    armSide: undefined, lostArm: undefined, lostLeg: undefined, missingLegs: undefined,
+    practiceDummy: undefined, bridgeUntil: undefined, chargeX: undefined, chargeY: undefined,
+    chargeTime: undefined, warningDuration: undefined, statusWeapon: undefined,
+    statusPower: undefined, statusSource: undefined, wound: undefined, tracks: undefined,
+    tissue: undefined, bleeding: undefined, bleedWeapon: undefined, bleedPower: undefined,
+    wetUntil: undefined, hexUntil: undefined, curseUntil: undefined, curseBonus: undefined,
+    woundWeapon: undefined, woundPower: undefined, woundShares: undefined, temper: undefined,
+    temperAt: undefined, captainCast: undefined, raider: undefined, needles: undefined,
+    bulk: undefined, gilded: undefined, denizen: undefined, bug: undefined, slowed: undefined,
+    gustUntil: undefined, crossUntil: undefined, nails: undefined, rung: undefined, shed: undefined,
+    gored: undefined, reaped: undefined,
   }
 }
 
@@ -2618,8 +2639,16 @@ export class CombatSim {
 
   /** What is left of a foe's pace in the cold, or while the black sand runs. */
   private drag(foe: Enemy) {
+    let frost = 1
+    for (let i = 0; i < this.frostFields.length; i++) {
+      const field = this.frostFields[i]
+      if (Math.hypot(field.x - foe.x, field.y - foe.y) < 2.4) {
+        frost = .78
+        break
+      }
+    }
     return (
-      (this.frostFields.some((f) => Math.hypot(f.x - foe.x, f.y - foe.y) < 2.4) ? 0.78 : 1) *
+      frost *
       (foe.bridgeUntil && this.tick < foe.bridgeUntil ? 0.85 : 1) *
       (frosted(foe) ? 0.52 - 0.03 * this.pathRank('winter-gift','p3') : 1) *
       (this.tick < (foe.gustUntil ?? 0) ? .6 : 1) *
@@ -7939,7 +7968,8 @@ export class CombatSim {
         // How far the shot reaches in this step. Whoever stands outside that box cannot be met: nearly everyone.
         const spanX = Math.abs(dx) + projectile.radius + 1e-6,
           spanY = Math.abs(dy) + projectile.radius + 1e-6
-        for (const enemy of this.activeEnemies) {
+        for (let j = 0; j < this.activeEnemies.length; j++) {
+          const enemy = this.activeEnemies[j]
           const offX = projectile.x - enemy.x, offY = projectile.y - enemy.y
           // Only refine near misses. Keep centre shots, headshots, piercing
           // chords and cover on their usual path through the combat system.

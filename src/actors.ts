@@ -5188,8 +5188,8 @@ export class Actors {
     if (cull) this.view.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     this.consume(sim)
     this.light.intensity *= Math.exp(-dt * 12)
-    for (const mesh of this.batches) mesh.count = 0
-    for (const mesh of this.runes.meshes) mesh.count = 0
+    for (let i = 0; i < this.batches.length; i++) this.batches[i].count = 0
+    for (let i = 0; i < this.runes.meshes.length; i++) this.runes.meshes[i].count = 0
     this.shelf.begin()
     // RingView solves the actor against the animated boss. A second locomotion pose here
     // would reset the cloth clock and overwrite the sword trail between each contact.
@@ -5254,7 +5254,8 @@ export class Actors {
     if (!closeup) this.drawPowers(sim, sample)
     if (!closeup && sim.projectileCount) this.drawProjectiles(sim, sample)
     // Live shots get first claim on the existing wood and feather batches.
-    if (!closeup) for (const a of sim.shafts.pins) {
+    if (!closeup) for (let slot = 0; slot < sim.shafts.pins.length; slot++) {
+      const a = sim.shafts.pins[slot]
       if (a.until <= sim.tick || a.target && (!a.target.active || a.target.generation !== a.generation)) continue
       const life = Math.min(1, (a.until - sim.tick) / 18)
       const age = Math.max(0, sim.tick - sim.behind - a.born)
@@ -5270,7 +5271,8 @@ export class Actors {
     if (this.light.intensity > 2 || this.travel.lamp.intensity > 2) {
       this.castFlashShadow(sim.player.x, sim.player.y, 0.56)
       let budget = 12
-      for (const foe of sim.enemies) {
+      for (let slot = 0; slot < sim.enemies.length; slot++) {
+        const foe = sim.enemies[slot]
         if (foe.z > 0.45 || !foe.active) continue
         if (this.castFlashShadow(foe.x, foe.y, foeSize(foe) * 0.58) && --budget === 0) break
       }
@@ -5329,7 +5331,8 @@ export class Actors {
     this.flare.step(dt)
     this.blaze.step(dt)
     this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
-    for (const mesh of this.batches) {
+    for (let slot = 0; slot < this.batches.length; slot++) {
+      const mesh = this.batches[slot]
       // An empty InstancedMesh still enters Three's sort and material setup
       // before the renderer notices its zero draw count. Cull it up front.
       mesh.visible = mesh.count > 0
@@ -5342,7 +5345,8 @@ export class Actors {
   }
 
   private drawEnemies(sim: CombatSim, dt: number, cull: boolean, sample: boolean) {
-    for (const enemy of sim.enemies) {
+    for (let slot = 0; slot < sim.enemies.length; slot++) {
+      const enemy = sim.enemies[slot]
       if (sim.finale && enemy !== sim.finale.foe) continue
       if (!enemy.active || enemy === sim.guardian?.foe) continue
       const ram = enemy.kind === 'ram'
@@ -6073,7 +6077,8 @@ export class Actors {
 
   private drawPickups(sim: CombatSim, dt: number, sample: boolean) {
     const view = this.window && this.window.right > this.window.left ? this.window : undefined
-    for (const item of sim.pickups) {
+    for (let slot = 0; slot < sim.pickups.length; slot++) {
+      const item = sim.pickups[slot]
       if (!item.active) continue
       if (view && (item.x < view.left || item.x > view.right || item.y < view.near || item.y > view.far)) continue
       if (item.kind === 'xp') {
@@ -6305,7 +6310,8 @@ export class Actors {
 
   /** Severed parts: a ballistic arc, a tumbling spin, a short bounce and a slide, then they fade. */
   private stepPieces(dt: number) {
-    for (const piece of this.pieces) {
+    for (let slot = 0; slot < this.pieces.length; slot++) {
+      const piece = this.pieces[slot]
       if (piece.life <= 0) continue
       piece.life -= dt
       if (piece.life <= 0) continue
@@ -6366,7 +6372,8 @@ export class Actors {
   }
 
   private stepMarks(sim: CombatSim, dt: number) {
-    for (const mark of this.marks) {
+    for (let slot = 0; slot < this.marks.length; slot++) {
+      const mark = this.marks[slot]
       if (mark.life <= 0) continue
       mark.life -= dt
       const target = sim.enemies[mark.enemy]

@@ -419,7 +419,8 @@ export class RiteView {
 
   private fly(sim: CombatSim, dt: number) {
     const wakes = this.wakes
-    for (const [i, s] of sim.spirits.entries()) {
+    for (let i = 0; i < sim.spirits.length; i++) {
+      const s = sim.spirits[i]
       if (!s.active) continue
       const from = i * WAKE * 3
       if (this.born[i] !== s.born) {

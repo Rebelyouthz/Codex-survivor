@@ -396,7 +396,10 @@ export class Idle {
       }
       this.far.length = kept
     }
-    for (const pool of this.pools) pool.layers.mask = pool.count > 0 ? 1 : 0
+    for (let i = 0; i < this.pools.length; i++) {
+      const pool = this.pools[i]
+      pool.layers.mask = pool.count > 0 ? 1 : 0
+    }
   }
 }
 

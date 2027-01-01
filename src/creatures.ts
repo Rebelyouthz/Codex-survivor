@@ -216,15 +216,17 @@ function matrix(
   o: number,
   q: Float32Array,
   i: number,
-  px: number,
-  py: number,
-  pz: number,
+  points: Float32Array,
+  p: number,
+  rest: Float32Array | number[],
+  r: number,
   size: number,
-  rx: number,
-  ry: number,
-  rz: number,
   squash = 1,
 ) {
+  // Read the three positions at the point of use. Passing six floating
+  // point arguments per joint was boxing millions of values in large waves.
+  const px = points[p], py = points[p + 1], pz = points[p + 2]
+  const rx = rest[r], ry = rest[r + 1], rz = rest[r + 2]
   const x = q[i],
     y = q[i + 1],
     z = q[i + 2],
@@ -269,20 +271,7 @@ function joints(rig: Rig, turns: Float32Array, points: Float32Array, size: numbe
   const { rest } = rig.skeleton
   for (let j = 0; j < rig.count; j++) {
     const p = j * 3
-    matrix(
-      out,
-      (HEADER + p) * 4,
-      turns,
-      j * 4,
-      points[p],
-      points[p + 1],
-      points[p + 2],
-      size,
-      rest[p],
-      rest[p + 1],
-      rest[p + 2],
-      squash,
-    )
+    matrix(out, (HEADER + p) * 4, turns, j * 4, points, p, rest, p, size, squash)
   }
 }
 
@@ -639,6 +628,15 @@ class Mover {
   // Only the matrix rows beyond HEADER are uploaded from this cache.
   // Its spare first 24 texels retain the displayed local hit rotations.
   readonly palette = new Float32Array(ROW)
+  // Accessory bones vary between rigs, even when the pool slot is shared.
+  private upload?: Float32Array
+
+  matrixRows(joints: number) {
+    if (this.upload?.length !== joints * 12)
+      this.upload = this.palette.subarray(HEADER * 4, (HEADER + joints * 3) * 4)
+    return this.upload
+  }
+
   hitFrame = -Infinity
   yielding = false
   posed = false
@@ -1153,7 +1151,7 @@ export class Creatures {
         m.leakNext = m.leakTime - (.16 + .18*v)
       }
     }
-    d.set(m.palette.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
+    d.set(m.matrixRows(rig.count), o + HEADER * 4)
     rig.batches[(m.open ? 2 : 0) + (far && enemy !== this.closeup ? 1 : 0)].push(base, enemy.kind === 'boss')
     return true
   }
@@ -2257,7 +2255,8 @@ export class Creatures {
   finish(dt: number, view?: THREE.Frustum) {
     const step = Math.min(dt, 0.05)
     if (step > 0) this.wade(step)
-    for (const part of this.parts) {
+    for (let i = 0; i < this.parts.length; i++) {
+      const part = this.parts[i]
       if (!part.active) continue
       if (step > 0) this.decay(part, step)
       if (part.active) this.draw(part, view)
@@ -2987,7 +2986,7 @@ export class Creatures {
         else set.calm[i] = 0
         if (set.calm[i] > 0.2) state[i] = 3
       }
-      matrix(set.cells, i * 12, q, r, p[o], p[o + 1], p[o + 2], size, s.c[0], s.c[1], s.c[2])
+      matrix(set.cells, i * 12, q, r, p, o, s.c, 0, size)
     }
     if (live) part.dirty = true
   }
