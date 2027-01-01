@@ -73,9 +73,9 @@ export function sunKit(kit: CombatOptions) {
     gun === 'needler' ? 'poison' :
     gun === 'frost' || gun === 'slugger'
       ? 'ice'
-      : gun === 'storm' || gun === 'prism'
+      : gun === 'arcfork' || gun === 'storm' || gun === 'prism'
         ? 'electric'
-        : gun === 'flame' || gun === 'sun' || gun === 'flaregun'
+        : gun === 'flame' || gun === 'sun' || gun === 'flaregun' || gun === 'sunjaw'
           ? 'fire'
           : ammo === 'fire' || ammo === 'ice' || ammo === 'poison' || ammo === 'electric'
             ? ammo
@@ -89,7 +89,7 @@ export function sunKit(kit: CombatOptions) {
   const field = isFieldWeapon(gun)
   // Giza resolves a shot immediately against a distance-sorted line. Preserve
   // the field weapon's body budget and compound loss over that single line.
-  const native = gun === 'railgun' ? 3 : gun === 'crossbow' || gun === 'chakram' ? 2 : 0
+  const native = gun === 'thornjack' ? 1 : gun === 'railgun' ? 3 : gun === 'crossbow' || gun === 'chakram' ? 2 : 0
   const passes = field
     ? Math.min(MAX_PASSES, native + Number(ammo === 'armor') + Number(!!kit.patterns?.[gun]?.barrel))
     : 0
@@ -120,7 +120,9 @@ export function sunKit(kit: CombatOptions) {
           bonus('katana') * (kit.skills?.includes('keen') ? 1.14 : 1)
       }
       const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086 * width * precision)) : 1
-      return power * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
+      const travel = Math.max(0, distance - .42)
+      const extra = gun === 'sunjaw' && travel <= 2.4 ? 1.35 : gun === 'thornjack' && travel >= 5 ? 1.4 : 1
+      return power * extra * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
     },
     secondary(distance: number, dot: number, fromFirst: number) {
       if (gun === 'flaregun') return fromFirst <= 1.65 ? .4 : 0

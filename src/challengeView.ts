@@ -135,7 +135,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       <h2 id="quest-wall-title">${market?'Black Market':'Challenge Board'}</h2></div>
       ${available(!market) ? `<button data-board="switch">${market?'Challenges':'Black Market'}</button>` : ''}
       <button data-board="close" aria-label="Close">×</button></header>
-      ${market ? starNav(s,tab) + (tab==='Stalls' ? shop(s) : '<section class="quest-bazaar">'+starShelf(s,tab,review)+'</section>') : `<nav aria-label="Challenge categories">
+      ${market ? starNav(tab) + (tab==='Stalls' ? shop(s) : '<section class="quest-bazaar">'+starShelf(s,tab,review)+'</section>') : `<nav aria-label="Challenge categories">
         ${[...shelves, 'Ready '+ready.length].map((name,i)=>`<button data-shelf="${i}" aria-pressed="${i===shelf}"
           ${i===shelves.length&&!ready.length?'disabled':''}>${name}</button>`).join('')}
         <button data-board="layout" aria-label="Show ${rows?'medals':'list'}">${rows?'▦':'☰'}</button>

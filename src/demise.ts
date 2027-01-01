@@ -169,8 +169,8 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     // grazing chord the same impulse rotates the torso around the far hip.
     // Keep supernatural finishes and externally triggered blasts intact.
     if (!e.powerId && (!e.source || e.source === e.weapon) && !d.frost &&
-        (e.round || e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'cindermaw')) {
-      const pellets = e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'cindermaw'
+        (e.round || e.weapon === 'shotgun' || e.weapon === 'sunjaw' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'cindermaw')) {
+      const pellets = e.weapon === 'shotgun' || e.weapon === 'sunjaw' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'cindermaw'
       const lever = e.eccentricity ?? 0
       const centre = 1 - Math.abs(lever)
       const momentum = transfer(e, range)
@@ -474,6 +474,22 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     case 'skyaxe':
       if (variant%2) return plan('axe shear', {slice:{x:.47,y:1,z:.37*lean,height:.54,delay:hit.delay,part:2.1},finish:'clean',tumble:hit.pitch*2,forward:1.8})
       return plan('axe cleft', {slice:{x:1,y:.3*lean,z:.16,height:.63,delay:hit.delay,part:2.4},finish:'clean',spin:lean*2,forward:3})
+    case 'stormheron':
+      return pick(
+        () => plan('wings of light', {shock:.88,clip:'dieSpin',spin:lean*5.2,up:.55,forward:2.86}),
+        () => plan('diving shock', {shock:.67,char:.31,clip:'dieKnees',hold:.36,rattle:.64,forward:.66}),
+        () => plan('cloud heel', {shock:.79,clip:fall,spin:lean*1.6,up:.36,forward:1.97,rattle:.54}),
+        () => plan('storm bank', {shock:.75,clip:'dieSlip',hold:.27,slide:.65,forward:3.87}),
+        () => plan('thunderclap', {shock:.93,clip:'stagger',stand:.14,hold:.31,forward:.58,rattle:.81})
+      )()
+    case 'saltspire':
+      return pick(
+        () => plan('salt spring', {clip:'dieBack',up:1.73,forward:1.76,tumble:-3.24}),
+        () => plan('halite fault', {clip:'dieSpin',up:1.44,spin:4.63*lean,forward:1.28}),
+        () => plan('salt clasp', {clip:'dieKnees',hold:.61,crush:.23,up:.27,forward:.27}),
+        () => plan('leg spike', {clip:'dieSlip',slide:.34,up:1.24,forward:-1.73,tumble:.75}),
+        () => plan('brine crest', {clip:fall,up:1.31,spin:-2.53*lean,forward:1.12})
+      )()
     case 'ghostbow':
       if (variant%2) return plan('pinned by the shaft', {clip:'dieKnees',hold:.45+hit.delay,forward:1.7,rattle:.48,up:.04})
       return plan('spectral shaft', {clip:'dieBack',hold:.2+hit.delay,forward:5.2,spin:lean*hit.turn,up:.32})
@@ -891,6 +907,38 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
   // Dedicated reactions belong to the impact. A later burn or toxin tick
   // still uses the quieter status collapse, and keeps its original owner.
   if (!e.powerId && (e.source === e.weapon || !e.source || e.source === 'flare-burst')) {
+    if (e.weapon === 'arcfork') {
+      const current = { shock: .95, char: .43, finish: 'seared' as const }
+      return pick(
+        () => plan('cell lock', {...current,clip:'stagger',stand:.25,hold:.28,rattle:.86,forward:.27}),
+        () => plan('magnetic spasm', {...current,clip:'dieSpin',hold:.23,spin:3.64*lean,rattle:.53,forward:1.75}),
+        () => plan('circuit break', {...current,clip:'dieBack',hold:.14,up:.87,tumble:-2.7,forward:2.86}),
+        () => plan('twin spark', {...current,clip:'dieKnees',stand:.12,hold:.69,rattle:.7,forward:.36}),
+        () => plan('ground return', {...current,clip:'dieSlip',hold:.34,rattle:.27,slide:.58,up:.16,forward:1.72}),
+      )()
+    }
+    if (e.weapon === 'sunjaw') {
+      const close = range <= 2.4 || (e.grouping ?? 0) >= 3
+      const scorch = {char:close ? .83 : .45, finish:'seared' as const}
+      return pick(
+        () => plan('lion kick', {...scorch,clip:'dieBack',hold:.16,slide:.52,up:close ? .88 : .23,forward:close ? 7.1 : 2.4}),
+        () => plan('hot shoulder', {...scorch,clip:'dieSpin',hold:.21,spin:lean*(close ? 5.2 : 2.4),forward:2.83,up:.48}),
+        () => plan('molten hinge', {...scorch,clip:'dieKnees',hold:close ? .21 : .65,forward:1.06,up:.05,
+          cuts:close && zone === 'arm' ? [cut(arm,.29,.034)] : []}),
+        () => plan('sunfall', {...scorch,clip:'dieFall',hold:.28,forward:close ? 5.16 : 1.15,tumble:close ? -3.84 : -1.11,up:close ? 1.4 : .19}),
+        () => plan('cinder skid', {...scorch,clip:'dieSlip',hold:.24,spin:lean*1.6,forward:close ? 6.2 : 1.8,up:.13,slide:.66}),
+      )()
+    }
+    if (e.weapon === 'thornjack' && e.element === 'physical') {
+      const torque = lean * (zone === 'arm' ? 1.32 : .89)
+      return pick(
+        () => plan('barbed twist', {clip:'dieSpin',hold:.27,spin:torque*4.4,forward:3.88,up:.56}),
+        () => plan('shaft drag', {clip:'dieSlip',hold:.16,slide:.65,forward:6.11,up:.18,spin:torque*1.5}),
+        () => plan('buckling pin', {clip:'dieKnees',hold:.57,forward:.93,up:.03,rattle:.25}),
+        () => plan('cross pin', {clip:'dieBack',hold:.29,forward:4.97,up:.53,tumble:-2.4,spin:torque*1.6}),
+        () => plan('pierced through', {clip:'dieFall',hold:.16,stand:.08,forward:3.35,up:.33,tumble:2.76}),
+      )()
+    }
     if (e.weapon === 'flaregun') {
       const burst = e.source === 'flare-burst'
       const burn = { char: burst ? .78 : 1, finish: 'seared' as const }

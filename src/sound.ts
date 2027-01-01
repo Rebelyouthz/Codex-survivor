@@ -1717,6 +1717,7 @@ function reloadKit(weapon: string) {
 }
 
 const armSounds = {
+  stormheron:'fx-boltstep', saltspire:'fx-spire',
   knifeflight:'fx-knife-pass', stormlash:'fx-stormlash', fusepot:'fx-fuse-pin', skyaxe:'fx-axe-pass',
   ghostbow:'fx-bow-volley', ramshead:'fx-ram-strike', glassharp:'fx-glassharp', stonehail:'fx-stonehail',
   dustdevil:'fx-dustdevil', waspnest:'fx-waspnest',

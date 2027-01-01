@@ -253,8 +253,9 @@ test('the report names the seal that came closest in this run, never one that di
   const near = closestDeed({ bullets: 10, slips: 20 }, { bullets: 60, slips: 20, flyers: 60 }, () => false)
   assert.equal(near?.deed.card, 'ravens')
   assert.deepEqual([near?.from, near?.to], [0, 60])
+  assert.equal(closestDeed({}, { flyers: 60 }, (id) => id === 'ravens')?.deed.card, 'stormheron')
   assert.equal(
-    closestDeed({}, { flyers: 60 }, (id) => id === 'ravens'),
+    closestDeed({}, { flyers: 60 }, (id) => id === 'ravens' || id === 'stormheron'),
     undefined,
   )
 })

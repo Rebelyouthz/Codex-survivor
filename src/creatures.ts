@@ -1902,7 +1902,7 @@ export class Creatures {
     const outlet = exit >= 0 ? this.skinAnchor(rig,exit,m) :
       event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined
         ? va.set(event.exitX, event.exitZ, event.exitY) : undefined
-    const scatter = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
+    const scatter = weapon === 'shotgun' || weapon === 'sunjaw' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
     const spread = pattern.spread * (power ? .16 + .17 * power.turn :
       scatter ? .74 : weapon === 'rifle' ? .075 : weapon === 'smg' ? .19 : .31)
     // A pull travels towards its source. Updrafts rise, while lateral waves

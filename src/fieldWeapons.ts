@@ -1,8 +1,12 @@
 import type { CardDefinition, AmmoId } from './combat.ts'
 
-// Crafting a physical weapon adds its blueprint to the expedition pool.
-// No Vault roll, save migration or free starting slot is required.
-export const FIELD_WEAPONS = ['longbow', 'crossbow', 'revolver', 'blunderbuss', 'chakram', 'railgun', 'repeater', 'flaregun', 'needler', 'slugger'] as const
+// First copies of the three Constellation weapons come from the Star Gem shop.
+// Their blueprints unlock the normal Forge and expedition card paths.
+export const CONSTELLATION_WEAPONS = ['arcfork', 'sunjaw', 'thornjack'] as const
+export type ConstellationWeapon = typeof CONSTELLATION_WEAPONS[number]
+export const isConstellationWeapon = (id: string): id is ConstellationWeapon =>
+  CONSTELLATION_WEAPONS.some(key => key === id)
+export const FIELD_WEAPONS = ['longbow', 'crossbow', 'revolver', 'blunderbuss', 'chakram', 'railgun', 'repeater', 'flaregun', 'needler', 'slugger', ...CONSTELLATION_WEAPONS] as const
 export type FieldWeapon = typeof FIELD_WEAPONS[number]
 export const isFieldWeapon = (id: string): id is FieldWeapon => Object.hasOwn(fieldNames, id)
 export const isArchery = (id: string) => id === 'longbow' || id === 'crossbow'
@@ -10,6 +14,7 @@ export const fieldNames = {
   longbow: 'Yew Longbow', crossbow: 'Siege Crossbow', revolver: 'Vesper Revolver',
   blunderbuss: 'Brass Blunderbuss', chakram: 'Chakram', railgun: 'Aurora Railgun', repeater: 'Rook Repeater',
   flaregun: 'Ember Signal', needler: 'Adder Needle', slugger: 'Rime Mortise',
+  arcfork: 'Storm Tines', sunjaw: 'Sunjaw', thornjack: 'Thorn Jack',
 } satisfies Record<FieldWeapon,string>
 
 function card(id: FieldWeapon, rarity: CardDefinition['rarity'], description: string) {
@@ -25,6 +30,9 @@ export const fieldWeaponCards = [
   card('flaregun', 'Uncommon', 'Flare pistol. The first body struck ignites enemies within 1.65 m for 40% impact damage.'),
   card('needler', 'Rare', 'Venom rifle. Darts deal 25% more direct damage to poisoned targets.'),
   card('slugger', 'Epic', 'Frost cannon. A slug hits chilled targets 20% harder and pushes them back.'),
+  card('arcfork', 'Legendary', 'A forked coil pistol. Each charge arcs once. The last cell arcs to two more foes. Each jump retains 90% damage.'),
+  card('sunjaw', 'Legendary', 'A furnace scattergun. Fire five embers per shell. Pellet damage increases by 35% within 2.4 m of the muzzle.'),
+  card('thornjack', 'Legendary', 'A barbed spear rifle. Pierce one extra body. The barb opens after 5 m of flight for 40% more direct damage.'),
   card('repeater', 'Rare', 'Twin barrels fire a tight pair for one round.'),
 ]
 
@@ -38,6 +46,9 @@ export const fieldSpecs = {
   flaregun: {damage:40, cadence:.65, magazine:5, reserve:65, reload:1.12, velocity:22, pellets:1, spread:.024},
   needler: {damage:10, cadence:.15, magazine:21, reserve:210, reload:1.2, velocity:47, pellets:1, spread:.028},
   slugger: {damage:45, cadence:.68, magazine:6, reserve:54, reload:1.3, velocity:33, pellets:1, spread:.014},
+  arcfork: {damage:20, cadence:.29, magazine:8, reserve:104, reload:1.04, velocity:37, pellets:1, spread:.019},
+  sunjaw: {damage:11, cadence:.58, magazine:4, reserve:52, reload:1.32, velocity:27, pellets:5, spread:.31},
+  thornjack: {damage:49, cadence:.67, magazine:5, reserve:60, reload:1.27, velocity:45, pellets:1, spread:.005},
   repeater: {damage:14, cadence:.34, magazine:12, reserve:132, reload:1.32, velocity:41, pellets:2, spread:.036},
 }
 
@@ -47,6 +58,9 @@ export const fieldSpecials: Record<FieldWeapon,[string,string,string]> = {
   chakram:['Three Moons','Solar Path','Ring of Blades'], railgun:['Arc Rail','Pole Star','Aurora'],
   flaregun:['Red Flag','Signal Fire','Distress Call'], needler:['First Fang','Snakebite','Venom Rain'],
   slugger:['Cold Front','Shelf Break','Glacier Calving'],
+  arcfork:['Forked Sky','Ion Crown','Heavensplitter'],
+  sunjaw:['Furnace','Pride of Brass','Roaring Noon'],
+  thornjack:['Blackthorn','Iron Hedge','Forest of Spines'],
   repeater:['Pair of Rooks','Flying Column','Murder of Rooks'],
 }
 
@@ -64,6 +78,9 @@ export function fieldVolley(id: FieldWeapon, signature: number, form: boolean, l
     case 'flaregun': return {count:form ? 2 : 1, hit:form ? .65 : 1, spread:form ? 8 : 1}
     case 'needler': return {count:form ? 2 : 1, hit:form ? .63 : 1, spread:form ? 1.7 : 1}
     case 'slugger': return {count, hit:1, spread:1}
+    case 'arcfork': return {count, hit:form && last ? 1.65 : 1, spread:1}
+    case 'sunjaw': return {count:form ? 7 : count, hit:form ? .88 : 1, spread:1-.35 * signature}
+    case 'thornjack': return {count, hit:1, spread:1}
     case 'repeater': return {count:form ? 3 : 2, hit:form ? .78 : 1, spread:signature ? .5 : 1}
   }
 }
@@ -78,6 +95,9 @@ export function fieldSpecial(id: FieldWeapon, tier: number) {
     case 'flaregun': return {count: 1 + 2*tier, step:.315, hit:1.02}
     case 'needler': return {count: 5 + 4*tier, step:.055, hit:1.21}
     case 'slugger': return {count: 1 + 2*tier, step:.147, hit:1.15}
+    case 'arcfork': return {count: 1 + 2*tier, step:.28, hit:.95}
+    case 'sunjaw': return {count: 6 + 4*tier, step:.076, hit:1.24}
+    case 'thornjack': return {count: 1 + 2*tier, step:.118, hit:1.08}
     case 'repeater': return {count: 2 + 3*tier, step:.069, hit:1.31}
   }
 }

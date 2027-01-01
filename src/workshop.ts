@@ -1,3 +1,4 @@
+import { isConstellationWeapon } from './fieldWeapons.ts'
 import { chapters, dueSite, sites, trained, type Homecoming } from './homecoming.ts'
 import { isEarnedArm } from './fieldArms.ts'
 import { isTrialPower } from './trialArms.ts'
@@ -228,7 +229,8 @@ export function pattern(s: ProgressionState, id: ItemKind) {
   const fromBoard = isWear(id) && (WEAR[id].set === 'Nightglass' || WEAR[id].set === 'Nacre')
   const buried = isWear(id) && (fromBoard || !!SETS[WEAR[id].set].stage)
   const spec = partModel(id)
-  const tier = buried ? 4 : spec?.marks ?? tiers.findIndex((row) => row.includes(id))
+  const constellation = isConstellationWeapon(id)
+  const tier = constellation ? 9 : buried ? 4 : spec?.marks ?? tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
   const score = w.sorties + Math.min(3, w.boxes) + s.stats.victories * 2
   const material: 'weave' | 'alloy' | undefined = isWear(id)
@@ -236,7 +238,7 @@ export function pattern(s: ProgressionState, id: ItemKind) {
     : spec || ['optic', 'magazine', 'barrel', 'muzzle', 'edge', 'guard', 'sheath'].includes(id)
       ? 'alloy'
       : undefined
-  const known =
+  const known = constellation ? s.blueprints.includes(id) :
     w.crafted.includes(id) ||
     s.blueprints.includes(id) ||
     (buried ? s.inventory.items.some((item) => item.kind === id) : score >= tier)
@@ -248,6 +250,7 @@ export function pattern(s: ProgressionState, id: ItemKind) {
     known,
     hint: known
       ? ''
+      : constellation ? 'Constellation · Buy with Star Gems at the shop'
       : fromBoard ? 'Challenge Board · Earn this piece first'
       : buried
         ? 'Find one first · ' + MAPS[SETS[WEAR[id].set].stage! - 1]

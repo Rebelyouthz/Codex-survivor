@@ -57,6 +57,80 @@ export function buildFieldWeapon(id:FieldWeapon, L:number, body:Kit, action:Kit,
     body.box('brass',.012,.11,.047,s*.047,.094,-.046,.003)
     body.add(new THREE.CylinderGeometry(.013,.013,.012,8),'bright',s*.055,.1,-.04,0,0,Math.PI/2)
   }
+  if (id === 'arcfork') {
+    // Two copper-wound prongs straddle the discharge channel. The battery
+    // drops out as a single cage and the two armatures recoil together.
+    body.box('dark',.15,.132,.231,0,.068,.071,.024)
+    body.box('metal',.174,.115,.115,0,.058,.172,.012)
+    action.tube('ice',.022,.177,0,y,.251,10)
+    action.tube('dark',.032,.04,0,y,.324,10)
+    for (const s of [-1,1]) {
+      const x = s*.066
+      action.tube('metal',.031,L-.132,x,y,(L+.132)/2,12)
+      action.tube('ice',.034,.201,x,y,.279,12)
+      for (let i=0;i<8;i++) action.tube('brass',i%7===0?.046:.042,.016,x,y,.195+i*.026,12)
+      action.tube('bright',.031,.057,x,y,L-.028,10,.019)
+      action.add(new THREE.TorusGeometry(.025,.007,5,12),'ice',x,y,L-.014)
+      body.box('brass',.009,.063,.133,s*.076,.064,.054,.004)
+      body.box('dark',.012,.045,.099,s*.077,.064,.055,.003)
+      for (const z of [.026,.054,.082]) body.box('ice',.008,.032,.011,s*.084,.066,z,.002,-.34)
+      mag.add(new THREE.CylinderGeometry(.026,.026,.153,12),'ice',s*.031,-.052,.181)
+      for (const h of [-.066,-.085,-.104])
+        mag.add(new THREE.CylinderGeometry(.032,.032,.011,12),'brass',s*.031,h,.181)
+    }
+    mag.box('dark',.14,.033,.091,0,-.127,.181,.009)
+    mag.box('brass',.131,.008,.083,0,-.141,.181,.003)
+    return
+  }
+  if (id === 'sunjaw') {
+    // Stacked bores keep the gold side cheeks readable in profile.
+    body.box('wood',.116,.123,.36,0,.014,-.183,.027,.12)
+    body.box('metal',.121,.178,.068,0,-.016,-.352,.011,-.21)
+    body.box('dark',.151,.147,.288,0,.048,.172,.024)
+    body.box('brass',.172,.166,.14,0,.062,.259,.017)
+    for (const s of [-1,1]) {
+      const h=y+s*.046
+      action.tube('metal',.046,L-.262,0,h,(L+.262)/2,18)
+      action.tube('brass',.051,.174,0,h,L-.087,16,.059)
+      action.tube('dark',.047,.015,0,h,L-.004,16)
+      action.add(new THREE.TorusGeometry(.05,.009,6,16),'bright',0,h,L)
+      action.tube('ember',.05,.022,0,h,.482,14)
+      for (const z of [.326,.397,.513,L-.041]) action.tube('brass',.055,.019,0,h,z,16)
+      body.box('wood',.033,.079,.218,s*.057,.062,.435,.009)
+      // Radiating mane, black sockets and bright eyes.
+      for (let i=0;i<6;i++) body.box('brass',.017,.094,.023,s*.081,.05,.077+i*.023,.005,-.59+i*.22)
+      body.add(new THREE.CylinderGeometry(.042,.039,.028,8),'dark',s*.085,.084,.257,0,0,Math.PI/2)
+      body.box('ember',.014,.016,.047,s*.102,.083,.253,.004,.28)
+      body.box('bright',.014,.042,.016,s*.09,.016,.279,.004,.31)
+    }
+    mag.box('metal',.12,.154,.124,0,-.06,.213,.019)
+    for (let i=0;i<3;i++) mag.box('brass',.125,.018,.105,0,-.057-i*.029,.212,.004)
+    mag.box('wood',.132,.044,.149,0,-.138,.213,.011)
+    return
+  }
+  if (id === 'thornjack') {
+    body.box('wood',.115,.126,.841,0,.019,-.034,.021,-.085)
+    body.box('dark',.121,.169,.145,0,-.044,-.414,.021,-.26)
+    body.box('brass',.126,.165,.027,0,-.056,-.471,.006,-.26)
+    body.tube('metal',.041,L-.132,0,y,(L+.132)/2,14,.029)
+    body.box('wood',.112,.064,.48,0,.028,.435,.018)
+    body.tube('dark',.016,.366,0,.022,.78,10)
+    for (let k=0;k<8;k++) body.tube('enamel',.047,.019,0,y,.693+.024*k,12)
+    for (const z of [.323,.39,.66,.886,L-.147]) body.tube('brass',.051,.023,0,y,z,14)
+    action.tube('bright',.014,L+.094,0,.142,L*.5-.047,9)
+    action.tube('bright',.033,.131,0,.142,L-.0655,6,.001)
+    for(const s of [-1,1]) {
+      action.box('bright',.018,.027,.131,s*.036,.142,L-.093,.004,0,-s*.55)
+      action.tube('metal',.019,.331,s*.057,y,.162,10)
+      action.tube('brass',.025,.057,s*.057,y,.068,10)
+      body.box('metal',.009,.077,.219,s*.057,.006,-.237,.006)
+      for(let j=0;j<4;j++) body.box('enamel',.009,.072,.017,s*.062,.008,-.287+.031*j,.003,.48)
+      mag.tube('bright',.009,.191,s*.048,-.071,.239,8)
+    }
+    mag.box('metal',.09,.123,.196,0,-.065,.233,.011)
+    mag.box('brass',.109,.015,.213,0,-.129,.232,.004)
+    return
+  }
   if (id === 'flaregun') {
     // The bright break-action shroud rides on a dark bore. The cartridges
     // sit low enough to keep the top of the frame clear for the optic.

@@ -9,6 +9,8 @@ export const openCards = [
     description: 'Walk faster. A dash or four seconds on the move gives an extra burst of speed.' },
 ] as const satisfies readonly CardDefinition[]
 export const earnedCards = [
+  { id: 'hawkeye', title: 'Hawk Eye', kind: 'stat', rarity: 'Rare',
+    description: 'Manual hits deal bonus damage to enemies above 90% health or at least 6 m away. Meeting both conditions counts once.' },
   { id: 'greenward', title: 'Green Ward', kind: 'stat', rarity: 'Rare',
     description: 'Raise a shield of leaves. It absorbs damage until the leaves fall.' },
   { id: 'nightglass', title: 'Nightglass', kind: 'stat', rarity: 'Epic',

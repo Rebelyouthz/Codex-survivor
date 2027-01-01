@@ -47,6 +47,9 @@ export function starReceipt(before: ProgressionState, after: ProgressionState) {
 }
 
 export const starStock = [
+  { id: 'arcfork', kind: 'arm', cost: 60 },
+  { id: 'sunjaw', kind: 'arm', cost: 60 },
+  { id: 'thornjack', kind: 'arm', cost: 60 },
   { id: 'cold-front', kind: 'card', cost: 56 },
   { id: 'pyre', kind: 'card', cost: 56 },
   { id: 'frenzy', kind: 'card', cost: 56 },

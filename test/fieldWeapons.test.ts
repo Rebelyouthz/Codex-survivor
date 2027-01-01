@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { LivRig } from '../src/livRig.ts'
 import { Mesh, Vector3 } from 'three'
 import { CombatSim, MANUALS, WEAPON_SPECS, type AmmoId } from '../src/combat.ts'
-import { FIELD_WEAPONS, fieldSpecial, fieldVolley, arrowName, type FieldWeapon } from '../src/fieldWeapons.ts'
+import { isConstellationWeapon, FIELD_WEAPONS, fieldSpecial, fieldVolley, arrowName, type FieldWeapon } from '../src/fieldWeapons.ts'
 import { forms } from '../src/forms.ts'
 import { gunProfiles } from '../src/gunProfiles.ts'
 import { buildGun } from '../src/gunModels.ts'
@@ -30,7 +30,7 @@ function loose(sim:CombatSim) {
   return sim.events.find(e=>e.type==='attack' && e.weapon===sim.currentWeapon)
 }
 
-test('the ten workshop patterns require expedition marks, accept a sight and survive a save',()=>{
+test('workshop patterns require expedition marks or a Constellation purchase, accept a sight and survive a save',()=>{
   const fresh=new Progression({})
   const starter=new CombatSim(heroKit(fresh))
   for(const id of FIELD_WEAPONS) {
@@ -39,6 +39,7 @@ test('the ten workshop patterns require expedition marks, accept a sight and sur
     assert.ok(!starter['manualUnlocked'](id))
     const game = new Progression({
       buildings:{forge:4,hearth:3,home:3},
+      blueprints:isConstellationWeapon(id) ? [id] : [],
       workshop:{sorties:8,parts:12,alloy:3},
       resources:{wood:100,ore:100,scrap:100,stone:100,essence:100},
     })

@@ -1,5 +1,5 @@
 import type { CombatEvent, HitZone } from './combat.ts'
-import { impactTransfer, impactWeight, plainCutStep, transfers, type Transfer } from './impactMotion.ts'
+import { directWeapon, impactTransfer, impactWeight, plainCutStep, transfers, type Transfer } from './impactMotion.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { transfer } from './woundTrack.ts'
 import { electricRound } from './electric.ts'
@@ -142,6 +142,7 @@ export class ContactMotion {
   reflex: Reflex = 'plain'
   cut: CombatEvent['bladeCut']
   private stroke = 0
+  private catch: 'barb' | 'blast' | 'fork' | 'wing' | 'salt' | undefined
   zone: HitZone = 'core'
   private section: CombatEvent['section']
   private point = .5
@@ -160,6 +161,10 @@ export class ContactMotion {
 
   read(e: CombatEvent, along: number, across: number, seed: number, distance = e.pelletTravel) {
     this.stroke = plainCutStep(e)
+    const weapon = directWeapon(e)
+    this.catch = e.lingering ? undefined : e.powerId === 'stormheron' ? 'wing' : e.powerId === 'saltspire' ? 'salt' :
+      weapon === 'arcfork' ? 'fork' : !e.openedPayload ? undefined :
+      weapon === 'thornjack' ? 'barb' : weapon === 'sunjaw' ? 'blast' : undefined
     // A delayed collapse can reuse a rig that was just shot. Clear its
     // previous contact without imparting another impulse to the ragdoll.
     if (e.lingering) {
@@ -355,6 +360,36 @@ export class ContactMotion {
       swing(p, 3, 15, 0, 0, 1, -.12 * hold)
       if (struck > .37) curl += .19 * hold
       return flex(p, rig, arm, curl, kneeBend, freeCurl, freeBend)
+    }
+    // The point of purchase changes which joint takes the load first.
+    // These are two phases of the same sampled pose, also on the death tick.
+    if (this.catch === 'wing') {
+      // A low pass rakes one shoulder down and carries the weight across.
+      swing(p, 2, 15, 1, 0, 0, side * (.33 * force - .13 * follow))
+      if (struck > .18) swing(p, arm, arm + 3, 0, 0, 1, -.4 * force)
+      if (leg > .47) kneeBend += .39 * follow
+    } else if (this.catch === 'salt') {
+      // The leading foot leaves its brace before the body folds over it.
+      if (leg > .47) kneeBend += .64 * force
+      swing(p, 1, 15, 1, 0, 0, side * (.28 * follow - .14 * force))
+      swing(p, 3, 15, 0, 0, 1, .31 * force - .24 * follow)
+      if (other > .18) swing(p,free,free+3,1,0,0,-side*.37*follow)
+    } else if (this.catch === 'fork') {
+      // The first body bridges the prongs. Chained targets receive the
+      // travelling discharge without repeating this two-shoulder snap.
+      if (struck > .37) curl += .7 * force
+      if (other > .37) freeCurl += .5 * follow
+      swing(p, 3, 15, 0, 1, 0, side * (.21 * force - .17 * follow))
+    } else if (this.zone === 'core' && this.catch === 'barb') {
+      const snag = follow * delay * (this.through ? .75 : 1)
+      swing(p, 1, 15, 0, 0, 1, this.along * (.19 * force - .46 * snag))
+      swing(p, 2, 15, 0, 1, 0, side * .47 * snag)
+      if (leg > .47) kneeBend += .59 * snag
+    } else if (this.zone === 'core' && this.catch === 'blast') {
+      swing(p, 2, 15, 0, 0, 1, -.21 * this.along * force)
+      // Heavier close-range payload. The neck lags, then the rear knee gives.
+      swing(p, 4, 5, 0, 0, 1, this.along * (.25 * force - .18 * follow))
+      if (to[side > 0 ? 4 : 5] > .47) freeBend += .42 * follow
     }
     if (this.reflex === 'arc') {
       // Whole-body contraction is driven by the existing shock timer.

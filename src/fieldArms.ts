@@ -11,10 +11,12 @@ export const fieldArmNames = {
   stonehail: 'Stone Hail',
   dustdevil: 'Dust Devil',
   waspnest: 'Wasp Nest',
+  stormheron: 'Storm Heron',
+  saltspire: 'Salt Spires',
 } as const
 export type FieldArm = keyof typeof fieldArmNames
 export const isFieldArm = (id: string): id is FieldArm => Object.hasOwn(fieldArmNames, id)
-export const isFieldTerrain = (id: string) => id === 'stonehail' || id === 'dustdevil' || id === 'waspnest'
+export const isFieldTerrain = (id: string) => id === 'stonehail' || id === 'dustdevil' || id === 'waspnest' || id === 'saltspire'
 
 function arm<I extends FieldArm>(id: I, rarity: CardDefinition['rarity'], description: string) {
   return { id, title: fieldArmNames[id], kind: 'power' as const, rarity, description }
@@ -33,6 +35,8 @@ export const openArms = [
   ),
 ]
 export const earnedArms = [
+  arm('stormheron', 'Rare', 'Send a heron diving through the strongest foe. It sweeps back along the same lane for 45% electric damage.'),
+  arm('saltspire', 'Epic', 'Salt spikes rise in a crescent around the nearest foe. They pierce each body once and root light foes briefly.'),
   arm('stormlash', 'Rare', 'Crack an electric whip across a wide arc. Its outer third hits 45% harder.'),
   arm(
     'fusepot',
@@ -84,4 +88,6 @@ export const armElements = {
   stonehail: 'physical',
   dustdevil: 'physical',
   waspnest: 'poison',
+  stormheron: 'electric',
+  saltspire: 'physical',
 } as const satisfies Record<FieldArm, ElementId>

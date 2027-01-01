@@ -10,20 +10,27 @@ const powerMix: Record<string,number> = {
 }
 const volume: Record<FieldWeapon, number> = {
   longbow:.59, crossbow:.64, blunderbuss:.75, revolver:.65, railgun:.68, chakram:.43, repeater:.71,
+  arcfork:.46, sunjaw:.76, thornjack:.62,
   flaregun:.7, needler:.35, slugger:.73,
 }
 const reload: Partial<Record<FieldWeapon,string>> = {
+  arcfork:'cell', sunjaw:'cylinder', thornjack:'windlass',
   longbow:'nock', crossbow:'windlass', revolver:'cylinder', railgun:'cell', slugger:'cell', flaregun:'cylinder', needler:'nock',
+}
+// The Constellation guns recut existing takes. Map before enumerating assets
+// so no synthetic name ever becomes a network request.
+const repitches: Partial<Record<FieldWeapon,[string,number]>> = {
+  arcfork:['fx-railgun',1.31], sunjaw:['fx-blunderbuss',.87], thornjack:['fx-crossbow',.82],
 }
 export const fieldClips = [
   'draw','bow-light','bow-full','bow-flight','bow-volley',
   'knife-pass','axe-pass','axe-strike','stormlash','fuse-pin','fuse-blast','ram-strike',
   'glassharp','stonehail','dustdevil','waspnest','earthdrum','greenward',
-  ...Object.keys(volume).filter(k=>k!=='longbow'), ...new Set(Object.values(reload)), ...Object.keys(powerMix),
+  ...Object.keys(volume).filter(k=>k!=='longbow' && !Object.hasOwn(repitches,k)), ...new Set(Object.values(reload)), ...Object.keys(powerMix),
 ].map(id=>'fx-'+id)
 
 export function fieldSample(id: FieldWeapon, count = 1, force = 16, special = false) {
-  if (id !== 'longbow') return 'fx-'+id
+  if (id !== 'longbow') return repitches[id]?.[0] ?? 'fx-'+id
   return special || force >= 20 || count >= 5 ? 'fx-bow-full' : 'fx-bow-light'
 }
 
@@ -39,10 +46,10 @@ export function fieldShot(assets: Player, id: FieldWeapon, count = 1, force = 16
   const full = special || force >= 20 || count >= 5
   const bow = id==='longbow'
   const sample = fieldSample(id,count,force,special)
-  const rate = (special ? .89 : 1) * (.965 + Math.random()*.07)
+  const rate = (repitches[id]?.[1] ?? 1) * (special ? .89 : 1) * (.965 + Math.random()*.07)
   const played = assets.effect(sample,volume[id]*(special ? 1.1 : 1),.038,false,
     { group:id, voices:3, rate })
-  if (bow || id==='crossbow') {
+  if (bow || id==='crossbow' || id==='thornjack') {
     const spread = count>1
     assets.effect(spread?'fx-bow-volley':'fx-bow-flight',spread ? .26 : .19,.09,false,{
       group:'flight', voices:2, delay:full ? .048 : .063,

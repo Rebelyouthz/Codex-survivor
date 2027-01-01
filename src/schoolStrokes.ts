@@ -46,6 +46,7 @@ const cuts: Record<WeaponId, [number, number]> = {
   blunderbuss: [8, -0.4],
   chakram: [4, 1],
   railgun: [3, -0.13],
+  arcfork: [5, -.43], sunjaw: [3, .56], thornjack: [4, .18],
   flaregun: [3, -.65], needler: [5, .31], slugger: [4, -.22],
   repeater: [5, 0.46],
   harpoon: [3, 0.2],

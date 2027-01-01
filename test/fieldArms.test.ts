@@ -42,7 +42,7 @@ function advance(run: CombatSim, frames: number) {
 }
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-5, a + ' vs ' + b)
 
-test('two cards start in the first pool, eight use deeds, each owns six upgrade paths', () => {
+test('two cards start in the first pool, ten use deeds, each owns six upgrade paths', () => {
   const run = new CombatSim({ expedition: true, seed: 53, profileLevel: 1 })
   const ids = run['deck']().powers.map((c) => c.id)
   for (const { id } of openArms) {
@@ -51,7 +51,7 @@ test('two cards start in the first pool, eight use deeds, each owns six upgrade 
   }
   for (const { id } of earnedArms) assert.ok(!ids.includes(id), id)
   assert.equal(openArms.length, 2)
-  assert.equal(earnedArms.length, 8)
+  assert.equal(earnedArms.length, 10)
   for (const card of fieldArms) {
     const { id } = card
     assert.equal(cardType(card), isFieldTerrain(id) ? 'environment' : 'auto')
@@ -314,5 +314,26 @@ test('the first valid contact can change the sector without carrying attacks or 
       run.fieldStrikes['free'].every((f) => !f.prey),
       id,
     )
+  }
+})
+
+test('Storm Heron banks back along one flight lane. Salt Spires claim shared targets only once',()=>{
+  for (const form of [false,true]) {
+    const bird=arena('stormheron',1,0,form)
+    const strongest=target(bird,4,0,6000)
+    const missed=target(bird,0,2)
+    const crossed=target(bird,2)
+    const hits=advance(bird,55)
+    assert.deepEqual(hits.map(e=>e.targetId),[crossed.id,strongest.id,strongest.id,crossed.id])
+    assert.equal(missed.health,5000)
+    near(hits[2].power,hits[1].power*(form?.8:.45))
+    assert.ok(hits[0].dx>0 && hits[3].dx<0)
+    const salt=arena('saltspire',1,0,form)
+    const centre=target(salt,2)
+    const outside=target(salt,2,1.37)
+    const spikeHits=advance(salt,55)
+    assert.deepEqual(spikeHits.map(e=>e.targetId),[centre.id,outside.id])
+    near(centre.held,form?.95:.45)
+    assert.equal(salt.fieldStrikes.active.length,0)
   }
 })

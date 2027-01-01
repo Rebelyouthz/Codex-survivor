@@ -1,5 +1,5 @@
 import type { CombatEvent } from './combat.ts'
-import { responseIndex } from './impactMotion.ts'
+import { directWeapon, responseIndex } from './impactMotion.ts'
 
 export type Collection = 'field' | 'temple'
 export type Reaction = 'hit' | 'death'
@@ -64,12 +64,29 @@ const curse = row(['shock','head','gut','stagger','neck'], ['spine','collapse','
 const heavy = row(['stagger','thrown','back','gut','hurt'], ['thump','trip','fallBack','blast','spine'])
 const plain = row(['hurt','stagger','gut','neck','head'], ['collapse','headfall','fallFront','thump','spine'])
 
+// Select from the verified take library once per contact. A long barb checks
+// the body on exit. A cold scatter at range only singes the struck side.
+const openedBarb = row(['bow','back','neck','thrown','gut'], ['spine','bleed','trip','fallBack','collapse'])
+const furnace = row(['thrown','back','face','gut','stagger'], ['blast','thump','spine','slow','fallBack'])
+const embers = row(['hurt','stagger','neck','bow','face'], ['slow','trip','collapse','fallFront','bleed'])
+const fork = row(['gun','shock','neck','back','bow'], ['electric','spine','collapse','fallFront','thump'])
+const heron = row(['stagger','head','bow','neck','shock'], ['trip','headfall','electric','collapse','fallFront'])
+const salt = row(['gut','thrown','stagger','bow','back'], ['trip','blast','spine','fallBack','thump'])
+
 function impacts(e: Partial<CombatEvent>, family: string | undefined, collection: Collection) {
   if (e.lingering) return e.source === 'bleed' ? bleed : e.element === 'fire' ? burnout : venom
   const power = e.powerId
   // The secondary elemental reflex is layered on the contacted joint by ContactMotion.
   if (e.edge) return e.zone === 'leg' ? leg : e.zone === 'head' ? headStrike(e) : e.zone === 'arm' ? arm : cut
   if (e.source === 'round-arc' || power === 'lightning' || power === 'shock') return arc
+  if (power === 'stormheron') return heron
+  if (power === 'saltspire') return salt
+  if (e.zone === 'core') {
+    const weapon = directWeapon(e)
+    if (weapon === 'arcfork') return fork
+    if (weapon === 'sunjaw' && e.element === 'fire') return e.openedPayload ? furnace : embers
+    if (weapon === 'thornjack' && e.openedPayload && e.element === 'physical') return openedBarb
+  }
   if (e.affinity === 'water') return wave
   if (e.affinity === 'bleed') return bleed
   if (e.affinity === 'siphon') return drain

@@ -13,7 +13,7 @@ function powerFor(p: Projectile) {
   if (id === 'longbow' || id === 'crossbow' || id === 'harpoon') return p.primed ? 2.4 : 0
   if (id === 'machineGun') return p.id % 3 === 0 ? 3.4 : 1.05
   if (id === 'rifle') return 3
-  if (id === 'shotgun' || id === 'blunderbuss' || id === 'saltshot') return p.id % 3 === 0 ? 1.45 : .62
+  if (id === 'shotgun' || id === 'sunjaw' || id === 'blunderbuss' || id === 'saltshot') return p.id % 3 === 0 ? 1.45 : .62
   return id === 'smg' ? 1.2 : 1.9
 }
 

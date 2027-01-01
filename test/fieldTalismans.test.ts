@@ -59,9 +59,9 @@ test('exactly two start open, and each other card enters one hand pool on its ow
   }
 })
 
-test('all six cards have five usable, local routes, real reward art and graded stats', () => {
-  assert.equal(new Set(all.map(c => glyph(c.id))).size, 6)
-  assert.equal(new Set(all.map(c => lootIcon(c.id))).size, 6)
+test('all seven cards have five usable, local routes, real reward art and graded stats', () => {
+  assert.equal(new Set(all.map(c => glyph(c.id))).size, 7)
+  assert.equal(new Set(all.map(c => lootIcon(c.id))).size, 7)
   for (const {id} of all) {
     const s = field()
     const entry = take(s, id)

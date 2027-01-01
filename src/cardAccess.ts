@@ -1,3 +1,4 @@
+import { isConstellationWeapon } from './fieldWeapons.ts'
 import {
   ARMS, BALLISTICS, CARDS, EXTRAS, MANUALS, OVERDRIVE, RESUPPLY, SYNERGIES, VAULT,
   isField, petSlot, type CardDefinition, type CombatSim
@@ -134,7 +135,7 @@ export function catalogueView(s: ProgressionState, run?: CombatSim) {
       if (!s.hero.skills.includes('keen')) status = 'Locked'
     } else if (id === 'pistol') route = 'Your first sidearm. Equip the pistol or carry only your katana.'
     else if (c.kind === 'manual' && id !== 'harpoon') {
-      route = 'Unlock the weapon blueprint in camp.'
+      route = isConstellationWeapon(id) ? 'Buy with Star Gems in the shop’s Constellation collection.' : 'Unlock the weapon blueprint in camp.'
       if (!crafted.has(id) && !held) status = 'Locked'
     }
 

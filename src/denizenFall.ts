@@ -28,7 +28,7 @@ function kick(e: CombatEvent) {
   if (!weapon) return reaction(e).force * .56
   switch (weapon) {
     case 'rocket': case 'mortar': return .96
-    case 'shotgun': case 'blunderbuss': case 'saltshot': return .78
+    case 'shotgun': case 'sunjaw': case 'blunderbuss': case 'saltshot': return .78
     case 'rifle': case 'railgun': case 'harpoon': return .54
     case 'machineGun': case 'crossbow': case 'revolver': return .4
     case 'smg': case 'nailer': return .16

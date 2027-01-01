@@ -907,3 +907,17 @@ After the Namekeeper, look in Missions for Sera's page in the camp atlas. Read e
 Open the journal’s Codex to see the families Liv has defeated. The first kill in each family pays 1 Star Gem on return, even after a defeat. Each medal claimed at the Challenge Board pays 1. Complete both medals on a badge for 3 extra gems. A first victory on each of the four original maps pays 18. Further completed boss runs pay 3. Your earlier discoveries, claimed medals and first clears count when you load an existing save. These gems stay in your wallet and are separate from stones that fit in sockets.
 
 After the first two map victories and the camp lessons, visit Trading Post → Black Market. Look under Cards or Gear, review the offer and confirm its price. Each design sells once. Mythical cards enter the draw pool and reach rank 5 on their first pick. You keep any existing etching. Gear arrives protected in your inventory. Ascend improves the selected copy from Legendary to Relic for 18 gems and from Relic to Mythical for 26. It keeps its fittings and level.
+
+### Constellation weapons and their partners
+
+Spend Star Gems on a first copy at the shop. That purchase teaches Liv the blueprint. The Forge can then make extra copies, and the weapon card can appear in an expedition. Fit a sight, magazine, barrel and muzzle at the bench. Each weapon has its own school, three special attacks and a partner you earn separately.
+
+| Weapon | How to use it | School partner |
+| --- | --- | --- |
+| Storm Tines | A cell arcs to one more foe. Save the last cell for a pack, as it jumps three times. Each jump retains 90% damage. Copper Crown adds one jump, up to four. | Storm Heron · bring down 115 flyers |
+| Sunjaw | Five embers hit 35% harder within 2.4 m of the muzzle. Long Flame extends this to 3.6 m. | Salt Spires · defeat 39 foes using terrain |
+| Thorn Jack | A spear passes through one extra body. Its barb opens at 5 m for 40% more damage. Hair Trigger opens it at 3.5 m. | Ghost Bow · lay 100 undead to rest |
+
+**Storm Heron** dives through the strongest target. Lead foes back into its flight path to catch the return hit. **Salt Spires** grow from the centre out, briefly rooting lighter enemies. Overlapping spikes hit each body once per cast.
+
+Defeat 530 foes with guns to earn **Hawk Eye**. Its manual damage bonus applies to foes above 90% health or at least 6 m away. Meeting both conditions grants the bonus once. Its paths change the thresholds and specialise in headshots or heavy targets.

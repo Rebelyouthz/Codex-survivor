@@ -6,6 +6,7 @@ import { channelRadius } from './woundTrack.ts'
 // or burn, larger positive = a crushed area. Keep distinct from recoil force:
 // a narrow bolt can hit hard and a wide blade can graze.
 export const powerFootprint = {
+  stormheron: -.017, saltspire: .049,
   knifeflight: -.032, stormlash: -.026, fusepot: .061, skyaxe: -.089, ghostbow: .022,
   ramshead: .063, glassharp: .028, stonehail: .066, dustdevil: .034, waspnest: .012,
   blades: -.067, scythe: -.082, aura: -.053, razorwing: -.064, bloodmill: -.079,

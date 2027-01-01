@@ -15,6 +15,10 @@ function castReach(id: FieldArm, n: number, size: number, tech: number) {
       return 9.5
     case 'skyaxe':
       return 10.5
+    case 'stormheron':
+      return 7.5 + .4*n + 2*tech
+    case 'saltspire':
+      return 9
     case 'ghostbow':
       return 9 + 0.4 * n
     case 'ramshead':
@@ -68,6 +72,10 @@ export function fieldProfile(
       return p(28 + 6.6 * n, 189 - 11 * n, 1.78 + 0.18 * n + 0.58 * sig, form ? 2 : 1, 32 - 12 * tech)
     case 'skyaxe':
       return p(34 + 7.5 * n, 196 - 12 * n, 0.47 + 0.068 * n + 0.32 * sig, 1, 28, 2.45 + 0.32 * n + 1.6 * tech)
+    case 'stormheron':
+      return p(16 + 4.2*n, 166 - 9*n, .42 + .05*n + .3*sig, 2, 22)
+    case 'saltspire':
+      return p(26 + 5.4*n, 195 - 11*n, .87 + .09*n + .35*tech, 5 + sig*2, 16, 5)
     case 'ghostbow':
       return p(10 + 2.6 * n, 164 - 10 * n, 0.14, 2 + sig + Number(n >= 4), 7, 2 + tech)
     case 'ramshead':
@@ -159,7 +167,7 @@ export class FieldStrikes {
     const wide = g.tuned(id, 0),
       tech = g.path(id, 'technique')
     const reach = castReach(id, n, g.area * (wide ? 1.2 : 1), tech)
-    const primary = aim(g, x, y, reach, id === 'ghostbow' || id === 'skyaxe')
+    const primary = aim(g, x, y, reach, id === 'stormheron' || id === 'ghostbow' || id === 'skyaxe')
     if (!primary) return 0
     const p = fieldProfile(
       id,
@@ -173,7 +181,7 @@ export class FieldStrikes {
       !!g.form?.(id),
     )
     const hive = id === 'waspnest',
-      stones = id === 'stonehail'
+      stones = id === 'stonehail' || id === 'saltspire'
     const split = id === 'knifeflight' || hive
     const count = split || stones || id === 'ghostbow' || id === 'glassharp' ? p.count : 1
     const ox = hive ? primary.x : x,
@@ -199,7 +207,18 @@ export class FieldStrikes {
       f.hits = 0
       direct(f, victim.x - ox, victim.y - oy)
       f.age = 0
-      if (stones) {
+      if (id === 'saltspire') {
+        // A single cast owns all spires. Set the centre first and add
+        // mirrored pairs toward the flanks, curling back towards Liv.
+        const pair = Math.ceil(i / 2)
+        const angle = (i % 2 ? 1 : -1) * pair * .44
+        const flank = Math.sin(angle) * 3 * p.r
+        const back = (1 - Math.cos(angle)) * 3 * p.r
+        f.ox = f.x = f.tx + f.dy * flank - f.dx * back
+        f.oy = f.y = f.ty - f.dx * flank - f.dy * back
+        f.age = -pair * p.span
+        f.z = 0
+      } else if (stones) {
         const offset = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * p.r * 1.35
         f.ox = f.x = f.tx + f.dy * offset
         f.oy = f.y = f.ty - f.dx * offset
@@ -254,6 +273,30 @@ export class FieldStrikes {
     const { p, age, ox, oy, dx, dy } = f
     const u = Math.min(1, age / p.duration)
     switch (p.id) {
+      case 'stormheron': {
+        // Bank at full extension. The swept lane still hits a small target
+        // between frames and cannot double hit during the turn.
+        const back = age > p.duration
+        const t = back ? 2 - age / p.duration : u
+        const d = p.reach * Math.sin(Math.PI * .5 * t)
+        const x = f.x, y = f.y
+        f.x = ox + dx*d
+        f.y = oy + dy*d
+        f.z = .72 + .81*(2*t - 1)**2
+        if (age === p.duration + 1) f.seen.clear()
+        this.line(f, g, x, y, f.x, f.y, p.r, back ? (p.form ? .8 : .45) : 1, back ? -dx : dx, back ? -dy : dy)
+        return age >= 2 * p.duration
+      }
+      case 'saltspire': {
+        const rise = age - p.duration
+        if (!rise) {
+          this.burst(f, g, 1)
+          if (g.live) g.sign(p.id, f.x, f.y, p.r, dx, dy, p.element, false)
+        }
+        // Keep the solid visible after contact. It can no longer do damage.
+        if (rise >= 0) f.z = Math.min(1, (rise+1) / 3, (20-rise)/11)
+        return rise >= 20
+      }
       case 'knifeflight':
       case 'ghostbow': {
         const bow = p.id === 'ghostbow'
@@ -445,7 +488,7 @@ export class FieldStrikes {
       const bonus =
         p.id === 'stonehail'
           ? (p.echo && weighty(e) ? 1.35 : 1) * (p.form && !f.index ? 1.3 : 1)
-          : p.id === 'fusepot' && p.echo && d < p.r * 0.5
+          : (p.id === 'fusepot' || p.id === 'saltspire') && p.echo && d < p.r * 0.5
             ? 1.4
             : 1
       this.hit(f, g, e, gain * bonus, d ? x / d : f.dx, d ? y / d : f.dy)
@@ -462,6 +505,7 @@ export class FieldStrikes {
     if (p.id === 'glassharp' && (p.form || f.index)) e.chill = Math.max(e.chill, p.form ? 1.45 : 0.78)
     if (weighty(e)) return
     if (p.id === 'stormlash' && p.echo) e.held = Math.max(e.held, 0.42)
+    if (p.id === 'saltspire') e.held = Math.max(e.held, p.form ? .95 : .45)
     if (p.id === 'ramshead' && p.form) e.held = Math.max(e.held, 0.65)
     const push = p.id === 'ramshead' ? 8 : p.id === 'fusepot' ? 5 : p.id === 'dustdevil' ? (p.form ? -8 : -4.5) : 0
     if (push) {

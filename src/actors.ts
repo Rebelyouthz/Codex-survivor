@@ -6,7 +6,7 @@ import { denizens } from './burrow.ts'
 import { approachHeight, basalt, fallingStone, impactBasin, thermalState } from './impactStone.ts'
 import { crownLoss, intensity, momentum, plumeContact, widening } from './woundTrack.ts'
 import { isFieldArm } from './fieldArms.ts'
-import { throwingKnife, thrownAxe, ramHead, fuseGrenade, hailStone } from './fieldArmModels.ts'
+import { heronBody, heronWing, saltCrown, throwingKnife, thrownAxe, ramHead, fuseGrenade, hailStone } from './fieldArmModels.ts'
 import { lashAngle } from './fieldStrikes.ts'
 import { isTrialManual, isTrialPower } from './trialArms.ts'
 import { isBullet } from './penetration.ts'
@@ -158,6 +158,9 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
   railgun: {width:1.14,length:2.52,life:.132,heat:.86,hue:FROSTBITE},
   flaregun: {width:1.62,length:1.07,life:.162,heat:.84,hue:SUN},
   needler: {width:.38,length:.86,life:.064,heat:.1,hue:VENOM},
+  arcfork: {width:1.42,length:.82,life:.084,heat:.17,hue:WATER},
+  sunjaw: {width:2.23,length:1.83,life:.128,heat:.91,hue:SUN},
+  thornjack: {width:.96,length:1.97,life:.103,heat:.48,hue:THORN_EDGE},
   slugger: {width:1.5,length:1.71,life:.125,heat:.21,hue:FROSTBITE},
   repeater: {width:.74,length:1.34,life:.075,heat:.65,hue:GOLD},
   foldbow: { width: 0.6, length: 0.77, life: 0.085, heat: 0.22, hue: WATER },
@@ -179,6 +182,7 @@ const PUFF_SHAPES: Partial<Record<Gun, Glint>> = {
   sawthorn:'crack', veindrinker:'pistol', tidecoil:'prism', wraithbell:'storm', cindermaw:'shotgun',
   longbow:'crack', crossbow:'viper', revolver:'pistol', blunderbuss:'shotgun',
   chakram:'sun', railgun:'prism', repeater:'rifle',
+  arcfork:'storm', sunjaw:'shotgun', thornjack:'viper',
   flaregun:'ember', needler:'viper', slugger:'shard',
   foldbow: 'viper',
   glassgun: 'prism',
@@ -219,6 +223,9 @@ const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue:
   railgun: {glint:'prism',size:1.27,life:.17,hue:FROSTBITE,flesh:.81},
   flaregun: {glint:'ember',size:1.33,life:.23,hue:SUN,flesh:.38},
   needler: {glint:'viper',size:.42,life:.095,hue:VENOM,flesh:.24},
+  arcfork: {glint:'storm',size:.88,life:.115,hue:WATER,flesh:.35},
+  sunjaw: {glint:'ember',size:1.21,life:.143,hue:SUN,flesh:.86},
+  thornjack: {glint:'viper',size:1.17,life:.164,hue:THORN_EDGE,flesh:.92},
   slugger: {glint:'shard',size:1.12,life:.17,hue:FROSTBITE,flesh:.63},
   repeater: {glint:'star',size:.52,life:.08,hue:GOLD,flesh:.29},
   foldbow: { glint: 'crack', size: 0.59, life: 0.12, hue: WATER, flesh: 0.4 },
@@ -259,6 +266,9 @@ const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> =
   railgun: {entry:.53, exit:2.72, width:.7},
   flaregun: {entry:.49, exit:1.13, width:.81},
   needler: {entry:.19, exit:.8, width:.21},
+  arcfork: {entry:.35, exit:.57, width:.63},
+  sunjaw: {entry:.8, exit:1.91, width:1.38},
+  thornjack: {entry:.68, exit:2.63, width:.71},
   slugger: {entry:.64, exit:2.12, width:1.02},
   repeater: {entry:.37, exit:1.47, width:.39},
   foldbow: { entry: 0.39, exit: 1.2, width: 0.35 },
@@ -336,6 +346,9 @@ const flight = {
   railgun: {core:.81, tail:2.28, width:.042, hue:FROSTBITE, impulse:1.81},
   flaregun: {core:.32, tail:1.61, width:.074, hue:SUN, impulse:1.15},
   needler: {core:.46, tail:.81, width:.019, hue:VENOM, impulse:.49},
+  arcfork: {core:.26, tail:1.17, width:.045, hue:WATER, impulse:1.03},
+  sunjaw: {core:.17, tail:.81, width:.034, hue:SUN, impulse:1.57},
+  thornjack: {core:.86, tail:1.03, width:.064, hue:THORN_EDGE, impulse:1.44},
   slugger: {core:.34, tail:1.16, width:.079, hue:FROSTBITE, impulse:1.69},
   repeater: {core:.26, tail:1.21, width:.026, hue:GOLD, impulse:.88},
   foldbow: { core: 0.51, tail: 0.76, width: 0.025, hue: WATER, impulse: 0.51 },
@@ -369,6 +382,7 @@ const CORES: Record<Gun, THREE.Color> = {
   cinderlock:SUN, keelbolt:STEEL, hornetgun:VENOM, saltshot:STRAW, glacerifle:WATER,
   sawthorn:THORN_EDGE, veindrinker:GARNET, tidecoil:MORNING_TIDE, wraithbell:WRAITH_GLOW, cindermaw:HOT_CORE,
   longbow:GOLD, crossbow:STEEL, revolver:SUN, blunderbuss:EMBERS, chakram:WATER, railgun:FROSTBITE, repeater:GOLD,
+  arcfork:WATER, sunjaw:EMBERS, thornjack:THORN_EDGE,
   flaregun:SUN, needler:VENOM, slugger:FROSTBITE,
   foldbow: WATER,
   glassgun: FROSTBITE,
@@ -406,6 +420,8 @@ const INNATE: Partial<Record<Gun, string>> = {
   hornetgun: 'poison',
   glacerifle: 'ice',
   cindermaw: 'fire',
+  arcfork: 'electric',
+  sunjaw: 'fire',
   sunspike: 'fire',
   glassgun: 'electric',
   viper: 'poison',
@@ -553,6 +569,7 @@ const CASE_OF: Partial<Record<Gun, CaseKind>> = {
   cinderlock:'pistol', keelbolt:'machineGun', hornetgun:'smg', saltshot:'shotgun', glacerifle:'frost',
   sawthorn:'rifle', tidecoil:'frost', wraithbell:'prism', cindermaw:'shotgun',
   blunderbuss:'shotgun', railgun:'prism', repeater:'rifle',
+  arcfork:'prism', sunjaw:'shotgun', thornjack:'rifle',
   flaregun:'shotgun', needler:'smg', slugger:'frost',
   pistol: 'pistol',
   smg: 'smg',
@@ -1076,6 +1093,9 @@ export class Actors {
   private readonly shelf = new ArsenalView(this.spoils.solid)
   private readonly terrainView = new TerrainPowerView(this.spoils.solid, this.shelf)
   private readonly armModels = {
+    bird: batch(heronBody(), this.spoils.solid, 4, false),
+    wings: batch(heronWing(), this.spoils.solid, 8, false),
+    salt: batch(saltCrown(), this.spoils.solid, 18, false),
     knife: batch(throwingKnife(), this.spoils.solid, 12, false),
     axe: batch(thrownAxe(), this.spoils.solid, 4, false),
     ram: batch(ramHead(), this.spoils.solid, 4, false),
@@ -2162,7 +2182,7 @@ export class Actors {
     if (gun === 'flame' || gun === 'censer' || gun === 'lantern' || gun === 'nailer') return
     if ((gun !== 'machineGun' && gun !== 'smg') || this.seenTick % 3 === 0) {
       // Propellant clears the barrel and curls up after losing forward speed.
-      const cloud = gun === 'rocket' ? .81 : gun === 'shotgun' || gun === 'blunderbuss' ||
+      const cloud = gun === 'rocket' ? .81 : gun === 'shotgun' || gun === 'sunjaw' || gun === 'blunderbuss' ||
         gun === 'saltshot' || gun === 'cindermaw' ? .62 : .32
       this.blaze.puff(x, y, height, ax * 2.4, ay * 2.4, .11, 9.5, .08, cloud, .42, POWDER, .52)
     }
@@ -2768,7 +2788,7 @@ export class Actors {
         this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.
-      const spray = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot' ||
+      const spray = direct && (event.weapon === 'shotgun' || event.weapon === 'sunjaw' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot' ||
         event.weapon === 'cindermaw')
       const strength =
         (spray ? 0.51 : 1) *
@@ -3057,7 +3077,7 @@ export class Actors {
     const crown = killed && direct ? crownLoss(event) : 0
     const physical = event.element === 'physical'
     const fractured = physical && (crown || (event.grouping ?? 0) >= 3 || (event.round === 'dumdum' && event.exitX !== undefined))
-    const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot' ||
+    const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'sunjaw' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot' ||
       event.weapon === 'cindermaw')
     const close = pellet && (event.pelletTravel ?? Infinity) < (event.weapon === 'shotgun' ? 3.6 : 2.8)
     const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'twinfall' || event.edge === 'sweep' || event.edge === 'saw' ||
@@ -5572,6 +5592,30 @@ export class Actors {
       const a = Math.atan2(dx,dy)
       const u = Math.min(1,age/p.duration)
       switch (p.id) {
+        case 'stormheron': {
+          const t = age/p.duration
+          const turn = Math.max(0, Math.min(1, (t-.81)/.38))
+          const yaw = a + Math.PI * turn*turn*(3-2*turn)
+          const flap = Math.sin(t*7.7) * .46 + .15
+          const bank = Math.sin(turn*Math.PI) * .68
+          const tilt = Math.max(-.55,Math.min(.55,(t<=1 ? 1-2*t : 3-2*t)*.46))
+          const size = .63 + p.r*.54
+          this.draw(this.armModels.bird,x,y,z,size,size,size,yaw,undefined,tilt,bank)
+          // Flip the opposite wing by turning it over, keeping instance
+          // scales positive so Three's shared face culling stays correct.
+          this.draw(this.armModels.wings,x,y,z,size,size,size,yaw,undefined,tilt,bank+flap)
+          this.draw(this.armModels.wings,x,y,z,size,size,size,yaw,undefined,tilt,bank+Math.PI-flap)
+          this.drawLine(x,y,z,x-Math.sin(yaw)*size,y-Math.cos(yaw)*size,z+.23,.034,WATER)
+          break
+        }
+        case 'saltspire': {
+          if (age < p.duration) {
+            this.draw(this.auras,x,y,.058,p.r*u,1,p.r*u,0,RIMED)
+          } else {
+            this.draw(this.armModels.salt,x,y,0,p.r,z,p.r,a+.77*f.index)
+          }
+          break
+        }
         case 'knifeflight': {
           const roll = age*.41+f.index
           this.draw(this.armModels.knife,x,y,z,1,1,1,a,undefined,0,roll)
@@ -5915,7 +5959,7 @@ export class Actors {
       const bright = projectile.primed ? GOLD : color
       if (shape) {
         const mesh = this.rounds[shape]
-        const shaft = weapon === 'longbow' || weapon === 'crossbow' || weapon === 'foldbow' ||
+        const shaft = weapon === 'thornjack' || weapon === 'longbow' || weapon === 'crossbow' || weapon === 'foldbow' ||
           weapon === 'viper' || weapon === 'sunspike' || weapon === 'harpoon'
         const rocket = weapon === 'rocket', disc = weapon === 'chakram', rail = weapon === 'railgun'
         const crystal = shape === 'ice' || shape === 'prism'
@@ -5927,7 +5971,11 @@ export class Actors {
           const spin = 21 * sim.elapsed + projectile.id
           this.draw(mesh, x, y, z, r, r, r, spin, tint, .12, .09)
         } else {
-          const radius = shape === 'cutter' ? r * 1.32 : shape === 'spectreOrb' ? r
+          // The spear’s barbs spring out at the same flight distance the
+          // collision handler uses. Its existing instanced mesh carries it.
+          const radius = shape === 'thornjack' && projectile.boreOrigin !== undefined && projectile.reachGate !== undefined
+            ? r*(.4 + .44*Math.min(1,Math.max(0, .5 + (x*dx+y*dy - projectile.boreOrigin - projectile.reachGate)*2)))
+            : shape === 'cutter' ? r * 1.32 : shape === 'spectreOrb' ? r
             : shape === 'pressureJet' ? r * .93 : shape === 'fang' ? r * .69 : shape === 'coal' ? r * .59 : shaft
             ? weapon === 'longbow' ? .054 : weapon === 'crossbow' ? .065 : weapon === 'foldbow' ? .05 : r * .78
             : r * (crystal ? 1.14 : rocket ? .63 : rail ? .56 : weapon === 'smg' ? .35 : weapon === 'pistol' ? .39 : .48)
@@ -5937,7 +5985,7 @@ export class Actors {
           this.draw(mesh, x, y, z, radius, radius, extent, yaw, tint, pitch, roll)
         }
         // Keep the volley readable without six overlapping wakes or flares.
-        if (shape === 'coal' && projectile.id % 3) continue
+        if ((shape === 'coal' || shape === 'sunjaw') && projectile.id % 3) continue
         // Keep clear wood and feather silhouettes on ordinary shafts. The
         // small glint follows the arrowhead on enchanted and charged shots.
         if (shaft) {

@@ -60,7 +60,7 @@ export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) 
   if (isFieldArm(id)) {
     const p = fieldProfile(id,n,area,wide,strong,sig,tech,echo,form)
     const range = metres(p.reach), r = metres(p.r), width = metres(p.r*2)
-    const trigger = (id === 'skyaxe' || id === 'ghostbow' ? 'Most HP within ' : 'Nearest foe within ') + range
+    const trigger = (id === 'stormheron' || id === 'skyaxe' || id === 'ghostbow' ? 'Most HP within ' : 'Nearest foe within ') + range
     const show = (unit: string, summary: string, effect: string) => result(p.damage,p.wait,unit,summary,trigger,effect)
     switch (id) {
       case 'knifeflight':
@@ -75,6 +75,12 @@ export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) 
       case 'skyaxe':
         return show('per cut',width+' wide',seconds(p.duration)+' flight · extends '+metres(p.span)+
           (form ? ' both ways' : ' ahead, 0.95 m behind')+(echo ? ' · +40% on landing point' : ''))
+      case 'stormheron':
+        return show('outward', width+' lane', 'Return hit '+(form ? 80 : 45)+'% · once per pass'+
+          (echo ? ' · +35% vs Brutes and bosses' : ''))
+      case 'saltspire':
+        return show('per spire', p.count+' spires', r+' radius · once per foe · holds light foes '+(form ? '.95' : '.45')+' s'+
+          (echo ? ' · inner half +40%' : ''))
       case 'ghostbow':
         return show('per arrow',p.count+' arrows',width+' wide · '+p.span+' bodies per arrow'+
           (echo ? ' · last arrow +40%' : '')+(form ? ' · +50% past first body' : ''))

@@ -133,6 +133,9 @@ const boxes: Partial<Record<WeaponId, THREE.Vector3>> = {
   pistol: new THREE.Vector3(-.07, -.15, -.016),
   smg: new THREE.Vector3(-.065, -.108, .17),
   rifle: new THREE.Vector3(-.065, -.081, .186),
+  arcfork: new THREE.Vector3(-.072, -.076, .181),
+  sunjaw: new THREE.Vector3(-.08, -.088, .213),
+  thornjack: new THREE.Vector3(-.076, -.093, .233),
   machineGun: new THREE.Vector3(-.099, -.101, .17),
 }
 for (const id of ['keelbolt', 'hornetgun', 'saltshot', 'glacerifle', 'sawthorn', 'tidecoil', 'wraithbell', 'cindermaw'] as const)

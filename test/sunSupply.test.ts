@@ -151,6 +151,7 @@ test('Giza field volleys show all projectiles for one debit and preserve native 
     assert.ok(rack.fire())
     assert.equal(rack.active.ammo, ammo - 1)
     if (starter === 'chakram') assert.deepEqual(carry, [1, 1])
+    else if (starter === 'thornjack') assert.deepEqual(carry, [.75])
     else if (starter === 'crossbow') assert.deepEqual(carry, [.75, .75 * .85])
     else if (starter === 'railgun') assert.deepEqual(carry, [.75, .75 * .85, .75 * .85 * .925])
     else assert.deepEqual(carry, [])

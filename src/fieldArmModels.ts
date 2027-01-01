@@ -130,3 +130,58 @@ export function hailStone() {
     paint(rock, (x, y, z) => (Math.abs(x - z * 0.43) < 0.102 ? '#ffca76' : y > 0.16 ? '#ada797' : '#655d58'), 0.19),
   ])
 }
+
+// The wing hinge lies on the bird’s centre line. The narrow aft feathers
+// move with their own bank while the body holds the strike direction.
+export function heronBody() {
+  const plumage = '#508fde'
+  const parts = [
+    paint(new T.IcosahedronGeometry(1,1).scale(.113,.128,.26), (x,y) => y>.018 ? plumage : silver, .33),
+    paint(new T.OctahedronGeometry(1).scale(.134,.059,.21).translate(0,.026,-.228), plumage,.25),
+    paint(new T.IcosahedronGeometry(.081,1).translate(0,.115,.319), silver,.38),
+    paint(new T.ConeGeometry(.047,.285,5).rotateX(Math.PI/2).translate(0,.104,.504),gold,.52),
+  ]
+  const path = new T.CatmullRomCurve3([
+    new T.Vector3(0,.015,.11), new T.Vector3(0,.074,.236),
+    new T.Vector3(0,.142,.209), new T.Vector3(0,.123,.318)
+  ])
+  parts.push(paint(new T.TubeGeometry(path,9,.044,6),silver,.3))
+  for (const sign of [-1,1]) {
+    parts.push(paint(new T.OctahedronGeometry(1).scale(.017,.026,.055)
+      .translate(.065*sign,.122,.337),iron))
+    parts.push(paint(new T.ConeGeometry(.019,.31,4).rotateX(-Math.PI/2)
+      .translate(.026*sign,.166,.154),'#70efff',.82))
+  }
+  return model(parts)
+}
+
+export function heronWing() {
+  const parts = [
+    paint(new T.OctahedronGeometry(1).scale(.324,.046,.15).rotateY(-.21).translate(.304,0,.043),silver,.26),
+  ]
+  for (let i=0;i<8;i++) {
+    const u=i/7, x=.149+.51*u, z=-.05-.23*u*u
+    const tone = i<2 ? '#eeffff' : i<6 ? '#81bdff' : '#3d77dd'
+    parts.push(paint(new T.OctahedronGeometry(1).scale(.085,.028,.177+.126*u)
+      .rotateY(-.18-.47*u).translate(x,-.018*u,z),tone,.4))
+    parts.push(paint(new T.OctahedronGeometry(1).scale(.014,.019,.136+.093*u)
+      .rotateY(-.18-.47*u).translate(x,.006-.018*u,z),'#c4fcff',.81))
+  }
+  return model(parts)
+}
+
+export function saltCrown() {
+  const parts:T.BufferGeometry[]=[]
+  for(let i=0;i<7;i++) {
+    const a=i*Math.PI/3
+    const h=i ? .51+.13*(i%3) : 1.21
+    const out=i ? .33 : 0
+    const salt = new T.CylinderGeometry(.114,.162,h,5).translate(0,h/2,0)
+    const cap = new T.ConeGeometry(.114,.34*h,5).translate(0,h*1.17,0)
+    for (const g of [salt,cap]) {
+      g.rotateZ(i ? -.48 : .06).translate(out,0,0).rotateY(a)
+      parts.push(paint(g,g===cap ? silver : (x,y) => y>.36 ? '#91d6f4' : '#34537c', g===cap ? .29 : .17))
+    }
+  }
+  return model(parts)
+}

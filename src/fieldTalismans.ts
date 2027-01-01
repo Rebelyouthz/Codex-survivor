@@ -9,8 +9,8 @@ export const rites = {
 } as const
 export type FieldRite = keyof typeof rites
 export const isFieldRite = (id: string): id is FieldRite => Object.hasOwn(rites, id)
-type Charm = 'windboot' | 'luckycoin' | 'ironheart'
-export const isCharm = (id: string): id is Charm => id === 'windboot' || id === 'luckycoin' || id === 'ironheart'
+type Charm = 'hawkeye' | 'windboot' | 'luckycoin' | 'ironheart'
+export const isCharm = (id: string): id is Charm => id === 'hawkeye' || id === 'windboot' || id === 'luckycoin' || id === 'ironheart'
 type Paths = Partial<Record<PathId,number>>
 const n = (v: number) => Number(v.toFixed(2))
 
@@ -42,6 +42,13 @@ export const talismanPaths = new Map<FieldRite | Charm, Five>([
     ['Long gust', 'rush', '+0.3 s burst duration'],
     ['Firm landing', 'block', 'Restore 3 guard when a burst begins'],
     ['Quick heels', 'quick', '−0.3 s moving time to trigger a burst'],
+  ]],
+  ['hawkeye', [
+    ['Eagle lens', 'hawkeye', '+2% Hawk Eye damage'],
+    ['Long sight', 'hawkeye', 'Reduce the distance requirement by 0.6 m'],
+    ['Fresh prey', 'hawkeye', 'Lower the health requirement by 5 percentage points'],
+    ['Dive', 'hawkeye', '+7% on qualifying headshots'],
+    ['High watch', 'hawkeye', '+5% on qualifying hits against Brutes and bosses'],
   ]],
   ['luckycoin', [
     ['Four leaves', 'luckycoin', '+1 luck for XP runes, cards and chests'],
@@ -152,12 +159,28 @@ export const ironThreshold = (p?: Paths) => .35 + .05 * (p?.p4 ?? 0)
 export const ironResist = (w: number, p?: Paths) => Math.min(.38, .025 * w + .03 * (p?.p3 ?? 0))
 export const ironHP = (w: number, p?: Paths) => Math.round(8 * w) + 4 * (p?.p1 ?? 0)
 
+const hawkReach = (p?: Paths) => 6 - .6 * (p?.p2 ?? 0)
+const hawkHealth = (p?: Paths) => .9 - .05 * (p?.p3 ?? 0)
+const hawkDamage = (w: number, p?: Paths) => .06 * w + .02 * (p?.p1 ?? 0)
+export function hawkBonus(w: number, p: Paths|undefined, enemy: Enemy, x: number, y: number, head: boolean) {
+  const d2 = (enemy.x - x) ** 2 + (enemy.y - y) ** 2
+  if (d2 < hawkReach(p) ** 2 && enemy.health <= enemy.maxHealth * hawkHealth(p)) return 0
+  return hawkDamage(w,p) + (head ? .07 * (p?.p4 ?? 0) : 0) +
+    (enemy.kind === 'brute' || enemy.kind === 'boss' ? .05 * (p?.p5 ?? 0) : 0)
+}
+
 export function charmMetric(id: Charm, w: number, p?: Paths) {
+  if (id === 'hawkeye') return '+' + n(hawkDamage(w,p)*100) + '% at ' + n(hawkReach(p)) + ' m or above ' + n(hawkHealth(p)*100) + '% HP'
   if (id === 'windboot') return '+' + n(windRating(w,p)*100) + '% speed rating · +' + n(windBurst(p)*100) + '% on burst'
   if (id === 'luckycoin') return '+' + n(coinLuck(w,p)) + ' luck · ' + n(100*coinCrit(w,p)) + '% crit roll'
   return '+' + ironHP(w,p) + ' max HP · −' + n(100*ironResist(w,p)) + '% damage at low HP'
 }
 export function charmFacts(id: Charm, w: number, p?: Paths): string[][] {
+  if (id === 'hawkeye') return [
+    ['Manual hits', '+' + n(hawkDamage(w,p)*100) + '% damage · once per hit'],
+    ['Trigger', 'At least ' + n(hawkReach(p)) + ' m away or above ' + n(hawkHealth(p)*100) + '% HP'],
+    ['Eligible hits', '+' + 7*(p?.p4 ?? 0) + '% headshots · +' + 5*(p?.p5 ?? 0) + '% vs Brutes and bosses'],
+  ]
   if (id === 'windboot') return [
     ['Movement rating', '+' + n(windRating(w,p)*100) + '% · speed approaches 7.6 m/s'],
     ['Burst speed', '+' + n(windBurst(p)*100) + '% rating for ' + n(windTicks(p)/60) + ' s'],

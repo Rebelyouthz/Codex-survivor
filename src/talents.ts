@@ -398,6 +398,8 @@ export const CIRCUITS = {
   stormlash: ['Storm Whip', 'Long cord · +20% reach', 'Copper braid · +16% damage'],
   fusepot: ['Fuse Grenades', 'Casing · +20% radius', 'Black powder · +16% damage'],
   skyaxe: ['Sky Axe', 'Beard · +20% width', 'Forged steel · +16% damage'],
+  stormheron: ['Storm Heron', 'Plumage · +20% width', 'Storm eye · +16% damage'],
+  saltspire: ['Salt Spires', 'Brine · +20% radius', 'Halite · +16% damage'],
   ghostbow: ['Ghost Bow', 'Arrowhead · +20% width', 'Sinew · +16% damage'],
   ramshead: ['Brass Ram', 'Wide horns · +20% width', 'Brass weight · +16% damage'],
   glassharp: ['Glass Harp', 'Sound box · +20% reach', 'Crystal · +16% damage'],

@@ -1,3 +1,4 @@
+import { fieldSpecs, fieldWeaponCards } from './fieldWeapons.ts'
 import './cardArt.css'
 import './starStore.css'
 import { portraitMarkup } from './cardPortrait.ts'
@@ -7,10 +8,10 @@ import { gearGuide } from './outfit.ts'
 import { lootIcon } from './rewards.ts'
 import { stars, starStock, soldStar, starStep, type StarOffer } from './stars.ts'
 
-export const starTabs = ['Stalls','Cards','Gear','Ascend'] as const
+export const starTabs = ['Stalls','Arms','Cards','Gear','Ascend'] as const
 export type StarTab = (typeof starTabs)[number]
 
-export function starNav(s: ProgressionState, tab: StarTab) {
+export function starNav(tab: StarTab) {
   return `<nav class="star-nav" aria-label="Market shelves">${starTabs.map(name=>
     `<button data-stab="${name}" aria-pressed="${name===tab}">${name}</button>`).join('')}</nav>`
 }
@@ -21,6 +22,12 @@ function describe(o: StarOffer) {
   if (o.kind==='card') {
     const card = deckCard(o.id)!
     return [card.title,'Mythical · Lv 2',card.description,'Enters your pool at rank 5 on first pick. Keeps any higher level and etching.']
+  }
+  if (o.kind==='arm') {
+    const spec = fieldSpecs[o.id]
+    const rounds = spec.pellets > 1 ? spec.pellets + ' × ' : ''
+    return [ITEMS[o.id].label,'Legendary · Manual',fieldWeaponCards.find(c=>c.id===o.id)!.description,
+      rounds+spec.damage+' base · '+spec.magazine+' rounds · '+spec.reload+' s reload. Includes blueprint and card.']
   }
   return [ITEMS[o.id].label,'Legendary · '+ITEMS[o.id].slot,gearGuide(o.id,'Legendary'),'Protected in Gear. Ascend this design to Mythical.']
 }
@@ -55,7 +62,7 @@ export function starShelf(s: ProgressionState, tab: StarTab, pending?: string) {
     return wallet + '<p class="star-explain">Legendary → Relic · 18 gems &nbsp; / &nbsp; Relic → Mythical · 26 gems. Keep the same piece, level, sockets and mods.</p>' +
       (rows.length ? '<div class="star-grid">'+rows.join('')+'</div>' : '<p class="star-explain">Buy a Constellation design first. Its Legendary and Relic copies can ascend here.</p>')
   }
-  return wallet + '<div class="star-grid">'+starStock.filter(o=>tab==='Cards' ? o.kind==='card' : o.kind==='gear').map(o=>{
+  return wallet + '<div class="star-grid">'+starStock.filter(o=>tab==='Cards' ? o.kind==='card' : tab==='Arms' ? o.kind==='arm' : o.kind==='gear').map(o=>{
     const [label,tag,details,benefit] = describe(o)
     const owned = soldStar(s,o)
     const existing = s.vault.find(c=>c.id===o.id)

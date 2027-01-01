@@ -330,6 +330,9 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   railgun: {label:'Aurora Railgun',slot:'ranged',cost:{ore:9,scrap:7,essence:4},mods:['sight','magazine','barrel','muzzle']},
   flaregun: {label:'Ember Signal',slot:'ranged',cost:{ore:4,scrap:6,wood:2},mods:['sight','magazine','barrel','muzzle']},
   needler: {label:'Adder Needle',slot:'ranged',cost:{ore:7,wood:4,scrap:4,essence:2},mods:['sight','magazine','barrel','muzzle']},
+  arcfork: {label:'Storm Tines',slot:'ranged',cost:{ore:7,scrap:8,essence:6},mods:['sight','magazine','barrel','muzzle']},
+  sunjaw: {label:'Sunjaw',slot:'ranged',cost:{ore:10,scrap:7,essence:4},mods:['sight','magazine','barrel','muzzle']},
+  thornjack: {label:'Thorn Jack',slot:'ranged',cost:{wood:8,ore:9,scrap:5,essence:3},mods:['sight','magazine','barrel','muzzle']},
   slugger: {label:'Rime Mortise',slot:'ranged',cost:{ore:9,scrap:7,essence:4},mods:['sight','magazine','barrel','muzzle']},
   repeater: {label:'Rook Repeater',slot:'ranged',cost:{ore:7,wood:3,scrap:5},mods:['sight','magazine','barrel','muzzle']},
   katana: { label: 'Katana', slot: 'melee', cost: { ore: 3, wood: 1 }, mods: ['wrap', 'edge', 'guard', 'sheath'] },
@@ -2158,6 +2161,7 @@ export class Progression {
           entry.level = Math.max(2,entry.level ?? 1)
         } else s.vault.push({ id: offer.id, rarity:'Mythical', level:2 })
       } else {
+        if (offer.kind === 'arm' && !s.blueprints.includes(offer.id)) s.blueprints.push(offer.id)
         s.inventory.items.push({
           id: nextId(s,'item-'), kind: offer.id, level:1, tier:1, rarity:'Legendary', mods:{}, protected:true,
         })

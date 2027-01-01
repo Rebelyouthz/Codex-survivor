@@ -6,6 +6,7 @@ export const weapons: Record<string, WeaponId> = {
   longbow:'longbow', crossbow:'crossbow', revolver:'revolver', blunderbuss:'blunderbuss',
   chakram:'chakram', railgun:'railgun', repeater:'repeater',
   flaregun:'flaregun', needler:'needler', slugger:'slugger',
+  arcfork:'arcfork', sunjaw:'sunjaw', thornjack:'thornjack',
   sun: 'sun',
   storm: 'storm',
   prism: 'prism',

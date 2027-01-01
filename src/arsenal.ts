@@ -227,6 +227,9 @@ export const DEEDS: readonly Deed[] = [
   { card: 'luckycoin', count: 'coins', goal: 440, text: 'Collect 440 coins during runs' },
   { card: 'ironheart', count: 'champions', goal: 4, text: 'Defeat 4 champions' },
   { card: 'nightglass', count: 'powers', goal: 625, text: 'Fell 625 foes with automatic powers' },
+  { card: 'stormheron', count: 'flyers', goal: 115, text: 'Bring down 115 flyers' },
+  { card: 'saltspire', count: 'field', goal: 39, text: 'Use the terrain to defeat 39 foes' },
+  { card: 'hawkeye', count: 'bullets', goal: 530, text: 'Fell 530 foes with guns' },
   { card: 'prismray', count: 'wardens', goal: 5, text: 'Defeat 5 Wardens' },
 ]
 export const deedFor = (card: string) => DEEDS.find((d) => d.card === card)

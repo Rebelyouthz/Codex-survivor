@@ -28,7 +28,7 @@ function choice(id: string, level = 0): CardChoice {
 test('every level card has a numeric preview, with and without a live build', () => {
   const sim = new CombatSim({ seed: 126, profileLevel: 3, expedition: true })
   const ids = new Set(cards.map(({ id }) => id))
-  assert.equal(ids.size, 213)
+  assert.equal(ids.size, 219)
   const snapshot = () => JSON.stringify([sim['randomState'], sim['scatterState'], sim.player, sim.cardLevels,
     sim.quality, sim['pathRanks'], sim['allocations'], sim['projectileFree'], sim.projectileCount])
   const original = snapshot()

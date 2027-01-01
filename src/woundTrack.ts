@@ -62,6 +62,7 @@ export const channelRadius: Record<WeaponId, number> = {
   cinderlock:.028, keelbolt:.044, hornetgun:.014, saltshot:.026, glacerifle:.023,
   sawthorn:.048, veindrinker:.024, tidecoil:.015, wraithbell:.033, cindermaw:.027,
   longbow:.017, crossbow:.032, revolver:.025, blunderbuss:.022, chakram:-.048, railgun:.038, repeater:.021,
+  arcfork:.022, sunjaw:.033, thornjack:.052,
   flaregun:.034, needler:.011, slugger:.057,
   pistol: .019, smg: .014, nailer: .012, viper: .016, shard: .018, rifle: .029,
   machineGun: .026, shotgun: .023, harpoon: .037, foldbow: .021, glassgun: .027,
@@ -75,7 +76,7 @@ export function momentum(e: CombatEvent, distance = e.pelletTravel) {
   if (e.powerId || (e.source && e.source !== e.weapon)) return 1
   const passes = Math.min(MAX_PASSES, Math.max(0, e.priorPasses ?? 0))
   const speed = residualSpeed[passes]
-  if (distance === undefined || (e.weapon !== 'shotgun' && e.weapon !== 'blunderbuss' && e.weapon !== 'saltshot')) return speed
+  if (distance === undefined || (e.weapon !== 'shotgun' && e.weapon !== 'sunjaw' && e.weapon !== 'blunderbuss' && e.weapon !== 'saltshot')) return speed
   // The short-barrelled blunderbuss opens earlier than a shotgun.
   const t = Math.min(1, Math.max(0, (distance - 1) / (e.weapon === 'shotgun' ? 7.5 : 5.5)))
   return speed * (1.13 - .61 * t * t * (3 - 2 * t))

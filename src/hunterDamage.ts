@@ -23,7 +23,7 @@ export function breakMask(e: CombatEvent, side: number) {
   const loss = weapon ? crownLoss(e) : 0
   if (loss) return loss > .25 ? CAP | UPPER : CAP
   const blade = footprint(e) < 0
-  const scatter = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
+  const scatter = weapon === 'shotgun' || weapon === 'sunjaw' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
   const close = scatter && ((e.pelletTravel ?? 0) <= 4.5 || (e.grouping ?? 0) >= 3)
   const heavy = weapon === 'machineGun' || close || weapon === 'rocket' || weapon === 'mortar'
   if (!blade && !heavy) return 0

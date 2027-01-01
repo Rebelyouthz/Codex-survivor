@@ -21,7 +21,7 @@ import {
   gustWait, omenMetric, omenDetails,
 } from './omenCards.ts'
 import {
-  isCharm, isFieldRite, drum, leaves, moonTargets, night, riteFacts, charmMetric, charmFacts,
+  hawkBonus, isCharm, isFieldRite, drum, leaves, moonTargets, night, riteFacts, charmMetric, charmFacts,
   windRating, windBurst, windTicks, windCharge, coinLuck, coinTicks, coinCrit, ironHP, ironThreshold, ironResist,
   type FieldRite,
 } from './fieldTalismans.ts'
@@ -291,7 +291,8 @@ export type AmmoId = 'standard' | 'hollow' | 'dumdum' | 'armor' | ElementId
 export function intrinsicFor(id: WeaponId): ElementId | undefined {
   if (isTrialManual(id)) return trialElements[id]
   if (id === 'viper' || id === 'mortar' || id === 'needler') return 'poison'
-  if (id === 'flaregun') return 'fire'
+  if (id === 'arcfork') return 'electric'
+  if (id === 'flaregun' || id === 'sunjaw') return 'fire'
   if (id === 'slugger') return 'ice'
   if (id === 'flame' || id === 'censer' || id === 'sun' || id === 'sunspike') return 'fire'
   if (id === 'shard' || id === 'frost') return 'ice'
@@ -691,6 +692,7 @@ export interface Projectile {
   // Payload travels with the shell, including across swaps or a mid-flight level up.
   payloadBonus?: number
   flareRange?: number
+  reachGate?: number
   launchRound?: AmmoId
   paired?: boolean
   arc?: number
@@ -770,6 +772,7 @@ export const RUNE_GRADE: Record<EnemyKind, number> = {
 const LUCKY_RUNE = 0.03
 /** How hard each weapon and power throws what a foe drops, from 0 to 1. */
 const THROW: Record<WeaponId | PowerEffectId, number> = {
+  stormheron:.44, saltspire:.71,
   knifeflight:.31, stormlash:.5, fusepot:.82, skyaxe:.79, ghostbow:.4,
   ramshead:.95, glassharp:.38, stonehail:.76, dustdevil:.65, waspnest:.19,
   cinderlock:.39, keelbolt:.88, hornetgun:.18, saltshot:.72, glacerifle:.44,
@@ -779,6 +782,7 @@ const THROW: Record<WeaponId | PowerEffectId, number> = {
   razorwing:.54, soulfang:.22, tidefork:.46, voidloom:.31, cindercoil:.59,
   bloodmill:.74, redtithe:.25, floodgate:.88, nightveil:.43, blightpool:.18,
   longbow:.42, crossbow:.67, revolver:.53, blunderbuss:.8, chakram:.51, railgun:.92, repeater:.45,
+  arcfork:.48, sunjaw:.72, thornjack:.77,
   flaregun:.61, needler:.33, slugger:.85,
   sun: 0.5,
   sunspike: 0.87,
@@ -903,6 +907,8 @@ export interface CombatEvent {
   /** Surface identity and residual impulse, independent of the pooled projectile. */
   woundId?: number
   pelletTravel?: number
+  /** Snapshotted at the struck surface, including upgrades to the range gate. */
+  openedPayload?: boolean
   priorPasses?: number
   perforated?: boolean
   grouping?: number
@@ -1758,6 +1764,8 @@ interface HitContact {
   y?: number
   exitDistance?: number
   pelletTravel?: number
+  /** Snapshotted at the struck surface, including upgrades to the range gate. */
+  openedPayload?: boolean
   priorPasses?: number
   powerId?: PowerEffectId
   schoolHit?: 1 | 2
@@ -5499,6 +5507,7 @@ export class CombatSim {
     event.affinity = event.section = undefined
     event.responseVariant = event.strikeCount = event.limbPoint = event.tissue = event.blastRadiusFraction = undefined
     event.woundId = event.pelletTravel = event.priorPasses = undefined
+    event.openedPayload = undefined
     event.perforated = undefined
     event.exitX = undefined
     event.exitY = undefined
@@ -7370,7 +7379,21 @@ export class CombatSim {
       }
       if (isFieldWeapon(weapon)) {
         const signature = this.pathRank(weapon, 'signature')
-        if (weapon === 'flaregun') {
+        if (weapon === 'arcfork') {
+          projectile.radius = .08 + .05 * art
+          const last = !special && player.magazine === 0
+          projectile.jumps = Math.min(4, roundJumps(electricLevel) + signature + (last ? 2 : 0))
+        } else if (weapon === 'sunjaw') {
+          projectile.life = .39
+          projectile.radius = .062
+          projectile.reachGate = 2.4 + 1.2 * art
+          projectile.payloadBonus = .35
+        } else if (weapon === 'thornjack') {
+          projectile.hitsRemaining += 1 + signature
+          projectile.radius = .097
+          projectile.reachGate = 5 - 1.5 * art
+          projectile.payloadBonus = this.hasForm(weapon) ? .7 : .4
+        } else if (weapon === 'flaregun') {
           projectile.radius = .11
           projectile.flareRange = 1.65 + signature * .55
           projectile.payloadBonus = .4 + art * .15
@@ -7520,7 +7543,7 @@ export class CombatSim {
     if (id === undefined) return
     const projectile = this.projectiles[id]
     if (!projectile) return
-    projectile.payloadBonus = projectile.flareRange = undefined
+    projectile.payloadBonus = projectile.flareRange = projectile.reachGate = undefined
     projectile.mainForm = projectile.charged = projectile.vigil = projectile.bounce = false
     projectile.crossX = projectile.crossY = projectile.loop = projectile.loopAngle = undefined
     projectile.branchCap = projectile.visited = undefined
@@ -7533,7 +7556,7 @@ export class CombatSim {
     projectile.bornTick = this.tick
     projectile.launchRank = weapon === 'enemy' ? 0 : this.cardLevel(weapon)
     projectile.launchRound = weapon === 'enemy' ? undefined : this.ammoFor(weapon)
-    projectile.boreOrigin = weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
+    projectile.boreOrigin = weapon === 'sunjaw' || weapon === 'thornjack' || weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot' || weapon === 'cindermaw'
       ? x * dx + y * dy : undefined
     projectile.paired = false
     projectile.arc = 0
@@ -8239,8 +8262,14 @@ export class CombatSim {
               target.knockX += directionX * 1.75
               target.knockY += directionY * 1.75
             }
+            // Compare the struck surface against the muzzle at release. A
+            // dash or a weapon change in flight must not move this threshold.
+            const flight = projectile.boreOrigin === undefined ? undefined
+              : Math.max(0, surfaceX * directionX + surfaceY * directionY - projectile.boreOrigin)
+            const opened = projectile.reachGate !== undefined && flight !== undefined &&
+              (projectile.weapon === 'sunjaw' ? flight <= projectile.reachGate : flight >= projectile.reachGate)
             const base = (projectile.branchCap?.(target, direct) ?? direct) *
-              (primedByStatus ? 1 + (projectile.payloadBonus ?? 0) : 1)
+              (primedByStatus || opened ? 1 + (projectile.payloadBonus ?? 0) : 1)
             const energy = this.hit(
               target,
               base *
@@ -8268,8 +8297,8 @@ export class CombatSim {
                 x: surfaceX,
                 y: surfaceY,
                 // Measure to the struck surface even if Liv moved after firing.
-                pelletTravel: projectile.boreOrigin === undefined ? undefined
-                  : Math.max(0, surfaceX * directionX + surfaceY * directionY - projectile.boreOrigin),
+                pelletTravel: projectile.weapon === 'thornjack' ? undefined : flight,
+                openedPayload: projectile.reachGate === undefined ? undefined : opened,
                 priorPasses: bullet ? projectile.piercedCount : undefined,
                 exitDistance: chord > .02 ? chord : undefined,
               },
@@ -10352,6 +10381,9 @@ export class CombatSim {
     )
       this.giftOnHit(enemy)
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
+    if (this.cardLevels.hawkeye && !roundArc && !contact?.powerId && weapon !== 'enemy' &&
+        (source === weapon || source === 'explosion' || source === 'air' || source === 'launch'))
+      impact *= 1 + hawkBonus(this.weight('hawkeye'), this.pathRanks.hawkeye, enemy, this.player.x, this.player.y, zone === 'head')
     if (this.calling) impact *= this.callingElementBonus(element)
     switch (this.calling) {
       case 'winter':
@@ -10825,6 +10857,7 @@ export class CombatSim {
       event.scatter = grouping ? enemy.tracks?.anchor : undefined
       event.woundId = grouping ? enemy.tracks?.channel : undefined
       event.pelletTravel = contact?.pelletTravel
+      event.openedPayload = contact?.openedPayload
       event.priorPasses = contact?.priorPasses
       event.grouping = grouping
       event.rank = contact?.rank ?? (contact?.powerId ? this.cardLevel(contact.powerId) : weapon === 'enemy' ? 0 : this.cardLevel(weapon))
@@ -11255,6 +11288,7 @@ export class CombatSim {
       event.limbPoint = strike?.limbPoint
       event.blastRadiusFraction = strike?.blastRadiusFraction
       event.pelletTravel = strike?.pelletTravel
+      event.openedPayload = strike?.openedPayload
       event.priorPasses = strike?.priorPasses
       // Only the hit owns the exit coordinates, to avoid casting the same spray twice.
       event.perforated = strike?.perforated
@@ -13671,7 +13705,7 @@ export class CombatSim {
       // Run the real projectile initializer in an isolated one-slot pool. Use an ordinary
       // shot to exclude first-volley and perfect-reload bonuses from the comparison.
       const probe: CombatSim = Object.assign(Object.create(this), {
-        player: { ...this.player, weapon: w, maxMagazine: s.magazine, magazine: 0 },
+        player: { ...this.player, weapon: w, maxMagazine: s.magazine, magazine: w === 'arcfork' ? 1 : 0 },
         perimeter: false, primed: false, activeProjectiles: [], projectileFree: [0],
         projectiles: [createProjectile(0)], flying: new LiveSlots(1),
       })
@@ -13703,6 +13737,9 @@ export class CombatSim {
         value(shot.damage * (sidePercent(w) + 4 * this.weight('split') + 5 * this.pathRank('split', 'p1')) / 100) + ' damage'])
       if (offhand || twin) rows.push(['Off hand', value(shot.damage * (twin ? 1 : 0.75)) + ' damage · ' +
         (twin ? 'uses a second round when available' : 'no extra ammo')])
+      if (w === 'arcfork') rows.push(['Final cell', Math.min(4,(shot.jumps ?? 1)+2) + ' jumps · −10% each'])
+      if (w === 'sunjaw') rows.push(['Furnace', '+35% within ' + metres(shot.reachGate!) + ' of the muzzle'])
+      if (w === 'thornjack') rows.push(['Open barb', '+' + (this.hasForm(w) ? 70 : 40) + '% beyond ' + metres(shot.reachGate!)])
       if (w === 'flaregun') rows.push(['Flare', value(1.65 + sig * .55) + ' m · ' + (40 + 15 * tech) + '% to nearby foes'])
       if (w === 'needler') rows.push(['Poisoned', '+' + (25 + sig * 20) + '% direct damage'])
       if (w === 'slugger') rows.push(['Chilled', '+' + (20 + sig * 25) + '% direct damage · knockback'])
@@ -13711,7 +13748,7 @@ export class CombatSim {
       const rounds = (n: number, hit: number) => (n > 1 ? n + ' × ' : '') + value(hit) + ' damage'
       if (school?.chamber)
         rows.push(['First chamber', rounds(count, damage * FULL_BORE * this.openingVolley(true) * (1 + this.gem(0, w) / 100))])
-      if (school?.last || w === 'revolver' || w === 'cinderlock' || w === 'veindrinker') {
+      if (school?.last || w === 'arcfork' || w === 'revolver' || w === 'cinderlock' || w === 'veindrinker') {
         const burst = isTrialManual(w) ? trialVolley(w, sig, this.hasForm(w), true)
           : isFieldWeapon(w) ? fieldVolley(w, sig, this.hasForm(w), true) : undefined
         const hit = shot.damage * (burst?.hit ?? 1) * (school?.last ? PARTING_SHOT : 1)

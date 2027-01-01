@@ -8,6 +8,7 @@ import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, normalizeSave } from '../src/progre
 import { lootIcon } from '../src/rewards.ts'
 
 const powers: Record<SurvivorPowerId, true> = {
+  stormheron:true, saltspire:true,
   knifeflight:true, stormlash:true, fusepot:true, skyaxe:true, ghostbow:true,
   ramshead:true, glassharp:true, stonehail:true, dustdevil:true, waspnest:true,
   razorwing:true, soulfang:true, tidefork:true, voidloom:true, cindercoil:true,
@@ -37,6 +38,7 @@ const powers: Record<SurvivorPowerId, true> = {
   bell: true,
 }
 const passives = [
+  'hawkeye',
   'scarlet-thread', 'hollow-heart', 'rimeheart', 'drowned-pearl', 'witch-oath',
   'opener',
   'reserve-core',

@@ -220,6 +220,14 @@ const factories = {
   lance:()=>arrow('lance'), jacket:()=>round('jacket'), ap:()=>round('ap'), hollow:()=>round('hollow'),
   soft:()=>round('soft'), ice:()=>crystal(true), prism:()=>crystal(false), rocket, chakram,
   cutter, fang, pressureJet, spectreOrb, coal,
+  arcfork: () => new Hull().turned(6, [[0,0,glint],[.12,.84,0xebffff],[.3,.77,0x24cdff],
+    [.54,.37,0x1e6aca],[.7,.58,0xb7ecff],[1,0,0x418cff]])
+    .vanes(2,[.01,.22,glint],[.33,1.34,0x84faff],[.91,1.71,0x6ab8fa],[.55,.39,0x3866e7]).finish(),
+  sunjaw: () => new Hull().turned(6, [[0,0,glint],[.26,.9,0xffdd9b],[.5,1,0xff6340],[.76,.81,brass],
+    [.82,.68,0xff6a00],[1,0,0xbc3112]]).finish(),
+  thornjack: () => new Hull().turned(7, [[0,0,glint],[.16,.63,silver],[.22,.42,dark],[.26,.54,brass],
+    [.31,.42,0xf02042],[.79,.4,pewter],[.84,.46,brass],[1,.31,dark],[1,0,dark]])
+    .vanes(3,[.02,.16,glint],[.18,1.2,silver],[.35,1.52,0xc93232],[.19,.4,dark]).finish(),
   flaregun: () => new Hull().turned(8, [[0,0,glint],[.12,.9,0xffca54],[.46,.96,0xff7025],
     [.49,1,brass],[.72,.92,oxide],[.78,1,glint],[.85,.9,0xff6419],[1,0,0xffcd6f]]).finish(),
   needler: () => new Hull().turned(6, [[0,0,glint],[.35,.43,silver],[.44,.63,brass],
@@ -245,6 +253,7 @@ export function roundShape(id: WeaponId | 'enemy', ammo: AmmoId): keyof typeof f
     case 'tidecoil': return 'pressureJet'
     case 'wraithbell': return 'spectreOrb'
     case 'cindermaw': return 'coal'
+    case 'arcfork': case 'sunjaw': case 'thornjack': return id
     case 'flaregun': case 'needler': case 'slugger': return id
     case 'railgun': return 'ap'
     case 'frost': case 'shard': return 'ice'

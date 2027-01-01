@@ -172,7 +172,7 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
     const mount = { bore: rod ? 0 : id === 'rocket' ? .108 : BORE_HIGH, pistol: small, length }
     // A replacement box magazine shares reload motion with the stock one.
     // Keep the magazine parent visible and only hide its original meshes.
-    if (magazine && ['pistol', 'rifle', 'smg', 'machineGun', 'repeater', 'railgun', 'flaregun', 'needler', 'slugger'].includes(id)) {
+    if (magazine && ['pistol', 'rifle', 'smg', 'machineGun', 'repeater', 'railgun', 'flaregun', 'needler', 'slugger', 'arcfork', 'sunjaw', 'thornjack'].includes(id)) {
       for (const child of magazine.children) if (child instanceof THREE.Mesh) child.userData.factoryMagazine = true
     }
     for (const key of ['magazine', 'sight', 'barrel'] as const) {

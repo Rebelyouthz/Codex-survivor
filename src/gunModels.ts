@@ -547,6 +547,9 @@ export function buildGun(id: GunId, length: number, width: number) {
     case 'railgun':
     case 'flaregun':
     case 'needler':
+    case 'arcfork':
+    case 'sunjaw':
+    case 'thornjack':
     case 'slugger':
     case 'repeater':
       if (id !== 'longbow') {

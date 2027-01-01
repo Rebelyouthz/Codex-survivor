@@ -25,6 +25,9 @@ const manual = {
   railgun: response(1.71,.32,9.7,1.15,.22,4.4),
   flaregun: response(1.03,.22,4.9,.55,.42,4.7),
   needler: response(.49,.12,1.64,.21,.18,7.3),
+  arcfork: response(.79,.186,2.38,.34,.65,6.65),
+  sunjaw: response(1.51,.415,8.48,1.67,.88,3.54),
+  thornjack: response(1.44,.36,7.88,.75,.22,4.27),
   slugger: response(1.65,.35,9.12,1.37,.48,3.8),
   repeater: response(.84,.16,3.5,.57,.27,6.4),
   sunspike: response(1.65, 0.34, 8.2, 1.65, 0.29, 5.1),
@@ -56,6 +59,8 @@ const powers = {
   stormlash: response(1.09,.24,3.8,.72,1.63,4.7),
   fusepot: response(1.56,.36,7.64,3.86,3.31,4),
   skyaxe: response(1.47,.31,4.58,.69,2.09,4.7),
+  stormheron: response(1.09,.27,4.76,.86,.63,4.93),
+  saltspire: response(1.37,.32,2.1,2.61,.16,5.43),
   ghostbow: response(.94,.21,4.24,.47,.18,4.1),
   ramshead: response(1.75,.41,10.7,2.66,1.38,3.2),
   glassharp: response(.87,.29,2.2,.22,.71,5.1),
@@ -300,6 +305,10 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.powerId === 'nightveil') return pick('crush','kneel','spiral')
   if (e.powerId === 'blightpool') return pick('wither','stumble','ragged')
   if (!e.powerId && e.source === e.weapon) {
+    if (e.weapon === 'arcfork') return pick('shock','kneel','hinge','stumble','snap')
+    if (e.weapon === 'sunjaw') return (e.openedPayload ?? ((e.pelletTravel ?? 0) <= 2.4))
+      ? pick('slam','flip','topple','burn','sweep') : pick('stumble','burn','hinge','snap','spin')
+    if (e.weapon === 'thornjack' && e.element === 'physical') return pick('snap','hinge','spin','topple','kneel')
     if (e.weapon === 'glacerifle') return pick('freeze','slam','freeze','snap')
     if (e.weapon === 'sawthorn') return pick('spin','sever','sweep')
     if (e.weapon === 'veindrinker') return pick('kneel','wither','snap')
@@ -317,6 +326,8 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.powerId === 'stormlash') return pick('shock','sweep','spin')
   if (e.powerId === 'fusepot') return pick('flip','burn','slam')
   if (e.powerId === 'skyaxe') return pick('cleave','split','sever')
+  if (e.powerId === 'stormheron') return pick('shock','spin','snap')
+  if (e.powerId === 'saltspire') return pick('flip','kneel','hinge')
   if (e.powerId === 'ghostbow') return pick('snap','riddle','stumble')
   if (e.powerId === 'ramshead') return pick('slam','flip','topple')
   if (e.powerId === 'glassharp') return pick('freeze','stumble','snap')
@@ -386,6 +397,7 @@ const cameraTravel = {
   cinderlock:.063, keelbolt:.112, hornetgun:.025, saltshot:.154, glacerifle:.071,
   sawthorn:.084, veindrinker:.076, tidecoil:.049, wraithbell:.093, cindermaw:.147,
   longbow:.027, crossbow:.082, revolver:.057, blunderbuss:.148, chakram:.038, railgun:.105, repeater:.036,
+  arcfork:.039, sunjaw:.118, thornjack:.149,
   flaregun:.067, needler:.019, slugger:.135,
   pistol: 0.045,
   smg: 0.019,
