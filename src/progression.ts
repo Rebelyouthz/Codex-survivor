@@ -1,5 +1,6 @@
-import { eyries, isAerie, flightLog, nestLevel, nestWatches, readyToFly, watchPrizes } from './aerie.ts'
+import { eyries, isAerie, flightLog, nestLevel, nestWatches, readyToFly, watchPrizes, type AerieIndex } from './aerie.ts'
 import type { NestWatch } from './nestWatch.ts'
+import { hasPost, letterPrize, tieLetter, WindLetter } from './aeriePost.ts'
 import { canSing, type CallForm } from './nightCalls.ts'
 import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
 import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
@@ -1059,6 +1060,7 @@ export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
 
 export type RunResult = {
   passage?: PassageReceipt
+  letter?: WindLetter
   /** Item actually taken to the field, before any rescue at the end of the run. */
   souvenir?: number
   breakfast?: number
@@ -1769,6 +1771,18 @@ export class Progression {
       return true
     })
   }
+  packLetter(site: AerieIndex, expected?: AerieIndex) {
+    return this.#change(({ campaign }) => tieLetter(campaign, site, expected))
+  }
+  openLetter(site: AerieIndex) {
+    return this.#change(state => {
+      const c = state.campaign
+      if (!hasPost(c) || !isAerie(site) || c.log?.letters?.[site] !== 'sealed') return false
+      c.log.letters[site] = 'read'
+      addStock(state, { essence: letterPrize })
+      return true
+    })
+  }
   rideDragon(enabled: boolean) {
     return this.#change(({ campaign }) => {
       if (!readyToFly(campaign) || typeof enabled !== 'boolean' || !!campaign.log!.mounted === enabled) return false
@@ -2233,6 +2247,8 @@ export class Progression {
         study > 0 && run.time >= 0 && study >= run.time && this.vaultProgress(stage) >= 2 ? study : undefined
       studyWithCrew(state.campaign, packedSouvenir(state.campaign), result, vaultTime)
       const page = result.passage ? notePassage(state.campaign, result.passage) : undefined
+      if (result.letter && result.outcome === 'victory' && result.passage?.rescued)
+        WindLetter.deliver(state.campaign, result.passage.index, result.letter)
       // Actual campaign contact is banked even on a short failed run.
       // No practice from harvest, practice dummies, standing idle or a retried receipt.
       if (result.practice && result.id && activity && run && (activity.contact || count(run.kills) > 0 || vaultTime))

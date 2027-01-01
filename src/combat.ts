@@ -1,4 +1,5 @@
 import { loadedManuals, manualCapacity } from './manualLoadout.ts'
+import { hasPost, packedLetter, WindLetter } from './aeriePost.ts'
 import { lift, readyToFly, SKY_TICKS, SKY_WAIT } from './aerie.ts'
 import { tightVolley } from './volleyImpact.ts'
 import { WaveDirector } from './waveDirector.ts'
@@ -2341,6 +2342,11 @@ export class CombatSim {
   readonly eclipse: boolean
   readonly afterIndex?: number
   readonly dragon: boolean = false
+  readonly letter?: WindLetter
+  get windLine() {
+    return this.letter && this.phase === 1 && this.objectives[0].complete &&
+      !this.objectives[3].complete && !this.bossSpawned ? this.letter : undefined
+  }
   private takeoff = -SKY_WAIT
   get flightAge() {
     const age = this.tick - this.takeoff
@@ -4580,8 +4586,13 @@ export class CombatSim {
         },
       )
     }
-    if (this.afterIndex !== undefined)
+    if (this.afterIndex !== undefined) {
       this.sounding = new Sounding(this.afterIndex, this.objectives, this.keepsake === 0)
+      if (this.dragon && campaign?.voyage === 'aerie' && hasPost(campaign)) {
+        const site = packedLetter(campaign)
+        if (site === this.afterIndex) this.letter = new WindLetter(site, this.sounding.route)
+      }
+    }
     this.guardian?.placeStones(this.objectives[3])
     for (let phase = this.route ? 3 : 1; phase > 0; phase--) this.furnish(phase)
   }
@@ -4931,6 +4942,8 @@ export class CombatSim {
     this.updateMovement(input, auto)
     if (this.inEnclosures) tepeMove(this.player)
     const combatActive = !this.perimeter || this.updatePerimeter()
+    if (this.letter && !this.letter.complete && this.windLine)
+      this.letter.step(this.tick, this.flightAge, this.player)
     if (combatActive && this.dragon && this.flightAge >= 0) {
       this.dragonBreath()
       if (this.finale || this.status !== 'active') return

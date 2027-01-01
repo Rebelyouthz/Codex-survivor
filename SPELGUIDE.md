@@ -22,6 +22,14 @@ After hatching Kindle, build one tower per trail. The number above each post sho
 
 Win both nights to open **The Ninth Light**. Each wave gives you 12 seconds to answer three knocks. Fire down the trail marked ◆, even if it's empty. A ✓ means that gate is lit. Use the rest of the wave to stop attackers. Light all nine gates and keep the nest standing to earn eight ore and eight essence. Each night pays once. Losing or replaying costs nothing.
 
+### Sera’s letters
+
+After **The Ninth Light**, open **Camp → Nest → Sera’s letters**. Pick a place and tie its letter to the saddle. Only one letter travels at a time. Saddle up if Kindle is staying home, then choose that chapter in **A Borrowed Sky**.
+
+Complete the first signal. Follow the road towards the first gate. The blue number on the map marks the next ring. Tap it to track Kindle’s route. Dash through all three rings in order in one flight. If you land early, return to the first ring and try again once Dash shows **FLY**. You have until you leave the first sector.
+
+Win the chapter and open the reply in the Nest for two essence and a new stitch in Liv’s coat. Each place pays once. A failed trip leaves the letter tied for another try. Read all three replies in any order for the family’s last exchange.
+
 ## Rescue Nine
 
 Finish **The Fourth Knock** as Liv. Choose **The Lost Hours** in the story selector on the title screen or at Expedition. You can play as Liv, Sera or Inez. The three travellers share the rescue log and the things they bring home. Their original Story and Hard chapter records remain independent.

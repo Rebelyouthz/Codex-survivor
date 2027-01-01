@@ -169,7 +169,8 @@ import { TRAIL, TRADE_POST, World } from './world'
 import { audio, settings, session, paintMission, title, pickChapter, pickOptional, padMenus, bindGame, showBuild, campaignSwitch, paintArrivals } from './title.ts'
 import { crossingReturn, missionRecord } from './missionRecord.ts'
 import { campaignScene, chapterLimit, heroNames } from './campaign.ts'
-import { bondActions, bondMessages, isAerie, nestLevel, nestWatches, readyToFly } from './aerie.ts'
+import { bondActions, bondMessages, isAerie, nestLevel, nestWatches, readyToFly, SOCOTRA } from './aerie.ts'
+import { hasPost, newLetter, packedLetter } from './aeriePost.ts'
 import './aerie.css'
 import {
   type SaveTrouble,
@@ -1846,8 +1847,9 @@ function nestButton() {
   const c = progression.state.campaign
   if (c.cleared.liv !== 4) return ''
   const count = nestLevel(c), care = c.log?.care ?? 0
+  const next = hasPost(c) ? (newLetter(c) ? 'Sera’s reply' : 'Sera’s letters') : pendingWatch(c)
   const label = count === 0 ? 'A Borrowed Sky' :
-    'Nest · ' + (care < count ? bondActions[care] : pendingWatch(c) ?? care + '/3')
+    'Nest · ' + (care < count ? bondActions[care] : next ?? care + '/3')
   return '<button class="sky-link" data-action="' + (count ? 'sky-nest' : 'sky-route') + '">' +
     lootIcon('sky-' + (count || 1)) + '<span><small>ACT II</small>' + label + '</span><b>›</b></button>'
 }
@@ -1892,12 +1894,13 @@ function showNest() {
   const name = care < 2 ? 'The time egg' : 'Kindle'
   const nights = nestWatches(c)
   const defend = nights ? '<button data-action="sky-watch">Defend camp · ' +
-    (pendingWatch(c) ?? (nights === 3 ? 'Replay The Ninth Light' : 'Replay')) + '</button>' : ''
+    (hasPost(c) ? 'Replay The Ninth Light' : pendingWatch(c) ?? 'Replay') + '</button>' : ''
+  const post = hasPost(c) ? '<button data-action="sky-post">' + (newLetter(c) ? 'Open Sera’s reply' : 'Sera’s letters') + '</button>' : ''
   const badge = care < 2 ? lootIcon('sky-' + count) :
     '<span class="nest-portrait">' + portraitMarkup('kindle') + '</span>'
   showModal('sky-nest','<div class="nest-head">' + badge +
     '<div><small>A BORROWED SKY · BOND ' + care + ' / 3</small><h2 id="modal-heading">' + name + '</h2></div></div>' +
-    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button>' + defend + '</div>')
+    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button>' + post + defend + '</div>')
   if (care < 1) narrator.once(firstGuide.egg)
   else if (care >= 3) narrator.once(firstGuide.flight)
   if (!kindle) void prepareNest().then(() => {
@@ -3467,6 +3470,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   try {
     const granted = progression.finishRun({
       id: runId, activity, safeReturn, passage: journey ? sim.sounding?.receipt : undefined,
+      letter: journey ? sim.letter : undefined,
       souvenir: journey ? sim.souvenir : undefined,
       breakfast: journey ? packedBreakfast : undefined,
       defeatMove: journey ? move : undefined,
@@ -3525,6 +3529,9 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   // The level itself is celebrated on its own screen; the points it gave are still handed over here.
   const medals = progression.buildInfo('questboard').completed ? readyGoals(progression.state).filter(g => g.read(previousState) < g.target) : []
   const loot = rewardsSince(previousState, progression.state).filter((item) => !/^Profile level /.test(item.label))
+  if (sim.letter && previousState.campaign.log?.letters?.[sim.letter.site] === 'packed' &&
+      progression.state.campaign.log?.letters?.[sim.letter.site] === 'sealed')
+    loot.push({ key:'sky-' + stage, amount:1, label:'Sera’s reply', detail:'Open it in Camp → Nest.' })
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   // Keep the new decisions together before ordinary stacks on short displays.
   loot.sort((a, b) => Number(!!b.detail) - Number(!!a.detail))
@@ -4533,6 +4540,7 @@ function titleRunSelector(): void {
         const stage = station ? 4 : index + 1
         const locked = stage > chapterLimit(campaign)
         const { stamp, status } = missionRecord(progression.state, stage, station)
+        const letter = campaign.voyage === 'aerie' && packedLetter(campaign) === SOCOTRA + index
         return (
           '<div class="mission"><button class="upgrade-card" data-place="' +
           (index + 1) +
@@ -4540,7 +4548,7 @@ function titleRunSelector(): void {
           '" ' +
           (campaign.voyage ? 'data-log-plate="' + (locked ? '' : voyageIndex(campaign, stage, station)) + '" ' : '') +
           (locked ? 'disabled' : '') +
-          '><small' + (stamp === undefined ? '' : ' data-arrival="' + stamp + '"') + '>' + status +
+          '><small' + (stamp === undefined ? '' : ' data-arrival="' + stamp + '"') + '>' + (letter ? 'SERA’S LETTER · ' : '') + status +
           '</small><strong>' + (station ? '05 · ' : '') +
           (locked && campaign.voyage ? 'Crossing ' + (index + 1) : mission.title) +
           '</strong><span>' +
@@ -4952,14 +4960,25 @@ document.addEventListener('click', async (event) => {
     case 'sky-route': {
       const c = progression.state.campaign
       if (!sim?.inCamp || c.cleared.liv !== 4) break
+      const letter = packedLetter(c)
+      if (target.dataset.letter && (!letter || Number(target.dataset.letter) !== letter || !c.log?.mounted)) break
       if (c.voyage !== 'aerie' && !progression.chooseVoyage('aerie', c.hero)) break
-      selectedStage = pickChapter(chapterLimit(progression.state.campaign))
+      selectedStage = pickChapter(letter && target.dataset.letter ? letter - SOCOTRA + 1 : chapterLimit(progression.state.campaign))
       titleRunSelector()
       break
     }
     case 'sky-nest':
       showNest()
       break
+    case 'sky-post': {
+      if (!sim?.inCamp || modalKind !== 'sky-nest' || !hasPost(progression.state.campaign)) break
+      try {
+        const { openLetters } = await import('./aerieLetters.ts')
+        if (target.isConnected && modalKind === 'sky-nest')
+          openLetters(modalContent, progression, audio)
+      } catch { toast('Could not open Sera’s letters. Try again.') }
+      break
+    }
     case 'sky-watch':
       void openWatch(target)
       break
@@ -6840,7 +6859,7 @@ function frame(now: number): void {
     const active = !way.left && !panelOpen && (screen === 'camp' || screen === 'run') ? sim : undefined
     const c = progression.state.campaign
     kindle.update(active, camera, delta, modalKind === 'sky-nest',
-      active?.inCamp ? nestLevel(c) : 0, c.log?.care ?? 0, calmMotion.matches, audio)
+      active?.inCamp ? nestLevel(c) : 0, c.log?.care ?? 0, calmMotion.matches, audio, c.log?.letters)
   }
   camera.updateMatrixWorld()
   if (awards.queue.busy) {

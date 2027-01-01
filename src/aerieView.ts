@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { SOCOTRA, DANAKIL, TIANMEN, SKY_TICKS } from './aerie.ts'
+import { AerieHoops } from './aerieHoops.ts'
+import type { Letters } from './aeriePost.ts'
 import { contactShadow } from './contactShadow.ts'
 import { createDragonBody } from './dragonBody.ts'
 import { createAerieEgg, crackEgg, createCradle } from './dragonEgg.ts'
@@ -81,6 +83,10 @@ function kindleFire() {
   return cone
 }
 export class AerieView {
+  private hoops?: AerieHoops
+  private hem = 0
+  private coat?: number[]
+  private replyAt = -10
   private readonly body = createDragonBody()
   private readonly shade = new T.Mesh(new T.CircleGeometry(1,20).rotateX(-Math.PI/2), contactShadow())
   private readonly bed = createCradle()
@@ -112,8 +118,35 @@ export class AerieView {
     this.wake=this.clock
   }
 
+  /** Stitch the three scraps into the existing rim. Retain the original
+   * fold shading and restore it if a different save opens on this device. */
+  private stitch(letters: Letters | undefined, greet: boolean) {
+    const mask = (letters?.[SOCOTRA] === 'read' ? 1 : 0) |
+      (letters?.[DANAKIL] === 'read' ? 2 : 0) | (letters?.[TIANMEN] === 'read' ? 4 : 0)
+    if (mask === this.hem) return
+    if (greet && (mask & ~this.hem)) this.replyAt = this.clock
+    this.hem = mask
+    const positions = this.bed.geometry.getAttribute('position')
+    const colours = this.bed.geometry.getAttribute('color')
+    this.coat ??= Array.from(colours.array)
+    colours.array.set(this.coat)
+    const thread = new T.Color()
+    for (let i=0;i<positions.count;i++) {
+      const z=positions.getZ(i)
+      if (z < .15 || positions.getY(i) < .058) continue
+      const angle=Math.atan2(positions.getX(i),z)
+      const part=Math.round(angle/.76)
+      const edge=Math.abs(angle-.76*part)
+      if (edge>.28 || Math.abs(part)>1 || !(mask & (1 << (part+1)))) continue
+      thread.set(edge>.2 ? 0xffdc92 : part===-1 ? 0xf79440 : part===0 ? 0x65ece0 : 0xb097ff)
+      thread.multiplyScalar(.52 + .45*colours.getX(i))
+      colours.setXYZ(i,thread.r,thread.g,thread.b)
+    }
+    colours.needsUpdate = true
+  }
+
   update(s:CombatSim | undefined, camera:T.PerspectiveCamera, dt:number,
-      open:boolean, nest:number, care:number, calm:boolean, sound:GameSound){
+      open:boolean, nest:number, care:number, calm:boolean, sound:GameSound, letters?:Letters){
     const changed = s !== this.previous
     const inCamp = !!s?.inCamp && nest > 0
     const age = s?.flightAge ?? -1
@@ -124,8 +157,15 @@ export class AerieView {
     if (changed) {
       this.lastFlight=-1
       this.wake=-10
+      this.replyAt=-10
       this.focus=0
     }
+    const line = s?.windLine
+    if (line && !this.hoops) {
+      this.hoops = new AerieHoops()
+      this.root.parent?.add(this.hoops.mesh)
+    }
+    this.hoops?.show(line,s?.tick ?? 0,calm,sound)
     const show = !!s && (inCamp || landmark || age>=0)
     this.root.visible=show
     if (!show || !s) {
@@ -153,6 +193,7 @@ export class AerieView {
     const goal = s.objectives[2]
     const x = inCamp ? nestX : goal.x + 1.66, z = inCamp ? nestZ : goal.y - 3.64
     if (inCamp && c>0) {
+      this.stitch(letters,open && !changed)
       const lining = waking && !calm && c===1 ? smooth(ageAtHome,0,.68) : 1
       this.bed.position.set(x,.006,z)
       this.bed.scale.set(1+.47*grown,lining,1+.32*grown)
@@ -174,7 +215,8 @@ export class AerieView {
       dragon.position.set(x,.04,z)
       dragon.rotation.set(0,.97,0)
       dragon.scale.setScalar((1-.34*grown)*smooth(cracked,.02,.78))
-      body.pose(this.clock,grown,waking && !calm ? 'call' : rest ? 'sleep' : 'rest')
+      const greeting = waking || (inCamp && this.clock-this.replyAt < 1.65)
+      body.pose(this.clock,grown,greeting && !calm ? 'call' : rest ? 'sleep' : 'rest')
     }
     if (!inCamp) return
     // Reuse the camp camera and its ordinary render. Only the optional

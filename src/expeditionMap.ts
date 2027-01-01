@@ -34,6 +34,7 @@ const ink = {
   boss: '#ff805b',
   ingredient: '#b3ec74',
   harvest: '#ffd584',
+  letter: '#89ecff',
 }
 export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string; tint?: string; number?: number }
 export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point, level = 1, study = true): Pin[] {
@@ -67,6 +68,13 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
                 : 'Broken seal',
         ),
       )
+  }
+  const wind = sim.windLine
+  if (wind && !wind.complete) {
+    const n = wind.passed + 1
+    const action = sim.flightAge >= 0 ? 'Fly' : sim.wingReady ? 'Dash' : sim.wingSeconds + 's'
+    pins.push({ x:wind.x, y:wind.y, type:'letter', number:n, anchor:wind,
+      tint:ink.letter, label:'Kindle · ' + action + ' · ' + n + '/3' })
   }
   const shrine = sim.activeShrine
   if (shrine) {
@@ -438,6 +446,7 @@ export function drawSurvey(
   const labels = {
     ingredient: '✦',
     harvest: '◆',
+    letter: '◇',
     objective: '!',
     passage: '↓',
     echo: '◆',
@@ -665,7 +674,7 @@ export function mapView(
     const rows = pins.slice().sort((a, b) => d(a) - d(b))
     rows.forEach((a, i) => {
       if (a.anchor === action?.point) return // Promoted to the live order.
-      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'resident', 'harvest'].includes(a.type)
+      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'resident', 'harvest', 'letter'].includes(a.type)
       const row = clickable
         ? control('pin' + i, '', a === pin, () => onTrack(book.follow(a)))
         : create('div', '')
