@@ -1,3 +1,4 @@
+import { upload } from './instanceUpload.ts'
 import { packContact } from './impactLight.ts'
 import { LastStand } from './keeperMotion.ts'
 import type { WardenFinale } from './wardenFinale.ts'
@@ -284,6 +285,8 @@ export class CreatureBatch {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>
   count = 0
   private readonly bases: THREE.InstancedBufferAttribute
+  private first = Infinity
+  private end = 0
   private readonly capacity: number
   private readonly close?: CreatureBatch
   private detailedShadow = false
@@ -325,12 +328,20 @@ export class CreatureBatch {
       this.mesh.onAfterShadow = () => { geometry.instanceCount = this.count }
     }
   }
+  // The poses change every frame. Their addresses often stay put, even
+  // when a different foe reuses a slot. The shadow tail follows the same rule.
+  private address(at: number, base: number) {
+    if (this.bases.array[at] === base) return
+    this.bases.array[at] = base
+    this.first = Math.min(this.first, at)
+    this.end = Math.max(this.end, at + 1)
+  }
   push(base: number, boss = false) {
     if (this.count >= this.capacity) return
     // A warden can wear an enlarged regular body. Keep that near batch
     // together for the light too, including allies on either side of it.
     if (!this.count || boss) this.detailedShadow = boss
-    this.bases.array[this.count++] = base
+    this.address(this.count++, base)
   }
   flush() {
     const { mesh, bases, count, close } = this
@@ -340,11 +351,12 @@ export class CreatureBatch {
     if (!total) return
     if (close) {
       const src = close.bases.array
-      for (let i = 0; i < close.count; i++) bases.array[count + i] = src[i]
+      for (let i = 0; i < close.count; i++) this.address(count + i, src[i])
     }
-    bases.clearUpdateRanges()
-    bases.addUpdateRange(0, total)
-    bases.needsUpdate = true
+    // A skipped frame may leave pending writes beyond today's shorter draw.
+    upload(bases, this.first, this.end)
+    this.first = Infinity
+    this.end = 0
   }
   dispose() {
     this.mesh.geometry.dispose()

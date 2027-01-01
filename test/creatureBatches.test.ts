@@ -93,3 +93,60 @@ test('a warden borrowing a regular body keeps its near shadow for that frame onl
   near.dispose()
   far.dispose()
 })
+
+test('pose addresses stay resident through a stationary duel and a change of shadow detail', () => {
+  const near = batch(false), far = batch(false, near)
+  const attr = (b: CreatureBatch) => b.mesh.geometry.getAttribute('aBase') as THREE.InstancedBufferAttribute
+  const draw = (boss: boolean) => {
+    near.count = 0
+    near.push(0, boss)
+    near.flush()
+    far.flush()
+    assert.deepEqual(shadow(near, sun), boss ? [0] : [])
+    assert.deepEqual(shadow(far, sun), boss ? [] : [0])
+  }
+  draw(true)
+  const versions = [attr(near).version, attr(far).version]
+  draw(true)
+  draw(false)
+  draw(true)
+  assert.deepEqual([attr(near).version, attr(far).version], versions)
+  near.dispose()
+  far.dispose()
+})
+
+test('shadows and colours retain every pending address across culling, reorder and level changes', () => {
+  const near = batch(true), far = batch(true, near)
+  const gpu = (b: CreatureBatch) => {
+    const attr = b.mesh.geometry.getAttribute('aBase') as THREE.InstancedBufferAttribute
+    const copy = new Float32Array(attr.count)
+    return (expected: readonly number[]) => {
+      for (const { start, count } of attr.updateRanges) copy.set(attr.array.subarray(start, start + count), start)
+      attr.clearUpdateRanges()
+      assert.deepEqual(Array.from(copy.slice(0, expected.length)), expected)
+    }
+  }
+  const front = gpu(near), back = gpu(far)
+  const frame = (close: number[], distant: number[], render = true) => {
+    near.count = far.count = 0
+    close.forEach(value => near.push(value))
+    distant.forEach(value => far.push(value))
+    near.flush()
+    far.flush()
+    if (!render) return
+    assert.deepEqual(addresses(near), close)
+    assert.deepEqual(addresses(far), distant)
+    front(close)
+    back([...distant, ...close])
+  }
+  frame([0, 96, 192], [288, 384, 480])
+  frame([96, 0, 576], [384, 288, 672], false)
+  frame([], [], false)
+  frame([0], [288]) // first slots change again while the old tails are still pending
+  frame([0, 96, 576], [288, 384, 672])
+  frame([288], [0, 576]) // LOD swap, deaths and a shorter shadow tail
+  frame([], [0])
+  frame([0], [])
+  near.dispose()
+  far.dispose()
+})

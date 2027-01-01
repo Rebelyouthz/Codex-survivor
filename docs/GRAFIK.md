@@ -25,6 +25,23 @@ Målet är 60 bilder per sekund. Då ryms hela bilden i 16,67 ms. Under 55 fps k
 
 En fysisk iPhone 16 behöver fortfarande provas. Mät kall start, tio minuter i lägret med vatten och växlande ljus, en tät strid, ett kapitelbyte och en boss med mobilens båda orienteringar. Jämför samma plats före och efter, andelen ramar över 18,18 ms samt 95:e och 99:e percentilen för bildtid. Skilj på avsiktligt träffstopp och långsam rendering. Mät också om telefonen sänker farten när den blivit varm.
 
+## Återkommande hack och strid i grupp
+
+En lång bild var 0,7 sekund kunde försvinna ur varje mätperiod och få mobilen att höja detaljnivån under belastning. Regleringen tar nu med återkommande hack även över gränsen mellan två perioder. En ensam paus på över 400 ms räknas heller inte som återhämtning.
+
+I ett syntetiskt prov med en bas på 60 Hz tappades 1–12 uppdateringar åt gången. Avstånden mellan hacken var 7, 9, 10, 11, 12, 16 eller 24 gånger antalet tappade uppdateringar. Varje möjlig startförskjutning testades från standardläget under högst 1 800 bilder eller till första nivåbytet. Förväntat första beslut var sänkning under 55 fps och oförändrat läge från 55 till 57,6 fps. Antalet korrekta beslut gick från 1 335 till 6 942 av 6 942. Det mäter besluten vid givna bildtider.
+
+Fiendernas rörelser och skuggor läser samma matrisdata som tidigare. Texturen rymmer fortfarande 36 864 RGBA32F-texlar. Genom att öka radlängden från 512 till 2 048 ryms fler poser i varje uppladdning. Bara ändrade adresser till poserna skickas på nytt. Ändringar som väntar medan en grupp är dold följer med vid nästa uppritning.
+
+| Prov | Före | Nu |
+|---|---:|---:|
+| WebGL, uppladdningar av posdata under 48 bildsteg | 196 | 61 |
+| WebGL, uppdateringar av adressbuffertar | 162 | 76 |
+| Stonehenge, planerade texturintervall under 7 200 steg | 30 354 | 10 569 |
+| Stonehenge, planerade adressintervall | 76 470 | 4 139 |
+
+WebGL-provet i Chromium följde 1, 12, 32 och 64 kroppar. Samtliga 40 sparade bilder var byte för byte identiska. Antalet ritanrop och trianglar förblev detsamma. Långprovet använde `Actors.sync`, seed 104, profilen ready och expertstyrning. Båda körningarna nådde nivå 7 med 180 besegrade fiender, samma synliga adresser och 220 192 512 byte planerad texturdata. Långprovet räknar arbete före rendering. Inget av proven mäter bildfrekvens på en telefon.
+
 ## Källor och kod
 
 - [GPU Gems om vatten](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models), [gräs](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass) och [ljusspridning](https://developer.nvidia.com/gpugems/gpugems/part-iii-materials/chapter-16-real-time-approximations-subsurface-scattering).

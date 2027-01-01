@@ -9,7 +9,7 @@ import { BREEDS, SPECIES, STANDOFF, arrival, nextBreed, strikes, type Breed } fr
 import { LIMB, planDemise } from '../src/demise.ts'
 import { MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
 import { NODES, Ragdoll, WHOLE } from '../src/ragdoll.ts'
-import { PALETTE_WIDTH, uploadRows } from '../src/creatureShader.ts'
+import { HEADER, PALETTE_ROWS, PALETTE_WIDTH, uploadRows } from '../src/creatureShader.ts'
 import { bakeCry, CRIES, cryFor } from '../src/voices.ts'
 import { Foes } from '../src/foes.ts'
 import { footfall, MANNERS, stance } from '../src/manners.ts'
@@ -325,15 +325,22 @@ test('a ragdoll keeps its bones, comes to rest on the ground, and its halves fal
   assert.ok(doll.asleep, 'a body at rest costs nothing')
 })
 
-test('the pose texture is uploaded in whole rows only', () => {
-  for (const used of [0, 1, 96, PALETTE_WIDTH, PALETTE_WIDTH + 1, 5000]) {
+test('the pose texture fits WebGL 2 and batches 64 moving 24-joint bodies in three uploads', () => {
+  assert.equal(PALETTE_WIDTH & (PALETTE_WIDTH - 1), 0, 'cell() uses a mask and shift')
+  assert.ok(PALETTE_WIDTH > 0 && PALETTE_WIDTH <= 2048)
+  const capacity = PALETTE_WIDTH * PALETTE_ROWS
+  assert.equal(capacity, 36_864, 'same pose capacity and memory budget')
+  const crowd = 64 * (HEADER + 24 * 3)
+  assert.equal(uploadRows(crowd).length, 3)
+  for (const used of [0, 1, 96, PALETTE_WIDTH, PALETTE_WIDTH + 1, 5000, crowd, capacity]) {
     const rows = uploadRows(used)
-    assert.equal(
-      rows.reduce((n, [, count]) => n + count, 0),
-      used * 4,
-    )
-    for (const [start, count] of rows)
-      assert.equal(Math.floor(start / 4 / PALETTE_WIDTH), Math.floor((start + count - 1) / 4 / PALETTE_WIDTH))
+    let offset = 0
+    for (const [start, count] of rows) {
+      assert.equal(start, offset)
+      assert.equal(count, Math.min(4 * PALETTE_WIDTH, used * 4 - offset))
+      offset += count
+    }
+    assert.equal(offset, used * 4)
   }
 })
 

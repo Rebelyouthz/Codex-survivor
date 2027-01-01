@@ -4,9 +4,13 @@ import * as THREE from 'three'
  * One vertex and fragment patch for every creature. Each drawn body owns a run
  * of texels in a shared float texture: a header, one matrix per joint and, for
  * a body in pieces, one matrix per segment. Nothing is uploaded per vertex.
+ *
+ * Three issues one texSubImage2D per dirty row. The WebGL 2 minimum
+ * texture limit fits four former rows at the same RGBA32F footprint.
+ * Keep a power-of-two width for cell() in both shadow and colour passes.
  */
-export const PALETTE_WIDTH = 512
-export const PALETTE_ROWS = 72
+export const PALETTE_WIDTH = 2048
+export const PALETTE_ROWS = 18
 /** Texels before the first joint matrix. */
 export const HEADER = 24
 export const FIELD = {
