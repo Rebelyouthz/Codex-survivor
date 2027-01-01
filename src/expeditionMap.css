@@ -605,3 +605,19 @@
   .log-actions button { min-height: 36px; }
   .log-body button.seal-goal { padding: 8px 5px; }
 }
+.log-body .star-wallet {
+  display:flex; gap:12px; align-items:center; padding:12px 10px;
+  background:linear-gradient(115deg,#113e4c,#101527); color:#f8e6bf;
+  border:1px solid #488080; border-radius:8px;
+}
+.star-wallet > span { flex:none; width:42px; line-height:0 }
+.star-wallet b { font:600 21px/1.1 var(--display) }
+.log-body .star-album { margin:12px 0 16px; border-block:1px solid #89795370 }
+.star-album > summary { cursor:pointer; padding:13px 3px; color:#f0d496 }
+.star-album > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(88px,100%),1fr)); gap:8px; padding:0 0 10px }
+.star-album > div > div { font-size:12px; text-align:center; font-variant-numeric:tabular-nums; color:#a0dddf }
+.star-album b { display:block; font-size:13px; color:#efe5cc; margin:4px 0 1px; overflow-wrap:anywhere }
+.beast-ink {
+  display:block; border:1px solid #917555; background:#0a1112 url('/art/challenges/codex.webp') var(--bx) var(--by) / 500% 400% no-repeat;
+  border-radius:8px 8px 3px 3px; aspect-ratio:1; box-shadow:inset 0 -7px 12px #0f13168c;
+}

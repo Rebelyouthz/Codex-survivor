@@ -2726,6 +2726,7 @@ for (const [family, key] of ['pyre', 'waterfall', 'lightning', 'quake', 'second-
   art['attunement-' + family] = relicMount(family, group('translate(9 9) scale(.72)', art[key]))
 }
 export function lootIcon(key: string): string {
+  if (key === 'star-gem') return '<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#131b30" stroke="#916042" stroke-width="3" d="M32 2 53 21 49 43 32 62 15 43 11 21Z"/><path fill="#614090" stroke="#fdd79b" stroke-width="2" d="M32 5 50 22 46 41 32 58 18 41 14 22Z"/><path fill="#208cb0" d="M14 22 26 20 32 58 18 41Z"/><path fill="#92f5ff" d="M32 5 14 22 26 20 32 58 38 20Z"/><path fill="#66bfe7" d="M32 5 38 20 50 22 42 30 32 58Z"/><path fill="#efffff" d="M32 8 35 23 48 26 35 30 32 47 29 30 16 26 29 23Z"/><path fill="#ffe2a3" d="m51 5 2 7 6 2-6 2-2 7-2-7-6-2 6-2Zm-39 33 2 6 5 2-5 1-2 6-2-6-5-1 5-2Z"/></svg>'
   if (/^sky-[123]$/.test(key)) return farStamp(14 + Number(key[4]), true)
   if (key === 'approach-16') return approach(13)
   if (key === 'approach-17') return approach(14)

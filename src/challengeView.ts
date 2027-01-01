@@ -1,4 +1,6 @@
 import './challengeView.css'
+import { purchaseName, starNav, starShelf, starTabs, type StarTab } from './starStore.ts'
+import { starStock, stars } from './stars.ts'
 import { pairMark, supplyPrize } from './honours.ts'
 import { CHALLENGES, isComplete, ITEMS, type Progression, type ProgressionState } from './progression.ts'
 import { shelves, marketOffers, ranks, sold, type Goal, type Prize } from './challenges.ts'
@@ -41,6 +43,9 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     CHALLENGES.find(g => g.id === p.state.ledger.tracked && visibleGoal(p.state, g.id))
   let shelf = start?.sheet ?? (readyHere(p.state).length ? shelves.length : 0)
   let selected = start?.id ?? ''
+  let tab: StarTab = 'Stalls'
+  let review = ''
+  let offered = p.state
   let saving = false
   let saveFailed = false
   let rows = false
@@ -75,7 +80,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       <h3>${g.title}</h3></div></div>
       <p>${g.task}</p>
       <div class="quest-line"><i style="width:${100*count/g.target}%"></i></div>
-      <div class="quest-gift"><span>${lootIcon(prize.key)}</span><div><small>${prize.tag}</small><b>${prize.label}</b></div></div>
+      <div class="quest-gift"><span>${lootIcon(prize.key)}</span><div><small>${prize.tag} · +1 Star Gem</small><b>${prize.label}</b></div></div>
       ${prize.text ? '<p class="quest-description">'+prize.text+'</p>' : ''}
       ${pair && partner ? `<button class="quest-pair" data-badge="${pair.earned ? 'earned' : 'open'}" data-partner="${partner.id}">
         ${pairMark(pair)}<span><small>${pair.title} · ${pair.earned ? 'Badge earned' : pair.count + ' / 2'}</small>
@@ -118,6 +123,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
   }
   function render(reset = false, focus = '') {
     const s = p.state, ready = readyHere(s)
+    offered = s
     if (shelf === shelves.length && !ready.length) shelf = CHALLENGES.find(g=>g.id===selected)?.sheet ?? 0
     const goals = shown(s)
     const g = goals.find(x=>x.id===selected) ?? goals.find(x=>ready.includes(x)) ??
@@ -125,11 +131,11 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     selected = g?.id ?? ''
     const scroll = reset ? 0 : dialog.querySelector('.quest-grid,.quest-bazaar')?.scrollTop ?? 0
     dialog.innerHTML = `<header>
-      <div><small>${market?s.coins+' coins':s.ledger.claimed.length+' / '+CHALLENGES.length+' medals'}</small>
+      <div><small>${market?s.coins+' coins · '+stars(s).balance+' gems':s.ledger.claimed.length+' / '+CHALLENGES.length+' medals'}</small>
       <h2 id="quest-wall-title">${market?'Black Market':'Challenge Board'}</h2></div>
       ${available(!market) ? `<button data-board="switch">${market?'Challenges':'Black Market'}</button>` : ''}
       <button data-board="close" aria-label="Close">×</button></header>
-      ${market ? shop(s) : `<nav aria-label="Challenge categories">
+      ${market ? starNav(s,tab) + (tab==='Stalls' ? shop(s) : '<section class="quest-bazaar">'+starShelf(s,tab,review)+'</section>') : `<nav aria-label="Challenge categories">
         ${[...shelves, 'Ready '+ready.length].map((name,i)=>`<button data-shelf="${i}" aria-pressed="${i===shelf}"
           ${i===shelves.length&&!ready.length?'disabled':''}>${name}</button>`).join('')}
         <button data-board="layout" aria-label="Show ${rows?'medals':'list'}">${rows?'▦':'☰'}</button>
@@ -143,6 +149,32 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     ;(target && !target.disabled ? target : dialog.querySelector<HTMLButtonElement>('[data-board="close"]'))?.focus({preventScroll:true})
     if (reset) dialog.querySelector('[data-goal][aria-pressed=true]')?.scrollIntoView({block:'nearest'})
     collected = false
+  }
+  async function confirmed(b: HTMLButtonElement) {
+    if (flush) {
+      // The profile is already updated in memory. Never repeat the transaction to retry a write.
+      saving = true
+      b.disabled = true
+      b.textContent = 'Saving…'
+      let confirmed = false
+      let timeout = 0
+      try {
+        // A suspended browser transaction cannot trap the player in a modal.
+        confirmed = await Promise.race([flush(), new Promise<boolean>(resolve => {
+          timeout = window.setTimeout(() => resolve(false), 6000)
+        })])
+      } catch { /* The storage recovery prompt owns retries. */ }
+      finally { clearTimeout(timeout); saving = false }
+      if (!dialog.open) return false
+      if (!confirmed) {
+        saveFailed = true
+        b.textContent = 'Save not confirmed'
+        dialog.querySelector<HTMLButtonElement>('[data-board=close]')?.focus()
+        dialog.querySelector('.quest-status')!.textContent = 'Close this board to check your save.'
+        return false
+      }
+    }
+    return true
   }
   dialog.onkeydown = e => e.stopPropagation()
   dialog.oncancel = e => { if (saving) e.preventDefault() }
@@ -158,8 +190,46 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     if (!available(market)) return dialog.close()
     if (d.board === 'switch') {
       if (!available(!market)) return
+      review = ''
       market = !market
       render(true, '[data-board=switch]')
+      return
+    }
+    if (market && d.stab) {
+      const next = starTabs.find(id=>id===d.stab)
+      if (!next) return
+      tab = next
+      review = ''
+      render(true, '[data-stab][aria-pressed=true]')
+      return
+    }
+    if (market && tab !== 'Stalls') {
+      if (offered !== p.state) {
+        review = ''
+        message = 'Your inventory changed. Review the offer again.'
+        render()
+        return
+      }
+      if (d.star) {
+        review = d.star==='cancel' ? '' : d.star
+        render(false,review ? '[data-star="cancel"]' : '[data-stab][aria-pressed=true]')
+        return
+      }
+      if (!review || d.confirm !== review) return
+      const offer = starStock.find(o=>o.id===review)
+      const match = /^rise-(\d+)-(Legendary|Relic)$/.exec(review)
+      const piece = match && offered.inventory.items[Number(match[1])]
+      review = ''
+      try {
+        const paid = offer ? p.buyStar(offer.id) : piece && p.raiseStar(piece.id,match![2]!)
+        if (!paid) message = 'This offer has changed.'
+        else if (await confirmed(b)) {
+          message = offer ? purchaseName(offer)+' · '+(offer.kind==='card'?'In your card pool':'Saved in Gear')
+            : 'Ascended · '+ITEMS[piece!.kind].label
+          ding()
+        } else return
+      } catch { message = 'Could not save. Check device storage and try again.' }
+      render(false,'[data-stab][aria-pressed=true]')
       return
     }
     if (market !== !!(d.buy || d.upgrade)) return
@@ -180,32 +250,11 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
         if (p.trackChallenge(pin ? selected : '')) message = pin ? 'Tracked in the field' : 'Tracking stopped'
       } else if (d.board === 'collect') {
         const g = CHALLENGES.find(x=>x.id===selected)!
+        const before = stars(p.state).balance
         if (p.claimChallenge(selected)) {
-          if (flush) {
-            // The profile is already updated in memory. Never repeat the transaction to retry a write.
-            saving = true
-            b.disabled = true
-            b.textContent = 'Saving…'
-            let confirmed = false
-            let timeout = 0
-            try {
-              // A suspended browser transaction cannot trap the player in a modal.
-              confirmed = await Promise.race([flush(), new Promise<boolean>(resolve => {
-                timeout = window.setTimeout(() => resolve(false), 6000)
-              })])
-            } catch { /* The storage recovery prompt owns retries. */ }
-            finally { clearTimeout(timeout); saving = false }
-            if (!dialog.open) return
-            if (!confirmed) {
-              saveFailed = true
-              b.textContent = 'Save not confirmed'
-              dialog.querySelector<HTMLButtonElement>('[data-board=close]')?.focus()
-              dialog.querySelector('.quest-status')!.textContent = 'Close this board to check your save.'
-              return
-            }
-          }
+          if (!await confirmed(b)) return
           const badge = achievements(p.state).find(a => a.earned && a.goals.includes(g))
-          message = 'Received · ' + gift(g.prize).label + (badge ? ' · Badge earned · ' + badge.title : '')
+          message = gift(g.prize).label + ' · +' + (stars(p.state).balance - before) + (badge ? ' Star Gems · ' + badge.title : ' Star Gem')
           collected = true
           shelf = g.sheet
         }

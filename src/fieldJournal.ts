@@ -1,4 +1,5 @@
 import { isStation, stationFor, giftAt } from './farStations.ts'
+import { folios, stars } from './stars.ts'
 import { shelves } from './challenges.ts'
 import { contractMark, contractSuffix, pairMark, sealedMark, supplyPrize, trialMark } from './honours.ts'
 import { achievements, goalValue, medallion, readyGoals, trackedProgress, visibleContract, visibleGoal } from './medallions.ts'
@@ -235,7 +236,7 @@ function insignia(profile: Progression, sim?: CombatSim) {
   const s = profile.state
   const badges = achievements(s)
   return `<h3>Paired medals · ${badges.filter(b => b.earned).length} / ${badges.length}</h3>
-    <p>Open a badge to find its two goals. Claim both in Camp → Challenges to earn the badge.</p>
+    <p>Open a badge to find its two goals. Claim both in Camp → Challenges to earn the badge and 3 Star Gems. Each claimed medal also pays 1 gem.</p>
     ${badges.sort((a,b) => b.count - a.count).map(pair => {
       const { title, goals, count, earned } = pair
       const medals = goals.map(g => {
@@ -343,11 +344,20 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     }
     case 'Codex': {
       // Both spiders appear in the first chapter and use plain enemy slots, outside BREEDS.
+      const wallet = stars(s)
+      const entries = folios.map(([id,label],i) => {
+        const kills = s.ledger.hunt[id]
+        if (!kills) return ''
+        return `<div><span class="beast-ink" style="--bx:${i % 5 * 25}%;--by:${Math.floor(i / 5)*100/3}%"></span><b>${label}</b><span>${kills} · ✓ +1</span></div>`
+      }).join('')
       const weaver = describeAttack({ type: 'charge', hunter: false })
       const binder = describeAttack({ type: 'melee', kind: 'brute' })
       const penalty = ((1 - legSpeed(1)) * 100).toFixed(1)
       const windup = (seconds: number) => Math.round(seconds * 1000) + ' ms<br>wind-up'
       return (
+        `<div class="star-wallet"><span>${lootIcon('star-gem')}</span><div><b>${wallet.balance} Star Gems</b><p>${wallet.codex} / ${folios.length} families recorded · ${wallet.hunts} gems from bosses</p></div></div>
+        <p>Defeat a new family on a story map for 1 gem on return. A first map clear pays 18. Later boss victories pay 3.${isComplete(s,'shop') ? ' Visit the Trading Post to spend gems.' : ''}</p>
+        ${entries ? '<details class="star-album" open><summary>Field portraits · Kills and rewards</summary><div>'+entries+'</div></details>' : ''}` +
         `<h3>Field guide · ${s.unlockedStage} ${s.unlockedStage === 1 ? 'map' : 'maps'} open</h3>` +
         row(
           weaver.name,
@@ -373,6 +383,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
         row(
           'Ringbreaker',
           'The giant guards the first stairs. Evade the six stones. At 5% health click the right stick, press F or tap the ring for each of four strikes.',
+          '', '<span class="beast-ink" style="--bx:100%;--by:100%"></span>',
         ) +
         row('Passage', 'Complete the active task, then stand inside the gold marker until it fills.') +
         row('Sealed capsule', 'A cyan marker signals a rescue. Stay by the hatch until it opens.'))

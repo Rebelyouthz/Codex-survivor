@@ -792,10 +792,15 @@ export const VAULT_CARDS = [
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe', 'knifeflight', 'stonehail', 'earthdrum', 'windboot'] as const
 import { TRIAL_ARMS, trialArm } from './trialArms.ts'
+import { readOrders, soldStar, starStock, stars, starStep } from './stars.ts'
 import { catalogue, readLedger, ranks, marketOffers, sold, type Prize, type Ledger } from './challenges.ts'
 import type { Hunt } from './huntLedger.ts'
 
 export const CHALLENGES = catalogue(BUILDINGS)
+export function canTradeStars(s: ProgressionState) {
+  return isComplete(s,'shop') && isComplete(s,'questboard') && isComplete(s,'forge') && isComplete(s,'stash') &&
+    s.unlockedStage >= 3 && s.threat[0] > 0 && s.threat[1] > 0
+}
 const blueprintsByGoal = new Map(CHALLENGES.flatMap(g =>
   g.prize.kind === 'arm' ? [[g.prize.id as string, g.id] as const] : []))
 
@@ -959,6 +964,8 @@ export type ProgressionState = {
   /** What every run together has counted towards the deeds of the forbidden shelf. */
   deeds: Tally
   ledger: Ledger
+  /** Repeat victories require a settled run. The other sources use existing permanent records. */
+  constellation: { encores: number; spent: number; orders: string[] }
   veteranControls: boolean
   version: 2
   paths: {
@@ -1446,6 +1453,11 @@ export function normalizeSave(raw: unknown): ProgressionState {
       return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
     }),
     ledger,
+    constellation: {
+      encores: count(record(saved.constellation).encores, count(stats.victories)),
+      spent: count(record(saved.constellation).spent),
+      orders: readOrders(record(saved.constellation).orders),
+    },
     vault: TRAINABLE.flatMap((id) => {
       const trial = blueprintsByGoal.get(id)
       if (trial && !ledger.claimed.includes(trial)) return []
@@ -2133,6 +2145,42 @@ export class Progression {
       return true
     })
   }
+  buyStar(id: string) {
+    const offer = starStock.find(o => o.id === id)
+    if (!offer) return false
+    return this.#change(s => {
+      if (!canTradeStars(s) || soldStar(s,offer) || stars(s).balance < offer.cost) return false
+      if (offer.kind === 'card') {
+        // Upgrade in place. A player's etching and any extra levels survive.
+        const entry = s.vault.find(c => c.id === offer.id)
+        if (entry) {
+          entry.rarity = 'Mythical'
+          entry.level = Math.max(2,entry.level ?? 1)
+        } else s.vault.push({ id: offer.id, rarity:'Mythical', level:2 })
+      } else {
+        s.inventory.items.push({
+          id: nextId(s,'item-'), kind: offer.id, level:1, tier:1, rarity:'Legendary', mods:{}, protected:true,
+        })
+      }
+      s.constellation.spent += offer.cost
+      s.constellation.orders.push(offer.id)
+      return true
+    })
+  }
+  raiseStar(itemId: string, previous: string) {
+    return this.#change(s => {
+      const item = s.inventory.items.find(i => i.id === itemId)
+      const step = starStep(previous)
+      if (!item || item.rarity !== previous || !step || !canTradeStars(s) ||
+          !s.constellation.orders.includes(item.kind) ||
+          !starStock.some(o => o.kind !== 'card' && o.id === item.kind) ||
+          stars(s).balance < step.cost) return false
+      item.rarity = step.grade
+      s.constellation.spent += step.cost
+      return true
+    })
+  }
+
   openMarket(tier: number) {
     return this.#change(s => {
       const rank = ranks[s.ledger.market]
@@ -2210,6 +2258,8 @@ export class Progression {
       if (result.outcome === 'victory') {
         winChapter(state.campaign, stage)
         const open = page?.threat ?? state.threat[stage - 1]
+        if ((page || open > 0) && settled && result.id && run?.mode === 'map' + stage)
+          state.constellation.encores = count(state.constellation.encores + 1)
         const threat = Math.min(open, count(result.threat))
         state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
         const next = threat === open ? Math.min(THREAT_MAX, threat + 1) : open

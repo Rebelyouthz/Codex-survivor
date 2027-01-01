@@ -899,3 +899,9 @@ For a katana build, Long grip helps you stay just inside reach. Move across an e
 ## After Giza
 
 After the Namekeeper, look in Missions for Sera's page in the camp atlas. Read either preview before confirming. The choice is permanent for this profile. You can return to Giza, finish rescues and explore the vault after either ending.
+
+## Constellation · Star Gems
+
+Open the journal’s Codex to see the families Liv has defeated. The first kill in each family pays 1 Star Gem on return, even after a defeat. Each medal claimed at the Challenge Board pays 1. Complete both medals on a badge for 3 extra gems. A first victory on each of the four original maps pays 18. Further completed boss runs pay 3. Your earlier discoveries, claimed medals and first clears count when you load an existing save. These gems stay in your wallet and are separate from stones that fit in sockets.
+
+After the first two map victories and the camp lessons, visit Trading Post → Black Market. Look under Cards or Gear, review the offer and confirm its price. Each design sells once. Mythical cards enter the draw pool and reach rank 5 on their first pick. You keep any existing etching. Gear arrives protected in your inventory. Ascend improves the selected copy from Legendary to Relic for 18 gems and from Relic to Mythical for 26. It keeps its fittings and level.

@@ -55,17 +55,9 @@ export function trackedProgress(s: ProgressionState, sim?: import('./combat.ts')
   if (goal) return { goal, value: goalValue(s, goal, sim) }
 }
 
-// Bedrifter. A paired insignia is a view over the two receipts, never a third prize.
-const pairs = [
-  ['Legacy of the Edge', 'red-saw', 'red-wheel'],
-  ['Eye for Detail', 'eye', 'green-glass'],
-  ['Skybound', 'canopy', 'red-flight'],
-  ['Under One Moon', 'bone-road', 'ossuary'],
-  ['Black Mass', 'choir', 'dirge'],
-  ['The Price of Blood', 'dawn', 'blood-price'],
-  ['Line of Steel', 'cuts', 'coil'],
-  ['Heart of the Web', 'silk', 'spool'],
-].map(([title, left, right], stamp) => ({ title, stamp, goals: [byId.get(left)!, byId.get(right)!] }))
+import { medalPairs } from './stars.ts'
+
+const pairs = medalPairs.map(([title, left, right], stamp) => ({ title, stamp, goals: [byId.get(left)!, byId.get(right)!] }))
 
 export function achievements(s: ProgressionState) {
   return pairs.map(pair => {

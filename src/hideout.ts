@@ -1,3 +1,4 @@
+import { stars } from './stars.ts'
 import { visibleContract } from './medallions.ts'
 import { induction } from './homecoming.ts'
 import { useTable, workRoom } from './workHall.ts'
@@ -730,7 +731,7 @@ export class HideoutPanel {
     if (this.openBoard && (this.station === 'questboard' || this.station === 'shop')) {
       const shop = this.station === 'shop'
       const ledger = this.progression.state.ledger
-      const title = shop ? 'Black Market · ' + (ledger.market ? 'Rank ' + ledger.market : 'Unlock') :
+      const title = shop ? 'Black Market · ' + stars(this.progression.state).balance + ' Star Gems' :
         'Challenge Board · ' + ledger.claimed.length + ' / ' + CHALLENGES.length + ' medals'
       page.prepend(choice('open-challenges', title + ' →', undefined, () => this.openBoard?.(shop)))
     }

@@ -507,8 +507,12 @@ export function endingOptions(memories: readonly string[]) {
     endings.push({ id: 'chorusend', label: 'Play the three notes' })
   return endings
 }
+import { starReceipt } from './stars.ts'
+
 export function rewardsSince(before: ProgressionState, after: ProgressionState): Reward[] {
   const result: Reward[] = []
+  const starGain = starReceipt(before, after)
+  if (starGain) result.push(starGain)
   const beforeNest = flightLog(before.campaign), afterNest = flightLog(after.campaign)
   if (afterNest > beforeNest) {
     const [label, detail] = [
