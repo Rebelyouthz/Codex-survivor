@@ -201,7 +201,7 @@ export class SurveyBook {
       this.visitor = this.ingredient = undefined
       this.waypoint = undefined
     }
-    const pins = fieldPins(sim, field, echo, rescue, profile.state.hero.level,
+    const pins = fieldPins(sim, field, echo, rescue, profile.buildInfo('hearth').completed ? profile.state.hero.level : 0,
       profile.state.buildings.home >= BUILDINGS.home.phases.length)
     if (sim.perimeter) {
       if (this.visitor) this.visitor = residentAnchor(this.visitor, profile.state)

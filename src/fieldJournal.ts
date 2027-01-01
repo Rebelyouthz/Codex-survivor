@@ -1,8 +1,8 @@
 import { isStation, stationFor, giftAt } from './farStations.ts'
 import { shelves } from './challenges.ts'
 import { contractMark, contractSuffix, pairMark, sealedMark, supplyPrize, trialMark } from './honours.ts'
-import { achievements, goalValue, medallion, readyGoals, trackedProgress } from './medallions.ts'
-import { CHALLENGES, ITEMS, contracts, type Contract, type Progression } from './progression.ts'
+import { achievements, goalValue, medallion, readyGoals, trackedProgress, visibleContract, visibleGoal } from './medallions.ts'
+import { CHALLENGES, ITEMS, contracts, isComplete, type Contract, type Progression } from './progression.ts'
 import { deckCard, type CombatSim } from './combat.ts'
 import { BREEDS, SPECIES } from './bestiary.ts'
 import { describeAttack } from './lessonAttack.ts'
@@ -144,10 +144,11 @@ function itinerary(profile: Progression, sim?: CombatSim) {
 
 function challengeShelf(profile: Progression, sim?: CombatSim) {
   const s = profile.state
-  const tracked = trackedProgress(s, sim)
-  const ready = readyGoals(s)
+  if (!isComplete(s, 'questboard')) return ''
+  const tracked = visibleGoal(s, s.ledger.tracked) ? trackedProgress(s, sim) : undefined
+  const ready = readyGoals(s).filter(g => visibleGoal(s, g.id))
   const groups = shelves.map((name, sheet) => {
-    const goals = CHALLENGES.filter(g => g.sheet === sheet).map(goal => {
+    const goals = CHALLENGES.filter(g => g.sheet === sheet && visibleGoal(s, g.id)).map(goal => {
       const owned = s.ledger.claimed.includes(goal.id)
       const value = owned ? goal.target : goalValue(s, goal, sim)
       const rank = owned ? -1 : value / goal.target
@@ -175,6 +176,7 @@ function challengeShelf(profile: Progression, sim?: CombatSim) {
 
 /** Toggle only the relevant controls so an open group and its scroll position survive pin changes. */
 export function bindJournalGoals(body: Element, profile: Progression, sim?: CombatSim, clue?: string) {
+  if (!isComplete(profile.state, 'questboard')) return
   // A pair in the log can point to either half. Reading the requirement
   // never replaces a tracked goal or claims a prize.
   if (clue && CHALLENGES.some(g => g.id === clue)) {
@@ -191,6 +193,7 @@ export function bindJournalGoals(body: Element, profile: Progression, sim?: Comb
     if (!button) return
     event.stopPropagation()
     const id = button.dataset.trackGoal!
+    if (!visibleGoal(profile.state, id)) return
     const status = body.querySelector('.seal-focus')!
     try {
       if (!profile.trackChallenge(profile.state.ledger.tracked === id ? '' : id)) return
@@ -274,7 +277,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
               ? 'Give Elias the signal at the hearth in the Hideout.'
               : 'Elias reinforces your suit before every expedition. +5 max HP.'
       const voyage = voyageLog(profile, sim, true)
-      const keys = Object.keys(contracts) as Contract[]
+      const keys = (Object.keys(contracts) as Contract[]).filter(k => visibleContract(profile, k))
       const rank = (k: Contract) => (s.claimed.includes(k) ? 2 : profile.questReady(k) ? 0 : 1)
       return (
         (voyage ?? (itinerary(profile, sim) +
@@ -285,6 +288,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
             row(m.title, m.location, (i < 3 ? s.unlockedStage > i + 1 : profile.gizaUnlocked) || has('a' + (i + 1) + '-won') ? 'Cleared' : s.unlockedStage > i ? 'Open' : 'Locked'),
           )
           .join(''))) +
+        (!isComplete(s, 'hearth') ? '' :
         (voyage ? '<details class="seal-group"><summary>Camp contracts<small>All campaigns</small></summary>' : '') +
         '<h3>Contracts · Claim at the hearth</h3>' +
         keys
@@ -292,7 +296,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
           .map((k) => row(contracts[k].title, (voyage && k === 'echoes'
             ? 'Original campaign · Recover the notes in sector two.'
             : contracts[k].goal) + contractSuffix(s, k), ['Ready', 'Open', 'Claimed'][rank(k)], contractMark(k)))
-          .join('') + (voyage ? '</details>' : '')
+          .join('') + (voyage ? '</details>' : ''))
       )
     }
     case 'Challenges': {
@@ -316,7 +320,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
       const deeds = shelfOrder(s)
       return (
         headRecord(profile, sim) +
-        insignia(profile, sim) +
+        (isComplete(s, 'questboard') ? insignia(profile, sim) : '') +
         '<h3>Card unlocks · ' +
         deeds.filter((d) => d.won).length +
         ' / ' +

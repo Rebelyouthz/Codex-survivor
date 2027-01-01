@@ -100,7 +100,7 @@ test('each distinct award has its own impact with a bounded speed and no timer b
 })
 
 test('long hauls split real copies by destination, with their actual rolled stats and traits', () => {
-  const p = new Progression()
+  const p = new Progression({ buildings:{hearth:3, stash:3, hatchery:3} })
   const before = p.state
   const after = structuredClone(before)
   const base = { rarity:'Epic', tier:1, level:1, mods:{} } as const

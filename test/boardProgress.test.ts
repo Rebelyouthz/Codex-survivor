@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CHALLENGES, Progression } from '../src/progression.ts'
+import { BUILDINGS, CHALLENGES, Progression } from '../src/progression.ts'
 import { achievements, readyGoals, trackedProgress } from '../src/medallions.ts'
 import { CombatSim } from '../src/combat.ts'
 import { journalText } from '../src/fieldJournal.ts'
@@ -74,10 +74,15 @@ test('eight paired badges read only claimed receipts, never ready prizes or a se
   assert.deepEqual(p.state,saved)
 })
 
-test('pause exposes 125 goals with 30 card prizes, timed trials and 39 automatic seals kept separate', () => {
-  const p = new Progression()
+test('a completed camp exposes 125 goals with 30 card prizes, timed trials and 39 automatic seals kept separate', () => {
+  const buildings = Object.fromEntries(Object.entries(BUILDINGS).map(([id, room]) => [id, room.phases.length]))
+  const p = new Progression({ buildings })
   const page = journalText('Challenges', p)
-  for (const goal of CHALLENGES) assert.ok(page.includes('data-track-goal="'+goal.id+'"'),goal.id)
+  for (const goal of CHALLENGES) {
+    // A completed construction goal can already be ready to claim.
+    const action = goal.read(p.state) >= goal.target ? 'filed' : 'track'
+    assert.ok(page.includes('data-'+action+'-goal="'+goal.id+'"'),goal.id)
+  }
   assert.equal(page.match(/<em>Card · /g)?.length,30)
   assert.match(page,/Altar trials/)
   const badges = journalText('Achievements',p)

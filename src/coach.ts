@@ -85,7 +85,8 @@ export function steps(state: ProgressionState, site: Building, seen: ReadonlySet
           done: pressed('slot-'),
         },
         { text: 'Open Weapons to compare and load ammo.', buttons: ['tab-guns'], done: pressed('tab-guns') },
-        { text: 'Open Mods. Parts from the Forge go here.', buttons: ['tab-mods'], done: pressed('tab-mods') },
+        ...(state.buildings.forge === BUILDINGS.forge.phases.length
+          ? [{ text: 'Open Mods. Parts from the Forge go here.', buttons: ['tab-mods'], done: pressed('tab-mods') }] : []),
       ]
     }
     case 'forge':

@@ -466,17 +466,16 @@ function collection(desk: ChestDesk) {
         FEATS[relicPowers[family]!.feat].name + ' is ready for the next run.',
       ),
     )
-  if (rank < 24) {
-    const forge = game.buildInfo('forge').completed
+  if (rank < 24 && game.buildInfo('forge').completed) {
     const essence = Math.ceil(rank / 4)
     const raise = desk.action(
       'temper-' + shown,
-      forge ? (rank % 4 === 0 ? 'Raise to ' + grades[gradeOf(rank) + 1] : 'Level up') : 'Build the Forge',
+      rank % 4 === 0 ? 'Raise to ' + grades[gradeOf(rank) + 1] : 'Level up',
       () => game.temperArtifact(shown),
-      !forge || resources.essence < essence || resources.scrap < 2,
+      resources.essence < essence || resources.scrap < 2,
     )
     raise.classList.add('hideout-secondary')
-    buttons.append(forge ? desk.priced(raise, { essence, scrap: 2 }) : raise)
+    buttons.append(desk.priced(raise, { essence, scrap: 2 }))
   }
   card.append(buttons)
   view.append(card)

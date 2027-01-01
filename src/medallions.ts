@@ -1,5 +1,31 @@
-import { CHALLENGES, type ProgressionState } from './progression.ts'
+import { CHALLENGES, isComplete, type Building, type Contract, type Progression, type ProgressionState } from './progression.ts'
 import { sheets, type Goal } from './challenges.ts'
+
+// The ledger can keep accumulating while a room is closed. Don't erase
+// earlier progress or let an old pin re-enable actions in a closed room.
+const work: Partial<Record<string, Building>> = {
+  plate: 'forge', jewelbox: 'forge', stock: 'forge', steel: 'forge',
+  book: 'observatory', paw: 'hatchery', mask: 'shop', compass: 'shop',
+}
+
+export function visibleGoal(s: ProgressionState, id: string) {
+  if (!isComplete(s, 'questboard')) return false
+  const site = Object.hasOwn(work, id) ? work[id] : undefined
+  return !site || isComplete(s, site) || s.ledger.claimed.includes(id)
+}
+
+const services: Partial<Record<Contract, Building>> = {
+  mastery: 'home', tuning: 'stash', archive: 'questboard', apprentice: 'forge',
+}
+
+export function visibleContract(p: Progression, id: Contract) {
+  const s = p.state
+  if (!isComplete(s, 'hearth')) return false
+  if (s.claimed.includes(id) || p.questReady(id)) return true
+  if (id === 'home' || id === 'forge' || id === 'questboard') return !p.buildInfo(id).lock
+  const site = services[id]
+  return !site || isComplete(s, site)
+}
 
 export const readyGoals = (s: ProgressionState) =>
   CHALLENGES.filter(g => !s.ledger.claimed.includes(g.id) && g.read(s) >= g.target)

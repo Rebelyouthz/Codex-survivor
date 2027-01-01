@@ -1,12 +1,13 @@
 import './cardArt.css'
 import './cardArchive.css'
-import { catalogue, catalogueView, previewPaths, type CatalogueEntry } from './cardAccess.ts'
+import { archiveShelf } from './archiveShelf.ts'
+import { catalogue, previewPaths, type CatalogueEntry } from './cardAccess.ts'
 import { portraitMarkup } from './cardPortrait.ts'
 import type { CombatSim } from './combat.ts'
 import type { DeckDesk } from './deck.ts'
 import { formFor } from './forms.ts'
 import { unisons } from './mastery.ts'
-import type { Progression } from './progression.ts'
+import { isComplete, type Progression } from './progression.ts'
 
 const pageSize = 12
 // Show the starter kit alongside its first goals; keep all pages stable across return visits.
@@ -61,7 +62,7 @@ export function openCardArchive(game: Progression, openBoard?: DeckDesk['openBoa
   const dialog = document.createElement('dialog')
   dialog.className = 'card-archive'
   dialog.setAttribute('aria-labelledby', 'folio-title')
-  let rows = catalogueView(game.state, run)
+  let rows = archiveShelf(game.state, run)
   let page = 0, scroll = 0
   const families = [...new Set(rows.map(e => e.type))].sort()
   dialog.innerHTML = `<header>
@@ -105,10 +106,11 @@ export function openCardArchive(game: Progression, openBoard?: DeckDesk['openBoa
       ? `${first + 1}–${first + shown.length} of ${matching.length} cards` : 'No cards'
   }
   function show(id: string) {
-    const row = rows.find(e => e.c.id === id)!
+    const row = rows.find(e => e.c.id === id)
+    if (!row) { dialog.close(); return }
     book.hidden = true
     inspect.hidden = back.hidden = false
-    inspect.innerHTML = details(row, !!openBoard)
+    inspect.innerHTML = details(row, !!openBoard && isComplete(game.state, 'questboard'))
     inspect.scrollTop = 0
     back.focus({ preventScroll:true })
     back.onclick = () => {
@@ -122,9 +124,9 @@ export function openCardArchive(game: Progression, openBoard?: DeckDesk['openBoa
     }
     const challenge = inspect.querySelector<HTMLButtonElement>('[data-archive-board]')
     if (challenge && row.goal && openBoard) {
-      challenge.onclick = () => openBoard(false, row.goal!.id, () => {
+      challenge.onclick = () => isComplete(game.state, 'questboard') && openBoard(false, row.goal!.id, () => {
         if (!dialog.open) return
-        rows = catalogueView(game.state, run)
+        rows = archiveShelf(game.state, run)
         show(id)
         inspect.querySelector<HTMLButtonElement>('[data-archive-board]')?.focus()
       })

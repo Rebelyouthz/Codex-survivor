@@ -39,7 +39,7 @@ test('each die occupies its own reachable cell, including below the Pages base p
 })
 
 test('the journal exposes the real contract progress, eight trials and unlock goals without leaking their prizes', () => {
-  const p = new Progression({ perfectDodges:2, memories:['a1-shard','a3-shard'] })
+  const p = new Progression({ buildings:{hearth:3, home:4, stash:3, forge:4, questboard:3}, perfectDodges:2, memories:['a1-shard','a3-shard'] })
   const log = journalText('Quests',p)
   for (const key of contractsInCamp) assert.ok(log.includes(contractMark(key)), key)
   assert.equal(contractSuffix(p.state,'timebreak'), ' · 2/3')
@@ -58,7 +58,7 @@ test('the journal exposes the real contract progress, eight trials and unlock go
 })
 
 test('a badge needs both claims and can locate each requirement without pinning a different goal', () => {
-  const p = new Progression({ deeds:{flyers:125} })
+  const p = new Progression({ buildings:{questboard:3}, deeds:{flyers:125} })
   assert.ok(p.trackChallenge('cuts'))
   const pair = () => achievements(p.state).find(a => a.title === 'Skybound')!
   assert.equal(pair().earned,false)

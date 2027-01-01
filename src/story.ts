@@ -21,7 +21,8 @@ import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
 import { skillText } from './weavePlan.ts'
-import { BUILD_GAINS, BUILDINGS, EQUIPMENT_SLOTS, IMPLANTS, ITEMS, RARITIES, SKILLS, type Building, type Item, type Pet, type ProgressionState, type Resource } from './progression.ts'
+import { dueSite } from './homecoming.ts'
+import { BUILD_GAINS, BUILDINGS, isComplete, EQUIPMENT_SLOTS, IMPLANTS, ITEMS, RARITIES, SKILLS, type Building, type Item, type Pet, type ProgressionState, type Resource } from './progression.ts'
 import { deckCard, STARTER_CARDS } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
@@ -503,8 +504,8 @@ export function endingOptions(memories: readonly string[]) {
 }
 export function rewardsSince(before: ProgressionState, after: ProgressionState): Reward[] {
   const result: Reward[] = []
-  const cabinReady = after.buildings.home >= BUILDINGS.home.phases.length
-  const home = (cabinReady ? 'Cabin' : 'Build Cabin') + ' → Home'
+  const cabinReady = isComplete(after, 'home')
+  const home = cabinReady ? 'Cabin → Home' : 'Saved for the Cabin'
   for (let index = rescued(before.campaign); index < rescued(after.campaign); index++) {
     const [label, gain] = keepsakes[index]
     result.push({ key: 'voyage-' + index, label, amount: 1, rarity: index < 4 ? 'Legendary' : 'Mythical',
@@ -515,13 +516,13 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     const light = id === PHAROS
     result.push({ key:'station-' + id, label:giftAt(id), amount:1, rarity:light ? 'Legendary' : 'Mythical',
       detail:(light ? 'The lamp casts green light across your room.' : 'Nine stars trace a ship on the ceiling.') +
-        ' ' + home + ' → Go inside.' })
+        ' ' + home + (cabinReady ? ' → Go inside.' : '.') })
   }
   const breakfast = before.homestead.table?.choice
   if (breakfast !== undefined && madePlate(after.homestead, breakfast) && !madePlate(before.homestead, breakfast)) {
     const { name, design } = dishes[breakfast]
     result.push({ key:'plate-' + breakfast, amount:1, label:design + ' plate', rarity:'Epic',
-      detail:name + ' · New note from Sera. See the plate in ' + home + ' → A place for two.' })
+      detail:name + ' · New note from Sera. ' + (cabinReady ? 'See the plate in ' + home + ' → A place for two.' : home + '.') })
   } else if (breakfast !== undefined) {
     const was = before.homestead.table?.saved?.[breakfast] ?? 0
     const saved = after.homestead.table?.saved?.[breakfast] ?? 0
@@ -567,7 +568,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
         key: (seal === 2 ? 'gilt-' : 'silver-') + id, amount: 1, rarity: seal === 2 ? 'Legendary' : 'Rare',
         label: (seal === 2 ? 'Gold' : 'Silver') + ' · ' + fusionNames[id],
         detail: (seal === 2 ? 'First fusion hit' : 'First evolution hit') + ' · ' +
-          (!cabinReady ? 'Build Cabin to display' : after.disciplines.mounted === id ? 'On the Cabin wall' : 'Cabin → Home → Weapon wall'),
+          (!cabinReady ? home : after.disciplines.mounted === id ? 'On the Cabin wall' : 'Cabin → Home → Weapon wall'),
       })
     }
     const old = before.disciplines.weapons[id]?.practice ?? 0
@@ -584,8 +585,8 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   if (marks) result.push({
     key: 'school-point', amount: points || marks, rarity: points ? 'Rare' : 'Common',
     label: points ? (points === 1 ? 'Mastery point' : 'Mastery points') : (marks === 1 ? 'Practice mark' : 'Practice marks'),
-    detail: (after.buildings.forge < BUILDINGS.forge.phases.length ? 'Build Forge' : 'Forge') +
-      ' → Mastery · ' + earned.map(({ progress, gain }) =>
+    detail: (isComplete(after, 'forge') ? 'Forge → Mastery' : 'Mastery saved') +
+      ' · ' + earned.map(({ progress, gain }) =>
         gain > 1 && earned.length === 1 && !practising.length
           ? progress : progress + ' (+' + gain + (gain === 1 ? ' point)' : ' points)'),
       ).concat(practising).join(' · '),
@@ -593,13 +594,13 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   const pages = smallCount((after.homestead.watch ?? 0) & ~(before.homestead.watch ?? 0))
   if (pages) result.push({
     key:'night-pages', label: pages === 1 ? 'New night note' : 'New night notes', amount:pages,
-    detail:home+' → Liv’s night book · '+(after.homestead.watch === fullWatch ? 'Open The third place.' : smallCount(after.homestead.watch)+' / 20'),
+    detail:home+' → Liv’s night book · '+(cabinReady && after.homestead.watch === fullWatch ? 'Open The third place.' : smallCount(after.homestead.watch)+' / 20'),
     rarity:after.homestead.watch === fullWatch ? 'Epic' : 'Uncommon',
   })
   const evenings = after.homestead.nights - before.homestead.nights
   if (evenings > 0) result.push({
     key: 'home-evening', label: 'Cabin evening', amount: evenings,
-    detail: home + ' · Furnish rooms for expedition bonuses.', rarity: 'Uncommon',
+    detail: cabinReady ? home + ' · Furnish rooms for expedition bonuses.' : home, rarity: 'Uncommon',
   })
   add('token', 'Artifact Token', after.coffer.tokens - before.coffer.tokens, 'Epic')
   add('ward-key', 'Chest Key', after.coffer.keys - before.coffer.keys, 'Rare')
@@ -621,9 +622,16 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   add('precision-parts', 'Precision parts', w.parts - before.workshop.parts, 'Rare')
   const kits = w.couplings - before.workshop.couplings
   add('couplings', kits === 1 ? 'Fitting kit' : 'Fitting kits', kits, 'Epic')
-  if (w.chapter > before.workshop.chapter)
-    for (const id of phases[w.chapter] ?? [])
+  // A chapter can advance when a lesson ends, before the next expedition
+  // actually releases its plot. Compare actionable sites, not chapter numbers.
+  if (w.homecoming) {
+    const id = dueSite(after, isComplete)
+    if (id && !after.buildings[id] && id !== dueSite(before, isComplete))
       result.push({ key: id, label: 'New site · ' + BUILDINGS[id].label, amount: 1, rarity: 'Epic' })
+  } else if (w.chapter > before.workshop.chapter) {
+    for (const id of phases[w.chapter] ?? [])
+      if (!after.buildings[id]) result.push({ key: id, label: 'New site · ' + BUILDINGS[id].label, amount: 1, rarity: 'Epic' })
+  }
   for (const id of Object.keys(ammoPaths) as Round[]) {
     const [label, contract] = ammoPaths[id]
     if (after.claimed.includes(contract) && !before.claimed.includes(contract))
@@ -702,12 +710,14 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       if ('species' in drop) {
         row.section = 'Pets'
         const { strike } = PETS[drop.species]
-        row.guide = strike.name + ' · ' + strike.text + (drop.stage === 'egg' ? ' Hatch for 1 essence.' : '')
+        row.guide = strike.name + ' · ' + strike.text +
+          (!isComplete(after, 'hatchery') ? ' Saved for the Hatchery.' : drop.stage === 'egg' ? ' Hatch for 1 essence.' : '')
       } else {
         const { slot } = ITEMS[drop.kind]
         const gear = EQUIPMENT_SLOTS.some(s => s === slot)
         row.section = gear ? 'Gear' : 'Mods'
-        row.guide = slot.charAt(0).toUpperCase() + slot.slice(1) + ' · ' + findGuide(drop)
+        row.guide = slot.charAt(0).toUpperCase() + slot.slice(1) + ' · ' + findGuide(drop) +
+          (isComplete(after, 'stash') ? '' : ' · Saved for Gear & Inventory')
       }
       copies.set(key, row)
       result.push(row)

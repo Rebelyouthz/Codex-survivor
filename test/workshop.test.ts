@@ -8,42 +8,40 @@ function complete(game: Progression, b: Building) {
   for (const phase of BUILDINGS[b].phases)
     assert.ok(game.build(b), b + ' · ' + phase.label + ' · ' + game.buildInfo(b).lock)
 }
-test('a new profile must finish each pair, use its services and then go into the field', () => {
+test('a campaign honours each lesson, not just a visit or a short withdrawal, across saves', () => {
   let game = new Progression({ resources: stock })
+  assert.ok(game.findBlade())
+  let trips = 0
   for (const [chapter, pair] of phases.entries()) {
-    assert.equal(game.state.workshop.chapter, chapter)
     for (const b of pair) {
+      if (b !== 'home') {
+        const result = { id: 'trip-' + trips++, outcome: 'death' as const, xp: 7, run,
+          activity: { seconds: 24, contact: true }, fieldGoal: true }
+        assert.ok(game.finishRun(result))
+        assert.ok(!game.finishRun(result))
+        game = new Progression(game.state)
+      }
+      assert.equal(game.nextDuty, b)
+      assert.equal(game.state.workshop.chapter, chapter)
       assert.ok(!game.visitStation(b))
       complete(game, b)
+      assert.ok(game.visitStation(b))
+      assert.equal(game.nextDuty, b)
+      const next = phases[chapter + 1]?.[0]
+      if (next) assert.ok(!game.build(next))
       if (b === 'hearth') assert.ok(game.claimQuest('hearth'))
-      if (b === 'home') {
-        assert.ok(game.finishRun({ outcome: 'death', xp: 0, run }))
-        assert.equal(game.state.workshop.chapter, 0)
-        assert.ok(game.learnSkill('keen'))
-      }
-      if (b === 'forge') {
-        assert.ok(game.findBlade())
+      else if (b === 'home') assert.ok(game.learnSkill('keen'))
+      else if (b === 'forge') {
         assert.ok(game.forge('wrap'))
-        assert.ok(game.finishRun({ outcome: 'death', xp: 0, run }))
         assert.equal(game.state.workshop.chapter, 1)
         assert.ok(game.attachMod(game.state.inventory.equipped.melee!, 'wrap', game.state.inventory.items.at(-1)!.id))
+      } else if (b === 'questboard') assert.ok(game.research(0))
+      else assert.ok(game.commission(b))
+      for (const short of [{ ...run, mode: 'quick' as const }, { ...run, time: 2 }]) {
+        game.finishRun({ outcome: 'extract', xp: 0, run: short })
+        assert.equal(game.nextDuty, b === 'hearth' ? 'home' : undefined)
       }
-      if (b === 'questboard') assert.ok(game.research(0))
-      assert.ok(game.visitStation(b))
     }
-    const next = phases[chapter + 1]?.[0]
-    if (next) assert.ok(!game.build(next))
-    for (const short of [
-      { ...run, mode: 'quick' as const },
-      { ...run, time: 2 },
-    ]) {
-      game.finishRun({ outcome: 'extract', xp: 0, run: short })
-      assert.equal(game.state.workshop.chapter, chapter)
-    }
-    const result = { id: 'chapter-' + chapter, outcome: 'death' as const, xp: 7, run }
-    assert.ok(game.finishRun(result))
-    assert.ok(!game.finishRun(result))
-    game = new Progression(game.state)
     assert.equal(game.state.workshop.chapter, chapter + 1)
   }
 })

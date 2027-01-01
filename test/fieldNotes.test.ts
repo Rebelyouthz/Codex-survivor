@@ -50,5 +50,5 @@ test('the first instructions follow what can actually be built or used at camp',
   assert.match(readinessLines(built)[0], /skill/)
   assert.match(readinessLines(built)[1], /Grip Wrap/)
   const after = { ...blank.state, homestead: { ...blank.state.homestead, nights: 1 } }
-  assert.ok(rewardsSince(blank.state, after).some(g => g.detail?.includes('Build Cabin')))
+  assert.equal(rewardsSince(blank.state, after).find(g => g.key === 'home-evening')?.detail, 'Saved for the Cabin')
 })

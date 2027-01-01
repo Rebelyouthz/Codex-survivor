@@ -1,3 +1,4 @@
+import type { ProgressionState } from './progression.ts'
 import type { Cue } from './rewards.ts'
 import { lootIcon } from './rewards.ts'
 import { crestMarkup, escapeText } from './regalia.ts'
@@ -16,11 +17,11 @@ const chevrons =
   '<svg class="level-arrow" viewBox="0 0 54 30" aria-hidden="true"><path d="M2 2h9l11 13-11 13H2l11-13zM17 2h9l11 13-11 13h-9l11-13zM32 2h9l11 13-11 13h-9l11-13z"/></svg>'
 
 /** Fill the screen with the new level. A tap first lands the count, the next one moves on. */
-export function celebrateLevel(from: number, to: number, cue: (step: Cue) => void, done: () => void) {
+export function celebrateLevel(from: number, to: number, cue: (step: Cue) => void, done: () => void, state?: ProgressionState) {
   const dialog = document.createElement('dialog')
   const score = levelScore(to - from)
-  const gifts = giftsBetween(from, to)
-  const next = nextUnlock(to)
+  const gifts = giftsBetween(from, to, state)
+  const next = nextUnlock(to, state)
   dialog.className = 'level-up'
   dialog.setAttribute('aria-labelledby', 'level-up-title')
   dialog.innerHTML = `<i class="level-sky" aria-hidden="true"></i>

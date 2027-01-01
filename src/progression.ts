@@ -19,7 +19,8 @@ import { isFusionId } from './mastery.ts'
 import { arcanaIds, isArcanum, learned as learnedSkill, learnedCards } from './arcana.ts'
 import { isSpell, restoreGrimoire, spellCost, type SpellId } from './spells.ts'
 import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
-import { millChoice, type MillChoice } from './campFinds.ts'
+import { dueSite, planReturn, resumePlan, syncChapter, sites, induction } from './homecoming.ts'
+import { CAMP_GROUND, groundKey, millChoice, type MillChoice } from './campFinds.ts'
 import { recordId, records, type Finding } from './meridian.ts'
 import { patterns, maxDies, recipe, type Patterns, type PatternSlot } from './patterns.ts'
 import { dies, type Die } from './choke.ts'
@@ -1571,6 +1572,19 @@ export function normalizeSave(raw: unknown): ProgressionState {
     state.records.map1.time || state.claimed.includes('passage') ||
     state.memories.some((key) => /^a1-(veil|shard|vault|boss|won)$|^a[234]-/.test(key))
   ) state.preparation = { hero: true, weapon: true }
+  const plan = record(w.homecoming)
+  // The receipt ledger also holds Quick, Endless, and abandoned attempts.
+  // Only resume a legacy storyline with evidence of a map or a real plot.
+  const legacyCamp = state.workshop.sorties &&
+    (sites.some(site => state.buildings[site] && !isComplete(state, site)) ||
+      state.records.map1.kills || state.records.map1.time >= 20 || state.unlockedStage > 1)
+  if (count(plan.through) || legacyCamp) {
+    resumePlan(state, count(plan.through) ? {
+      through: count(plan.through, sites.length),
+      trained: sites.filter(id => list(plan.trained).includes(id) && state.workshop.visited.includes(id)),
+    } : undefined, isComplete)
+    syncChapter(state, isComplete)
+  }
   awardLessons(state)
   markPreparation(state)
   return state
@@ -1593,7 +1607,7 @@ function pay(state: ProgressionState, cost: Supply) {
   return true
 }
 
-function isComplete(state: ProgressionState, id: Building) {
+export function isComplete(state: ProgressionState, id: Building) {
   return state.buildings[id] === BUILDINGS[id].phases.length
 }
 
@@ -1670,6 +1684,7 @@ export class Progression {
     if (this.#committing) return false
     const draft = structuredClone(this.#state)
     if (!change(draft)) return false
+    syncChapter(draft, isComplete)
     markPreparation(draft)
     this.#committing = true
     try {
@@ -1887,17 +1902,78 @@ export class Progression {
       return true
     })
   }
+  get nextDuty() {
+    return dueSite(this.#state, isComplete)
+  }
+
+  /** A finite first task taught at the bench. Checked again inside the
+   * transaction. Closing a panel or declining the tour teaches nothing. */
+  commission(site: Building, roll = Math.random()) {
+    if (!hasKey(induction, site) || this.nextDuty !== site ||
+        !isComplete(this.#state, site) || !this.#state.workshop.visited.includes(site)) return false
+    if (site === 'questboard') return this.research(roll)
+    return this.#change(state => {
+      const { workshop, inventory, pets } = state
+      const plan = workshop.homecoming!
+      if (plan.trained.includes(site)) return false
+      if (site === 'stash' || site === 'forge') {
+        // The field blade can be in the bag while a different weapon is equipped.
+        const blade = inventory.items.find(i => i.id === inventory.equipped.melee && i.kind === 'katana') ??
+          inventory.items.find(i => i.kind === 'katana')
+        if (!blade) return false
+        if (site === 'stash') blade.level = Math.max(2, blade.level)
+        else {
+          if (blade.mods.wrap) return false
+          let wrap = inventory.items.find(i => i.kind === 'wrap' && i.rarity === 'Common' && !isMounted(state, i.id))
+          if (!wrap) {
+            wrap = { id: nextId(state, 'item-'), kind: 'wrap', rarity: 'Common', level: 1, tier: 1, mods: {} }
+            inventory.items.push(wrap)
+            if (workshop.parts) workshop.parts--
+            if (!workshop.crafted.includes('wrap')) workshop.crafted.push('wrap')
+          }
+          workshop.couplings = Math.max(0, workshop.couplings - COUPLING_COST.Common)
+          blade.mods.wrap = wrap.id
+          workshop.calibrated = true
+        }
+      } else if (site === 'shop') addStock(state, { ore: 3 })
+      else if (site === 'hatchery') {
+        if (!pets.length) layEgg(state, 'mossling', 'Common', rollTraits(0, () => roll))
+        const egg = pets.find(p => p.stage === 'egg')
+        if (egg) Object.assign(egg, petCareResult(egg)!.next)
+        else addStock(state, { essence: 1 })
+      } else if (site === 'ripperdoc') state.clinic.wire = count(state.clinic.wire + 3)
+      else if (site === 'observatory') addStock(state, { essence: 2 })
+      plan.trained.push(site)
+      return true
+    })
+  }
+
   buildInfo(id: Building) {
     const spec = BUILDINGS[id]
     const phase = this.#state.buildings[id]
     const nextPhase = spec.phases[phase]
+    const cost: Supply = { ...nextPhase?.cost }
+    const aid: Supply = {}
+    // Field goods and the marked local deposits always come first. Once
+    // the last such deposit is gone the crew can supply a shortage at the
+    // active foundation only. It never enters inventory or funds upgrades.
+    if (nextPhase && id === this.nextDuty) {
+      const { depleted, resources } = this.#state
+      for (const kind of Object.keys(cost) as Resource[]) {
+        const short = cost[kind]! - resources[kind]
+        if (short <= 0 || CAMP_GROUND.some(p => p[0] === kind && !depleted.includes(groundKey(...p)))) continue
+        aid[kind] = short
+        if (resources[kind]) cost[kind] = resources[kind]
+        else delete cost[kind]
+      }
+    }
     return {
       lock: gate(this.#state, id, isComplete),
       label: spec.label,
       phase,
       completed: !nextPhase,
       next: nextPhase?.label ?? null,
-      cost: { ...nextPhase?.cost },
+      cost, aid,
       blockedBy: spec.requires.filter((requirement) => !isComplete(this.#state, requirement)),
     }
   }
@@ -2078,6 +2154,7 @@ export class Progression {
       const previous = state.workshop.sorties
       if (bonus) fieldReturn(state, result, isComplete)
       const settled = state.workshop.sorties > previous
+      planReturn(state, result, settled, isComplete)
       returnHome(state, result, settled)
       if (settled && activity) nextWatch(state.campaign)
       if (settled && result.outcome === 'extract' && result.id && run?.mode === 'map' + stage)
@@ -2241,7 +2318,10 @@ export class Progression {
     if (!isComplete(this.#state, 'questboard') || this.#state.research.length >= 2 || !(roll >= 0 && roll < 1))
       return false
     return this.#change((state) => {
-      if (!pay(state, { essence: 3 })) return false
+      // If the three construction shards went into another recipe, the
+      // instructor supplies just the shortfall for this first decode.
+      const first = this.nextDuty === 'questboard' && state.workshop.visited.includes('questboard')
+      if (!pay(state, { essence: first ? Math.min(3, state.resources.essence) : 3 })) return false
       const rarity: Rarity =
         roll < 0.4
           ? 'Common'

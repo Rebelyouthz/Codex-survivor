@@ -1,3 +1,5 @@
+import { visibleContract } from './medallions.ts'
+import { induction } from './homecoming.ts'
 import { useTable, workRoom } from './workHall.ts'
 import type { HouseTarget } from './directory.ts'
 import { canFurnish } from './homestead.ts'
@@ -33,7 +35,6 @@ import {
   nextPart,
   shipment,
   phases,
-  lesson,
   lessons,
   materials,
   specialPrice,
@@ -534,7 +535,7 @@ export class HideoutPanel {
       this.revealSelected = true
       this.modTarget = gripBlade(this.progression.state.inventory)!.id
     }
-    if (!lesson && station === 'stash' && target?.tab === 'mods') {
+    if (!lesson && station === 'stash' && target?.tab === 'mods' && this.tabs().includes('mods')) {
       const part = this.progression.state.inventory.items.find(i => i.id === target.item)
       if (part) {
         this.activeTab = 'mods'
@@ -553,7 +554,10 @@ export class HideoutPanel {
   }
 
   private tabs() {
-    return HOUSE_TABS[this.station]
+    const tabs = HOUSE_TABS[this.station]
+    if (this.station === 'stash' && !this.progression.buildInfo('forge').completed) return tabs.filter(t => t !== 'mods')
+    if (this.station === 'shop' && !this.progression.buildInfo('ripperdoc').completed) return tabs.filter(t => t !== 'surgery')
+    return tabs
   }
 
   /** Keep selection and scroll state, never an old copy of the player's items. */
@@ -741,6 +745,24 @@ export class HideoutPanel {
     this.root.querySelector('.coach')?.remove()
     // Both notebooks explain themselves. Leave the first-visit prompt
     // ready on the workbench, but never pin it over a permanent choice.
+    const duty = this.progression.nextDuty
+    if (camp && duty && duty === this.station && duty !== 'hearth' && duty !== 'home') {
+      const [line, label] = induction[duty]
+      const card = element('section', 'coach induction')
+      const text = element('div')
+      const bladeReady = duty === 'stash' && this.progression.state.inventory.items.some(i => i.kind === 'katana' && i.level >= 2)
+      text.append(element('small', '', 'FIRST USE · ' + BUILDINGS[duty].label),
+        element('h3', '', bladeReady ? 'Inspect your sharpened katana before leaving.' : line))
+      const doIt = this.action('commission-' + duty, bladeReady ? 'Inspect' : label,
+        () => {
+          const done = this.progression.commission(duty)
+          if (done) this.coached = false
+          return done
+        }, false, 'Ready · ' + BUILDINGS[duty].label)
+      card.append(art(duty, 'coach-medal'), text, doIt)
+      this.root.querySelector('.hideout-toolbar')?.append(card)
+      return
+    }
     if (!this.coached || !camp || this.activeTab === 'mastery' || this.activeTab === 'homestead') return
     // The part on the bench already has the direct preview or repair action.
     // A competing Go button would send Liv outside before the fitting.
@@ -1155,11 +1177,14 @@ export class HideoutPanel {
     }
     const builds = section(
       'Building unlocks',
-      'Finish each pair, use both buildings, then deploy. ' + returnRules,
+      this.progression.state.workshop.homecoming
+        ? 'Finish the marked site and use it before you leave. The crew covers missing building materials once local supplies run out.'
+        : 'Finish each pair, use both buildings, then deploy. ' + returnRules,
     )
     const list = element('div', 'hideout-list')
     for (const id of itinerary) {
       const { info, lock, state } = buildAdvice(this.progression, id)
+      if (!info.completed && id !== this.progression.nextDuty) continue
       const description = info.completed ? 'Operational' : lock || info.next!
       const item = row(info.label, description, id, info.completed ? 'done' : lock ? 'locked' : 'ready')
       if (state === 'next' || state === 'gather') {
@@ -1511,13 +1536,15 @@ export class HideoutPanel {
   private renderJournal() {
     const stats = this.progression.state.stats
     const view = section('Quests', 'Loot and profile points carry over to your next expedition.')
-    if (this.station === 'hearth') view.prepend(this.talentBanner(this.progression.buildInfo('home').completed))
+    if (this.station === 'hearth' && this.progression.buildInfo('home').completed) view.prepend(this.talentBanner())
     const currentPair = phases[this.progression.state.workshop.chapter]
     if (currentPair) {
       const game = this.progression
-      const next = currentPair.find((id) => !game.buildInfo(id).completed || !lesson(game.state, id))
+      const next = game.nextDuty
       const task =
-        next === 'forge' && (game.gripRepair || looseWrap(game.state))
+        game.state.workshop.homecoming && next && game.buildInfo(next).completed && next !== 'hearth' && next !== 'home'
+          ? induction[next][0]
+          : next === 'forge' && (game.gripRepair || looseWrap(game.state))
           ? game.gripRepair ? 'Forge → Fit Grip Wrap · Free repair' : 'Gear → Mods → Katana → Wrap → Fit'
           : next
             ? game.buildInfo(next).completed
@@ -1530,13 +1557,6 @@ export class HideoutPanel {
         next ?? 'xp',
         'ready',
       )
-      if (!next) {
-        const upcoming = phases[game.state.workshop.chapter + 1]
-        if (upcoming)
-          guide.text.append(
-            element('small', 'hideout-note', 'Opens ' + upcoming.map((id) => BUILDINGS[id].label).join(' + ')),
-          )
-      }
       view.prepend(guide.view)
     }
     const boost = this.progression.bonuses()
@@ -1560,16 +1580,15 @@ export class HideoutPanel {
       view.append(gift.view)
     }
     const current = nextLetter(state)
-    if (current !== -1) {
+    if (current !== -1 && this.progression.buildInfo(letters[current].building).completed) {
       const letter = letters[current]
-      const ready = this.progression.buildInfo(letter.building).completed
       const story = row(
         letter.title,
-        'Letter ' + (current + 1) + ' / 3 · ' + (ready ? 'Choose a response to gain a permanent bonus' : letter.gate),
+        'Letter ' + (current + 1) + ' / 3 · Choose a response to gain a permanent bonus',
         'fragments',
-        ready ? 'ready' : 'locked',
+        'ready',
       )
-      if (ready) story.actions.append(choice('letter', 'Open', undefined, () => this.letter?.(current)))
+      story.actions.append(choice('letter', 'Open', undefined, () => this.letter?.(current)))
       view.append(story.view)
     }
     const order: (keyof typeof contracts)[] = [
@@ -1585,7 +1604,7 @@ export class HideoutPanel {
       'merchant',
     ]
     const groups = ['Ready to claim', 'Main Quests', 'Side Quests', 'Completed quests']
-    const list = [...order, ...keys(contracts).filter((id) => !order.includes(id))]
+    const list = [...order, ...keys(contracts).filter((id) => !order.includes(id))].filter(id => visibleContract(this.progression, id))
     const sectionOf = (id: keyof typeof contracts) =>
       state.claimed.includes(id) ? 3 : this.progression.questReady(id) ? 0 : order.includes(id) ? 1 : 2
     for (const [index, name] of groups.entries()) {
@@ -1638,20 +1657,16 @@ export class HideoutPanel {
       tape.classList.add('memory')
       view.append(tape)
     }
+    if (board) view.append(row('A Signal Beneath Salisbury',
+      'Select the next expedition when you have prepared the equipment.', 'questboard', 'ready').view)
     view.append(
-      row(
-        'A Signal Beneath Salisbury',
-        board
-          ? 'Select the next expedition when you have prepared the equipment.'
-          : 'Complete the mission board at the camp.',
-        'questboard',
-        board ? 'ready' : 'locked',
-      ).view,
       row('Longest chain', String(state.bestChain), 'crescendo').view,
       row('Timebreak', String(state.perfectDodges), 'slip').view,
       row('Deaths', String(stats.deaths), 'heart').view,
       row('Extractions', String(stats.extractions), 'bag').view,
       row('Map victories', String(stats.victories), 'xp').view,
+    )
+    if (stats.victories) view.append(
       row(
         'Endless',
         this.progression.state.milestones.length
@@ -2154,6 +2169,7 @@ export class HideoutPanel {
     this.render()
   }
   private targetFor(item: InventoryItem) {
+    if (!this.tabs().includes('mods')) return
     this.activeTab = 'mods'
     this.modTarget = item.id
     this.socket = isWearSlot(ITEMS[item.kind].slot) ? 'rune' : ''
@@ -2819,7 +2835,7 @@ export class HideoutPanel {
         if (!current) actions.append(this.equipButton(gun))
         else if (slot === 'ranged') actions.append(this.action('stow-ranged', 'Stow', () => game.stowRanged()))
       }
-      actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(gun)))
+      if (this.tabs().includes('mods')) actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(gun)))
       controls.append(this.ammunition(gun))
       for (const key of ['harness', 'mirror'] as const) {
         const harness = key === 'harness'
@@ -2939,7 +2955,7 @@ export class HideoutPanel {
             totals.replaceChildren()
             for (const stat of weaponStats(items, selected, old ?? selected)) addValue(stat)
           }
-          actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(selected)))
+          if (this.tabs().includes('mods')) actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(selected)))
         } else {
           const compatible = sorted.filter((base) =>
             slot === 'rune' ? equipmentSlot(ITEMS[base.kind].slot) : ITEMS[base.kind].mods?.includes(slot),
@@ -2947,7 +2963,7 @@ export class HideoutPanel {
           const parent = compatible.find((i) => i.runeId === selected.id || Object.values(i.mods).includes(selected.id))
           const target = parent ?? compatible.find((i) => active.has(i.id)) ?? compatible[0]
           hint(parent ? 'On ' + ITEMS[parent.kind].label : ITEM_GUIDE[selected.kind])
-          if (target)
+          if (target && this.tabs().includes('mods'))
             actions.append(
               choice('try-mod', 'Try on', undefined, () => {
                 this.activeTab = 'mods'

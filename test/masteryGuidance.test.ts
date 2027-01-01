@@ -21,10 +21,10 @@ test('return receipt separates practice from points and never points a new profi
   const training = receipt(false, 5, 0)!
   assert.equal(training.label, 'Practice marks')
   assert.equal(training.amount, 5)
-  assert.equal(training.detail, 'Build Forge → Mastery · Red Knot 5/6')
+  assert.equal(training.detail, 'Mastery saved · Red Knot 5/6')
   const split = receipt(false, 5, 6)!
   assert.equal(split.amount, 1)
-  assert.equal(split.detail, 'Build Forge → Mastery · Warden Pistol 6/28 (+1 point) · Red Knot 5/6')
+  assert.equal(split.detail, 'Mastery saved · Warden Pistol 6/28 (+1 point) · Red Knot 5/6')
   const two = receipt(true, 6, 72)!
   assert.equal(two.amount, 4)
   assert.equal(two.detail, 'Forge → Mastery · Red Knot 6/28 (+1 point) · Warden Pistol 72/152 (+3 points)')

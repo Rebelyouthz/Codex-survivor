@@ -1,5 +1,5 @@
 import { artifactGate, artifactPlaces } from './coffer.ts'
-import { RARITIES } from './progression.ts'
+import { RARITIES, isComplete, type ProgressionState } from './progression.ts'
 
 /** Total profile XP a level asks for. Each level needs 160 XP more than the one before. */
 export const totalXp = (level: number) => 80 * level * (level - 1)
@@ -39,36 +39,55 @@ RARITIES.forEach((rarity, rank) => {
   })
 })
 
+// The level gate is only half of a workroom unlock. Keep the XP path
+// and level celebration in sync, without altering the underlying grant.
+function availableAt(level: number, state?: ProgressionState) {
+  const options = unlocks[level] ?? []
+  if (!state) return options
+  return options.filter(({ icon }) => {
+    if (icon === 'resonance') return isComplete(state, 'home')
+    if (icon === 'relic-case' || icon.startsWith('artifact-place-')) return isComplete(state, 'hearth')
+    return true
+  })
+}
+
 /** What reaching `level` gives. Every level after the first adds one point of each kind. */
-export function levelGifts(level: number): LevelGift[] {
+export function levelGifts(level: number, state?: ProgressionState): LevelGift[] {
   if (level < 2) return []
   return [
-    ...(unlocks[level] ?? []),
+    ...availableAt(level, state),
     { icon: 'skill', label: '+1 Skill Point', detail: 'Learn new techniques in the constellation' },
     { icon: 'attribute', label: '+1 Attribute Point', detail: 'Raise Liv herself at home' },
   ]
 }
 
 /** Everything gained on the way from one level to another, with the points added together. */
-export function giftsBetween(from: number, to: number): LevelGift[] {
+export function giftsBetween(from: number, to: number, state?: ProgressionState): LevelGift[] {
   const news: LevelGift[] = []
-  for (let level = from + 1; level <= to; level++) news.push(...(unlocks[level] ?? []))
+  for (let level = from + 1; level <= to; level++) {
+    // A receipt always lists every earned milestone, even before its room.
+    const active = availableAt(level, state)
+    for (const gift of unlocks[level] ?? []) news.push(active.includes(gift) ? gift : {
+      ...gift, unlock: false, detail: gift.icon === 'resonance' ? 'Saved for the Cabin' : 'Saved for the Hearth',
+    })
+  }
   const points = to - from
   if (points < 1) return news
+  const saved = state && !isComplete(state, 'home')
   const many = points > 1 ? 's' : ''
   return [
     ...news,
-    { icon: 'skill', label: `+${points} Skill Point${many}`, detail: 'Learn new techniques' },
-    { icon: 'attribute', label: `+${points} Attribute Point${many}`, detail: 'Raise Liv herself' },
+    { icon: 'skill', label: `+${points} Skill Point${many}`, detail: saved ? 'Saved for the Cabin' : 'Learn new techniques' },
+    { icon: 'attribute', label: `+${points} Attribute Point${many}`, detail: saved ? 'Saved for the Cabin' : 'Raise Liv herself' },
   ]
 }
 
 /** The closest level ahead that opens something new. */
-export function nextUnlock(level: number) {
+export function nextUnlock(level: number, state?: ProgressionState) {
   const ahead = Object.keys(unlocks)
     .map(Number)
-    .filter((at) => at > level)
+    .filter((at) => at > level && availableAt(at, state).length > 0)
   if (!ahead.length) return
   const at = Math.min(...ahead)
-  return { level: at, gift: unlocks[at][0] }
+  return { level: at, gift: availableAt(at, state)[0] }
 }

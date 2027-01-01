@@ -1,3 +1,4 @@
+import { chapters, dueSite, sites, trained, type Homecoming } from './homecoming.ts'
 import { isTrialPower } from './trialArms.ts'
 import { modelIds, partModel } from './makers.ts'
 import { CAMP_GROUND, campSpent, groundKey, type MillChoice } from './campFinds.ts'
@@ -9,14 +10,8 @@ import { isWear, SETS, WEAR } from './sets.ts'
 /** Where the buried sets lie. */
 export const MAPS = ['Salisbury Plain', 'the Glass Desert', 'Antarctica', 'Blåkulla'] as const
 
-export const phases: readonly (readonly Building[])[] = [
-  ['hearth', 'home'],
-  ['stash', 'forge'],
-  ['questboard', 'shop'],
-  ['hatchery', 'ripperdoc'],
-  ['observatory'],
-]
-export const itinerary = phases.flat()
+export const phases = chapters
+export const itinerary = sites
 export const lessons: Record<Building, string> = {
   hearth: 'Claim “A fire at the water” in Quests',
   home: 'Spend an attribute point or learn a skill',
@@ -39,6 +34,7 @@ export const ammoPaths = {
 } as const
 export type Round = keyof typeof ammoPaths
 export type Workshop = {
+  homecoming?: Homecoming
   /** Active campaign time banked across short trips, in simulation ticks. */
   effort: { ticks: number; kills: number; contact: boolean }
   grimoire: import('./spells.ts').Grimoire
@@ -69,6 +65,7 @@ export type Workshop = {
   powers: Partial<Record<keyof Tuning, number>>
 }
 export function lesson(s: ProgressionState, id: Building) {
+  if (s.workshop.homecoming) return trained(s, id)
   switch (id) {
     case 'hearth':
       return s.claimed.includes('hearth')
@@ -85,6 +82,13 @@ export function lesson(s: ProgressionState, id: Building) {
   }
 }
 export function gate(s: ProgressionState, id: Building, finished: (s: ProgressionState, b: Building) => boolean) {
+  if (s.workshop.homecoming) {
+    if (finished(s, id)) return ''
+    const due = dueSite(s, finished)
+    if (!due) return 'Deploy · a new site opens after your next expedition'
+    if (due === id) return ''
+    return finished(s, due) ? lessons[due] : 'Finish the marked building first'
+  }
   if (s.buildings[id] > 0) return ''
   const batch = s.workshop.chapter
   const pair = phases[batch]

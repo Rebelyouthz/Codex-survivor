@@ -24,7 +24,8 @@ import './campWayfinding.css'
 import './workHall.css'
 import { prepared } from './progression.ts'
 import { nextLesson, readinessLines, type LessonCard } from './fieldNotes.ts'
-import { returnHint } from './workshop.ts'
+import { returnHint, lessons } from './workshop.ts'
+import { induction } from './homecoming.ts'
 import { epilogueEntry, openEpilogue } from './epilogue.ts'
 import { newSketch, yardPages } from './attackStudies.ts'
 import { yardBook } from './yardBook.ts'
@@ -115,6 +116,7 @@ import { lightGuns } from './gunModels.ts'
 import {
   lensVoices,
   narration,
+  crewGuide,
   merchantGreeting,
   seraLetterPreface,
   seraLetterAlternate,
@@ -1073,7 +1075,12 @@ function refreshBuildings(): void {
 
 function refreshCamp(): void {
   const state = progression.state
-  if (world.machine) world.machine.visible = state.hero.level >= artifactGate
+  if (world.machine) world.machine.visible = state.hero.level >= artifactGate && progression.buildInfo('hearth').completed
+  if (field.camp && field.revealPlots(progression) && sim?.perimeter) fieldView.bind(field)
+  const exit = element('leave-camp')
+  const duty = progression.nextDuty
+  if (exit.firstChild) exit.firstChild.textContent = duty ? 'Guide ' : 'Expedition '
+  exit.setAttribute('aria-label', duty ? dutyLine(duty) : 'Choose expedition')
   const waiting = errands(progression)
   const badge = element('camp-errands')
   badge.hidden = !waiting
@@ -1099,7 +1106,13 @@ function refreshCamp(): void {
     progression.buildInfo('hatchery').phase,
   )
   const endless = element<HTMLButtonElement>('endless')
-  endless.disabled = state.stats.victories === 0
+  endless.disabled = state.stats.victories === 0 || !!duty
+  endless.hidden = endless.disabled
+  const deploy = camp.querySelector<HTMLButtonElement>('.camp-footer [data-action="deploy"]')
+  if (deploy?.firstChild) {
+    deploy.firstChild.textContent = duty ? 'Guide ' : 'Deploy '
+    deploy.setAttribute('aria-label', duty ? dutyLine(duty) : 'Choose expedition')
+  }
   endless.title = endless.disabled ? 'Clear Salisbury to unlock' : 'Play Endless'
   // Show the dive to beat right on the button.
   const best = state.records.endless
@@ -1126,6 +1139,7 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
       controller.setEnabled(!modalKind && !panelOpen)
       done?.()
     })
+  if (title === 'Rewards secured' && items.length >= 5) narrator.once(crewGuide.haul, 'Narrator', false)
   revealRewards(
     title,
     items,
@@ -1315,6 +1329,11 @@ function memoryBook(shelf?: Shelf) {
   if (chosen !== 'original') paintLog()
 }
 function trader() {
+  if (!progression.buildInfo('shop').completed) {
+    if (modalKind) closeModal()
+    toast('Inez · I’m still waiting for the caravan.')
+    return
+  }
   const gold = progression.state.coins
   const offers = (Object.keys(caravan) as (keyof typeof caravan)[])
     .map((id) => {
@@ -1470,7 +1489,7 @@ function liveReliquary(machine: NonNullable<typeof world.machine>) {
 
 /** The machine with three wheels. A turn that was paid for waits here until it is settled. */
 function reliquary() {
-  if (progression.state.hero.level < artifactGate) return
+  if (progression.state.hero.level < artifactGate || !progression.buildInfo('hearth').completed) return
   const { machine } = world
   if (screen === 'camp' && machine?.ready && showpiece.ready) return liveReliquary(machine)
   showModal('reliquary', slotMarkup(), true)
@@ -1645,8 +1664,30 @@ const wardSummary = '+' + HAND_HEAL + ' HP per level pick, +' + LANDMARK_HEAL + 
 const wardHint = 'Up to ' + WARD_HITS + ' follow-up hits within ' + WARD_SECONDS +
   's of the last hit deal 75% less damage (50% in duels).'
 
+function dutyLine(id: Building) {
+  const info = progression.buildInfo(id)
+  return info.label + ' · ' + (info.completed ? (id === 'home' || id === 'hearth' ? lessons[id] : induction[id][1]) : info.next)
+}
+
+// Every departure shares this check, including direct play, the jetty,
+// a gamepad shortcut and a route whose assets have just finished loading.
+function guideBeforeDeparture() {
+  const site = progression.nextDuty
+  if (!site) return false
+  if (screen !== 'camp' || !sim) enterCamp()
+  else {
+    if (panelOpen) resumeCamp()
+    if (modalKind) closeModal()
+    showTheWay()
+  }
+  toast(dutyLine(site))
+  return true
+}
+
 function readinessPanel(deploy = false) {
   const state = progression.state
+  if (progression.nextDuty) return '<section class="next-step"><div><small>BEFORE DEPARTURE</small>' +
+    '<span>Finish the marked building and use it. If the woods run dry, the crew covers the missing material on site.</span></div></section>'
   const opening = deploy && !state.campaign.cleared.liv && threatOf(1) === 0
   if (prepared(state)) {
     if (!opening) return ''
@@ -1721,11 +1762,13 @@ function campContacts() {
 }
 
 function boardButton() {
+  if (!progression.buildInfo('questboard').completed) return ''
   const count = readyGoals(progression.state).length
   const badge = displayedMedal(progression.state)
   return `<button class="camp-board" data-action="challenges">${badge ? medallion(badge) : ''}Challenges${count ? ' <b>+' + count + '</b>' : ''}</button>`
 }
 async function showChallenges(market = false, initialGoal?: string, afterBoard?: () => void) {
+  if (!progression.buildInfo('questboard').completed || (market && !progression.buildInfo('shop').completed)) return
   if (claiming || !sim?.inCamp) return
   claiming = true
   const release = () => {
@@ -1758,15 +1801,13 @@ async function showChallenges(market = false, initialGoal?: string, afterBoard?:
 function campDirectory() {
   if (!sim?.inCamp) return
   const goal = campGoal(progression, field, sim.player, trackedBuilding, campErrand?.node)
-  const { now, future } = campSections(progression, trackedBuilding)
+  const { now } = campSections(progression, trackedBuilding)
   const rows = (items: typeof now) => '<ol class="houses">' + items.map(house =>
     `<li><button class="house" data-house="${house.site}" data-state="${house.state}">
       <span class="house-seal">${stationLogo(house.site)}</span>
       <span class="house-copy"><strong>${house.label}</strong><small>${house.line}</small></span>
       ${house.state === 'locked' ? '<em>Guide</em>' : house.waiting ? '<em>' + house.waiting + '</em>' : ''}
     </button></li>`).join('') + '</ol>'
-  const plans = !future.length ? '' :
-    `<details class="house-plans"><summary>Future buildings · ${future.length}</summary>${rows(future)}</details>`
   const abroad = goal.chapter === 'NEXT EXPEDITION'
   showModal(
     'directory',
@@ -1777,10 +1818,10 @@ function campDirectory() {
       (abroad ? 'deploy' : 'lead') +
       '">' +
       (abroad ? 'Deploy' : 'Show me') +
-      '</button></section>' + campContacts() + '<div class="camp-list">' + readinessPanel() + rows(now) + plans +
-      '</div><div class="modal-actions"><button class="secondary" data-action="weave-route" aria-label="' +
-      (progression.buildInfo('home').completed ? 'Skill Tree · Find the study' : 'Skill Tree · Build Cabin') +
-      '">Skill Tree</button><button class="secondary" data-action="memories" aria-label="Memory Archive">Archive</button>' +
+      '</button></section>' + campContacts() + '<div class="camp-list">' + readinessPanel() + rows(now.filter(site => site.state === 'open' || site.site === progression.nextDuty)) +
+      '</div><div class="modal-actions">' +
+      (progression.buildInfo('home').completed ? '<button class="secondary" data-action="weave-route">Skill Tree</button>' : '') +
+      '<button class="secondary" data-action="memories" aria-label="Memory Archive">Archive</button>' +
       '<button class="secondary" data-action="close">Back</button></div>',
     true,
   )
@@ -1798,6 +1839,7 @@ function visit(station: Building, target?: HouseTarget, passenger?: number) {
   returnStation = undefined
   stationHeader(station)
   hideout.visit(station, target, passenger)
+  if (!target && passenger === undefined) narrator.once(crewGuide[station], 'Narrator', false)
 }
 
 let returnStation: ReturnType<typeof hideout.checkpoint> | undefined
@@ -2206,7 +2248,7 @@ function pathControls(target: HTMLButtonElement) {
     if (d.path !== 'cache-later') {
       if (!next || !progression.takeCache(next.run, d.path === 'cache-part' ? 'part' : 'stone')) return
       audio.reward()
-      toast('Vault find secured · Visit the Forge')
+      toast(progression.buildInfo('forge').completed ? 'Vault find secured · Visit the Forge' : 'Vault find secured')
     }
     if (saved) titleRunSelector()
     else closeModal()
@@ -2230,7 +2272,7 @@ function pathControls(target: HTMLButtonElement) {
     if (sim?.passage)
       pathHome(
         sealed ? 'Legendary stone secured' : 'Stone secured',
-        gems[Number(d.stone)] + ' · Visit Stone cutting in the Forge to fit your stone.',
+        gems[Number(d.stone)] + (progression.buildInfo('forge').completed ? ' · Visit Stone cutting in the Forge to fit your stone.' : ' · Gem secured.'),
       )
     else titleRunSelector()
   } else if (modalKind === 'cutting') {
@@ -2324,6 +2366,7 @@ async function prepareVoyage(stage: number, station?: FarStation) {
 }
 
 function startRun(endless = false, short = false, perimeter = false, trail = false, trailTier = 0): void {
+  if (!perimeter && guideBeforeDeparture()) return
   const route = !trail && !perimeter && !short && !endless
   if (route && (!Number.isInteger(selectedStage) || selectedStage < 1 || selectedStage > chapterLimit(progression.state.campaign))) return
   const station = route ? title.station : undefined
@@ -2387,7 +2430,10 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   trackingTree = false
   if (!perimeter) lastRingHit = undefined
   campErrand = undefined
-  if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
+  if (perimeter) {
+    localCamp = new FieldWork(true, 0, profile.depleted)
+    localCamp.revealPlots(progression)
+  }
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   if (trail) field.nodes.length = 0
   field.spill = perimeter ? undefined : spillGoods
@@ -2469,6 +2515,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     refreshCamp()
     updateHud()
     updateField(sim.player, 0, false)
+    if (progression.nextDuty) narrator.once(crewGuide.return)
     return
   }
   world.removeCapsule()
@@ -3356,7 +3403,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   claiming = false
   if (storage.behind()) return
   // The level itself is celebrated on its own screen; the points it gave are still handed over here.
-  const medals = readyGoals(progression.state).filter(g => g.read(previousState) < g.target)
+  const medals = progression.buildInfo('questboard').completed ? readyGoals(progression.state).filter(g => g.read(previousState) < g.target) : []
   const loot = rewardsSince(previousState, progression.state).filter((item) => !/^Profile level /.test(item.label))
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   // Keep the new decisions together before ordinary stacks on short displays.
@@ -3389,7 +3436,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       if (before.level < 3 && after.level >= 3 && !before.skills.includes('finisher'))
         gates.push(['katana', 'Special attacks', fieldLines.special])
     }
-    if (before.level < artifactGate && after.level >= artifactGate)
+    if (before.level < artifactGate && after.level >= artifactGate && progression.buildInfo('hearth').completed)
       gates.push([
         'relic-case',
         'Artifacts unlocked',
@@ -3486,8 +3533,9 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       notes: [
         ...(medals.length ? ['Challenges · ' + (medals.length === 1 ? medals[0].title : medals.length + ' new medals') + ' · Claim in Camp'] : []),
         ...(safeReturn && !previousState.blueprints.includes('pistol') ? ['Safe return · Pistol + 1 skill point'] : []),
-        ...(journey && !previousState.campaign.voyage && !prepared(progression.state) ? [readinessLines(progression)[progression.state.preparation.hero ? 1 : 0]] : []),
-        ...(journey && progression.state.workshop.sorties === previousState.workshop.sorties
+        ...(progression.nextDuty ? [dutyLine(progression.nextDuty)] : []),
+        ...(!progression.nextDuty && journey && !previousState.campaign.voyage && !prepared(progression.state) ? [readinessLines(progression)[progression.state.preparation.hero ? 1 : 0]] : []),
+        ...(!progression.nextDuty && journey && progression.state.workshop.sorties === previousState.workshop.sorties
           ? [returnHint(progression.state.workshop)] : []),
         ...(!recorded && storage.status !== 'saved' ? ['Save pending · Keep this window open'] : []),
         ...(sketch ? ['Training yard · ' + describeAttack(sketch).name + ' sketch saved'] : []),
@@ -3535,6 +3583,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
           claiming = false
           showGate()
         },
+        progression.state,
       )
     }
   }
@@ -4352,6 +4401,7 @@ function showProvisions(): void {
 }
 
 function titleRunSelector(): void {
+  if (guideBeforeDeparture()) return
   const campaign = progression.state.campaign
   const extra = stationFor(campaign.voyage)
   const extension = stationAccess(campaign, extra) ? extra : undefined
@@ -4407,7 +4457,7 @@ function titleRunSelector(): void {
     selectedStage = pickChapter(stage)
     titleRunSelector()
   })
-  narrator.once(narration.deploy)
+  if (!progression.state.workshop.homecoming || !narrator.once(crewGuide.next, 'Narrator', false)) narrator.once(narration.deploy)
 }
 
 // Buttons press in on contact: the face sinks onto its edge and clicks on the way down.
@@ -4619,6 +4669,7 @@ document.addEventListener('click', async (event) => {
     try {
       if (!spokenCard) return
       audio.tablet('turn')
+      if (active.optionsFor(spokenCard).length > 1) narrator.once(crewGuide.path, 'Narrator', false)
       const pick = await inspectTablet(spokenCard, active, progression.state.tuning, target)
       if (!pick || active !== sim || modalKind !== 'cards') return
       choice = pick.choice
@@ -4792,6 +4843,7 @@ document.addEventListener('click', async (event) => {
       enterIntro()
       break
     case 'start':
+      if (guideBeforeDeparture()) break
       if (!progression.state.campaign.cleared.liv && !progression.state.memories.includes('flash') && selectedStage === 1) enterIntro()
       else startRun()
       break
@@ -5306,14 +5358,14 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const aim = duelling ? undefined : sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
-  const tree = field.camp && sim?.inCamp && atWeave(p)
+  const tree = field.camp && sim?.inCamp && atWeave(p) && progression.buildInfo('home').completed
   const person = field.camp ? conversationSpot(p, progression.state) : undefined
   const sera = person === SERA_FIRE || person === SERA_DESK
   const elias = person === ELIAS_FIRE
   const guest = person === CREW_SPOT ? onWatch(progression.state.campaign) : undefined
   const departing = field.camp && sim?.inCamp && atDeparture(p)
   const isTrader = person === TRADE_POST || person === INEZ_STALL
-  const machine = field.camp && progression.state.hero.level >= artifactGate && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
+  const machine = field.camp && progression.state.hero.level >= artifactGate && progression.buildInfo('hearth').completed && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
   const n = tree || person || departing || aim || machine || lid || sim?.onBoard ? undefined : field.nearest(p)
   // One hold belongs to one site. Crossing into a different work ring
@@ -5613,12 +5665,14 @@ function showProject(project: Building, node: FieldNode, p: Location, near: bool
   changeText('objective-guide', hint + (near && gather ? (node.fallAge === undefined ? deposits[node.kind].label : 'Split logs') : step.label))
   // Only rebuild the SVGs when this recipe or its ingredients change.
   const stock = progression.state.resources
+  const info = progression.buildInfo(project)
   const keys = Object.keys(step.cost) as Resource[]
-  const stamp = project + phase + ':' + keys.map(k => stock[k]).join(':')
+  const stamp = project + phase + ':' + keys.map(k => stock[k] + '/' + info.aid[k]).join(':')
   if (stamp === costStamp) return
   costStamp = stamp
   element('build-cost').innerHTML = keys.map(k => {
     const need = step.cost[k]!
+    if (info.aid[k]) return '<span class="ready">' + lootIcon(k) + stock[k] + '+' + info.aid[k] + ' crew</span>'
     return '<span class="' + (stock[k] < need ? 'short' : 'ready') + '" aria-label="' + deposits[k].name +
       ' ' + stock[k] + ' of ' + need + '">' + lootIcon(k) + stock[k] + '/' + need + '</span>'
   }).join(' + ') + (keys.length ? ' → ' : '') + '<span>' + lootIcon(project) + 'Build</span>'
@@ -6434,7 +6488,7 @@ function frame(now: number): void {
       if (now - inputTime > 85) {
         updateHud()
         const state = progression.state
-        if (fighting && state.ledger.tracked && state.ledger.tracked !== metGoal) {
+        if (fighting && state.ledger.tracked && state.ledger.tracked !== metGoal && progression.buildInfo('questboard').completed) {
           const pin = trackedProgress(state, sim)
           if (pin && pin.value >= pin.goal.target && pin.goal.read(state) < pin.goal.target) {
             metGoal = pin.goal.id

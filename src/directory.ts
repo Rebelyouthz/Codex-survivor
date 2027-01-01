@@ -56,6 +56,7 @@ function fitting({ inventory, workshop }: ProgressionState): HouseTarget | undef
 export function campNotice(game: Progression, site: Building): Notice | undefined {
   const state = game.state
   if (state.buildings[site] !== BUILDINGS[site].phases.length) return
+  if (site === game.nextDuty) return { label: 'First use' }
   const { hero, coffer, workshop, resources, clinic, coins } = state
   if (site === 'hearth') {
     const quests = (Object.keys(contracts) as Contract[]).filter(
@@ -146,6 +147,7 @@ export function directory(game: Progression): Entry[] {
 // house after an earlier gap, so never slice the list by workshop chapter.
 export function campSections(game: Progression, tracked?: Building) {
   const houses = directory(game)
+  if (game.state.workshop.homecoming) return { now: houses.filter(h => h.state !== 'locked'), future: [] }
   const now: Entry[] = [], future: Entry[] = []
   for (const house of houses) {
     if (house.state === 'locked' && house.site !== tracked) future.push(house)

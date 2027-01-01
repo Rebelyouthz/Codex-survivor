@@ -39,3 +39,20 @@ export const lensVoices: Record<string, string> = {
   'Event Horizon': 'Event Horizon. Pull enemies into a blast.',
   'Blue Stitch': 'Blue Stitch. Reload to restore guard.',
 }
+
+// The short workbench introductions use the existing English narrator.
+export const crewGuide = {
+  return: 'Follow the marker. Hold to build, then try the workbench inside. If the woods run dry, the crew brings the missing supplies.',
+  hearth: 'Light the hearth. Open Quests and claim your first reward. The crew can start work on the cabin now.',
+  home: 'Across the bridge, the cabin holds your skill tree. Learn a skill or spend an attribute point. You keep both when you fall.',
+  stash: 'Hone your katana here. Check your loadout and compare your weapons before you head out.',
+  forge: 'Fit the grip wrap to steady your blade. From here on, craft parts at the forge and fit them in your inventory.',
+  questboard: 'Decode the signal at the Mission House. The card you uncover can now turn up when you level up.',
+  shop: 'Unpack the ore. The Trading Post turns spare scrap into building supplies. New stock arrives after an expedition.',
+  hatchery: 'Warm the nest to hatch a companion. Raise it here, then choose who travels with you.',
+  ripperdoc: 'Test the circuit and collect the wire. The clinic uses wire and salvage to install permanent upgrades.',
+  observatory: 'Focus the lens to gather essence. Here you can improve cards and study spells.',
+  path: 'Turn the card over to see its paths. Each choice changes only that card. Banish a path to rule it out.',
+  haul: 'Everything here is yours. Scroll back at any time. Skipping the display never costs you a reward.',
+  next: 'The work is done. Take your new strength to the expedition gate.',
+} as const

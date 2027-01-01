@@ -1,8 +1,8 @@
 import './challengeView.css'
 import { pairMark, supplyPrize } from './honours.ts'
-import { CHALLENGES, ITEMS, type Progression, type ProgressionState } from './progression.ts'
+import { CHALLENGES, isComplete, ITEMS, type Progression, type ProgressionState } from './progression.ts'
 import { shelves, marketOffers, ranks, sold, type Goal, type Prize } from './challenges.ts'
-import { achievements, medallion, readyGoals } from './medallions.ts'
+import { achievements, medallion, readyGoals, visibleGoal } from './medallions.ts'
 import { trialArm, isTrialManual, isTrialTerrain } from './trialArms.ts'
 import { traits, partModel, type ModelId } from './makers.ts'
 import { gearGuide } from './outfit.ts'
@@ -10,11 +10,11 @@ import { isWear } from './sets.ts'
 import { GEAR } from './equipment.ts'
 import { lootIcon } from './rewards.ts'
 
-function gift(prize: Prize) {
+function gift(prize: Prize, showHolster = false) {
   if (prize.kind === 'arm') {
     const card = trialArm(prize.id)!
     const category = isTrialManual(card.id) ? 'Manual' : isTrialTerrain(card.id) ? 'Environment' : 'Auto'
-    return { label: card.title, tag: card.rarity + ' · ' + category, text: card.description + (isTrialManual(card.id)
+    return { label: card.title, tag: card.rarity + ' · ' + category, text: card.description + (showHolster && isTrialManual(card.id)
         ? ' Leave a holster open in Gear → Weapons, or pick Third Holster from level 5.' : ''), key: card.id }
   }
   if (prize.kind === 'item') {
@@ -30,13 +30,16 @@ const ratio = (s: ProgressionState,g: Goal) => Math.min(1,g.read(s)/g.target)
 
 export function openBoard(p: Progression, market: boolean, ding: () => void, done: () => void,
                           initialGoal?: string, flush?: () => Promise<boolean>) {
+  const available = (counter: boolean) => isComplete(p.state, counter ? 'shop' : 'questboard')
+  if (!available(market)) { done(); return }
   if (document.querySelector('dialog.quest-wall')) return
   const dialog = document.createElement('dialog')
   dialog.className = 'quest-wall'
   dialog.setAttribute('aria-labelledby','quest-wall-title')
-  const start = CHALLENGES.find(g => g.id === initialGoal) ??
-    CHALLENGES.find(g => g.id === p.state.ledger.tracked)
-  let shelf = start?.sheet ?? (readyGoals(p.state).length ? shelves.length : 0)
+  const readyHere = (s: ProgressionState) => readyGoals(s).filter(g => visibleGoal(s, g.id))
+  const start = CHALLENGES.find(g => g.id === initialGoal && visibleGoal(p.state, g.id)) ??
+    CHALLENGES.find(g => g.id === p.state.ledger.tracked && visibleGoal(p.state, g.id))
+  let shelf = start?.sheet ?? (readyHere(p.state).length ? shelves.length : 0)
   let selected = start?.id ?? ''
   let saving = false
   let saveFailed = false
@@ -44,7 +47,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
   let message = ''
   let collected = false
   const shown = (s: ProgressionState) =>
-    shelf === shelves.length ? readyGoals(s) : CHALLENGES.filter(g=>g.sheet===shelf)
+    shelf === shelves.length ? readyHere(s) : CHALLENGES.filter(g=>g.sheet===shelf && visibleGoal(s,g.id))
   function tile(s: ProgressionState, g: Goal) {
     const done = owned(s,g)
     const ready = !done && ratio(s,g) === 1
@@ -60,7 +63,7 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     const earned = owned(s,g)
     const count = earned ? g.target : Math.min(g.target,g.read(s))
     const ready = count >= g.target
-    const prize = gift(g.prize)
+    const prize = gift(g.prize, isComplete(s, 'stash'))
     const featured = s.ledger.featured === g.id
     const pinned = s.ledger.tracked === g.id
     const pair = achievements(s).find(a => a.goals.includes(g))
@@ -114,17 +117,17 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       }).join('')}</div></section>`
   }
   function render(reset = false, focus = '') {
-    const s = p.state, ready = readyGoals(s)
+    const s = p.state, ready = readyHere(s)
     if (shelf === shelves.length && !ready.length) shelf = CHALLENGES.find(g=>g.id===selected)?.sheet ?? 0
     const goals = shown(s)
     const g = goals.find(x=>x.id===selected) ?? goals.find(x=>ready.includes(x)) ??
       goals.filter(x=>!owned(s,x)).sort((a,b)=>ratio(s,b)-ratio(s,a))[0] ?? goals[0]
-    selected = g.id
+    selected = g?.id ?? ''
     const scroll = reset ? 0 : dialog.querySelector('.quest-grid,.quest-bazaar')?.scrollTop ?? 0
     dialog.innerHTML = `<header>
       <div><small>${market?s.coins+' coins':s.ledger.claimed.length+' / '+CHALLENGES.length+' medals'}</small>
       <h2 id="quest-wall-title">${market?'Black Market':'Challenge Board'}</h2></div>
-      <button data-board="switch">${market?'Challenges':'Black Market'}</button>
+      ${available(!market) ? `<button data-board="switch">${market?'Challenges':'Black Market'}</button>` : ''}
       <button data-board="close" aria-label="Close">×</button></header>
       ${market ? shop(s) : `<nav aria-label="Challenge categories">
         ${[...shelves, 'Ready '+ready.length].map((name,i)=>`<button data-shelf="${i}" aria-pressed="${i===shelf}"
@@ -152,6 +155,15 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
     if (saving) return
     if (d.board === 'close') return dialog.close()
     if (saveFailed) return
+    if (!available(market)) return dialog.close()
+    if (d.board === 'switch') {
+      if (!available(!market)) return
+      market = !market
+      render(true, '[data-board=switch]')
+      return
+    }
+    if (market !== !!(d.buy || d.upgrade)) return
+    if (!market && !visibleGoal(p.state, d.partner ?? d.goal ?? selected)) return
     if (d.partner) {
       const other = CHALLENGES.find(g => g.id === d.partner)!
       selected = other.id
@@ -159,7 +171,6 @@ export function openBoard(p: Progression, market: boolean, ding: () => void, don
       render(true, '[data-goal][aria-pressed=true]')
       return
     }
-    if (d.board === 'switch') { market = !market; render(true,'[data-board=switch]'); return }
     if (d.board === 'layout') { rows = !rows; render(true,'[data-board=layout]'); return }
     if (d.shelf !== undefined) { shelf = Number(d.shelf); selected=''; render(true,'[data-shelf][aria-pressed=true]'); return }
     if (d.goal) { selected = d.goal; render(false,'[data-goal][aria-pressed=true]'); return }

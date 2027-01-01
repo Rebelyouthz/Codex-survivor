@@ -2,7 +2,7 @@ import { displayedMedal, medallion } from './medallions.ts'
 import { heroNames } from './campaign.ts'
 import { change, heroSheet, type Reading } from './heroKit.ts'
 import { levelGifts, totalXp, type LevelGift } from './levelPath.ts'
-import type { Progression, ProgressionState } from './progression.ts'
+import { isComplete, type Progression, type ProgressionState } from './progression.ts'
 import { xpGauge } from './recall.ts'
 import { escapeText } from './regalia.ts'
 import { lootIcon } from './rewards.ts'
@@ -10,15 +10,13 @@ import { lootIcon } from './rewards.ts'
 const number = new Intl.NumberFormat('en-US')
 const plural = (count: number, word: string) => count + ' ' + word + (count === 1 ? '' : 's')
 
-type Hero = ProgressionState['hero']
-
 /** The plaque in the camp's upper left corner. Written only when something on it changed. */
 export function paintBanner(banner: HTMLElement, state: ProgressionState) {
   const who = state.campaign.hero
   const hero = state.hero
   const medal = displayedMedal(state)
   const gauge = xpGauge(hero.xp, hero.level)
-  const points = hero.attributePoints + hero.skillPoints
+  const points = isComplete(state, 'home') ? hero.attributePoints + hero.skillPoints : 0
   const key = [gauge.level, gauge.gained, points, who, medal?.id].join()
   if (banner.dataset.key === key) return
   banner.dataset.key = key
@@ -58,10 +56,11 @@ function giftList(gifts: LevelGift[]) {
 const tick =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5" fill="none" stroke="currentColor" stroke-width="3.6"/></svg>'
 
-function pathRow(level: number, hero: Hero) {
+function pathRow(level: number, profile: ProgressionState) {
+  const hero = profile.hero
   const gauge = xpGauge(hero.xp, hero.level)
   const state = level <= gauge.level ? 'done' : level === gauge.level + 1 ? 'next' : 'ahead'
-  const gifts = levelGifts(level)
+  const gifts = levelGifts(level, profile)
   return `<li data-state="${state}"${state === 'next' ? ' aria-current="step"' : ''}>
     <span class="path-seat"><b>${level}</b></span>
     <div class="path-card">
@@ -118,15 +117,15 @@ export function openProfile(progression: Progression, gunName: string, on: { don
           .join('')}</div>
       </div>
       <div role="tabpanel" aria-labelledby="tab-levels" tabindex="0" hidden>
-        <ol class="level-path" reversed>${levels.map((level) => pathRow(level, hero)).join('')}</ol>
+        <ol class="level-path" reversed>${levels.map((level) => pathRow(level, progression.state)).join('')}</ol>
       </div>
     </div>
     ${
       points
         ? `<footer><span>${lootIcon('attribute')}${plural(hero.attributePoints, 'attribute point')}</span><span>${lootIcon('skill')}${plural(hero.skillPoints, 'skill point')}</span>${
-            on.spend
+            on.spend && isComplete(progression.state, 'home')
               ? `<button type="button" class="gilded profile-spend">${hero.skillPoints ? 'Go to Skill Tree' : 'Spend attributes'}</button>`
-              : '<small>Build the Cabin to spend them</small>'
+              : '<small>Points saved for the Cabin</small>'
           }</footer>`
         : ''
     }
@@ -165,7 +164,7 @@ export function openProfile(progression: Progression, gunName: string, on: { don
   }
   dialog.querySelector<HTMLElement>('.profile-close')!.onclick = () => leave()
   const spend = dialog.querySelector<HTMLElement>('.profile-spend')
-  if (spend) spend.onclick = () => leave(on.spend)
+  if (spend) spend.onclick = () => leave(isComplete(progression.state, 'home') ? on.spend : undefined)
   // A tap beside the card closes it, like stepping away from the page.
   dialog.onclick = (event) => {
     if (event.target === dialog) leave()

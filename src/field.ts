@@ -1,3 +1,4 @@
+import { induction } from './homecoming.ts'
 import { itinerary, lessons, lesson, phases } from './workshop.ts'
 import { looseWrap, purpose } from './coach.ts'
 import { LANDING, type TimberImpact } from './timber.ts'
@@ -95,6 +96,24 @@ export function costText(n: FieldNode, stock: Progression) {
 export class FieldWork {
   readonly nodes: FieldNode[] = []
   readonly camp: boolean
+  private plots?: FieldNode[]
+  // The scene, both maps, the proximity prompt and the use button all read
+  // this list. Preserve node identity across roster changes (held work,
+  // harvested trees and pinned deposits must not be reset).
+  revealPlots(game: Progression) {
+    if (!this.camp) return false
+    this.plots ??= this.nodes.filter(n => !isResource(n))
+    const due = game.nextDuty
+    const visible = this.plots.filter(n => {
+      const site = n.kind as Building
+      return game.buildInfo(site).completed || site === due
+    })
+    const start = this.nodes.findIndex(n => !isResource(n))
+    const offset = start < 0 ? this.nodes.length : start
+    if (offset + visible.length === this.nodes.length && visible.every((n, i) => this.nodes[offset + i] === n)) return false
+    this.nodes.splice(offset, this.nodes.length - offset, ...visible)
+    return true
+  }
   private harvest?: { sortie: number; kind: MillChoice; node?: FieldNode }
   millDelivery({ sorties, millReady }: Progression['state']['workshop']) {
     if (!this.camp || !millReady) return
@@ -453,6 +472,27 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
   }
   const state = stock.state
   const pair = phases[state.workshop.chapter]
+  const due = stock.nextDuty
+  if (due) {
+    const advice = buildAdvice(stock, due)
+    const label = BUILDINGS[due].label
+    if (!advice.info.completed) return buildGoal(due, advice, 'BUILD · ' + label.toUpperCase())
+    if (due === 'home' || due === 'hearth') return completedGoal(due, label, true)!
+    return {
+      chapter: 'FIRST USE · ' + label.toUpperCase(), title: label + ' · ' + induction[due][1],
+      node: field.nodes.find(n => n.kind === due),
+    }
+  }
+  // An early return can precede the very first building contract. In
+  // that case the filtered camp has no hearth and no marker to follow.
+  if (field.camp && !hearth && !state.workshop.homecoming)
+    return { chapter: 'NEXT EXPEDITION', title: 'Choose your expedition' }
+  if (state.workshop.homecoming && !tracked) {
+    const scene = eliasScene(state.memories)
+    if (scene) return { chapter: 'A SECOND HEARTBEAT',
+      title: scene === 'elias-home' ? 'Meet Elias by the fire' : 'Elias · Reinforce your suit', elias: true }
+    return { chapter: 'NEXT EXPEDITION', title: 'Ready · Choose your expedition' }
+  }
   // Keep the requested house pinned. The project on the HUD must instead
   // price the phase Liv can actually work on, e.g. Hearth before Cabin.
   if (tracked) {

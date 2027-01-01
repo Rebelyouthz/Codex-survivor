@@ -3,6 +3,7 @@ import { BUILDINGS, type Progression } from './progression.ts'
 
 export function readinessLines(progression: Progression) {
   const { hero, weapon } = progression.state.preparation
+  const active = progression.state.workshop.homecoming
   function where(site: 'home' | 'forge', action: string) {
     const { info, lock } = buildAdvice(progression, site)
     const name = BUILDINGS[site].label
@@ -11,7 +12,9 @@ export function readinessLines(progression: Progression) {
   }
   return [
     hero ? '✓ Liv trained' : where('home', 'Learn a skill or spend an attribute point'),
-    weapon ? '✓ Weapon ready' : firstFitting(progression)?.line ?? where('forge', 'Fit a mod or raise a weapon to Lv 2'),
+    weapon ? '✓ Weapon ready' : active && !progression.buildInfo('stash').completed
+      ? 'Return after a field objective or combat to open the next workshop.'
+      : firstFitting(progression)?.line ?? where('forge', 'Fit a mod or raise a weapon to Lv 2'),
   ]
 }
 

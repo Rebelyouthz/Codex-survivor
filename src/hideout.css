@@ -397,6 +397,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   padding-bottom: max(9px, env(safe-area-inset-bottom));
 }
+#camp .camp-footer button[hidden] { display: none; }
+#camp .camp-footer button[hidden] + [data-action='deploy'] {
+  grid-column: 1 / -1;
+  flex: 1;
+}
 #camp[data-station='hearth'] .camp-footer button {
   min-height: 44px;
   padding-inline: 8px;
