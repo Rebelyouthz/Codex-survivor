@@ -38,6 +38,7 @@ async function measure(primary, rank = 0) {
     sim.xpRequired = Number.MAX_SAFE_INTEGER // Still simulate pickups, without pausing for a level hand.
     const times = []
     const stalls = []
+    const visibility = []
     let low = Infinity, high = 0
     let next = performance.now()
     for (let frame = 0; frame < warmup + samples; frame++) {
@@ -58,7 +59,7 @@ async function measure(primary, rank = 0) {
       scene.updateMatrixWorld()
       const transformed = idle ? performance.now() : 0
       if (idle) {
-        if (frame % 30 === 1) idle.gather(scene, view, true)
+        if (frame % 30 === 1) idle.schedule(scene, view, true)
         idle.skip(scene, view)
       }
       const end = performance.now()
@@ -72,6 +73,7 @@ async function measure(primary, rank = 0) {
         bee ||= sim.sky.bee.age >= 0
       }
       times.push(ms)
+      if (idle) visibility.push(end - transformed)
       if (ms > budget) {
         const phases = idle ? {
           simulation: stepped - start, actors: synced - stepped,
@@ -88,9 +90,12 @@ async function measure(primary, rank = 0) {
       assert.equal(bee, rank < 8)
     }
     times.sort((a, b) => a - b)
-    const at = p => Number(times[Math.ceil(times.length * p) - 1].toFixed(3))
+    visibility.sort((a, b) => a - b)
+    const at = (p, values = times) => Number(values[Math.ceil(values.length * p) - 1].toFixed(3))
+    const visibilityMs = idle ? { p99: at(.99, visibility), max: at(1, visibility),
+      total: Number(visibility.reduce((sum, t) => sum + t, 0).toFixed(2)) } : undefined
     return { primary, autoPowers, low, high, medianMs: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1),
-      overBudget: stalls.length, stalls }
+      visibilityMs, overBudget: stalls.length, stalls }
   } finally {
     actors.dispose()
   }

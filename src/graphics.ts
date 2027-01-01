@@ -279,56 +279,123 @@ export class Idle {
   private near = Infinity
   private right = -Infinity
   private farEdge = -Infinity
+  private scene?: THREE.Scene
+  private readonly stack: THREE.Object3D[] = []
+  private readonly nextPools: THREE.InstancedMesh[] = []
+  private readonly candidates: THREE.Mesh[] = []
+  private shadows = false
+  private visited = 0
+  private slice = 512
 
-  /** Everything back on its layer, for a picture that must have it all. */
-  wake() {
+  private restore() {
     for (const mesh of this.pools) mesh.layers.mask = 1
     for (const mesh of this.far) mesh.layers.mask = 1
     this.pools.length = this.far.length = 0
+  }
+
+  private clearScan() {
+    this.stack.length = this.nextPools.length = this.candidates.length = 0
+    this.visited = 0
+  }
+
+  /** A change of place must also drop unfinished work on the old scene. */
+  wake() {
+    this.restore()
+    this.clearScan()
+    this.scene = undefined
     this.left = this.near = Infinity
     this.right = this.farEdge = -Infinity
   }
-  /** Now and then: which pools there are, and what stands too far away to matter. */
-  gather(scene: THREE.Scene, seen?: Seen, refreshShadows = false) {
-    this.wake()
+
+  private bounds(seen?: Seen) {
     this.left = seen?.left ?? Infinity
     this.near = seen?.near ?? Infinity
     this.right = seen?.right ?? -Infinity
     this.farEdge = seen?.far ?? -Infinity
+  }
+
+  private outside(mesh: THREE.Mesh, seen: Seen) {
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
+    const { center, radius } = this.ball.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
+    const reach = radius + REACH
+    return center.x <= seen.left - reach || center.x >= seen.right + reach ||
+      center.z <= seen.near - reach || center.z >= seen.far + reach
+  }
+
+  // A weapon can be holstered, detached or moved while the scan is in flight.
+  // Its last matrix may still be a sector away. Check the hierarchy at commit.
+  private attached(o: THREE.Object3D, requireVisible: boolean) {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) {
+      if (requireVisible && !p.visible) return false
+      if (p === this.scene) return true
+    }
+    return false
+  }
+
+  /** Synchronous first picture or explicit reset. The recurring pass uses schedule. */
+  gather(scene: THREE.Scene, seen?: Seen, refreshShadows = false) {
+    this.clearScan()
+    this.scene = scene
+    this.stack.push(scene)
+    this.shadows = refreshShadows
+    this.scan(seen, Infinity)
+  }
+
+  schedule(scene: THREE.Scene, seen: Seen | undefined, refreshShadows: boolean) {
+    if (this.scene !== scene) return this.gather(scene, seen, refreshShadows)
+    if (!this.stack.length) this.stack.push(scene)
+    this.shadows = refreshShadows
+  }
+
+  private scan(seen: Seen | undefined, left: number) {
     const known = seen && Number.isFinite(seen.left) && seen.right > seen.left
-    const visit = (o: THREE.Object3D, parentVisible: boolean) => {
-      const visible = parentVisible && o.visible
-      for (let i = 0; i < o.children.length; i++) visit(o.children[i], visible)
-      // New casters also include held weapons and pools currently off layer 0.
-      if (refreshShadows) stabilizeShadowCaster(o)
+    const stack = this.stack
+    while (stack.length && left-- > 0) {
+      const o = stack.pop()!
+      ++this.visited
+      for (let i = o.children.length - 1; i >= 0; --i) stack.push(o.children[i])
       const mesh = o as THREE.InstancedMesh
-      if (!mesh.isMesh || mesh.layers.mask !== 1) return
-      if (mesh.isInstancedMesh) {
-        this.pools.push(mesh)
-        return
-      }
-      // Holstered weapons deliberately skip transform updates. Their last
-      // position can be a whole sector away when the player draws one.
-      if (!visible || !known || !mesh.castShadow || !mesh.frustumCulled || (o as THREE.SkinnedMesh).isSkinnedMesh) return
-      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
-      const { center, radius } = this.ball.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
-      const reach = radius + REACH
-      if (
-        center.x > seen.left - reach &&
-        center.x < seen.right + reach &&
-        center.z > seen.near - reach &&
-        center.z < seen.far + reach
-      )
-        return
+      if (!mesh.isMesh) continue
+      // Hidden pools and sheathed blades also need the right depth shader.
+      if (this.shadows && mesh.castShadow) stabilizeShadowCaster(mesh)
+      if (mesh.isInstancedMesh) this.nextPools.push(mesh)
+      else if (known && mesh.visible && mesh.castShadow && mesh.frustumCulled &&
+          !(o as THREE.SkinnedMesh).isSkinnedMesh && this.outside(mesh, seen))
+        this.candidates.push(mesh)
+    }
+    if (stack.length) return
+
+    // Publish a complete set in one go. Until now skip has kept updating the
+    // old pools, including zero-to-one transitions during a burst.
+    this.restore()
+    this.bounds(seen)
+    for (const mesh of this.nextPools)
+      if (mesh.layers.mask === 1 && this.attached(mesh, false)) this.pools.push(mesh)
+    if (known) for (const mesh of this.candidates) {
+      if (mesh.layers.mask !== 1 || !mesh.castShadow || !mesh.frustumCulled ||
+          !this.attached(mesh, true) || !this.outside(mesh, seen)) continue
       mesh.layers.mask = 0
       this.far.push(mesh)
     }
-    visit(scene, true)
+    // Aim to finish before the next 30-frame refresh even in a dense camp.
+    this.slice = Math.max(256, Math.ceil(this.visited / 24))
+    this.clearScan()
   }
-  /** Before every picture. */
+
+  /** Pan and zoom must reveal newly visible casters on this picture. */
   skip(scene: THREE.Scene, seen?: Seen) {
+    if (this.scene !== scene) this.gather(scene, seen)
+    if (this.stack.length) this.scan(seen, this.slice)
     if (seen && (Math.abs(seen.left - this.left) > 5 || Math.abs(seen.near - this.near) > 5 ||
-                 Math.abs(seen.right - this.right) > 5 || Math.abs(seen.far - this.farEdge) > 5)) this.gather(scene, seen)
+                 Math.abs(seen.right - this.right) > 5 || Math.abs(seen.far - this.farEdge) > 5)) {
+      this.bounds(seen)
+      let kept = 0
+      for (const mesh of this.far) {
+        if (this.outside(mesh, seen) && this.attached(mesh, true)) this.far[kept++] = mesh
+        else mesh.layers.mask = 1
+      }
+      this.far.length = kept
+    }
     for (const pool of this.pools) pool.layers.mask = pool.count > 0 ? 1 : 0
   }
 }

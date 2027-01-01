@@ -6891,7 +6891,7 @@ function frame(now: number): void {
     if (screen === 'camp' && !modalKind && !panelOpen && !claiming && settling === 'no' && shadowSweep > 240)
       if (actors.creatures.rehearse(selectedStage, voyageIndex(progression.state.campaign, selectedStage) !== undefined))
         actors.hunter.prepare()
-    if (settling === 'no') idle.gather(scene, world.window, renderer.shadowMap.enabled)
+    if (settling === 'no') idle.schedule(scene, world.window, renderer.shadowMap.enabled)
     else if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
   }

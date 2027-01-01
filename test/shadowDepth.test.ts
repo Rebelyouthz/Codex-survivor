@@ -173,3 +173,70 @@ test('widening only the right or far camera edge unculls the newly visible caste
   assert.equal(stone.layers.mask, 1)
   skin.dispose()
 })
+
+test('spread shadow sweeps keep live bursts visible and publish a complete set of pools', () => {
+  const scene = new THREE.Scene(), idle = new Idle()
+  const skin = new THREE.MeshStandardMaterial()
+  const view = { left:-8, right:8, near:-8, far:8 }
+  const old = caster(new THREE.InstancedMesh(box, skin, 2))
+  old.count = 0
+  scene.add(old)
+  for (let n = 0; n < 800; n++) scene.add(new THREE.Group())
+  idle.gather(scene, view, true)
+  idle.skip(scene,view)
+  assert.equal(old.layers.mask, 0)
+  const fresh = caster(new THREE.InstancedMesh(box, skin, 2))
+  fresh.count = 0
+  scene.add(fresh)
+  old.count = 1
+  idle.schedule(scene, view, true)
+  idle.skip(scene, view)
+  assert.equal(old.layers.mask, 1)
+  assert.equal(fresh.customDepthMaterial, undefined, 'the tail waits for a later slice')
+  old.count = 0
+  for (let n=0; n<6; n++) idle.skip(scene, view)
+  assert.ok(fresh.customDepthMaterial)
+  assert.equal(fresh.layers.mask, 0)
+  assert.equal(old.layers.mask, 0)
+  fresh.count = 1
+  idle.skip(scene,view)
+  assert.equal(fresh.layers.mask, 1)
+  idle.wake()
+  assert.equal(old.layers.mask,1)
+  old.dispose()
+  fresh.dispose()
+  skin.dispose()
+})
+
+test('camera moves, holstering and changing scenes during a sweep cannot hide the next shot', () => {
+  const scene = new THREE.Scene(), idle = new Idle()
+  const skin = new THREE.MeshStandardMaterial()
+  const view = {left:-9, right:9, near:-9, far:9}
+  const wall = caster(new THREE.Mesh(box,skin))
+  const holster = new THREE.Group(), gun = caster(new THREE.Mesh(box,skin))
+  holster.add(gun)
+  wall.position.x = holster.position.z = 27
+  scene.add(wall,holster)
+  for (let i=0;i<800;i++) scene.add(new THREE.Group())
+  scene.updateMatrixWorld()
+  idle.gather(scene,view,true)
+  assert.equal(wall.layers.mask,0)
+  idle.schedule(scene,view,true)
+  idle.skip(scene,view)
+  view.right = 32
+  idle.skip(scene,view)
+  assert.equal(wall.layers.mask,1)
+  holster.visible = false
+  for (let i=0;i<6;i++) idle.skip(scene,view)
+  assert.equal(gun.layers.mask,1, 'a stale matrix cannot cull the next draw')
+  assert.equal(wall.layers.mask,1)
+  const late = caster(new THREE.Mesh(box,skin))
+  scene.add(late)
+  idle.schedule(scene,view,true)
+  idle.skip(scene,view)
+  idle.wake()
+  const next = new THREE.Scene()
+  for (let i=0;i<6;i++) idle.skip(next,view)
+  assert.equal(late.customDepthMaterial,undefined)
+  skin.dispose()
+})
