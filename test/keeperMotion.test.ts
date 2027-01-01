@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Scene, Vector3 } from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { eyries } from '../src/aerie.ts'
 import { afterWarden } from '../src/afterWardens.ts'
 import { SPECIES, type Breed } from '../src/bestiary.ts'
 import { Actors } from '../src/actors.ts'
@@ -55,7 +56,7 @@ test('a cancelled wind-up carries into both prompts, a planted pivot and an unin
   const view = new Creatures(), library = new MotionLibrary(packed('reactions'))
   t.after(() => view.dispose())
   const guards: Float32Array[] = []
-  for (const index of [0,1,2,3,4,5,6,7,PHAROS,ARECIBO]) {
+  for (const index of [0,1,2,3,4,5,6,7,PHAROS,ARECIBO,...eyries]) {
     view.clear()
     const k = afterWarden(index)!, rig = mount(view, k.body, library)
     const volley = k.phrases[0].forward[0]
@@ -111,7 +112,7 @@ test('a cancelled wind-up carries into both prompts, a planted pivot and an unin
     rig.solve(part.pose, new Float32Array(MAX_JOINTS*4), first)
     assert.ok(Math.abs(part.yaw) < .00001 && travel(last,first) < .014, k.body + ' snapped back at impact')
   }
-  assert.equal(guards.length,10)
+  assert.equal(guards.length,13)
 })
 
 test('a level pulse cancelling an attack preserves the full prompt beyond the card choice', async t => {

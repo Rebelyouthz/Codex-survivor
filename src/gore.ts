@@ -342,7 +342,7 @@ export class Gore {
     return this.depth[i]!
   }
 
-  land(x: number, y: number, dx: number, dy: number, size: number, color: THREE.Color) {
+  land(x: number, y: number, dx: number, dy: number, size: number, color: THREE.Color, delay = 0) {
     const skid = Math.min(1.7, Math.hypot(dx, dy) * 0.12)
     const amount = this.deposit(x, y, size * 0.63)
     // A fast bead skips forward from first touch. Slow drips spread around
@@ -361,7 +361,7 @@ export class Gore {
       7 + Math.random() * 4,
       0,
       color,
-      0,
+      delay,
       true,
     )
   }

@@ -2,6 +2,7 @@ import { stationFor } from './farStations.ts'
 import { missionRecord } from './missionRecord.ts'
 import type { ProgressionState, RecordMode } from './progression.ts'
 import { missions } from './session.ts'
+import { SOCOTRA } from './aerie.ts'
 import { books, bookOpen, pageRecord } from './voyage.ts'
 import { sites, crossingAt } from './voyageSites.ts'
 
@@ -22,6 +23,9 @@ const lines = [
   'On the way out I counted sixteen steps. In my pocket the sand was still warm.',
   'Cem stands a little taller every time we measure him. I’ve caught him standing on a book twice.',
   'Rain on the roof. I know where every drip is going to land. I let the next one surprise me.',
+  'Sera’s coat still has a fleck of red resin on the collar. It ticks when the room goes quiet.',
+  'The first thing Kindle tasted was the salt on my thumb. She sneezed a tiny flame.',
+  'I let go of my scarf. It came back to the porch before we did.',
 ]
 
 export const atlasSize = missions.length + sites.length + 3
@@ -69,6 +73,15 @@ export function travelPages(state: ProgressionState): Postcard[] {
     } else if (state.completedRuns.includes('giza-seal-2')) {
       // The Sun Gate is a separate pair of rooms. It has no timed run.
       pages.push({ stamp:12, place:'Giza', region:'The Sun Gate', latitude:'29°59′ N', note:lines[12] })
+    }
+  }
+  if (state.campaign.cleared.liv === 4) {
+    for (const [i, trip] of (state.campaign.log?.aerie ?? []).entries()) {
+      if (!trip.time) break
+      const { location, coordinate } = crossingAt(SOCOTRA + i)
+      const [place, region] = location.split(' · ')
+      const stamp = atlasSize + i
+      pages.push({ stamp, place, region, latitude:coordinate, note:lines[stamp], fastest:trip.time, most:trip.kills })
     }
   }
   return pages

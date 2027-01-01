@@ -1,4 +1,4 @@
-import { approach } from './logStamps.ts'
+import { approach, farStamp } from './logStamps.ts'
 import { campEmblems } from './campEmblems.ts'
 import { studyMedal } from './weaveStones.ts'
 import { SKILLS, type Skill } from './talents.ts'
@@ -2674,6 +2674,7 @@ for (const [family, key] of ['pyre', 'waterfall', 'lightning', 'quake', 'second-
   art['attunement-' + family] = relicMount(family, group('translate(9 9) scale(.72)', art[key]))
 }
 export function lootIcon(key: string): string {
+  if (/^sky-[123]$/.test(key)) return farStamp(14 + Number(key[4]), true)
   if (key === 'approach-16') return approach(13)
   if (key === 'approach-17') return approach(14)
   if (/^meal-[0-5]$/.test(key)) return ingredient(Number(key[5]))

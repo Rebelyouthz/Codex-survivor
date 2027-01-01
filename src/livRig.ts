@@ -28,6 +28,7 @@ export interface ContactPose {
 }
 
 export interface LivPose {
+  seated?: number
   collapse?: number
   time: number
   /** One full running cycle, in radians. Movement direction is local to root. */
@@ -1160,6 +1161,7 @@ export class LivRig {
   readonly left = new THREE.Group()
   private readonly body: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
   private readonly hips: THREE.Bone
+  get seatHeight() { return this.hips.position.y - .1 }
   private readonly chest: THREE.Bone
   private readonly head: THREE.Bone
   private readonly marks: THREE.Bone[]
@@ -1920,7 +1922,13 @@ export class LivRig {
         foot.rotation.x+=kneel*1.1
       }
       relative(hip.position, hips, s * 0.104, 0, 0)
-      this.pole.set(0.15 * s + sin(yaw), 0, cos(yaw))
+      const seat = params.seated ?? 0
+      if (seat) {
+        foot.position.lerp(this.point.set(s * .375, hips.position.y - .61, .095), seat)
+        foot.rotation.x = lerp(foot.rotation.x, .14, seat)
+        foot.rotation.y = lerp(foot.rotation.y, .24 * s, seat)
+      }
+      this.pole.set(lerp(0.15 * s + sin(yaw), .76*s, seat), 0, lerp(cos(yaw), 1, seat))
       this.bend(hip, shin, foot.position, thigh / 1000, 0.439)
     }
 

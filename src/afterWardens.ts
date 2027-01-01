@@ -1,3 +1,4 @@
+import { DANAKIL, SOCOTRA, TIANMEN, isAerie, type AerieIndex } from './aerie.ts'
 import { ARECIBO, PHAROS, isStation, type Station } from './farStations.ts'
 import type { Breed } from './bestiary.ts'
 import type { Volley } from './wardens.ts'
@@ -26,7 +27,7 @@ type Keeper = {
   orbit: number
   pace: number
   lead: number
-  footwork: 'circle' | 'tack' | 'cutoff' | 'evade'
+  footwork: 'circle' | 'tack' | 'cutoff' | 'evade' | 'pincer' | 'bank' | 'shuttle'
   phrases: readonly [Phrase, Phrase, Phrase]
   distant?: Cast
   first: string
@@ -427,10 +428,171 @@ const stationWardens: Record<Station, Keeper> = {
   },
 }
 
+// The three roosts have no crew slot. Each keeper teaches a different
+// reading of the floor. All geometry is baked here, including the reply
+// and its reflection, so the encounter loop only selects a cast.
+const resinFork = (spread: number, turn = 0) =>
+  [-1, 0, 1].flatMap(branch => fan(3, spread, turn + branch * 2 * Math.PI / 3))
+// The tall columns of the hot spring stand on opposite sides of its
+// axis. Their jets cross 4.8 m from the collector, leaving open flanks.
+const brine = Math.atan2(2.24, 4.8)
+const vent = (side: -1 | 1, cue: string, wind: number, wait: number) =>
+  shot(side === 1 ? 'swing' : 'scythe', 'fire', cue, fan(3, .145, -side * brine), wind, wait,
+    { flank: side * 2.24, speed: 9.8 })
+// A shuttle passes on each side of the arch. The safe path changes
+// from outside both threads to the gap *between* the rows of stitches.
+const stitch = (side: -1 | 1, cue: string, wind: number, wait: number) =>
+  shot(side === 1 ? 'slash' : 'swing', 'electric', cue, [-.115, .146, .285, .55].map(n => side * n), wind, wait,
+    { flank: -side * 1.56, speed: 10.6 })
+const eye = gate(.63, 3, .32)
+const arch = [...eye, ...eye.map(a => a + Math.PI)]
+const aerieWardens: Record<AerieIndex, Keeper> = {
+  [SOCOTRA]: {
+    stage: 1, body: 'mantid', height: 3.64, colour: 0xff6239, name: 'The Resin Thief',
+    intro: 'Listen to the red bead between my blades. That was the first beat of its heart.',
+    hints: ['Move between the branches.', 'Phase II · Step outside the shears.', 'Dodge the hook. Follow the open trunk.'],
+    range: 3.17, orbit: .93, pace: 3.54, lead: .32, footwork: 'pincer',
+    phrases: [
+      exchange(
+        phrase(
+          shot('scythe', 'fire', 'Sap · Leave the trunk', resinFork(.24), .9, .37),
+          shot('slash', 'electric', 'Crown · Keep between branches', resinFork(.19, .37), .76, 1.82),
+        ),
+        phrase(
+          shot('swing', 'electric', 'Resin · Wait in the gap', gate(.58, 3, .22), .8, .35),
+          shot('scythe', 'fire', 'Roots · Cut across the trunk', resinFork(.3), .84, 1.81),
+        ),
+      ),
+      exchange(
+        phrase(
+          shot('slash', 'electric', 'Shears 1/3 · Sidestep', fan(3, .165), .72, .29, { speed: 10.1 }),
+          shot('scythe', 'fire', 'Shears 2/3 · Slip behind', fan(4, .23, .62), .73, .34),
+          shot('swing', 'fire', 'Shears 3/3 · Stay behind', fan(4, .23, -.62), .71, 1.8),
+        ),
+        phrase(
+          shot('scythe', 'fire', 'Bough · Leave the split', resinFork(.19, -.32), .84, .33),
+          shot('swing', 'electric', 'Stem · Step sideways', fan(3, .21), .71, .35),
+          shot('slash', 'fire', 'Fork · Keep the centre', gate(.56, 4, .28), .76, 1.84),
+        ),
+      ),
+      exchange(
+        phrase(
+          stepIn('pounce', 'Hook · Leave the circle', 1.07, .35),
+          shot('scythe', 'fire', 'Canopy · Hold an opening', dial(10), .89, 1.79, { speed: 9.1 }),
+        ),
+        phrase(
+          shot('swing', 'electric', 'Root snare · Shift one branch', resinFork(.17), .98, .41, { inward: true, speed: 8.1 }),
+          shot('slash', 'fire', 'Sap rush · Stay in that gap', resinFork(.17), .81, 1.81),
+        ),
+      ),
+    ],
+    distant: shot('pounce', 'electric', 'Long hook · Cut sideways', fan(3, .26), .81, .35, { speed: 10.85 }),
+    first: 'Slip inside the shears', last: 'Cut the resin free',
+    wind: 59, hit: 26, reach: 1.3, side: 1, source: 'resin-shear',
+    contact: 2.48, swing: .86, follow: -.43, leap: 1.21,
+    finisher: { weapon: 'katana', element: 'physical', zone: 'core' },
+  },
+  [DANAKIL]: {
+    stage: 2, body: 'troll', height: 4.12, colour: 0xffc553, name: 'The Brine Collector',
+    intro: 'A minute of warmth from the spring buys me another year. How many can that little shell spare?',
+    hints: ['Keep out of the boiling cross.', 'Phase II · Follow the cooling vent.', 'Dodge the mallet. Find a dry seam.'],
+    range: 4.5, orbit: -.62, pace: 2.53, lead: .13, footwork: 'bank',
+    phrases: [
+      exchange(
+        phrase(
+          vent(1, 'Jet 1/3 · Leave the crossing', .91, .35),
+          vent(-1, 'Jet 2/3 · Watch the far vent', .77, .31),
+          shot('slam', 'ice', 'Crust · Step off the line', fan(3, .18), .89, 1.84, { speed: 9.1 }),
+        ),
+        phrase(
+          shot('howl', 'ice', 'Salt ring · Follow the gap', dial(8), .98, .41, { inward: true, speed: 8.6 }),
+          shot('chop', 'fire', 'Scald · Leave the middle', fan(3, .25), .71, .37),
+          shot('swing', 'fire', 'Runoff · Return to centre', gate(.64, 3, .26), .82, 1.8),
+        ),
+      ),
+      exchange(
+        phrase(
+          shot('swing', 'ice', 'Brine · Leave the cold seam', dial(8, Math.PI / 4), 1.01, .42, { inward: true, speed: 7.9 }),
+          shot('chop', 'fire', 'Steam · Hold the dry seam', dial(8, Math.PI / 4), .83, 1.8),
+        ),
+        phrase(
+          stepIn('slam', 'Mallet · Dodge the drop', 1.16, .37),
+          shot('howl', 'fire', 'Pressure · Turn with the gaps', dial(12, .23), .82, 1.88),
+        ),
+      ),
+      exchange(
+        phrase(
+          stepIn('chop', 'Deep well · Dodge the mallet', 1.09, .3),
+          vent(-1, 'Steam · Cross the first jet', .73, .33),
+          vent(1, 'Return · Pass behind the well', .78, 1.92),
+        ),
+        phrase(
+          shot('swing', 'fire', 'Furnace · Break sideways', fan(5, .21), .77, .33),
+          shot('howl', 'ice', 'Intake · Seek a dry spoke', dial(10, .31), .96, .44, { inward: true }),
+          shot('slam', 'fire', 'Geyser · Hold that spoke', dial(10, .31), .78, 1.8),
+        ),
+      ),
+    ],
+    distant: shot('chop', 'fire', 'Long vent · Run sideways', fan(5, .18), .87, .35, { speed: 11 }),
+    first: 'Turn the salt valve', last: 'Shoot the pressure lock',
+    wind: 63, hit: 32, reach: 3.62, side: -1, source: 'brine-valve',
+    contact: 2.21, swing: -1.05, follow: 0, leap: 0, prism: { radius: 1.58, height: 1.91 },
+    finisher: { weapon: 'pistol', element: 'fire', zone: 'core' },
+  },
+  [TIANMEN]: {
+    stage: 3, body: 'veil', height: 3.49, colour: 0xb9a0ff, name: 'The Skybinder',
+    intro: 'I sewed the sky shut with the years of its first flight. Pull one thread and hear its wings.',
+    hints: ['Stay clear of the needle.', 'Phase II · Pass through the eye.', 'Follow the seam. Cut through the knot.'],
+    range: 5.34, orbit: -.96, pace: 3.71, lead: .37, footwork: 'shuttle',
+    phrases: [
+      exchange(
+        phrase(
+          shot('slash', 'electric', 'Needle · Step off the stitch', fan(3, .125), .76, .38, { speed: 10.8 }),
+          shot('swing', 'ice', 'Eye · Slip between threads', arch, .89, 1.82, { speed: 9.1 }),
+        ),
+        phrase(
+          shot('cast', 'ice', 'Knots · Find the open arch', arch, .99, .42, { inward: true, speed: 8.9 }),
+          shot('cut', 'electric', 'Thread · Cross the needle', [0, Math.PI], .76, 1.78),
+        ),
+      ),
+      exchange(
+        phrase(
+          stitch(1, 'Shuttle 1/3 · Pass the needle', .78, .32),
+          stitch(-1, 'Shuttle 2/3 · Keep crossing', .72, .28),
+          shot('cut', 'ice', 'Eye 3/3 · Take the centre', eye, .73, 1.78, { speed: 9.1 }),
+        ),
+        phrase(
+          shot('cast', 'ice', 'Knot · Move through the eye', arch, .88, .33),
+          shot('slash', 'electric', 'Needle · Switch sides', fan(3, .23), .73, .36),
+          shot('swing', 'ice', 'Stitch · Leave the arch', fan(5, .29, .45), .72, 1.79, { speed: 9.1 }),
+        ),
+      ),
+      exchange(
+        phrase(
+          shot('swing', 'electric', 'Silk · Slip off the line', [0, Math.PI], .72, .32, { speed: 11.1 }),
+          shot('cast', 'ice', 'Draw tight · Through the eye', arch, .96, .43, { inward: true, speed: 9 }),
+          shot('cut', 'electric', 'Unwind · Follow the eye', arch, .76, .29),
+          shot('slash', 'electric', 'Last knot · Step sideways', fan(3, .17), .72, 1.91),
+        ),
+        phrase(
+          stitch(-1, 'Turn · Clear the needle', .77, .32),
+          shot('cut', 'ice', 'Seam · Cross behind', fan(4, .22, .39), .71, .33),
+          stitch(1, 'Return · Change sides', .7, .33),
+          shot('cast', 'electric', 'Open sky · Hold the centre', eye, .78, 1.79),
+        ),
+      ),
+    ],
+    first: 'Follow the thread', last: 'Sever the sky knot',
+    wind: 67, hit: 34, reach: 1.36, side: -1, source: 'sky-knot',
+    contact: 2.93, swing: -.75, follow: .64, leap: 1.55,
+    finisher: { weapon: 'katana', element: 'electric', zone: 'head' },
+  },
+}
+
 /** No fallback across chapters. A bad or absent route cannot change a
  * legacy encounter, its reward or its finisher. Index zero is a real map. */
 export function afterWarden(afterIndex?: number, stage?: number) {
   if (afterIndex === undefined || !Number.isInteger(afterIndex)) return
-  const keeper = isStation(afterIndex) ? stationWardens[afterIndex] : afterWardens[afterIndex]
+  const keeper = isAerie(afterIndex) ? aerieWardens[afterIndex] : isStation(afterIndex) ? stationWardens[afterIndex] : afterWardens[afterIndex]
   return keeper && (stage === undefined || keeper.stage === stage) ? keeper : undefined
 }

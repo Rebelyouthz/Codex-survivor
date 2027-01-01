@@ -1,0 +1,45 @@
+/* The close-up shares the live camp canvas. Keep controls out of the picture. */
+#modal-content .sky-link {
+  display:flex; gap:12px; align-items:center; width:100%; min-height:65px;
+  padding:6px 16px 6px 10px; text-align:left; color:#ffe3a2;
+  background:linear-gradient(100deg,#123c39,#1c3433 40%,#101d20);
+  border:1px solid #977448; border-radius:7px; margin:9px auto; font-size:17px;
+}
+.sky-link .loot-icon, .nest-head .loot-icon { flex:none; width:46px; height:46px }
+.sky-link b { margin-left:auto; font-size:24px }
+.sky-link small, .nest-head small { display:block; font:600 11px/1.5 var(--mono); letter-spacing:.1em; color:#83d9c4 }
+#modal:has([data-view="sky-nest"]) {
+  display:flex; align-items:end; justify-content:center;
+  padding:12px 12px max(16px,env(safe-area-inset-bottom)); backdrop-filter:none; -webkit-backdrop-filter:none;
+  background:linear-gradient(0deg,#060c13d4,transparent 58%);
+}
+#modal #modal-content[data-view="sky-nest"] {
+  margin:0; width:min(440px,100%); max-height:54%; overflow:auto; padding:16px;
+  background:linear-gradient(155deg,#173b39f7,#0c2123fa 55%,#161d20fa);
+  border:1px solid #b69258; box-shadow:inset 0 0 0 3px #0f1919,0 6px 22px #0007;
+  border-radius:9px;
+}
+.nest-head { display:flex; align-items:center; gap:12px }
+#modal-content .nest-head h2 { font-size:clamp(23px,6vw,34px); line-height:1; color:#fff1d2; margin:.12em 0 }
+#modal-content[data-view="sky-nest"] p { font-size:15px; line-height:1.35; color:#e7ede2; margin:14px 0 }
+.nest-actions { display:grid; grid-template-columns:1fr auto; gap:8px }
+#modal-content .nest-actions button { min-height:47px; font-size:15px; padding:8px 14px }
+@media (min-aspect-ratio: 118 / 100) {
+  #modal:has([data-view="sky-nest"]) {
+    justify-content:end; align-items:center; padding-right:max(16px,env(safe-area-inset-right));
+    background:linear-gradient(-90deg,#060c13e3,transparent 65%);
+  }
+  #modal #modal-content[data-view="sky-nest"] { width: min(45%,420px); max-height:94% }
+}
+#app:has(> #modal:not([hidden]) > [data-view="sky-nest"]) #hud {
+  opacity:0;
+  pointer-events:none;
+}
+.touch-actions button[data-action="dash"][data-flight]::after {
+  content:attr(data-flight);
+  position:absolute; left:50%; bottom:0; transform:translate(-50%,18%);
+  padding:0 4px; background:#0f2026; color:#ffdd9e;
+  font:700 11px/1.26 var(--mono); border:1px solid #9a7447; border-radius:4px;
+  pointer-events:none;
+}
+.touch-actions button[data-flight="FLY"]::after { background:#813917; color:#fffcea; border-color:#ffe7a4 }

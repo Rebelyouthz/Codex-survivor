@@ -1,4 +1,5 @@
 import { loadedManuals, manualCapacity } from './manualLoadout.ts'
+import { lift, readyToFly, SKY_TICKS, SKY_WAIT } from './aerie.ts'
 import { afterWarden } from './afterWardens.ts'
 import { rankAngle, rankBearing, rankTrail, voyageBody, voyageRank, voyageWatch } from './voyageRanks.ts'
 import { Sounding } from './voyageWork.ts'
@@ -2268,6 +2269,47 @@ export class CombatSim {
   readonly hard: boolean
   readonly eclipse: boolean
   readonly afterIndex?: number
+  readonly dragon: boolean = false
+  private takeoff = -SKY_WAIT
+  get flightAge() {
+    const age = this.tick - this.takeoff
+    return this.dragon && age >= 0 && age < SKY_TICKS && !this.finale &&
+      !this.guardian?.cinematic && !this.burrow.grip.active && this.player.health > 0 ? age : -1
+  }
+  get flightLift() { return lift(this.flightAge) }
+  get wingReady() { return this.dragon && this.tick >= this.takeoff + SKY_WAIT }
+  get wingSeconds() { return Math.max(0, Math.ceil((this.takeoff + SKY_WAIT - this.tick) / 60)) }
+  // Heading is committed when the breath starts. Renderers can read the
+  // same vector during the short tail, independent of the next aim input.
+  wingX = 0
+  wingY = 1
+  wingReach = 6.5
+  wingFire = -100
+  private breathAt = -100
+  get flameAge() { return this.flightAge - this.breathAt }
+  private dragonBreath() {
+    const age = this.flightAge
+    if (age !== 48 && age !== 112 && age !== 176) return
+    const p = this.player, a = this.wingX = p.aimX, b = this.wingY = p.aimY
+    this.wingFire = this.tick
+    this.breathAt = age
+    // Probe the centre of the visible jet without striking a harvest node.
+    const cover = this.traceScenery?.(p.x,p.y,p.x+6.5*a,p.y+6.5*b,0)
+    this.wingReach = 6.5 * (cover !== undefined && Number.isFinite(cover) ? limit(cover,0,1) : 1)
+    for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
+      const foe = this.activeEnemies[i]
+      if (!foe?.active) continue
+      const x = foe.x - p.x, y = foe.y - p.y
+      const d = a*x + b*y
+      if (d < 0 || d > 6.2 + foe.radius || Math.abs(x*b - y*a) > .28 + d*.31 + foe.radius) continue
+      // A foe at the open edge of the cone can still be hit past cover
+      // on its centre line. Check individual targets only on the three pulses.
+      if (this.origin.blastBlocked?.(p.x,p.y,foe.x,foe.y)) continue
+      const power = (21 - Math.min(6, d)) * this.damageScale
+      this.hit(foe, power, 'censer', 'fire', a, b, 'core', 'pet')
+      if (this.finale || this.status !== 'active') return
+    }
+  }
   readonly sounding?: Sounding
   /** The souvenir is packed once. Only one of its two effects may be active. */
   readonly souvenir?: number
@@ -4076,6 +4118,8 @@ export class CombatSim {
     this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
     if (this.route && campaign && !options.trainingOpening) {
       this.afterIndex = voyageIndex(campaign, this.stage, options.station)
+      if (campaign.voyage === 'aerie' && this.afterIndex === undefined) throw Error('Dragon chapter unavailable')
+      this.dragon = !this.perimeter && !this.passage && !!campaign.log?.mounted && readyToFly(campaign)
       if (options.station !== undefined && this.afterIndex === undefined) throw Error('Station unavailable')
       this.souvenir = carried(campaign)
       if (this.souvenir !== undefined && taught(campaign, this.souvenir)) this.crewLesson = this.souvenir
@@ -4622,6 +4666,9 @@ export class CombatSim {
     if (this.finale && this.status === 'active') return this.closeFight(this.finale, input)
     if (this.burrow.grip.active && this.status === 'active') return this.breakGrip(!!input.finish)
     if (this.status === 'surge') {
+      // The level-up reel advances the simulation clock, but cannot spend
+      // any of the three active breath frames while the player is locked.
+      if (this.dragon && this.wingSeconds > 0) this.takeoff++
       this.advanceClock()
       this.surgeTicks++
       if (this.surgeTicks === 13) {
@@ -4712,6 +4759,10 @@ export class CombatSim {
     this.updateMovement(input, auto)
     if (this.inEnclosures) tepeMove(this.player)
     const combatActive = !this.perimeter || this.updatePerimeter()
+    if (combatActive && this.dragon && this.flightAge >= 0) {
+      this.dragonBreath()
+      if (this.finale || this.status !== 'active') return
+    }
     if (combatActive && this.action) {
       this.stepAction(input)
       if (this.finale || this.status !== 'active') return
@@ -5579,6 +5630,10 @@ export class CombatSim {
     if (this.stage === 4 && this.phase === 2 && this.route && !this.sounding) this.tideImage(false)
     this.dodgeWindow = player.invulnerable <= 0 && !this.pursuit ? 7 : 0
     this.dashTimer = dashDuration
+    if (this.wingReady && !this.burrow.grip.active && !this.guardian?.cinematic) {
+      this.takeoff = this.tick
+      this.breathAt = -100
+    }
     if (this.skills.includes('rush')) this.tailwind = this.tick + 60
     player.invulnerable = Math.max(player.invulnerable, (this.skills.includes('slip') ? 0.31 : 0.18) + 0.03 * this.pathRank('stride', 'p4'))
     player.dashCooldown = Math.max(
@@ -5719,6 +5774,7 @@ export class CombatSim {
         (this.tick < this.stepWeight ? 0.75 : 1) *
         (this.shore >= 2 && !this.pursuit ? 1 + 0.12 * (1 - Math.abs(facing)) : 1) *
         (this.pursuit ? this.baseMoveSpeed : runSpeed(rating) * (1 - 0.05 * this.pathRank('heartseed', 'p1'))) *
+        (this.dragon ? 1 + .32 * this.flightLift : 1) *
         (player.blocking ? 0.57 : 1) *
         this.flies.slow
       // Brake faster on release or reversal than when building speed from rest.

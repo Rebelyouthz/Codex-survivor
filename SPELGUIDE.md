@@ -2,6 +2,20 @@
 
 You promised to be gone for nine minutes. Follow Sera's signal beneath Stonehenge and find out why a lifetime passed while you were away.
 
+## Act II · A Borrowed Sky
+
+Finish **The Fourth Knock** on Liv’s original route. Open **Choose your story → A Borrowed Sky** on the title screen, or select **A Borrowed Sky** in the Camp directory. You can play this three-chapter journey before or after Rescue Nine.
+
+| Chapter | Final signal | Return to Camp → Nest |
+| --- | --- | --- |
+| Socotra · A Second Heart | Protect the egg in the Resin Grotto. Kills inside the ring speed up the defence. | Line the nest with Liv’s coat. |
+| Danakil · The Cost of Warmth | Stay with the pulse at the Red Well through all three beats. | Answer nine knocks to hatch Kindle. |
+| Tianmen · The Open Sky | Knock three times at Heaven’s Gate. Step back three metres for the two replies. | Offer the saddle. |
+
+Defeat each Keeper to earn a stamp and one act of care. Care can wait until your next visit home. Repeating a chapter keeps your best record and cannot earn another care step. The memory archive keeps the scenes you have seen.
+
+With all three bonds, **Dash** in a campaign expedition to fly for four seconds. Steer and aim as usual. Kindle breathes fire three times along your aim. Her flight takes 36 seconds to recharge from takeoff. You can still dash on the ground during that time. In the Nest, choose **Dismount** to leave Kindle home or **Saddle up** to bring her again.
+
 ## Rescue Nine
 
 Finish **The Fourth Knock** as Liv. Choose **The Lost Hours** in the story selector on the title screen or at Expedition. You can play as Liv, Sera or Inez. The three travellers share the rescue log and the things they bring home. Their original Story and Hard chapter records remain independent.

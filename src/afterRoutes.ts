@@ -63,9 +63,14 @@ const surveys = [
 // or a keepsake slot with one of these numbers.
 const harbour = [[-12,-11], [17,-17], [-6,-23], [19,10], [-21,15]] as const
 const receiver = [[14,11], [-22,-4], [6,-21], [-10,-22], [22,13]] as const
+const aeries = [
+  [[-12,-9],[17,-12],[-9,-23],[18,10],[-19,15]],
+  [[11,-11],[-15,-8],[13,-25],[-17,14],[22,9]],
+  [[-13,-8],[15,-14],[-9,-23],[19,12],[-17,14]],
+] as const
 
 export function afterTargets(index: number) {
-  const course = index === 16 ? harbour : index === 17 ? receiver : surveys[index]
+  const course = index >= 18 ? aeries[index - 18] : index === 16 ? harbour : index === 17 ? receiver : surveys[index]
   return course.map(([x, y]) => ({ x: Number(x), y: Number(y) }))
 }
 

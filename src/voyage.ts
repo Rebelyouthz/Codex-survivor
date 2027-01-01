@@ -1,3 +1,4 @@
+import { SOCOTRA, eyries, flightLog, isAerie } from './aerie.ts'
 import { doorsAt, isStation, stationFor, stationPrefix, stations, type Station } from './farStations.ts'
 import { canAnswer, crewLessons, readCrew, taught, type CrewBook } from './crewLessons.ts'
 import { isCourse, readCourses, type Course } from './voyageChoice.ts'
@@ -8,12 +9,15 @@ import type { RunRecord, RunResult } from './progression.ts'
 // A voyage has four chapter slots of its own. Never use these local stage
 // numbers for the original mission records, achievement flags or unlocks.
 export const books = ['soundings', 'eclipse'] as const
-export type Book = typeof books[number]
-export const isBook = (key: unknown): key is Book => key === 'soundings' || key === 'eclipse'
-export const bookTitle = { soundings: 'The Lost Hours', eclipse: 'Nine Lives' }
-export const bookDifficulty = { soundings: 'Hard', eclipse: 'Eclipse' }
-export const offsetFor = (book: Book) => book === 'soundings' ? 0 : 4
-export const voyagePrefix = (index: number) => isStation(index) ? stationPrefix(index) : books[Math.floor(index / 4)] + '-a' + (index % 4 + 1) + '-'
+// The crew's books index berths 0–7. The dragon has a separate three-page log.
+export const stories = ['aerie', ...books] as const
+export type Book = typeof stories[number]
+export const isBook = (key: unknown): key is Book => key === 'aerie' || key === 'soundings' || key === 'eclipse'
+export const bookTitle = { aerie: 'A Borrowed Sky', soundings: 'The Lost Hours', eclipse: 'Nine Lives' }
+export const bookDifficulty = { aerie: 'Act II', soundings: 'Hard', eclipse: 'Eclipse' }
+export const offsetFor = (book: Book) => book === 'aerie' ? SOCOTRA : book === 'soundings' ? 0 : 4
+export const voyagePrefix = (index: number) => isAerie(index) ? 'aerie-a' + (index - SOCOTRA + 1) + '-'
+  : isStation(index) ? stationPrefix(index) : books[Math.floor(index / 4)] + '-a' + (index % 4 + 1) + '-'
 export const isVoyage = (id: unknown): id is number =>
   typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < 8
 
@@ -25,6 +29,9 @@ type RecordPage = RunRecord & {
 }
 export type ShipsLog = {
   pages: RecordPage[]
+  aerie?: RecordPage[]
+  care?: number
+  mounted?: boolean
   stations?: Partial<Record<Station, RecordPage>>
   carrying?: number
   lessons?: CrewBook
@@ -102,7 +109,21 @@ export function restoreLog(raw: unknown): ShipsLog | undefined {
   if (lessons) log.lessons = lessons
   const reply = (raw as ShipsLog).reply
   if (canAnswer(lessons, reply)) log.reply = reply
-  return log.pages.length ? log : undefined
+  const dragon = (raw as ShipsLog).aerie
+  if (Array.isArray(dragon)) {
+    let milestones = 0
+    for (const saved of dragon.slice(0, eyries.length)) {
+      const row = readPage(saved)
+      if (!row) break
+      ;(log.aerie ??= []).push(row)
+      if (!row.time) break
+      milestones++
+    }
+    const care = read((raw as ShipsLog).care, milestones)
+    if (care) log.care = care
+    if (care === eyries.length && (raw as ShipsLog).mounted === true) log.mounted = true
+  }
+  return log.pages.length || log.aerie?.length ? log : undefined
 }
 
 export function rescued(c: Campaign) {
@@ -122,7 +143,7 @@ export function nextWatch(c: Campaign) {
 }
 
 export function bookOpen(c: Campaign, book: Book) {
-  return isBook(book) && c.cleared.liv === 4 && rescued(c) >= offsetFor(book)
+  return isBook(book) && c.cleared.liv === 4 && (book === 'aerie' || rescued(c) >= offsetFor(book))
 }
 export function stationAccess(c: Campaign, id: unknown): id is Station {
   return isStation(id) && stationFor(c.voyage) === id && c.cleared.liv === 4 && rescued(c) >= doorsAt(id)
@@ -131,11 +152,13 @@ export function stationAccess(c: Campaign, id: unknown): id is Station {
 export function voyageIndex(c: Campaign, stage: number, station?: Station) {
   if (station !== undefined) return stage === 4 && stationAccess(c, station) ? station : undefined
   if (!c.voyage || !bookOpen(c, c.voyage) || !Number.isInteger(stage) || stage < 1 || stage > 4) return
+  if (c.voyage === 'aerie') return stage <= flightLog(c) + 1 ? eyries[stage - 1] : undefined
   return offsetFor(c.voyage) + stage - 1
 }
 export function pageRecord(c: Campaign, stage: number, station?: Station) {
   const index = voyageIndex(c, stage, station)
   if (isStation(index)) return c.log?.stations?.[index]
+  if (isAerie(index)) return c.log?.aerie?.[index - SOCOTRA]
   return index === undefined ? undefined : c.log?.pages[index]
 }
 export function carried(c: Campaign) {
@@ -156,7 +179,7 @@ export function voyageReceipt(c: Campaign, stage: number, r: RunResult) {
   const { run, passage } = r
   if (!passage) return !c.voyage || (!r.activity && r.outcome !== 'victory' && !run?.mode.startsWith('map'))
   const station = isStation(passage.index) ? passage.index : undefined
-  if (station === undefined && (!isVoyage(passage.index) || passage.index > rescued(c))) return false
+  if (station === undefined && !isAerie(passage.index) && (!isVoyage(passage.index) || passage.index > rescued(c))) return false
   if (!c.voyage || passage.index !== voyageIndex(c, stage, station) ||
       !r.id || !r.activity || !run || run.mode !== 'map' + stage || !Number.isInteger(passage.signals) ||
       passage.signals < 0 || passage.signals > 3 || passage.rescued !== (r.outcome === 'victory')) return false
@@ -168,6 +191,7 @@ export function voyageReceipt(c: Campaign, stage: number, r: RunResult) {
 export function notePassage(c: Campaign, data: PassageReceipt) {
   const log = c.log ??= { pages: [] }
   const row = isStation(data.index) ? ((log.stations ??= {})[data.index] ??= page())
+    : isAerie(data.index) ? ((log.aerie ??= [])[data.index - SOCOTRA] ??= page())
     : (log.pages[data.index] ??= page())
   if (data.rescued && data.signals === 3 && isCourse(data.index, data.course)) {
     const courses = row.courses ??= []

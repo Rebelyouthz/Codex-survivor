@@ -34,12 +34,22 @@ const current = /* glsl */ `
   // Split a narrow light path under the real fixtures at the head of the
   // approach. A crossing foot displaces both the water and its reflection.
   vec2 ray = drift - mooring.xy;
+  // The emissive part of a sunlit crest can erase the baked shadow
+  // under the skiff, particularly with live shadows off. Dim both
+  // components in the water itself. No additional mesh or texture.
+  float shelter = 1.;
+  if (keel > 0.) {
+    vec2 foot = vec2(ray.x*.311,(ray.y+ray.x*.087)*.92);
+    shelter -= keel*max(0.,1.-dot(foot,foot));
+    diffuseColor.rgb *= shelter;
+  }
   float path = max(0.,1.-abs(abs(ray.x+.31*q1-.42*q2)-mooring.z)*.88);
   float shine = path*path*max(0.,1.-abs(ray.y-3.1)*.172);
   float wake = clamp(1.2*trodden.z + .61*length(trodden.xy),0.,1.);
   vec3 alive = harbourLight*shine*(.037+.73*smoothstep(.31,.89,wave+grain*.41+.14*glint))
     + vec3(.71,.91,.94)*crest*mooring.w*(.18+.82*lightPatch)
     + vec3(.14,.41,.42)*wake*wake*(.51+.32*q1);
+  alive *= shelter;
 `
 
 function marsh(tint: number, x: number, y: number, period: number, edge: number): Shore {
@@ -62,16 +72,18 @@ function bay(
   originY: number,
   offset: number,
   light: number,
+  keel = 0,
 ): Shore {
   return {
     surface: 'flood',
     pattern: current,
-    header: 'uniform vec4 tide, mooring; uniform vec3 shoal, harbourLight;\n',
+    header: 'uniform float keel; uniform vec4 tide, mooring; uniform vec3 shoal, harbourLight;\n',
     uniforms: {
       tide: { value: new Vector4(x, y, period, speed) },
       shoal: { value: new Color(tint) },
       mooring: { value: new Vector4(originX, originY, offset, foam) },
       harbourLight: { value: new Color(light) },
+      keel: { value: keel },
     },
   }
 }
@@ -88,6 +100,7 @@ export function shore(index: number, phase: number) {
   if (index === 7 && phase !== 3)
     return phase === 1 ? marsh(0x306364, 0.64, -0.77, 0.33, 0.32) : marsh(0x476665, 0.85, -0.53, 0.39, 0.86)
   const { x, y } = afterTargets(index)[phase - 1]
+  if (index === 18 && phase === 2) return bay(0x168994, 0.76, 0.65, 1.07, 0.93, 0.28, x, y - 6.32, 1.8, 0xffcf6b, .65)
   if (index === 16 && phase === 1) return bay(0x207e83, 0.95, 0.31, 1.18, 0.86, 0.22, x, y - 5.3, 3.75, 0xffcb69)
   if (index === 16 && phase === 3) return bay(0x153768, 0.93, -0.37, 1.58, 0.97, 0.12, x, y - 5.9, 0, 0x57ffbd)
   if (index === 2 && phase === 1) return bay(0x1d5158, 0.91, -0.41, 1.32, 1.09, 0.34, x + 2.9, y - 5.06, 0, 0xffa34a)

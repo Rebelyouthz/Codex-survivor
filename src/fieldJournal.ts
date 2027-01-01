@@ -36,14 +36,15 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
   const current = sim?.sounding && sim.status !== 'dead' && sim.status !== 'victory' ? sim : undefined
   const extra = count === 4 ? stationFor(c.voyage) : undefined
   const unfinished = extra && !c.log?.stations?.[extra]?.time ? extra : undefined
-  const index = current?.afterIndex ?? unfinished ?? (offset + Math.min(count, 3))
+  const sky = c.voyage === 'aerie'
+  const index = current?.afterIndex ?? unfinished ?? (offset + Math.min(count, sky ? 2 : 3))
   const site = crossingAt(index)
   const action = current && voyageAction(current)
   const receiver = current?.sounding
-  const record = isStation(index) ? c.log?.stations?.[index] : c.log?.pages[index]
+  const record = sky ? c.log?.aerie?.[index - offset] : isStation(index) ? c.log?.stations?.[index] : c.log?.pages[index]
   const n = receiver?.signals ?? record?.signals ?? 0
   const recovered = !!record?.time
-  let text = '<h3>' + campaignLabel(c) + ' · ' + count + '/4</h3>'
+  let text = '<h3>' + campaignLabel(c) + ' · ' + count + (sky ? '/3</h3>' : '/4</h3>')
   if (action) text += row(action.title, action.hint, current?.onBoard ? 'Boarding' : 'Now')
   if (receiver && receiver.signals < 3 && (receiver.choiceTitle || receiver.course))
     text += row(bearings[index]!.name, fieldNote(receiver.course, index))
@@ -81,12 +82,14 @@ function voyageLog(profile: Progression, sim: CombatSim | undefined, quests: boo
       ? 'Optional voyage · Expedition → ' + side.location + '. Bring home the ' + giftAt(extra).toLowerCase() + '.'
       : giftAt(extra) + ' · Cabin → Home → Go inside.', unfinished ? 'New' : '✓')
   }
-  if (count === 4) {
+  if (sky && count === 3) {
+    text += row('The Open Sky', 'Camp → Nest · ' + (c.log?.care ?? 0) + '/3 bonds. Complete them to take Kindle on an expedition.', '3/3')
+  } else if (count === 4) {
     text += row('Log complete', c.voyage === 'soundings'
       ? 'Nine Lives is open at Expedition. You can also replay these four crossings.'
       : 'The crew is home. ' + jettyGuide(c), '4/4')
   } else if (!current || recovered) {
-    const next = sites[offset + count]
+    const next = crossingAt(offset + count)
     text += row(next.location, next.title + ' · ' + next.signals[0][0], current ? 'Next voyage' : 'Next')
   }
   if (quests && !current && profile.gizaUnlocked)

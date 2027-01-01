@@ -28,7 +28,7 @@ function landscape(host: HTMLElement, stamp: number) {
   }
   // Each selection has its own new mount. An old import can never overwrite it.
   const picture = stamp === 12 ? import('./sunPostcard.ts').then(m => m.gizaVista()) :
-    import('./afterVistas.ts').then(m => m.afterVista(stampedStation(stamp) ?? stamp - missions.length))
+    import('./afterVistas.ts').then(m => m.afterVista(stamp >= atlasSize ? 18 + stamp - atlasSize : stampedStation(stamp) ?? stamp - missions.length))
   void picture.then(image => {
     if (host.isConnected) host.innerHTML = image
   }).catch(() => {
@@ -56,6 +56,9 @@ function leaf(entry: Postcard) {
   return page
 }
 
+function collectionSize(pages: Postcard[]) {
+  return atlasSize + (pages.some(p => p.stamp >= atlasSize) ? 3 : 0)
+}
 function openAlbum(opener: HTMLButtonElement, pages: Postcard[]) {
   if (!opener.isConnected || document.querySelector('.travel-folio[open]')) return
   const panel = opener.closest<HTMLElement>('#hideout-panel')
@@ -68,7 +71,7 @@ function openAlbum(opener: HTMLButtonElement, pages: Postcard[]) {
     <header>
       <button type="button" class="folio-back" aria-label="Back to Cabin"><span aria-hidden="true">‹</span> Cabin</button>
       <h2>Travel album</h2>
-      <small aria-label="${pages.length} of ${atlasSize} stamps collected">${pages.length} / ${atlasSize}</small>
+      <small aria-label="${pages.length} of ${collectionSize(pages)} stamps collected">${pages.length} / ${collectionSize(pages)}</small>
     </header>
     <div class="folio-paper" aria-live="polite" aria-atomic="true"></div>
     <footer></footer>`
@@ -149,7 +152,7 @@ export function albumLink(state: ProgressionState) {
   link.className = 'folio-link'
   link.dataset.campAction = 'home-album'
   link.setAttribute('aria-haspopup', 'dialog')
-  link.innerHTML = book + '<b>Travel album</b><span>' + pages.length + ' / ' + atlasSize +
+  link.innerHTML = book + '<b>Travel album</b><span>' + pages.length + ' / ' + collectionSize(pages) +
     '</span><i aria-hidden="true">›</i>'
   link.onclick = () => openAlbum(link, pages)
   return link

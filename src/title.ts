@@ -96,8 +96,11 @@ export function campaignSwitch(host: HTMLElement, progression: Progression, chan
   b.type = 'button'
   b.className = 'chronicle-switch'
   b.setAttribute('aria-haspopup', 'dialog')
-  b.setAttribute('aria-label', 'Change story and difficulty. ' + campaignLabel(c))
-  b.innerHTML = '<i aria-hidden="true" class="chronicle-face ' + c.hero + '"></i>' + campaignLabel(c)
+  const newAct = c.voyage !== 'aerie' && !c.log?.aerie?.[0]?.trips
+  b.setAttribute('aria-label', 'Change story and difficulty. ' + campaignLabel(c) +
+    (newAct ? '. Act II unlocked, A Borrowed Sky' : ''))
+  b.innerHTML = '<i aria-hidden="true" class="chronicle-face ' + c.hero + '"></i><span>' +
+    campaignLabel(c) + (newAct ? '<small>Act II unlocked</small>' : '') + '</span>'
   b.onclick = async event => {
     event.stopPropagation()
     b.disabled = true
@@ -200,7 +203,7 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   element('menu-chapter').textContent = station
     ? heroNames[campaign.hero].toUpperCase() + ' · 05 · OPTIONAL'
     : site
-    ? heroNames[campaign.hero].toUpperCase() + ' · CROSSING 0' + selectedStage + ' / 04'
+    ? heroNames[campaign.hero].toUpperCase() + ' · CROSSING 0' + selectedStage + ' / 0' + sites!.length
     : alternate
     ? campaignLabel(campaign).toUpperCase() + ' · EXPEDITION 0' + selectedStage
     : unlocked
@@ -242,6 +245,7 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
     const active = !station && stage === selectedStage
     const label = button.querySelector('strong')!
     button.dataset.original ??= label.textContent!
+    button.hidden = !!sites && stage > sites.length
     button.disabled = !!sites && stage > limit
     label.textContent = !sites ? button.dataset.original : button.disabled ? 'Locked' : sites[stage - 1].location.split(' · ')[0]
     button.classList.toggle('chosen', active)

@@ -196,6 +196,8 @@ export class Sounding {
         return fraction < 1 / 3 ? 'Trace the left bearing' : fraction < .55 ? 'Follow the dial right' :
           fraction < 2 / 3 ? 'Follow it to centre' : 'Stand still to lock north'
       case 'knock':
+        if (this.index === 20 && fraction >= .6)
+          return this.answering ? 'Kindle answers · Stay out ' + (fraction >= .8 ? '2/2' : '1/2') : 'Step back 3 m to hear Kindle'
         if (fraction < .6) return 'Hold to knock · ' + (1 + Math.floor(5*fraction)) + ' of 3'
         if (this.course === 'boat' && this.answering && fraction >= .8) return 'Stay out · Stand still · 2/2'
         return this.answering ? 'Stay out · Reply ' + (fraction >= .8 ? '2' : '1') + ' of 2' : 'Back away 3 m to listen'
@@ -326,7 +328,9 @@ export class Sounding {
       // pauses the answer. Already heard knocks do not have to be repeated.
       this.answering = d2 >= 2.6 ** 2
       if (!this.answering) return false
-      this.course ??= this.outlet(p)
+      // Only the ship offers boat and shore. At Heaven's Gate the
+      // reply comes from the hatchling, wherever Liv is standing.
+      if (this.index === 7) this.course ??= this.outlet(p)
       if (this.course === 'boat' && fraction >= .8 && !this.quiet) return true
     } else if (d2 > (choosing ? seal2 : reach2)) return false
     if (this.openAt < 0) this.openAt = tick

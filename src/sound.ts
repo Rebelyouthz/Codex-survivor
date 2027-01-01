@@ -960,6 +960,29 @@ export class GameSound {
       metal ? 0.195 : 0.15,
     )
   }
+  /** Only decode these expedition sounds once the egg can actually be found. */
+  warmSky() {
+    if (this.enabled && this.levels.effects > 0) void this.assets?.warm([
+      'weave-fit','fx-nock','cry-falcon','fx-galeheart','fx-flame','cry-draconian','fx-frostchain',
+    ])
+  }
+  sky(cue: 'nest' | 'hatch' | 'answer' | 'saddle' | 'lift' | 'fire' | 'alight' | 'wing') {
+    const assets = this.assets
+    if (!this.enabled || !assets || this.levels.effects <= 0 || this.context?.state !== 'running') return
+    const play = (key: string, level: number, rate: number, delay = 0) =>
+      assets.effect(key, level, .055, false, { group:'kindle', voices:3, rate, delay })
+    switch (cue) {
+      case 'nest': play('weave-fit', .38, .79); break
+      case 'hatch': play('fx-frostchain', .23, .86); play('cry-falcon', .18, 1.33, .48); break
+      case 'answer': play('cry-falcon', .19, 1.17); break
+      case 'saddle': play('fx-nock', .36, .86); play('cry-draconian', .21, 1.07, .27); break
+      case 'lift': play('fx-galeheart', .34, .77); play('cry-draconian', .18, .83, .13); break
+      case 'fire': play('fx-flame', .32, .88); break
+      case 'alight': play('weave-fit', .32, .68); break
+      case 'wing': this.fitSlice('fx-galeheart', .05, .37, .13, .86); break
+    }
+  }
+
   /** Cut a single action out of the bench recordings. Fades keep cuts inside a scrape quiet. */
   private fitSlice(clip: string, offset: number, length: number, volume: number, speed: number) {
     const { context, assets } = this

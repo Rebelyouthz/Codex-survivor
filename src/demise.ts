@@ -239,6 +239,21 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     switch (e.source) {
       // The crossing closes on the same frame as the keeper's prop flies
       // loose. The delayed break belongs to the fall, never a second kill.
+      case 'resin-shear':
+        return plan('the first heartbeat', {
+          clip: 'dieSpin', hold: .43, spin: -2.13, shock: .61, forward: 1.23, up: .34,
+          cuts: [cut(arm, .47, .04), cut(otherArm, .34, .17)], finish: 'clean',
+        })
+      case 'brine-valve':
+        return plan('the boiling year', {
+          clip: 'dieBack', hold: .36, stand: .12, shock: .69, forward: 2.95, up: 1.16,
+          tumble: 1.84, char: .76, burst: .58, burstDelay: .48, finish: 'seared',
+        })
+      case 'sky-knot':
+        return plan('the open sky', {
+          clip: 'dieKnees', hold: .54, stand: .19, spin: .74, lightning: true, shock: .94,
+          char: .36, forward: .42, cuts: [cut(LIMB.head, .21, .22)], finish: 'clean',
+        })
       case 'dial-cut':
         return plan('the ninth hour', {
           clip: 'dieSpin', hold: .49, spin: 3.74, shock: .74, forward: 1.24, up: .31,

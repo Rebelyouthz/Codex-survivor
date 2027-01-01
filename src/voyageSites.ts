@@ -1,3 +1,4 @@
+import { SOCOTRA, isAerie } from './aerie.ts'
 import { isStation, giftAt } from './farStations.ts'
 import { jettyGuide } from './crewGuide.ts'
 import type { Campaign } from './campaign.ts'
@@ -127,18 +128,49 @@ export const stations: Record<16 | 17, Site> = {
   },
 }
 
+export const skyRoutes: readonly Site[] = [
+  {
+    title: 'A Second Heart', location: 'Socotra · Yemen', coordinate: '12°34′ N',
+    biomes: ['witchwood','abbey','quarry'],
+    places: ['Dragon’s Blood Grove','Shu’ab Lagoon','Resin Grotto'],
+    gates: ['Descend to the lagoon','Enter the resin cave'],
+    signals: [['Listen beneath the bark','listen'],['Turn the islet mirrors','align'],['Protect the egg','defend']],
+    lead: 'A second heartbeat interrupts Liv’s old capsule recording. Sera traces it to a tree on an island in the Arabian Sea.',
+  },
+  {
+    title: 'The Cost of Warmth', location: 'Danakil · Ethiopia', coordinate: '14°14′ N',
+    biomes: ['gobekli','gobekli','quarry'],
+    places: ['Salt Caravans','Sulphur Terraces','The Red Well'],
+    gates: ['Reach the terraces','Descend into the well'],
+    signals: [['Lift the salt gate','lift'],['Open the sulphur vents','vent'],['Match the heartbeat','pulse']],
+    lead: 'There is a frost line inside the egg. Each frozen minute buys a stranger another year. Bring the heat back to the Red Well.',
+  },
+  {
+    title: 'The Open Sky', location: 'Tianmen · China', coordinate: '29°03′ N',
+    biomes: ['witchwood','gobekli','gobekli'],
+    places: ['Ghost Plank Road','Ninety-Nine Turns','Heaven’s Gate'],
+    gates: ['Climb to the switchbacks','Enter the eye of the mountain'],
+    signals: [['Find the wind line','sweep'],['Follow the updraft','drift'],['Untie the sky','knock']],
+    lead: 'The hatchling has been drawing a mountain in the ashes. Inez recognises the one place where the sky has a lock.',
+  },
+]
 export function crossingAt(index: number) {
+  if (isAerie(index)) return skyRoutes[index - SOCOTRA]
   return index === 16 || index === 17 ? stations[index] : sites[index]
 }
 
 export const itineraries = [sites.slice(0, 4), sites.slice(4)]
 export function voyageSites(c: Campaign) {
+  if (c.voyage === 'aerie') return skyRoutes
   return c.voyage ? itineraries[offsetFor(c.voyage) / 4] : undefined
 }
 
 /** The title and book picker share the next real objective, even after a reload.
  * An attempted page also exists after a death. Only a rescue counts. */
 export function crossingLead(c: Campaign, index: number) {
+  if (isAerie(index)) return c.log?.aerie?.[index - SOCOTRA]?.time
+    ? 'Memory sealed. Replay for loot and a better time. Your dragon keeps every bond.'
+    : crossingAt(index).lead
   const count = rescued(c)
   if (isStation(index)) return c.log?.stations?.[index]?.time
     ? giftAt(index) + ' · Cabin → Home → Go inside. Replay for loot and a faster time.'

@@ -13,6 +13,16 @@
   --accent:#f4c783;
   background:radial-gradient(ellipse at 75% 37%,#253b40,#091923 62%,#061116);
 }
+#main-menu[data-voyage=aerie] {
+  --ink-edge:#e4ab77;
+  --accent:#ffce85;
+  background:radial-gradient(ellipse at 87% 22%,#443141,#102631 55%,#07151d);
+}
+button.chronicle-switch small {
+  display:block; margin-top:1px;
+  font:500 10px/1.05 var(--mono); color:#a0f1df;
+  text-transform:uppercase; letter-spacing:.04em;
+}
 #main-menu[data-voyage=eclipse] {
   --ink-edge:#8dcac1;
   --accent:#a3ebdf;
@@ -197,4 +207,19 @@
   }
   #main-menu[data-voyage] .sectors:has([data-station-map]) .sector i { position:absolute; top:1px; right:3px; margin:0 }
   #main-menu[data-voyage] .sectors:has([data-station-map]) .sector i[data-arrival] { width:17px; height:17px }
+}
+
+/* Three destinations share one row, leaving no empty fourth cell. */
+@media(max-width:760px) {
+  #main-menu[data-voyage=aerie] .menu-footer .sectors {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+@media(orientation:portrait) and (max-width:480px) {
+  #main-menu[data-voyage=aerie] .sectors .sector {
+    display:grid; grid-template-columns:minmax(0,1fr) auto;
+    gap:1px 3px; padding:5px 6px; text-align:left;
+  }
+  #main-menu[data-voyage=aerie] .sector span { font-size:10px }
+  #main-menu[data-voyage=aerie] .sector i { grid-row:1 / 3; grid-column:2 }
 }

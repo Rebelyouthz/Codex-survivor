@@ -58,6 +58,24 @@ const stations = [
     [0x2a233e, 0x384141, 0x526760, 0x448453, 0xffc778, 0xffc2a4, 0xacc7e5],
     [0x17153a, 0x334770, 0x9693d0, 0x69458c, 0x93d4ff, 0xdfbbfc, 0xa2bdff],
   ],
+  // The bloodwood plateau, a turquoise inlet, then a resin-lit grotto.
+  [
+    [0x43433b, 0x916645, 0xe7be82, 0x657635, 0xffab5a, 0xffdfae, 0xc3e6f4],
+    [0x154252, 0x407974, 0xead298, 0x367757, 0x82f6ee, 0xffedbe, 0x96e7f9],
+    [0x221832, 0x544040, 0xab725b, 0x65525a, 0xff7c32, 0xffc98d, 0xa2a1e2],
+  ],
+  // Salt bleached by the sun, green sulphur, the crimson underground well.
+  [
+    [0x67423b, 0xb89170, 0xf1dfbc, 0xb78756, 0xffcd6c, 0xffdfa7, 0xafe1eb],
+    [0x464135, 0x9b612e, 0xe8c24d, 0x90973f, 0xedde40, 0xffd77e, 0xadced9],
+    [0x2d1721, 0x532d2a, 0xae5741, 0x764239, 0xff5523, 0xffb375, 0xae91b3],
+  ],
+  // Through the trees, above the mist, first sun through the arch.
+  [
+    [0x19323d, 0x455640, 0x7d9684, 0x427b4f, 0xffba70, 0xffdfa9, 0x9fcee1],
+    [0x343a56, 0x52566b, 0xacafb7, 0x46745a, 0x87e9fa, 0xe4ddff, 0x8db7f7],
+    [0x4c485b, 0x665954, 0xb19b83, 0x63805c, 0xffb556, 0xffcea5, 0xbdd4ff],
+  ],
 ]
 
 export function climate(index: number, phase: number) {
@@ -65,8 +83,9 @@ export function climate(index: number, phase: number) {
   if (!values) throw new RangeError('Outside the convoy routes')
   const [sky, ground, stone, forest, glow, sun, fill] = values
   const living =
+    (index === 18 && phase === 1) || index === 20 ||
     (index === 17 && phase < 3) || index === 0 || (index === 3 && phase !== 3) || (index === 7 && phase !== 3)
-  const fog = index === 6 ? 0.019 : index === 7 || index === 1 ? 0.026 : 0.022
+  const fog = index === 20 ? .028 : index === 6 ? 0.019 : index === 7 || index === 1 ? 0.026 : 0.022
   return {
     sky,
     ground,
@@ -147,12 +166,14 @@ export function* patina(s: Survey, ground: T.PlaneGeometry) {
   if (s.index === 17 && s.phase === 3) return yield* reflector(s, ground)
   const { forest, stone, living } = climate(s.index, s.phase)
   const wet =
+    (s.index === 18 && s.phase === 2) ||
     (s.index === 4 && s.phase !== 2) ||
     s.index === 7 ||
     (s.index === 16 && s.phase !== 2) ||
     (s.phase === 1 && s.index === 2) ||
     (s.phase === 3 && (s.index === 3 || s.index === 5))
-  const canyon = s.index === 5 && s.phase !== 3
+  const canyon = (s.index === 5 && s.phase !== 3) || s.index === 19
+  const salt = s.index === 19 && s.phase === 1
   const drift = s.index === 6,
     wash = new T.Color(drift ? 0x5294ae : wet ? 0x215467 : living ? forest : stone)
   const dust = new T.Color(stone)
@@ -175,7 +196,9 @@ export function* patina(s: Survey, ground: T.PlaneGeometry) {
         : canyon
           ? Math.abs(stria * 0.81 + wind * 0.26)
           : 0.68 * eddy + 0.32 * wind
-    const layer = Math.max(0, depth - 0.16) * (drift || wet ? 0.71 : living ? 0.51 : canyon ? 0.43 : 0.24)
+    // White salt gathers in a narrow rim around the dark wet flats.
+    const crust = salt ? .36 * T.MathUtils.smoothstep(depth, .676, .836) : 0
+    const layer = crust + Math.max(0, depth - 0.16) * (drift || wet ? 0.71 : living ? 0.51 : canyon ? 0.43 : 0.24)
     const d = road(s.way, x, z) + wind * 0.17 + stria * 0.17
     const wear = 1 - T.MathUtils.smoothstep(d, 0.65, 2.25)
     const pressed = wear * ((s.index === 1 && s.phase === 1 ? 0.336 : 0.215) + 0.079 * wind),

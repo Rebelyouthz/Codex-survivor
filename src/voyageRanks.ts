@@ -55,7 +55,15 @@ const watches = [
 const harbour = [watch(door,'hollow',4,6), watch(port,'hollow',6,3), watch(line,'hollow',5,4)]
 const dish = [watch(column,'hollow',2,3), watch(starboard,'hollow',6,2), watch(door,'hollow',4,5)]
 
+// The shore funnels soldiers in pairs, the salt plain opens, then the
+// mountain narrows again. Each uses only rigs already warm for its stage.
+const skyWatch = [
+  [watch(net,'hollow',4), watch(port,'hollow',3,2), watch(door,'hollow',7)],
+  [watch(returnSweep,'reptile',3), watch(wedge,'reptile',5), watch(column,'reptile',7)],
+  [watch(line,'draugr',5,0,2), watch(starboard,'draugr',4,0,4), watch(door,'draugr',6,0,5)],
+]
 export function voyageWatch(index: number, phase: number) {
+  if (index >= 18) return skyWatch[index - 18]?.[phase - 1]
   return (index === 16 ? harbour : index === 17 ? dish : watches[index])[phase - 1]
 }
 

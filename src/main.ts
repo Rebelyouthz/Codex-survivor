@@ -167,6 +167,8 @@ import { TRAIL, TRADE_POST, World } from './world'
 import { audio, settings, session, paintMission, title, pickChapter, pickOptional, padMenus, bindGame, showBuild, campaignSwitch, paintArrivals } from './title.ts'
 import { crossingReturn, missionRecord } from './missionRecord.ts'
 import { campaignScene, chapterLimit, heroNames } from './campaign.ts'
+import { bondActions, bondMessages, isAerie, nestLevel, readyToFly } from './aerie.ts'
+import './aerie.css'
 import {
   type SaveTrouble,
   formatTime,
@@ -1295,20 +1297,21 @@ function sceneName(key: string) {
   if (take) name.push(take)
   return name.length ? `<small>${chapter}</small><b>${name.join(' / ')}</b>` : `<b>${chapter}</b>`
 }
-type Shelf = 'original' | 'soundings' | 'eclipse'
+type Shelf = 'original' | 'soundings' | 'eclipse' | 'aerie'
 let lastShelf: Shelf = 'original'
 function memoryBook(shelf?: Shelf) {
   const entries = progression.state.memories.filter((key) => Object.hasOwn(scenes, key))
-  const shelfFor = (key: string) => key.startsWith('eclipse-') ? 'eclipse' : key.startsWith('soundings-') ? 'soundings' : 'original'
+  const shelfFor = (key: string) => key.startsWith('aerie-') ? 'aerie' : key.startsWith('eclipse-') ? 'eclipse' : key.startsWith('soundings-') ? 'soundings' : 'original'
   const chosen = shelf ?? shelfFor(entries[entries.length-1] ?? '')
   lastShelf = chosen
   const keys = entries.filter(key => shelfFor(key) === chosen)
   const clues = entries.filter((k) => k.endsWith('-shard')).length
-  const shelves = (['original','soundings','eclipse'] as const).filter(book => entries.some(key => shelfFor(key) === book))
+  const shelves = (['original','aerie','soundings','eclipse'] as const).filter(book => entries.some(key => shelfFor(key) === book))
   const tabs = shelves.length > 1 ? '<nav class="archive-shelves" aria-label="Story collections">' +
     shelves.map(book => '<button data-shelf="' + book + '" aria-pressed="' + (book === chosen) + '">' +
       (book === 'original' ? 'Meridian' : bookTitle[book]) + '</button>').join('') + '</nav>' : ''
   const note = chosen === 'original' ? clues + ' of 4 notes · Break the purple Echo Shard in sector two of each map.'
+    : chosen === 'aerie' ? keys.length + ' / 15 memories · A Borrowed Sky'
     : keys.length + ' / ' + (rescued(progression.state.campaign) >= (chosen === 'soundings' ? 4 : 8) ? 25 : 20) +
       ' recordings · Five memories per crossing.'
   showModal(
@@ -1798,6 +1801,46 @@ async function showChallenges(market = false, initialGoal?: string, afterBoard?:
   }
 }
 
+let kindle: import('./aerieView.ts').AerieView | undefined
+let loadingNest: Promise<void> | undefined
+function prepareNest() {
+  audio.warmSky()
+  return loadingNest ??= import('./aerieView.ts').then(({ AerieView }) => {
+    kindle = new AerieView(scene)
+    actors.mount = kindle
+  }).catch(() => { loadingNest = undefined })
+}
+
+function nestButton() {
+  const c = progression.state.campaign
+  if (c.cleared.liv !== 4) return ''
+  const count = nestLevel(c), care = c.log?.care ?? 0
+  const label = count === 0 ? 'A Borrowed Sky' : care < count ? 'Nest · ' + bondActions[care] : 'Nest · ' + care + '/3'
+  return '<button class="sky-link" data-action="' + (count ? 'sky-nest' : 'sky-route') + '">' +
+    lootIcon('sky-' + (count || 1)) + '<span><small>ACT II</small>' + label + '</span><b>›</b></button>'
+}
+
+function showNest() {
+  const c = progression.state.campaign, count = nestLevel(c), care = c.log?.care ?? 0
+  if (!sim?.inCamp || !count) return
+  const waiting = count > care
+  const canRide = readyToFly(c)
+  const next = ['Socotra','Danakil','Tianmen'][count]
+  const line = waiting || canRide ? bondMessages[care] : 'Next stop · ' + next +
+    (count === 1 ? '. Follow the warmth under the salt to hatch the egg.' : '. Reach Heaven’s Gate to earn the sky saddle.')
+  const action = waiting ? '<button class="primary" data-action="sky-care" data-bond="' + care + '">' + bondActions[care] + '</button>'
+    : canRide ? '<button class="primary" data-action="sky-ride" aria-pressed="' + !!c.log?.mounted + '">' +
+        (c.log?.mounted ? 'Dismount · Stay home' : 'Saddle up · Fly on Dash') + '</button>'
+    : '<button class="primary" data-action="sky-route">Choose expedition</button>'
+  const name = care < 2 ? 'The time egg' : 'Kindle'
+  showModal('sky-nest','<div class="nest-head">' + lootIcon('sky-' + count) +
+    '<div><small>A BORROWED SKY · BOND ' + care + ' / 3</small><h2 id="modal-heading">' + name + '</h2></div></div>' +
+    '<p>' + line + '</p><div class="nest-actions">' + action + '<button data-action="close">Back</button></div>')
+  if (!kindle) void prepareNest().then(() => {
+    if (!kindle && modalKind === 'sky-nest') showModal('sky-retry',
+      '<h2 id="modal-heading">Nest offline</h2><p>Your progress is safe.</p><button data-action="sky-nest">Retry</button><button data-action="close">Close</button>')
+  })
+}
 function campDirectory() {
   if (!sim?.inCamp) return
   const goal = campGoal(progression, field, sim.player, trackedBuilding, campErrand?.node)
@@ -1818,7 +1861,7 @@ function campDirectory() {
       (abroad ? 'deploy' : 'lead') +
       '">' +
       (abroad ? 'Deploy' : 'Show me') +
-      '</button></section>' + campContacts() + '<div class="camp-list">' + readinessPanel() + rows(now.filter(site => site.state === 'open' || site.site === progression.nextDuty)) +
+      '</button></section>' + nestButton() + campContacts() + '<div class="camp-list">' + readinessPanel() + rows(now.filter(site => site.state === 'open' || site.site === progression.nextDuty)) +
       '</div><div class="modal-actions">' +
       (progression.buildInfo('home').completed ? '<button class="secondary" data-action="weave-route">Skill Tree</button>' : '') +
       '<button class="secondary" data-action="memories" aria-label="Memory Archive">Archive</button>' +
@@ -2503,6 +2546,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   actors.clear()
   if (perimeter) {
     travelTo('hideout', 11)
+    if (nestLevel(profile.campaign)) void prepareNest()
     coverPlace('HOME', 'The hideout')
     world.setCapsule(CAPSULE.x, CAPSULE.z, true)
     sim.player.x = SPAWN.x
@@ -2522,6 +2566,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   renderedPhase = 0
   changePhase()
   // The stairs of the first map are a scene of their own. Have it ready long before the first descent.
+  if (isAerie(sim.afterIndex) || sim.dragon) void prepareNest()
   if (sim.route && !sim.sounding && sim.stage === 1 && !descent && !calmMotion.matches) {
     descent = new Descent()
     void buildShaders(renderer, descent.scene, descent.camera, descent.scene).catch(() => undefined)
@@ -2856,7 +2901,7 @@ function updateHud(): void {
         ? 'COUNTER'
         : player.dashCooldown > 0
           ? 'DASH RECHARGING'
-          : 'DASH READY',
+          : sim.wingReady ? 'DASH · FLY' : 'DASH READY',
   )
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
@@ -4830,6 +4875,32 @@ document.addEventListener('click', async (event) => {
     case 'challenges':
       void showChallenges()
       break
+    case 'sky-route': {
+      const c = progression.state.campaign
+      if (!sim?.inCamp || c.cleared.liv !== 4) break
+      if (c.voyage !== 'aerie' && !progression.chooseVoyage('aerie', c.hero)) break
+      selectedStage = pickChapter(chapterLimit(progression.state.campaign))
+      titleRunSelector()
+      break
+    }
+    case 'sky-nest':
+      showNest()
+      break
+    case 'sky-care': {
+      if (!sim?.inCamp || modalKind !== 'sky-nest' || !kindle) break
+      const step = Number(target.dataset.bond)
+      if (!progression.tendNest(step)) break
+      audio.sky(step === 0 ? 'nest' : step === 1 ? 'hatch' : 'saddle')
+      kindle.answer(step + 1)
+      showNest()
+      break
+    }
+    case 'sky-ride':
+      if (sim?.inCamp && modalKind === 'sky-nest' && progression.rideDragon(!progression.state.campaign.log?.mounted)) {
+        audio.sky(progression.state.campaign.log?.mounted ? 'saddle' : 'answer')
+        showNest()
+      }
+      break
     case 'directory':
       campDirectory()
       break
@@ -5500,6 +5571,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     guard: sim?.canBlock ?? false,
     dash: sim?.canDash ?? false,
     dashReady: (sim?.dashReady ?? 0) >= 1,
+    flight: sim?.dragon ? sim.flightAge >= 0 ? 'AIR' : sim.wingReady ? 'FLY' : sim.wingSeconds + 's' : undefined,
     reload: fighting && sim!.currentWeapon !== 'katana',
     reloadReady: fighting && (sim!.canReload || sim!.canTimeReload),
   })
@@ -6099,7 +6171,7 @@ new ResizeObserver(([entry]) => {
   panelFull = inlineSize >= innerWidth - 1 && blockSize >= innerHeight - 1
 }).observe(camp)
 function canRestWorld() {
-  return !completedSite && settling === 'no' && !way.left && !showpiece.active
+  return modalKind !== 'sky-nest' && !completedSite && settling === 'no' && !way.left && !showpiece.active
 }
 
 function keepBackground(now: number) {
@@ -6677,6 +6749,12 @@ function frame(now: number): void {
   wardenView.sync(screen === 'run' && !way.left ? sim : undefined, camera, calmMotion.matches, settings.shake, actors.shotOrigin)
   frameMaw(camera, screen === 'run' && !way.left ? sim : undefined, calmMotion.matches)
   sight.opponent(opponent)
+  if (kindle) {
+    const active = !way.left && !panelOpen && (screen === 'camp' || screen === 'run') ? sim : undefined
+    const c = progression.state.campaign
+    kindle.update(active, camera, delta, modalKind === 'sky-nest',
+      active?.inCamp ? nestLevel(c) : 0, c.log?.care ?? 0, calmMotion.matches, audio)
+  }
   camera.updateMatrixWorld()
   if (awards.queue.busy) {
     if (sim && fighting && !modalKind) awards.tick(sim, camera, delta)

@@ -1,3 +1,4 @@
+import { contactShadow } from './contactShadow.ts'
 import { tepeHeight } from './tepePlan.ts'
 import { mawMotion } from './mawHero.ts'
 import { DenizenRig } from './denizenRig.ts'
@@ -79,6 +80,8 @@ const TAU = Math.PI * 2
 const ENEMY_CAPACITY = 256
 const SHOT_CAPACITY = 2200
 const FX_CAPACITY = 1100
+const DROP_GRAVITY = 15.6
+const DROP_FLOOR = .035
 const FALLEN_CAPACITY = 32
 const RAM_REACH = 7.36
 const elementTint = {
@@ -541,29 +544,6 @@ const CASE_OF: Partial<Record<Gun, CaseKind>> = {
   mortar: 'shotgun',
 }
 const whiteBasic = optics(0xffffff)
-function contactShadow() {
-  const material = new THREE.MeshBasicMaterial({
-    color: 0x020608,
-    transparent: true,
-    opacity: 0.45,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  })
-  // Feather circular contact shadows in the existing instanced pass, including on mobile.
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying vec2 contactUv;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncontactUv=uv*2.-1.;')
-    shader.fragmentShader =
-      'varying vec2 contactUv;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        'diffuseColor.a*=1.-smoothstep(.15,1.,dot(contactUv,contactUv));\n#include <opaque_fragment>',
-      )
-  }
-  return material
-}
 const phantom = new THREE.MeshBasicMaterial({
   color: 0xffffff,
   transparent: true,
@@ -2881,9 +2861,15 @@ export class Actors {
     if (this.effects.blood > 0) {
       const tone = event.bug || event.denizen === 'scarab' ? fluid : this.sap(event.enemyKind, body, event.hunter)
       if (tone) {
-        this.bleed(event, sim, tone, killed)
+        // Only a recorded round or exit gives us a wound channel. Bare
+        // contacts carry the impulse direction, even with a gun equipped.
+        const round = !killed && living && direct && !event.edge && event.element === 'physical' &&
+          (event.round !== undefined || event.exitX !== undefined) && isBullet(event.weapon)
+        const drops = round ? (body && SPECIES[body].inside === 'ichor' ? SHEETS.ichor : fluid) : undefined
+        this.bleed(event, sim, tone, killed, drops, creature)
         if (!killed && direct && (event.weapon === 'shotgun' || event.weapon === 'harpoon' || event.weapon === 'katana' || event.weapon === 'censer'))
           this.smear(event, event.weapon === 'katana' ? 0.3 : 0.7)
+        if (round) return
       }
     }
     if (event.element !== 'physical') {
@@ -2913,13 +2899,17 @@ export class Actors {
       this.bloodSpots = Math.min(3, this.bloodSpots + 1)
     if (!living || creature || this.effects.blood <= 0) return
     const droplets = (killed ? (heavy ? 26 : 17) : heavy ? 7 : 5) * this.effects.blood
+    // A round's kill notification is centred on the falling body. Its
+    // residual splash should settle there, never fire a fresh forward jet.
+    const residue = killed && direct && event.round && event.element === 'physical' && event.weapon !== 'enemy' &&
+      isBullet(event.weapon) ? (.64 + WOUNDS[event.weapon].entry * 1.21) * momentum(event) : 0
     this.burst(
       event,
       droplets,
       fluid,
-      (profile?.impulse ?? (heavy ? 1.57 : 1)) * 4.7,
+      residue || (profile?.impulse ?? (heavy ? 1.57 : 1)) * 4.7,
       true,
-      event.powerId === 'meteor'
+      residue || event.powerId === 'meteor'
         ? TAU
         : heavy
           ? 2.3
@@ -2978,7 +2968,42 @@ export class Actors {
     }
   }
 
-  private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean) {
+  /** Keep loose beads in the same cone as the jet, even when only two
+   * survive the mobile budget. The narrowest rounds shed smaller beads.
+   * Bound the fastest drop by the flight time of the highest one. */
+  private beads(
+    x: number, y: number, z: number, dx: number, dy: number, rise: number, width: number,
+    reach: number, count: number, fluid: THREE.Color, wall?: number,
+  ) {
+    if (this.tickBudget <= 0 || reach <= .015 || (wall !== undefined && wall < .08)) return
+    const amount = Math.min(this.tickBudget, Math.max(1, Math.round(count * this.effects.blood * this.effects.density)))
+    this.tickBudget -= amount
+    const spread = Math.min(.95, .19 + .51 * width)
+    z = Math.max(.05, z)
+    let radius = Math.min(.158, .068 + .071 * width) * Math.sqrt(this.effects.blood)
+    const lift = Math.min(3.9, Math.max(.45, .89 + .71 * reach + .86 * rise))
+    let speed = Math.min(8.6, .68 + 2.67 * reach)
+    if (wall !== undefined) {
+      // Leave room for the expanding stain. Keep speed below the threshold
+      // for a secondary bounce. No extra ray per bead.
+      const air = (lift + Math.sqrt(lift * lift + 2 * DROP_GRAVITY * Math.max(0, z - DROP_FLOOR))) / DROP_GRAVITY
+      speed = Math.min(speed, .55 * wall / air, 3.45)
+      radius = Math.min(radius, wall * .1)
+    }
+    const inverse = 1 / (Math.sqrt(dx * dx + dy * dy) || 1)
+    for (let i = 0; i < amount; i++) {
+      const lean = (2 * (i + Math.random()) / amount - 1) * spread
+      const pace = .39 + .61 * Math.random()
+      const push = speed * pace * inverse / Math.sqrt(1 + lean * lean)
+      // Fine, bright spray leads. Heavier, darker beads land nearer the body.
+      const size = radius * (.58 + .53 * Math.random()) * (1.22 - .57 * pace)
+      const bead = this.poolFx('spark', x, y, z, (dx - dy * lean) * push, (dy + dx * lean) * push,
+        lift * (.19 + .81 * Math.random()), 1.6, size, fluid, true)
+      bead.color.multiplyScalar(.41 + .61 * pace)
+    }
+  }
+
+  private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean, drops?: THREE.Color, creature = false) {
     const trace = fluidTrace(event)
     const severity = intensity(event)
     const strength = Math.sqrt(this.effects.blood) * severity * momentum(event) * cavityScale(event)
@@ -3091,6 +3116,7 @@ export class Actors {
       const reach = wall === undefined ? jetSpan * 1.22 : Math.min(jetSpan * 1.22, wall * .74)
       if (reach > .015) this.gore.fan(bx, by, height, jetX, jetY, rise,
         jetWidth * (pellet ? .9 : .61), reach, life, tone, .032)
+      if (drops) this.beads(bx, by, height, jetX, jetY, rise, jetWidth, reach, creature ? 3 : 9, drops, wall)
       if (physical) {
         const delay = .1 + .03 * reach
         if (wall === undefined)
@@ -3174,8 +3200,13 @@ export class Actors {
     const deflect = shot ? .23 * (event.eccentricity ?? 0) + scatter * (pellet ? .31 : .08) : 0
     const ex = -dx - dy * deflect, ey = -dy + dx * deflect
     const entry = wound.entry * scale * mouth
-    this.gore.fan(event.x, event.y, event.z + offset, ex, ey, .42 + .17 * scatter,
-      wound.width * .62 * scale * mouth, entry, .16 + Math.min(.1, .1 * entry), tone)
+    const rise = .42 + .17 * scatter
+    const widthIn = wound.width * .62 * scale * mouth
+    this.gore.fan(event.x, event.y, event.z + offset, ex, ey, rise,
+      widthIn, entry, .16 + Math.min(.1, .1 * entry), tone)
+    // The full creature rig already emits its entry from the animated skin.
+    if (drops && !creature) this.beads(event.x, event.y, event.z + offset, ex, ey, rise, widthIn, entry,
+      event.weapon === 'shotgun' ? 7 : 5, drops)
     const through = event.exitX !== undefined && event.exitY !== undefined
     if (through && shot) return // The single chord above owns the exit.
     if (!through && (!killed || event.weapon === 'pistol' || event.weapon === 'smg' || event.weapon === 'nailer')) {
@@ -4288,6 +4319,7 @@ export class Actors {
       blade: rig.right.localToWorld(new THREE.Vector3(curve(1) + 0.022, 0, KNOT_TIP)),
     }
   }
+  mount?: { seatRider(s: CombatSim, rig: LivRig, heading: number): void }
   get shotOrigin(): Readonly<THREE.Vector3> {
     return this.muzzle
   }
@@ -4493,6 +4525,7 @@ export class Actors {
     this.hero.rig.pose({
       // The fight stands still while something is shown, but she breathes.
       time: sim.elapsed + this.stand.time,
+      seated: this.mount ? sim.flightLift : 0,
       ...stride,
       ...(this.stand.stride > 0.01 && { move: this.stand.stride, gait: this.stand.time * 8.6, forward: 1, strafe: 0 }),
       collapse: this.fallTime,
@@ -4527,7 +4560,8 @@ export class Actors {
       leftYaw: THREE.MathUtils.lerp(leftYaw ?? -0.055, -0.055, THREE.MathUtils.smoothstep(age, 0.085, 0.27)),
       stains: this.effects.blood > 0 ? this.bloodSpots : 0,
     })
-    if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
+    if (sim.dragon && this.mount && sim.flightAge>=0) this.mount.seatRider(sim,this.hero.rig,this.yaw)
+    else if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
       const { x, z: y } = this.plant(stride.contact)
       this.poolFx('smoke', x, y, 0.046, -this.velocityX * 0.38, -this.velocityY * 0.38, 0.44, 0.28, 0.14, STONE)
       if (sim.timeScale < 1) this.poolFx('ring', x, y, 0.06, 0, 0, 0, 0.28, 0.39, WATER)
@@ -6073,6 +6107,31 @@ export class Actors {
     }
   }
 
+  /** The bead points along its velocity. Its local +X lies on the ground
+   * and +Y completes the basis. No per-drop yaw, pitch or quaternion. */
+  private drawDrop(effect: Fx, size: number) {
+    const mesh = this.splatter
+    if (mesh.count === mesh.instanceMatrix.count) return
+    const { dx, dy, dz } = effect
+    const flat = Math.sqrt(dx * dx + dy * dy)
+    const speed = Math.sqrt(flat * flat + dz * dz)
+    const x = flat ? dx / flat : 0
+    const z = flat ? dy / flat : 1
+    const rise = speed ? dz / speed : 0
+    const forward = speed ? flat / speed : 1
+    const height = size * .82
+    const length = size * (1 + Math.min(2.7, flat * .28 + Math.abs(dz) * .17))
+    this.matrix.set(
+      z * size, -x * rise * height, x * forward * length, effect.x,
+      0, forward * height, rise * length, effect.z,
+      -x * size, -z * rise * height, z * forward * length, effect.y,
+      0, 0, 0, 1,
+    )
+    mesh.setMatrixAt(mesh.count, this.matrix)
+    mesh.setColorAt(mesh.count, effect.color)
+    mesh.count++
+  }
+
   private stepFx(dt: number) {
     const live = this.visibleFx
     for (let slot = live.next(0); slot >= 0; slot = live.next(slot + 1)) {
@@ -6247,18 +6306,23 @@ export class Actors {
           break
         }
         case 'spark': {
-          const g = effect.blood ? 15.6 : 9
+          const g = effect.blood ? DROP_GRAVITY : 9
           effect.x += effect.dx * dt
           effect.y += effect.dy * dt
           effect.z += (effect.dz - 0.5 * g * dt) * dt
           effect.dz -= g * dt
-          if (effect.z <= 0.035 && effect.dz < 0) {
+          if (effect.z <= DROP_FLOOR && effect.dz < 0) {
             if (effect.blood) {
-              // A landed drop no longer occupies a CPU particle for another 7–12 seconds.
-              const horizontal = Math.hypot(effect.dx, effect.dy)
-              effect.scale *= 1 + Math.min(0.83, horizontal * 0.11)
-              this.gore.land(effect.x + effect.dx * 0.019, effect.y + effect.dy * 0.019,
-                effect.dx, effect.dy, effect.scale, effect.color)
+              // Rewind the parabola to contact, rather than stamping the end
+              // of a frame. Keep the impact point even if poolFx wraps.
+              const { dx, dy, color } = effect
+              const below = DROP_FLOOR - effect.z
+              const normal = Math.sqrt(Math.max(0, effect.dz * effect.dz - 2 * g * below))
+              const back = Math.min(dt, 2 * below / (normal - effect.dz))
+              const x = effect.x - dx * back, y = effect.y - dy * back
+              const horizontal = Math.sqrt(dx * dx + dy * dy)
+              const size = effect.scale * (1 + Math.min(0.83, horizontal * .11))
+              this.gore.land(x, y, dx, dy, size, color, dt - back)
               live.remove(slot)
               effect.active = false
               if (horizontal > 3.5 && this.tickBudget >= 2) {
@@ -6267,16 +6331,10 @@ export class Actors {
                   const speed = 0.16 + Math.random() * 0.15
                   this.poolFx(
                     'spark',
-                    effect.x,
-                    effect.y,
-                    0.06,
-                    effect.dx * speed + effect.dy * 0.12 * side,
-                    effect.dy * speed - effect.dx * 0.12 * side,
-                    0.6 + Math.random(),
-                    0.45,
-                    effect.scale * 0.5,
-                    effect.color,
-                    true,
+                    x, y, .06,
+                    dx * speed + dy * .12 * side,
+                    dy * speed - dx * .12 * side,
+                    .6 + Math.random(), .45, size * .5, color, true,
                   )
                 }
               }
@@ -6287,30 +6345,32 @@ export class Actors {
             break
           }
           const size = effect.scale * (0.32 + lifetime * 0.68)
+          if (effect.blood) {
+            this.drawDrop(effect, size)
+            break
+          }
           const horizontal = Math.hypot(effect.dx, effect.dy)
           const direction = Math.atan2(effect.dx, effect.dy)
-          if (!effect.blood) {
-            const trail = Math.min(0.078 * lifetime, effect.duration - effect.life)
-            this.color.copy(effect.color).multiplyScalar(2.4 * lifetime)
-            this.drawLine(
-              effect.x,
-              effect.y,
-              effect.z,
-              effect.x - effect.dx * trail,
-              effect.y - effect.dy * trail,
-              effect.z - effect.dz * trail,
-              size * 0.62,
-              this.color,
-            )
-          }
+          const trail = Math.min(0.078 * lifetime, effect.duration - effect.life)
+          this.color.copy(effect.color).multiplyScalar(2.4 * lifetime)
+          this.drawLine(
+            effect.x,
+            effect.y,
+            effect.z,
+            effect.x - effect.dx * trail,
+            effect.y - effect.dy * trail,
+            effect.z - effect.dz * trail,
+            size * 0.62,
+            this.color,
+          )
           this.draw(
-            effect.blood ? this.splatter : this.sparks,
+            this.sparks,
             effect.x,
             effect.y,
             effect.z,
             size,
             size * 0.82,
-            size * (effect.blood ? 1 + Math.min(2.7,horizontal * .28 + Math.abs(effect.dz) * .17) : 1.52),
+            size * 1.52,
             direction,
             effect.color,
             -Math.atan2(effect.dz, horizontal),

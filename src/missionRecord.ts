@@ -1,3 +1,4 @@
+import { flightLog } from './aerie.ts'
 import { giftAt, stationStamp, type Station } from './farStations.ts'
 import { chapterCount, chapterLimit, type Campaign } from './campaign.ts'
 import type { ProgressionState, RecordMode } from './progression.ts'
@@ -19,6 +20,8 @@ export function missionRecord(state: ProgressionState, stage: number, station?: 
   if (c.voyage) {
     const index = voyageIndex(c, stage)
     const best = pageRecord(c, stage)?.time
+    if (c.voyage === 'aerie') return done && best ? { status: 'BEST ' + formatTime(best), stamp: 14 + stage }
+      : { status: 'ACT II · NEXT' }
     return done && index !== undefined && best
       ? { status: 'BEST ' + formatTime(best), stamp: 4 + index }
       : { status: 'NEXT CROSSING' }
@@ -41,6 +44,9 @@ export function crossingReturn(previous: Campaign, current: Campaign, stage: num
   }
   const index = voyageIndex(current, stage)
   const best = pageRecord(current, stage)?.time
+  if (current.voyage === 'aerie' && best) return flightLog(previous) < stage
+    ? ['The egg is safe.', 'Kindle has hatched.', 'The sky is open.'][stage - 1] + ' Camp → Nest.'
+    : 'Flight log · Best time ' + formatTime(best) + '.'
   if (index === undefined || index >= rescued(current) || !best) return
   const name = crewNames[index]
   return index < rescued(previous)

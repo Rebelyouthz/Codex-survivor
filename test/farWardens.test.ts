@@ -43,7 +43,7 @@ function fight(station: Station, hp: number, distance = 6) {
 
 test('the fifth charts share no crew index, body or rite with the eight rescues', async () => {
   assert.equal(afterWardens.length, 8)
-  for (const invalid of [-1, 8, 15, 16.5, 18, Infinity]) assert.equal(afterWarden(invalid), undefined)
+  for (const invalid of [-1, 8, 15, 16.5, 21, Infinity]) assert.equal(afterWarden(invalid), undefined)
   const all = [...afterWardens, ...stations.map(id => afterWarden(id)!)]
   for (const key of ['body', 'source', 'first', 'last'] as const) assert.equal(new Set(all.map(k => k[key])).size, 10)
   await MeshoptDecoder.ready

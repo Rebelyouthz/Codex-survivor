@@ -284,6 +284,11 @@ export class Warden {
   private course(e: Enemy, across: number) {
     const keeper = this.keeper!
     const { orbit } = keeper
+    // The insect cuts across Liv's last lane, the collector banks away
+    // with his weight and the weaver reverses at the end of each pass.
+    if (keeper.footwork === 'pincer') return this.sweep * orbit * Math.min(1, e.attackTimer * 2.4)
+    if (keeper.footwork === 'bank') return orbit * (.42 + .58 * Math.min(1, e.attackTimer * 1.91))
+    if (keeper.footwork === 'shuttle') return this.sweep * orbit * clamp(6 * e.attackTimer - 1.83, 1)
     if (keeper.footwork === 'circle') return orbit
     if (keeper.footwork === 'tack') {
       const n = keeper.phrases[this.phase(e)].forward.length

@@ -1,7 +1,8 @@
 import { HEROES, campaignLabel, chamberPercent, chapterCount, chapterLimit, eclipseDamage, eclipsePace, hardDamage, hardPace, heroNames, pulseDamage, storyNames, type Campaign, type CampaignHero } from './campaign.ts'
 import type { Progression } from './progression.ts'
-import { bookDifficulty, bookOpen, books, bookTitle, isBook, voyageIndex, type Book } from './voyage.ts'
-import { crossingLead, sites } from './voyageSites.ts'
+import { bookDifficulty, bookOpen, stories, bookTitle, isBook, voyageIndex, type Book } from './voyage.ts'
+import { bondActions, eyries } from './aerie.ts'
+import { crossingLead, crossingAt } from './voyageSites.ts'
 import { missions } from './session.ts'
 import './campaignPicker.css'
 import './voyagePicker.css'
@@ -25,6 +26,7 @@ function danger(book: Book | undefined, hard: boolean) {
   const eclipse = book === 'eclipse'
   const speed = Math.round((eclipse ? eclipsePace : hardPace) * 100) - 100
   const damage = Math.round((eclipse ? eclipseDamage : hardDamage) * 100) - 100
+  if (book === 'aerie') return 'Hard · Enemy base speed +' + speed + '%, damage +' + damage + '%.'
   return (eclipse ? 'Eclipse' : 'Hard') + ' · Enemy speed +' + speed + '%, damage +' + damage + '% before Threat.'
 }
 
@@ -36,15 +38,27 @@ export function previewRoute(active: Campaign, hero: CampaignHero, hard: boolean
   const done = chapterCount(draft)
   const stage = chapterLimit(draft)
   const index = voyageIndex(draft, stage)
-  const place = index === undefined ? missions[stage - 1] : sites[index]
+  const place = index === undefined ? missions[stage - 1] : crossingAt(index)
+  const length = book === 'aerie' ? eyries.length : 4
   return {
     done, stage, index,
     current: active.hero === hero && active.hard === draft.hard && active.voyage === book,
     label: campaignLabel(draft),
-    title: index === undefined ? storyNames[hero] : sites[index].title,
+    title: index === undefined ? storyNames[hero] : crossingAt(index).title,
     intro: index === undefined ? opening[hero] : crossingLead(draft, index),
-    next: (done === 4 ? 'Complete · ' : 'Next · 0' + stage + ' / 04 · ') + place.location.split(' · ')[0],
+    next: (done === length ? 'Complete · ' : 'Next · 0' + stage + ' / 0' + length + ' · ') + place.location.split(' · ')[0],
   }
+}
+
+function dragonNote(active: Campaign, done: number) {
+  const care = active.log?.care ?? 0
+  if (care < done) return 'Camp → Nest · ' + bondActions[care]
+  return [
+    'Bring the egg to camp. Tend it after each chapter.',
+    'The nest is ready. Carry the egg to the Red Well.',
+    'Kindle knows your voice. Find the way through the mountain.',
+    'Kindle trusts you. All three heroes can ride.',
+  ][done]
 }
 
 export function openCampaign(
@@ -55,6 +69,7 @@ export function openCampaign(
   const active = profile.state.campaign
   if (active.cleared.liv !== 4 || document.querySelector('.chronicle-picker[open]')) return
   let { hero, voyage } = active
+  const newAct = !active.log?.aerie?.[0]?.trips
   // Return to Story by default when switching back from a ship's log.
   let hard = active.hard && !voyage
   const box = document.createElement('dialog')
@@ -65,8 +80,9 @@ export function openCampaign(
       <button type="button" aria-label="Close" data-dismiss>×</button></header>
     <div class="chronicle-books" role="group" aria-label="Story">
       <button type="button" data-book="original">Original<span>Story / Hard</span></button>
-      ${books.filter(book => bookOpen(active, book)).map(book =>
-        '<button type="button" data-book="' + book + '">' + bookTitle[book] + '<span>' + bookDifficulty[book] + '</span></button>',
+      ${stories.filter(book => bookOpen(active, book)).map(book =>
+        '<button type="button" data-book="' + book + '">' + bookTitle[book] + '<span>' +
+          (book === 'aerie' && newAct ? 'New ' : '') + bookDifficulty[book] + '</span></button>',
       ).join('')}
     </div>
     <div class="chronicle-grid">
@@ -121,10 +137,14 @@ export function openCampaign(
     box.querySelector('[data-gift]')!.innerHTML = gift(hero, active.cleared[hero])
     box.querySelector('[data-next]')!.textContent = view.next
     box.querySelector('[data-mode]')!.textContent = danger(voyage, hard)
-    box.querySelector('[data-shared]')!.textContent = voyage
+    box.querySelector('[data-shared]')!.textContent = voyage === 'aerie'
+      ? dragonNote(active, view.done)
+      : voyage
       ? 'All three heroes share the voyage and camp gear.'
       : 'Share camp gear. Switch heroes between expeditions.'
-    choose.textContent = (view.current ? 'Continue with ' : 'Choose ') + (voyage ? heroNames[hero] : view.label)
+    choose.textContent = voyage === 'aerie'
+      ? (view.current ? 'Continue' : 'Choose') + ' Act II · ' + heroNames[hero]
+      : (view.current ? 'Continue with ' : 'Choose ') + (voyage ? heroNames[hero] : view.label)
   }
   box.onkeydown = event => event.stopPropagation()
   box.onclick = event => {

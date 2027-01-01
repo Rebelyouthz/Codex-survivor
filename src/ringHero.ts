@@ -1,3 +1,4 @@
+import { DANAKIL, SOCOTRA, TIANMEN, isAerie } from './aerie.ts'
 import { ARECIBO, PHAROS, isStation } from './farStations.ts'
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import { KNOT_TIP, curve } from './redKnot.ts'
@@ -284,6 +285,12 @@ type Motion = ReturnType<WardenFinale['pose']>
 
 function attackTrack(f: WardenFinale): Track {
   const run = f.approach, hit = f.rite.hit
+  if (f.afterIndex === DANAKIL) {
+    // Drop to the back knee before the escaping steam reaches Liv's face.
+    const tuck = key([-.07,.72,.07],[.44,-.58,-.16],[.27,1.15,.22],[-.79,.24,.1],[-.2,1.24,.32],0,-.32)
+    const kneel = key([.04,.53,-.07],[.17,.23,.05],[.06,1.18,.56],[-.46,-.04,0],[-.01,1.14,.6],0,-.48)
+    return [[-run,lowGun],[-run*.43,tuck],[0,kneel],[hit+16,kneel],[hit+38,aimGun],[hit+62,lowGun]]
+  }
   if (f.stage === 2) return [[-run, lowGun], [-run * 0.42, lowGun], [0, aimGun], [hit + 20, aimGun], [hit + 62, lowGun]]
   const crown = f.stage === 1, ice = f.stage === 3
   const loaded = crown ? bind : ice ? climb : pin
@@ -292,19 +299,36 @@ function attackTrack(f: WardenFinale): Track {
   // Interpolating toward this key keeps the wrists stable on either side of contact.
   const strike = f.pose(1, hit)
   const target = vec(0, f.contact.z - strike.height, Math.hypot(strike.x - f.x, strike.y - f.y))
-  const grip = f.afterIndex === PHAROS ? vec(.51, 1.05, .19) : f.afterIndex === ARECIBO ? vec(.12, 1.61, .14) :
+  const grip = f.afterIndex === SOCOTRA ? vec(.31,1.15,.22) : f.afterIndex === TIANMEN ? vec(.11,1.62,.31) :
+    f.afterIndex === PHAROS ? vec(.51, 1.05, .19) : f.afterIndex === ARECIBO ? vec(.12, 1.61, .14) :
     crown ? vec(0.13, 1.24, 0.33) : ice ? vec(0.09, 1.57, 0.32) : vec(0.55, 1.46, 0.15)
   const toward = target.clone().sub(grip)
   const length = Math.hypot(KNOT_TIP, curve(1) + .022)
   const hand = target.addScaledVector(toward.normalize(), -length)
   // Compensate for the curve of the blade after pitching the grip.
-  const station = isStation(f.afterIndex)
+  const station = isStation(f.afterIndex) || isAerie(f.afterIndex)
   const pitch = station ? -Math.asin(toward.y * length / KNOT_TIP)
     : -atan2(toward.y, Math.hypot(toward.x, toward.z))
   const correction = station ? atan2(curve(1) + .022, KNOT_TIP * Math.cos(pitch)) : edge
   const contact = key([-0.025, 0.79, 0.04], [ice ? 0.34 : 0.09, 0.08, -0.1], [hand.x, hand.y, hand.z],
     [pitch, atan2(toward.x, toward.z) - correction, 0],
     [-0.42, 1.05, 0.19], crown || ice || f.afterIndex === ARECIBO ? 1 : 0, crown ? -0.37 : ice ? -0.15 : 0.12)
+  if (f.afterIndex === SOCOTRA) {
+    // Pass underneath the first blade, drive upwards between the shears
+    // and drag the edge over the opposite shoulder to release the bead.
+    const coil = key([.04,.57,.07],[.68,-.82,-.18],[.46,.82,.22],[.36,.63,-.87],[-.31,.84,.42],1,-.38)
+    const cross = key([-.06,.82,.08],[-.04,.57,.21],[-.27,1.55,.37],[-.42,-.75,-.37],[-.44,1.05,.17],1,-.14)
+    return [[-run,ready],[-run*.41,brace],[0,coil],[hit*.48,haul],[hit,contact],
+      [hit+10,cross],[hit+hit+3,sink],[hit+57,guard]]
+  }
+  if (f.afterIndex === TIANMEN) {
+    // Thread the blade over the crown, then turn the wrists and draw
+    // through the knot as the two halves of the arch separate.
+    const draw = key([-.04,.64,-.08],[.34,.51,.17],[-.13,1.32,.44],[-1.11,-.53,.61],[-.26,1.03,.22],1,-.36)
+    const cleave = key([.04,.77,.01],[.67,-.79,.16],[.42,.84,.36],[.57,.96,.44],[-.12,.91,.28],1,.17)
+    return [[-run,ready],[-run*.49,wind],[0,draw],[hit*.57,overhead],[hit,contact],
+      [hit+15,cleave],[hit*2+3,pin],[hit+62,guard]]
+  }
   if (f.afterIndex === PHAROS) {
     // Drop under the returning vane. The weight travels from the outside
     // shoulder to the front foot as the one-handed edge rises through brass.
@@ -345,7 +369,7 @@ export function wardenMotion(f: WardenFinale, p: Motion, rig: LivRig, time: numb
   const air = f.stage === 4 ? (p.height > 0 ? p.run : 0) : p.finish ? 0 : p.flight
   const breath = 0.009 * sin(3.7 * time)
   hips.y += breath - p.run * 0.085
-  const station = isStation(f.afterIndex)
+  const station = isStation(f.afterIndex) || isAerie(f.afterIndex)
   // Flex through the lunge and the transfer onto the rear heel. The
   // boots stay planted without stretching the shin to reach the deck.
   if (station && f.phase === 3)

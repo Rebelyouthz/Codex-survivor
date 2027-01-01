@@ -31,7 +31,7 @@ const signs = [
   ['Rescue Nine', 'M2 13H22L18 20H7ZM6 13V8H16L19 13M11 8V2M11 3H17M10 10V11M14 10V11'],
 ] as const
 
-// Optional fifth maps have their own route numbers (16, 17) and no berth.
+// Optional stops and the dragon campaign have dedicated route numbers (16–20).
 // Separating the coloured stroke keeps each landmark legible over its road.
 // The journal uses the same two contours in one gold engraving.
 type Mark = readonly [name: string, line: string, tint?: string, detail?: readonly [string, string]]
@@ -48,11 +48,29 @@ const outposts = [
     ['#fff7dd', 'M10 8H14M8 14H16M8 20L15 15M3 21H21']],
   ['Receiver dome', 'M2 3L9 8M12 2V8M22 3L15 8M6 8H18Q12 19 6 8Z', '#d2acff',
     ['#86f3ff', 'M2 15Q12 27 22 15Q12 17 2 15Z']],
+  ['Dragon’s blood tree', 'M2 9Q4 3 12 3T22 9H2ZM5 9L11 14V19L8 21H16L13 19V14L19 9M12 9V14', '#b9ea84',
+    ['#ff7849', 'M19 13Q24 20 19 20Q14 20 19 13Z']],
+  ['Lateen skiff', 'M2 15L5 19H19L22 15H2ZM3 22Q6 20 9 22T15 22T21 22M8 3V15', '#6cece6',
+    ['#ffda88', 'M5 2L20 12H5Q8 8 5 2ZM6 10L16 10']],
+  ['Heart of resin', 'M12 19L6 13C3 8 9 6 12 10C15 6 21 8 18 13Z', '#ff754e',
+    ['#fff0c8', 'M2 19V12Q2 3 12 2Q22 3 22 12V19M12 2V6']],
+  ['Salt hoist', 'M2 21H8M5 21V4H19V21M16 21H22M2 4H22M5 11L10 4M19 11L14 4', '#f7dba4',
+    ['#ff8457', 'M12 5V11L15 15L12 18L9 15L12 11']],
+  ['Mineral vent', 'M2 18Q12 14 22 18Q12 24 2 18ZM4 14Q12 10 20 14', '#d2f879',
+    ['#ffd064', 'M8 10C4 7 11 6 8 3M13 9C10 6 16 6 13 2M17 10C15 8 20 7 17 5']],
+  ['Amber well', 'M12 2L18 9L12 17L6 9ZM9 6L15 6L12 17L9 6', '#ff993a',
+    ['#ffdcac', 'M6 13L2 15L4 20Q12 23 20 20L22 15L18 13M2 15Q12 20 22 15']],
+  ['Suspended planks', 'M3 19V5M21 19V5M3 13Q12 19 21 13M3 7Q12 13 21 7M7 9V15M12 10V16M17 9V15', '#ffbca4',
+    ['#ff6847', 'M3 3L12 5L3 7Z']],
+  ['Switchbacks', 'M4 20H20L4 13H20L4 6H14', '#83e7fa',
+    ['#ff8745', 'M19 10V2M19 2L14 4L19 6']],
+  ['Heaven’s Gate', 'M2 21L4 7L9 3L14 4L17 2L21 8L22 21H17V14Q12 5 7 14V21ZM4 8L8 5', '#e4e6ff',
+    ['#ff9947', 'M9 19L12 15L15 19L12 21Z']],
 ] as const
 
 function mark(index: number, phase: number): Mark | undefined {
   if (!Number.isInteger(phase) || phase < 1 || phase > 3 || !Number.isInteger(index)) return
-  return index === 16 || index === 17 ? outposts[(index - 16) * 3 + phase - 1] : signs[index * 3 + phase - 1]
+  return index >= 16 ? outposts[(index - 16) * 3 + phase - 1] : signs[index * 3 + phase - 1]
 }
 
 const paths = new Map<string, Path2D>()

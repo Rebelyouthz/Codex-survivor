@@ -9,16 +9,20 @@ import { gotland, venice } from './afterworldCities.ts'
 import { doggerland } from './afterworldDogger.ts'
 import { pharos } from './afterworldPharos.ts'
 import { arecibo } from './afterworldArecibo.ts'
+import { socotra } from './afterworldSocotra.ts'
+import { danakil } from './afterworldDanakil.ts'
+import { tianmen } from './afterworldTianmen.ts'
 import { climate, patina, sow } from './afterworldGround.ts'
 import { journey } from './afterworldRoad.ts'
 import { sectorRoad } from './afterRoutes.ts'
 
 const sites = [callanish, derinkuyu, surtsey, gotland, venice, petra, svalbard, doggerland]
+const stations = [pharos, arecibo, socotra, danakil, tianmen]
 
-/** Called only after entering the second or third journey. The existing
+/** Called only after leaving the original campaign. The existing
  * World owns the ground, light pool, camera cutaway and disposal. */
 function* assemble(index:number, phase:number, radius:number, seed:number, ground?:PlaneGeometry) {
-  const landmark = index === 16 ? pharos : index === 17 ? arecibo : sites[index]
+  const landmark = index >= 16 ? stations[index - 16] : sites[index]
   if (!landmark || !Number.isInteger(phase) || phase<1 || phase>3) throw new RangeError('Outside the convoy routes')
   const survey = new Survey(index, phase, radius, seed)
   landmark(survey)

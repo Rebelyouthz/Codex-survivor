@@ -115,6 +115,38 @@ export class LastStand {
     const strain = (.76 * Math.sin(time + .61) + .24 * Math.sin(time*2.9)) * (1-v)
     let twist = 0, pitch = 0, bank = 0, sink = 0, shift = 0, reach = 0, gaze = 0
     switch (k.body) {
+      case 'mantid': { // Two hooked forearms close in sequence. Liv slips through underneath.
+        const cross = ease((u - .28) / .64)
+        twist = -.46 + .99*cross - .29*v
+        pitch = -.33 - .23*load + .13*v
+        bank = -.24 + .38*cross + .09*v
+        sink = .067 + .047*load + .025*v
+        reach = .027*load
+        shift = -.026*cross
+        arm(p, r, 7, .85 - .72*step + .31*v, .71 - .46*step + .9*v, 2.45 - 1.41*step + .12*strain, -.68 + 1.38*step - 1.67*v, .21)
+        arm(p, r, 12, 1.13 - .61*cross + .49*v, .44 + .34*load + .33*v, 2.31 - 1.02*cross, -.7 + 1.39*cross - 1.66*v, -.63)
+        break
+      }
+      case 'troll': // Two hands on the valve. Throw one elbow out as it reverses.
+        twist = .39 - .88*step + .13*v
+        pitch = -.34 + .41*u - .04*v
+        bank = .16 - .44*u
+        sink = .131 - .087*step + .02*v
+        shift = .017 + .017*step
+        arm(p, r, 7, -.32 + .28*load + .94*u, .2 + .83*u, 1.32 + .41*u + .14*strain, .45 - 1.37*u)
+        arm(p, r, 12, .32 - .84*u, .21, 1.48 - .53*u, .33 - .45*u + .09*strain, -.28)
+        break
+      case 'veil': { // Pull the seam from hip to crown. The high hand catches the last knot.
+        const draw = ease((u - .12) / .8)
+        twist = .42 - .13*u - .69*v
+        pitch = .17 - .21*load - .07*v
+        bank = .22*draw - .39*v
+        sink = .088 - .046*draw + .043*v
+        gaze = .15*draw + .12*v
+        arm(p, r, 12, -.46 + 1.99*draw - .39*v, .63 + .18*u, .97 + .41*u + .11*strain, -.54 + 1.04*u, .53)
+        arm(p, r, 7, 1.32 - 1.39*draw, .55 + .72*draw, 1.81 - 1.46*u + .54*v, .21 - 1.65*draw + .28*v, .32)
+        break
+      }
       case 'goatman': // Sweep the hammer like a gnomon. The left arm closes too late.
         twist = -.34 + .16*u - .26*v
         bank = .13 - .25*load

@@ -1,3 +1,4 @@
+import { isAerie } from './aerie.ts'
 import { ARECIBO, PHAROS } from './farStations.ts'
 import type { Enemy, ElementId, WeaponId, HitZone, PowerEffectId } from './combat.ts'
 import { afterWarden, type Finisher } from './afterWardens.ts'
@@ -121,7 +122,7 @@ export class WardenFinale {
     // A long-range fifth-chart kill needs a run-up. Keep the final vault
     // at its recorded length instead of stretching it across the whole dish.
     const steps = Math.min(164, Math.ceil(this.distance * 10))
-    this.approach = this.afterIndex === PHAROS ? Math.max(this.rite.wind, steps) :
+    this.approach = this.afterIndex === PHAROS || isAerie(this.afterIndex) ? Math.max(this.rite.wind, steps) :
       this.afterIndex === ARECIBO && this.distance > 8 ? steps : this.rite.wind
     this.runUp = this.afterIndex === ARECIBO ? 1 - this.rite.wind / this.approach : 1
     this.window = assisted ? 235 : 153
@@ -204,17 +205,19 @@ export class WardenFinale {
     // The second prompt is held on the ground. Launch and land on opposite sides
     // of contact, so a late input cannot leave Liv hanging in the air.
     const jump = this.stage === 1 ? this.keeper?.leap ?? 1.58 : this.stage === 3 ? this.keeper?.leap ?? 2.36 : 0
-    const flight = Math.max(0, Math.sin(Math.PI * Math.min(1, action / (this.rite.hit * 2))))
+    const flightTime = Math.min(1, action / (this.rite.hit * 2))
+    const aerie = isAerie(this.afterIndex)
+    const flight = aerie ? 4 * flightTime * (1 - flightTime) : Math.max(0, Math.sin(Math.PI * flightTime))
     const lift = vault ? (airborne ? 4 * step * (1 - step) : 0) : run
     const height = jump * flight + (this.stage === 4 ? (this.keeper?.leap ?? 0.54) * lift : 0)
     const swing = this.keeper?.swing ?? [0.6, -1.23, 0.29, -0.92][this.stage - 1]
-    let orbit = this.angle + u * swing + (this.keeper?.follow ?? (this.stage === 1 ? .37 : 0)) * w
-    let r =
-      this.distance +
-      (this.rite.reach - this.distance) * u +
-      (this.stage === 2 ? 1.18 * run : this.stage === 4 ? 0.59 * u * (1 - w) - 0.23 * w : 0.23 * run) +
-      ease(after, 4, 43) * 0.67 +
-      (jump ? u * (1 - w) * 1.12 : 0)
+    // Approach from range, moving into the sidestep near the captor.
+    const turn = aerie ? u * u : u
+    let orbit = this.angle + turn * swing + (this.keeper?.follow ?? (this.stage === 1 ? .37 : 0)) * w
+    const arc = aerie ? (finish ? .68 : .24) * run :
+      this.stage === 2 ? 1.18 * run : this.stage === 4 ? .59 * u * (1 - w) - .23 * w : .23 * run
+    let r = this.distance + (this.rite.reach - this.distance) * u + arc +
+      ease(after, 4, 43) * .67 + (jump ? u * (1 - w) * (aerie ? .96 : 1.12) : 0)
     if (vault && u > 0 && u < 1) {
       // Ballistic vault on the chord. Only Liv turns in flight.
       const cross = (this.rite.reach + .59) * u

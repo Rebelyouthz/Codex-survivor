@@ -1,3 +1,4 @@
+import { DANAKIL, SOCOTRA, TIANMEN, isAerie, type AerieIndex } from './aerie.ts'
 import { ARECIBO, PHAROS, isStation, type Station } from './farStations.ts'
 import * as T from 'three'
 import type { CombatSim } from './combat.ts'
@@ -74,7 +75,7 @@ function frameRite(f: WardenFinale, camera: T.PerspectiveCamera, eye: T.Vector3,
     // Extrema in Liv's local frame, measured from the weapon tracks. Include
     // the overhead wind-up on the ice and the far side of the follow-through.
     if (f.stage !== 2) {
-      const high = f.stage === 3 || isStation(f.afterIndex) ? 2.71 : 2
+      const high = f.stage === 3 || isStation(f.afterIndex) || f.afterIndex === SOCOTRA ? 2.71 : 2
       const grip = (lateral: number, lift: number, reach: number) =>
         marks.push([dx - lateral * c - reach * sn, y + lift, dz + lateral * sn - reach * c])
       grip(1.55, 1.4, 0)
@@ -236,7 +237,33 @@ const stationFixtures: Record<Station, Fixture> = {
   },
 }
 
+// The three stolen measures of time. Turned fittings share the two
+// existing instance batches, including the moving cores and hot enamel.
+const aerieFixtures: Record<AerieIndex, Fixture> = {
+  [SOCOTRA]: { // A drop of sap hangs by its neck from a split bronze seed.
+    wide: -1.17, close: -1.24, count: 6, facets: 12, flute: .23,
+    profile: [[0,.019,.35],[.075,.064,.83],[.145,.019,.54],[.134,.082,.85],[.111,.113,.17],
+      [.11,.128,.86],[.075,.177,.34],[.043,.18,.81],[.023,.266,.41],[0,.278,.26]],
+    light: [[0,-.268],[.061,-.249],[.093,-.206],[.097,-.153],[.075,-.115],[.033,-.027],[.026,.111],[0,.13]],
+  },
+  [DANAKIL]: { // Vents open around a recessed high-pressure seal.
+    wide: 1.39, close: 1.41, count: 5, facets: 20, flute: .16,
+    profile: [[0,-.17,.23],[.121,-.15,.42],[.138,-.11,.75],[.123,-.085,.15],[.237,-.064,.26],
+      [.25,-.011,.86],[.261,.059,.18],[.24,.088,.97],[.196,.083,.4],[.188,.044,.16],
+      [.138,.047,.46],[.13,.132,.93],[.097,.143,.26],[.097,.083,.06],[0,.065,.09]],
+    light: [[0,.092],[.102,.102],[.101,.132],[.07,.157],[0,.164]],
+  },
+  [TIANMEN]: { // Tapered brooches pin the seams shut, each with a lit spool.
+    wide: -1.27, close: -1.49, count: 8, facets: 12, flute: .13,
+    profile: [[0,-.43,.97],[.044,-.18,.56],[.056,-.12,.18],[.116,-.086,1],[.105,-.061,.28],
+      [.039,-.055,.5],[.039,.061,.17],[.113,.065,.71],[.123,.086,.36],[.074,.12,.87],
+      [.106,.18,.22],[.06,.213,.66],[0,.253,.89]],
+    light: [[0,-.063],[.086,-.063],[.077,0],[.086,.066],[0,.066]],
+  },
+}
+
 function fixtureFor(index?: number) {
+  if (isAerie(index)) return aerieFixtures[index]
   return index === undefined ? undefined : isStation(index) ? stationFixtures[index] : fixtures[index]
 }
 
@@ -351,6 +378,7 @@ export class WardenView {
     }
   }
   private poseProps(f: WardenFinale, h: number, dt: number, beat: number, t: number) {
+    const contact = 'contact' in f.rite ? f.rite.contact : h * .87
     for (let i = 0; i < this.parts.length; i++) {
       const o = this.parts[i]
       const a = (2 * Math.PI * i) / this.parts.length
@@ -361,7 +389,11 @@ export class WardenView {
         const u = (i - 2) * 0.59
         o.position.set(Math.sin(u) * r, h * 0.8 + Math.cos(u) * 1.12, -0.94)
         o.rotation.set(0, spin, -u)
-        if (route === 1) {
+        if (route === DANAKIL) {
+          const across = Math.sin(u) * 1.57
+          o.position.set(.66 * across - .82, 2.67 + 1.22 * Math.cos(u), -.75 * across - .76)
+          o.rotation.set(Math.PI / 2, 1.16 + u * .38, 0, 'YXZ')
+        } else if (route === 1) {
           o.position.set((i - 2) * .68, 1.98 + (i % 2) * beat * .49, -.83)
           o.rotation.set(Math.PI / 2, .5 + u * .57, spin, 'YXZ')
         } else if (route === 5) {
@@ -377,9 +409,30 @@ export class WardenView {
           this.glass.set(0, prism.z, Math.hypot(dx, dz))
           o.position.lerp(this.glass, turn)
           o.position.x -= 1.28 * Math.sin(Math.PI * turn)
-          if (route !== undefined) o.rotation.y += (f.rite.side * .68 - o.rotation.y) * turn
+          if (route === DANAKIL) o.rotation.y += (.95 - o.rotation.y) * turn
+          else if (route !== undefined) o.rotation.y += (f.rite.side * .68 - o.rotation.y) * turn
           else o.rotation.y = T.MathUtils.lerp((a + this.clock * 0.65) % (2 * Math.PI), Math.PI + 0.32, turn)
         }
+        if (route === DANAKIL) o.rotateY(.89 * beat - u)
+      } else if (route === SOCOTRA) {
+        const side = i % 2 ? -1 : 1, row = i >> 1
+        const flare = Math.sin(f.prep * Math.PI)
+        const spread = .62 + row * .44 + .17 * flare
+        const rise = 3.43 - row * .49 + .19 * f.prep
+        // One pulse travels down each bough into the trapped beat.
+        const draw = ease(f.follow, row * .12, 1)
+        const across = side * spread * (1 - .46 * draw), back = -.69 + .23 * draw
+        const pinch = contact + .69 - row * .58 + (side > 0 ? .19 : 0)
+        o.position.set(.34 * across - .94 * back, rise + (pinch - rise) * draw, .94 * across + .34 * back)
+        o.rotation.set(.16 * flare, -1.23, side * (.18 - 1.14 * draw), 'YXZ')
+      } else if (route === TIANMEN) {
+        const side = i % 2 ? -1 : 1, row = i >> 1
+        const theta = .23 + row * .39
+        const release = ease(f.follow, .13 * row, .56 + .13 * row)
+        const frame = theta + release * .39
+        const across = side * 1.56 * Math.sin(frame), back = -.89 + .11 * row
+        o.position.set(.38 * across - .92 * back, 1.78 + 1.74 * Math.cos(frame), .92 * across + .38 * back)
+        o.rotation.set(.27, -1.18, side * (-theta + .67 * (1 - f.prep) - .91 * release), 'YXZ')
       } else if (route === PHAROS) {
         const side = i < 3 ? -1 : 1, row = i % 3
         // A crown of shutters folds open behind his shoulders. Keep both
@@ -439,7 +492,7 @@ export class WardenView {
       const flight = this.stage === 2 && i === 2 ? dt - 0.19 : dt
       if (flight > 0) {
         const v = 2 + i % 4
-        const base = route === PHAROS ? .23 : route === ARECIBO ? .28 : 0.14
+        const base = route === PHAROS ? .23 : route === ARECIBO ? .28 : route === DANAKIL ? .22 : 0.14
         const landing = (v + Math.sqrt(v * v + 36 * (o.position.y - base))) / 18
         const air = Math.min(flight, landing)
         const bounce = Math.min(0.18, flight - air)

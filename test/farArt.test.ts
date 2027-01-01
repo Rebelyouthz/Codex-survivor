@@ -4,9 +4,9 @@ import { afterVista } from '../src/afterVistas.ts'
 import { farStamp, logStamp } from '../src/logStamps.ts'
 import { atlasIcon } from '../src/showpiece.ts'
 
-test('the two outlying stations have their own skies in thumbnails and stories without aliasing old routes', () => {
+test('the two stations and three dragon routes have their own skies in thumbnails and stories without aliasing old routes', () => {
   const ids = new Set<string>()
-  for (const [index, place] of [[16, 'Pharos'], [17, 'Arecibo']] as const) {
+  for (const [index, place] of [[16, 'Pharos'], [17, 'Arecibo'], [18, 'Socotra'], [19, 'Danakil'], [20, 'Tianmen']] as const) {
     const draw = () => {
       const svg = afterVista(index)
       assert.ok(svg.includes('aria-label="' + place + '"'))
@@ -21,14 +21,14 @@ test('the two outlying stations have their own skies in thumbnails and stories w
     }
     assert.equal(draw(), draw())
   }
-  for (const id of [8, 12, 13, 14, 15, 16.5, 18, Infinity, NaN]) assert.equal(afterVista(id), '')
+  for (const id of [8, 12, 13, 14, 15, 16.5, 21, Infinity, NaN]) assert.equal(afterVista(id), '')
 })
 
 test('Giza, Pharos and Arecibo fit the same atlas cell as a log stamp, with distinct reliefs and no shared IDs', () => {
   const silhouette = (svg: string) => svg.replace(/#[a-f0-9]{6}/gi, '')
   const shapes = new Set(Array.from({ length: 12 }, (_, i) => silhouette(logStamp(i))))
   const frame = atlasIcon(logStamp(0)).split('>')[0]
-  for (const id of [12, 13, 14]) {
+  for (const id of [12, 13, 14, 15, 16, 17]) {
     const svg = farStamp(id)
     assert.equal(logStamp(id), '')
     assert.match(svg, /^<svg aria-hidden="true".*viewBox="0 0 64 64".*<\/svg>$/)
@@ -40,5 +40,5 @@ test('Giza, Pharos and Arecibo fit the same atlas cell as a log stamp, with dist
     assert.equal(shapes.has(silhouette(svg)), false)
     shapes.add(silhouette(svg))
   }
-  for (const id of [-1, 0, 11, 12.5, 15, 16, 17, Infinity, NaN]) assert.equal(farStamp(id), '')
+  for (const id of [-1, 0, 11, 12.5, 18, 19, 20, Infinity, NaN]) assert.equal(farStamp(id), '')
 })

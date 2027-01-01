@@ -469,7 +469,8 @@ export function instrument(index:number, phase:number, kind:string) {
   const mode: Mode = board ? 'boarding' : gate ? 'cross' : crossingAt(index).signals[phase-1][1]
   const origin = afterTargets(index)[phase-1]
   const tone = board ? 0xfff1de : gate ? 0x83ffde :
-    index === 16 ? 0x82ffd6 : index === 17 ? 0xcbb4ff : colours[index]
+    index === 16 ? 0x82ffd6 : index === 17 ? 0xcbb4ff :
+    index === 18 ? 0xff9164 : index === 19 ? 0xffcf65 : index === 20 ? 0x8febff : colours[index]
   const group = new T.Group(), stand = new T.Group(), pivot = new T.Group()
   group.name = 'beacon-' + mode
   stand.name = 'instrument-base'

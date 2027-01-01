@@ -65,7 +65,7 @@ function shield([sky, relief]: string[], loot = false): string {
     path('#fff3bc','M18 44L24 42 30 47 43 36 47 39 30 55Z') + '</svg>'
 }
 
-// The three optional fifth maps have no passenger or entry in the crew log.
+// Optional stations and the aerie have no berths in the crew log.
 // Keep their ID range separate so an old or invalid log index stays empty.
 const far = [
   // The Giza plateau at sundown
@@ -85,6 +85,17 @@ const far = [
     path(ink,'M16 17L32 21 49 17 39 23V26Q32 33 25 26V23Z') +
     path('#ff9875','M23 21H41V25H23ZM14 18H18V22H14ZM46 18H50V22H46Z') +
     path(cream,'M31 10 33 13 38 14 33 16 32 20 30 16 26 14 30 13Z')],
+  ['#1a5254', sun(39,20,7)+
+    path(ink,'M17 35Q16 22 32 10Q51 22 48 36L29 42Z')+
+    path('#f0b050','M21 36Q20 21 32 13Q45 21 44 36L33 41Z')+
+    path('#329680','M24 37Q22 23 32 15Q43 24 40 36L31 39Z')+
+    path(cream,'M23 27L30 30 33 23 36 29 43 23 37 33 34 29 30 34Z')],
+  ['#9b452d', sun(25,23,11)+path(ink,'M19 38L27 30 14 29 24 21 30 12 33 19 43 11 41 22 53 24 44 29 48 37Z')+
+    path('#3cd1b8','M18 28L27 22 31 16 32 22 39 18 37 25 46 27 36 29 42 36 23 37 31 31 30 28Z')+
+    path(cream,'M26 26L32 23 30 26ZM15 32L29 33 19 36Z')],
+  ['#315983',sun(33,23,10)+path(ink,'M8 16L26 19 33 29 38 16 57 13 46 21 50 24 44 25 36 38 27 38 23 26 13 25 17 20Z')+
+    path('#81dfdf','M13 18L25 20 30 32 22 24ZM38 30L41 18 52 16 45 21Z')+
+    path(cream,'M20 33L31 30 36 22 40 28 34 38 28 37 31 32Z')],
 ]
 
 // The same silhouette fits a receipt at its own CSS size and the journal frame.

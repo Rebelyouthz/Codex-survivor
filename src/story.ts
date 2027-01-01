@@ -1,5 +1,7 @@
 import { smallCount, fullWatch } from './nightWatch.ts'
 import { PHAROS, stations, stationPrefix, giftAt, type Station } from './farStations.ts'
+import { aerieStories } from './aerieStory.ts'
+import { flightLog } from './aerie.ts'
 import { afterStories } from './afterStory.ts'
 import { crewLessons, crewNames } from './crewLessons.ts'
 import { dishes, madePlate } from './breakfast.ts'
@@ -70,6 +72,7 @@ function page(title: string, picture: number, action: string, ...lines: Line[]):
 export const scenes: Record<string, Scene> = {
   ...campaignStories(),
   ...afterStories(),
+  ...aerieStories,
   'elias-call': page('FIELD SIGNAL / A second heartbeat', 5, 'Reach the hatch', [
     'Elias',
     'Wait. I can hear you through the glass. Stay by the hatch. The seal needs a second heartbeat.',
@@ -490,6 +493,8 @@ export function chapterKey(stage: number, beat: 'entry' | 'veil' | 'vault' | 'bo
 export function victoryScene(before: Campaign, stage: number, station?: Station) {
   if (station !== undefined) return stage === 4 && stationAccess(before, station) &&
     !before.log?.stations?.[station]?.time ? stationPrefix(station) + 'won' : undefined
+  if (before.voyage === 'aerie') return stage === flightLog(before) + 1 && stage <= 3
+    ? campaignScene(before, chapterKey(stage, 'won')) : undefined
   if (before.voyage && voyageIndex(before, stage) !== rescued(before)) return
   return campaignScene(before, chapterKey(stage, 'won'))
 }
@@ -504,6 +509,15 @@ export function endingOptions(memories: readonly string[]) {
 }
 export function rewardsSince(before: ProgressionState, after: ProgressionState): Reward[] {
   const result: Reward[] = []
+  const beforeNest = flightLog(before.campaign), afterNest = flightLog(after.campaign)
+  if (afterNest > beforeNest) {
+    const [label, detail] = [
+      ['Time egg', 'Socotra · Tap Nest in Camp to wrap the egg.'],
+      ['Kindle', 'Danakil · Return to the nest and answer the first call.'],
+      ['Sky saddle', 'Tianmen · Complete all three bonds in the nest to fly.'],
+    ][afterNest - 1]
+    result.push({ key:'sky-' + afterNest, label, amount:1, rarity:afterNest === 3 ? 'Mythical' : 'Legendary', detail })
+  }
   const cabinReady = isComplete(after, 'home')
   const home = cabinReady ? 'Cabin → Home' : 'Saved for the Cabin'
   for (let index = rescued(before.campaign); index < rescued(after.campaign); index++) {

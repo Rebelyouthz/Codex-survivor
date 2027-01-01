@@ -32,6 +32,7 @@ export type TouchHud = {
   /** Learned at all, and whether it can be done now. */
   dash: boolean
   dashReady: boolean
+  flight?: string
   /** There is something to load, and whether now is the moment. */
   reload: boolean
   reloadReady: boolean
@@ -530,6 +531,13 @@ export class GameInput {
     // Block only appears once Raise Guard is learned in the Defence branch, and Dash once it can be done.
     show('block', hud.guard, weapon !== 'none')
     show('dash', hud.dash, hud.dashReady)
+    const dash = this.button('dash')
+    if (hud.flight !== dash.dataset.flight) {
+      if (hud.flight) dash.dataset.flight = hud.flight
+      else delete dash.dataset.flight
+      const cue = hud.flight === 'AIR' ? 'Flying' : hud.flight === 'FLY' ? 'Flight ready' : 'Flight in ' + hud.flight
+      mark(dash, 'aria-label', hud.flight ? 'Dash · ' + cue : 'Dash')
+    }
     show('reload', hud.reload, hud.reloadReady)
   }
 

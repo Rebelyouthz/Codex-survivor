@@ -1,3 +1,4 @@
+import { flightLog } from './aerie.ts'
 import { bookDifficulty, bookOpen, bookTitle, isBook, offsetFor, rescued, restoreLog, type Book, type ShipsLog } from './voyage.ts'
 // The camp, loadout and loot are shared. Each route keeps its own last
 // consecutive victory, so visiting a cleared map never skips a chapter.
@@ -47,12 +48,13 @@ export function campaignFrom(raw: unknown, liv: number): Campaign {
 }
 
 export function chapterCount(c: Campaign, hero?: CampaignHero, hard = c.hard) {
+  if (!hero && c.voyage === 'aerie') return flightLog(c)
   if (!hero && c.voyage) return Math.max(0, Math.min(4, rescued(c) - offsetFor(c.voyage)))
   return (hard ? c.hardCleared : c.cleared)[hero ?? c.hero]
 }
 
 export function chapterLimit(c: Campaign) {
-  return Math.min(4, chapterCount(c) + 1)
+  return Math.min(c.voyage === 'aerie' ? 3 : 4, chapterCount(c) + 1)
 }
 
 export function winChapter(c: Campaign, stage: number) {

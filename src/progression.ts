@@ -1,3 +1,4 @@
+import { eyries, isAerie, flightLog, nestLevel, readyToFly } from './aerie.ts'
 import { canSing, type CallForm } from './nightCalls.ts'
 import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
 import { packByDoor, restorePegs, type PackOrder } from './packNotes.ts'
@@ -868,6 +869,7 @@ function archiveRescues({ campaign, memories }: ProgressionState) {
   const count = rescued(campaign)
   const visits = Array.from({length: count}, (_, i) => i)
   for (const id of stations) if (campaign.log?.stations?.[id]?.time) visits.push(id)
+  visits.push(...eyries.slice(0, flightLog(campaign)))
   for (const i of visits) {
     if (memories.length >= 280) break
     const prefix = voyagePrefix(i)
@@ -1720,6 +1722,27 @@ export class Progression {
     })
   }
 
+  /** A care step belongs to one recovered chapter. A stale button cannot
+   * spend a second step or put the saddle back on after a profile reset. */
+  tendNest(expected: number) {
+    return this.#change(({ campaign }) => {
+      const log = campaign.log
+      if (!log || expected !== (log.care ?? 0) || expected >= nestLevel(campaign)) return false
+      log.care = expected + 1
+      if (log.care === 3) log.mounted = true
+      return true
+    })
+  }
+
+  rideDragon(enabled: boolean) {
+    return this.#change(({ campaign }) => {
+      if (!readyToFly(campaign) || typeof enabled !== 'boolean' || !!campaign.log!.mounted === enabled) return false
+      if (enabled) campaign.log!.mounted = true
+      else delete campaign.log!.mounted
+      return true
+    })
+  }
+
   packNote(order: PackOrder) {
     return this.#change(state => packByDoor(state, order, isComplete))
   }
@@ -2177,7 +2200,7 @@ export class Progression {
           if (!page.time && result.passage) {
             state.coffer.tokens = count(state.coffer.tokens + tokenPrize(result.passage.index))
             state.workshop.parts = count(state.workshop.parts + 1)
-            if (state.campaign.log && !isFarStation(result.passage.index)) {
+            if (state.campaign.log && !isFarStation(result.passage.index) && !isAerie(result.passage.index)) {
               state.campaign.log.watch = result.passage.index
               if (result.passage.index === 0) state.campaign.log.carrying = 0
             }

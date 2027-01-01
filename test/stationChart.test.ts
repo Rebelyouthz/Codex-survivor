@@ -5,7 +5,7 @@ import { chartRoad, chartSign, signDrawing } from '../src/afterworldChart.ts'
 import type { CombatSim } from '../src/combat.ts'
 
 test('the optional stops do not alias crew berths, neighbouring phases or old map marks', () => {
-  const chapters = [0, 1, 2, 3, 4, 5, 6, 7, 16, 17]
+  const chapters = [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20]
   const labels = new Set<string>(), lines = new Set<string>()
   for (const index of chapters) for (const phase of [1, 2, 3]) {
     const title = chartSign(index, phase), drawing = signDrawing(index, phase)
@@ -13,15 +13,15 @@ test('the optional stops do not alias crew berths, neighbouring phases or old ma
     labels.add(title)
     lines.add(drawing)
   }
-  assert.equal(labels.size, 30)
-  assert.equal(lines.size, 30)
-  for (const [index, phase] of [[8,1],[15,3],[16,0],[16,4],[17,0],[17,1.5],[18,1]]) {
+  assert.equal(labels.size, 39)
+  assert.equal(lines.size, 39)
+  for (const [index, phase] of [[8,1],[15,3],[16,0],[16,4],[17,0],[17,1.5],[21,1]]) {
     assert.equal(chartSign(index, phase), '')
     assert.equal(signDrawing(index, phase), '')
   }
 })
 
-test('chart and HUD reuse the same paths and agree with the legend on both outlying routes', () => {
+test('chart and HUD reuse the same paths and agree with the legend on the five outlying routes', () => {
   class Line {
     readonly d: string
     constructor(d: string) { this.d = d }
@@ -30,7 +30,7 @@ test('chart and HUD reuse the same paths and agree with the legend on both outly
   globalThis.Path2D = Line as unknown as typeof Path2D
   try {
     const washes = new Set<string>()
-    for (const index of [16, 17]) for (const phase of [1, 2, 3]) {
+    for (const index of [16, 17, 18, 19, 20]) for (const phase of [1, 2, 3]) {
       const sim = { phase, sounding: { index, route: afterTargets(index) }, objectives: [{}, {}, {}] } as unknown as CombatSim
       function draw(small: boolean) {
         const strokes: Line[] = []
@@ -51,7 +51,7 @@ test('chart and HUD reuse the same paths and agree with the legend on both outly
       const chart = draw(false), hud = draw(true)
       chart.forEach((line, i) => assert.equal(line, hud[i]))
     }
-    assert.equal(washes.size, 6)
+    assert.equal(washes.size, 15)
   } finally {
     if (original) globalThis.Path2D = original
     else Reflect.deleteProperty(globalThis, 'Path2D')
