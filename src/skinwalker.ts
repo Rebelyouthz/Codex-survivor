@@ -222,6 +222,13 @@ export class SkinwalkerView {
     this.root.rotation.set(0, this.initialTurn + this.side * sliding * this.spin, 0, 'YXZ')
     this.root.scale.y = crush ? 1 - 0.68 * smooth(a, 0, 0.16) : 1
     this.motion.fall(a-delay)
+    if (!crush && this.damage?.lostBrace) {
+      const bank = this.motion.rollAfterLanding(a-delay)
+      // Support arc measured on both GLBs from heel to shoulder. The
+      // lowest vertex stays within 12 mm of the floor throughout the roll.
+      this.root.rotation.z = bank
+      this.root.position.y -= bank * (.333 - .207 * bank)
+    }
     this.material.emissive.setHex(shock ? 0x8beeff : this.fall === 'freeze' ? 0x579dee : 0xee4e19)
     this.material.emissiveIntensity = shock
       ? this.discharge ? .31 * (1 - smooth(a,.02,.093)) : .51 * (1 - smooth(a, .06, .19))

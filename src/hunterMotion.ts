@@ -272,6 +272,12 @@ export class HunterMotion {
     this.settled = false
   }
 
+  /** Once the wolf take has landed, a missing forefoot cannot maintain
+   * the high brace. Let the body tip onto its exposed shoulder. */
+  rollAfterLanding(seconds: number) {
+    return this.ending === 'fall' ? .42 * smooth(seconds, this.finishAt, this.finishAt + .32) : 0
+  }
+
   fall(seconds: number) {
     if (seconds<=0 || this.settled) return
     const blend = smooth(seconds,0,.145), u = Math.min(1,seconds/this.finishAt)

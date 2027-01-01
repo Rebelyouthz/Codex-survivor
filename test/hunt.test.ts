@@ -501,3 +501,50 @@ test('only a real limb strike or a tight volley can interrupt the return pounce'
     }
   }
 })
+
+test('a detached limb lands on the visible surface at 30, 60 and 120 Hz on both Meshy bodies', async t => {
+  const corner = new Vector3()
+  for (const small of [true,false]) {
+    const {view} = await rig(t,small)
+    const damage = view['damage']!
+    const body = damage['mesh']
+    const piece = damage['pieces'][0]
+    const {s,e} = hunt()
+    e.x = e.y = e.z = 0
+    s['hit'](e,e.health*2,'shotgun','physical',0,-1,'core','shotgun')
+    const hit = {...s.events.find(x=>x.type==='kill')!,eccentricity:-.5,responseVariant:1}
+    const rest = []
+    for (const hz of [30,60,120]) {
+      view.clear()
+      view.draw(e,0,1/60,1)
+      assert.ok(view.down(hit,1))
+      assert.ok(damage.lostBrace && piece.mesh.visible)
+      for (let frame=1; frame<=3*hz; frame++) {
+        view.begin(1/hz,0,1,()=>{})
+        if (frame % (hz/10)) continue
+        piece.mesh.updateMatrixWorld(true)
+        const g = piece.mesh.geometry
+        let min = Infinity
+        for (let i=0; i<g.drawRange.count; i++) {
+          const id = g.index!.getX(i)
+          corner.fromBufferAttribute(g.attributes.position,id).applyMatrix4(piece.mesh.matrixWorld)
+          min = Math.min(min,corner.y)
+        }
+        assert.ok(min >= -1e-5, 'no moving corner tunnels under the floor')
+        if (frame === 3*hz) assert.ok(min < 1e-5, 'at least one resting corner touches')
+      }
+      rest.push(piece.mesh.matrixWorld.toArray())
+      const g = body.geometry, visited = new Set<number>()
+      let min = Infinity
+      for (let i=0; i<g.drawRange.count; i++) {
+        const id = g.index!.getX(i)
+        if (visited.has(id)) continue
+        visited.add(id)
+        min = Math.min(min,body.getVertexPosition(id,corner).applyMatrix4(body.matrixWorld).y)
+      }
+      assert.ok(Math.abs(min)<.015 && view.root.rotation.z>.4, 'roll stops against the shoulder')
+    }
+    assert.deepEqual(rest[0],rest[1])
+    assert.deepEqual(rest[1],rest[2])
+  }
+})

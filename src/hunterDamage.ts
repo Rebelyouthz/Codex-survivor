@@ -42,8 +42,110 @@ function tag(name: string) {
   if (/^(spine_03|chest|neck)/.test(name)) return TORSO
   return 0
 }
-const dark = new T.Color(0x230914),
-  rim = new T.Color(0x9d1c28)
+const dark = new T.Color(0x240e0b),
+  rim = new T.Color(0x792522)
+const front = new T.Vector3(0,0,1)
+function scarGeometry() {
+  const shape = new T.SphereGeometry(1,9,5)
+  const p = shape.getAttribute('position')
+  // Vary the edge in the local tangent plane. Opposite sides of the UV
+  // seam use the same coordinates, including when a mark is stretched.
+  for (let i=0; i<p.count; i++) {
+    const x = p.getX(i), y = p.getY(i)
+    const tear = 1 + .21 * Math.sin(17*x + 7*y) + .09 * Math.sin(18*y - 14*x)
+    p.setXYZ(i, x * tear, y * tear, p.getZ(i))
+  }
+  return shape
+}
+// The two fragments already own a CPU copy of the exact skin at separation.
+// Reuse those coordinates to contact the ground even as the long bones roll.
+// One bounded, fixed-step solve per moving fragment. No work once asleep.
+const rotation = new T.Quaternion(), axis = new T.Vector3(), point = new T.Vector3()
+const rate = 120, step = 1 / rate
+class Piece {
+  readonly mesh: T.Mesh
+  readonly speed = new T.Vector3()
+  readonly spin = new T.Vector3()
+  private readonly offsets: Uint32Array
+  private count = 0
+  private radius2 = 0
+  private inertia = 0
+  private tick = 0
+  private age = 0
+  private floor = 0
+  private sleeping = false
+  constructor(mesh: T.Mesh) {
+    this.mesh = mesh
+    this.offsets = new Uint32Array(mesh.geometry.attributes.position.count)
+  }
+  clear() {
+    this.age = this.tick = this.count = this.radius2 = this.inertia = this.floor = 0
+    this.sleeping = false
+  }
+  include(i: number, positions: Float32Array) {
+    this.offsets[this.count++] = i
+    const r2 = positions[i] ** 2 + positions[i+1] ** 2 + positions[i+2] ** 2
+    this.radius2 = Math.max(this.radius2, r2)
+    this.inertia += r2
+  }
+  launch() {
+    this.inertia = Math.max(.012, .68 * this.inertia / this.count)
+    this.mesh.visible = true
+    this.contact()
+  }
+  private contact() {
+    const {position, quaternion:q} = this.mesh
+    if (position.y > 0 && position.y * position.y > this.radius2) return
+    const data = this.mesh.geometry.attributes.position.array
+    // Second row of the fragment's rotation: world height per local axis.
+    const x = 2 * (q.x*q.y + q.z*q.w)
+    const y = 1 - 2 * (q.x*q.x + q.z*q.z)
+    const z = 2 * (q.y*q.z - q.x*q.w)
+    let low = Infinity, at = 0
+    for (let i=0; i<this.count; i++) {
+      const o = this.offsets[i]
+      const h = x*data[o] + y*data[o+1] + z*data[o+2]
+      if (h < low) { low = h; at = o }
+    }
+    if (position.y > -low) return
+    position.y = this.floor = -low
+    // A tip hitting first imparts torque about the centre, so a limb tips
+    // onto its side rather than spinning through the floor around its centre.
+    point.fromArray(data, at).applyQuaternion(q)
+    const v = this.speed, w = this.spin
+    const down = v.y + w.z * point.x - w.x * point.z
+    if (down < 0) {
+      const inv = 1 / this.inertia
+      const impulse = -down * (down < -1.6 ? 1.24 : 1) / (1 + inv * (point.x ** 2 + point.z ** 2))
+      v.y += impulse
+      w.x -= inv * point.z * impulse
+      w.z += inv * point.x * impulse
+    }
+    v.multiplyScalar(Math.exp(-6 * step))
+    w.multiplyScalar(Math.exp(-7 * step))
+    if (v.lengthSq() < .045 && w.lengthSq() * this.radius2 < .04 && this.tick > 24)
+      this.sleeping = true
+  }
+  advance(dt: number) {
+    if (!this.mesh.visible || dt <= 0) return
+    this.age += dt
+    if (this.age > 5.5) { this.mesh.visible = false; return }
+    const limit = Math.floor(Math.min(5, this.age) * rate + 1e-6)
+    while (!this.sleeping && this.tick < limit) {
+      ++this.tick
+      const spin = this.spin.length()
+      if (spin > 1e-6) {
+        axis.copy(this.spin).multiplyScalar(1/spin)
+        this.mesh.quaternion.premultiply(rotation.setFromAxisAngle(axis, spin * step)).normalize()
+      }
+      this.speed.y -= 16 * step
+      this.mesh.position.addScaledVector(this.speed, step)
+      this.contact()
+    }
+    if (this.age > 5) this.mesh.position.y = this.floor - (this.age - 5) * 2
+  }
+}
+
 export class HunterDamage {
   readonly root = new T.Group()
   private mesh: T.SkinnedMesh
@@ -59,9 +161,13 @@ export class HunterDamage {
   private placed: Uint32Array
   private cuts = 0
   private obj = new T.Object3D()
-  private pieces: { mesh: T.Mesh; speed: T.Vector3; spin: T.Vector3; floor: number; age: number }[] = []
-  private wounds = new T.InstancedMesh(new T.SphereGeometry(1, 7, 5), new T.MeshBasicMaterial(), 24)
-  private scars = Array.from({ length: 12 }, () => ({ vertex: -1, tag: 0, radius: 0, angle: 0, cut: false }))
+  private readonly pieces: Piece[] = []
+  private wounds = new T.InstancedMesh(scarGeometry(), new T.MeshBasicMaterial(), 24)
+  private scars = Array.from({ length: 12 }, () => ({
+    vertex: -1, tag: 0, radius: 0, angle: 0, cut: false, joint: 0, normal: new T.Vector3(),
+  }))
+  // The wolf landing take normally braces on the left forefoot.
+  get lostBrace() { return !!(this.gone & LEFT) }
   private cursor = 0
   constructor(mesh: T.SkinnedMesh) {
     this.mesh = mesh
@@ -129,7 +235,7 @@ export class HunterDamage {
       part.frustumCulled = false
       part.visible = false
       part.castShadow = true
-      this.pieces.push({ mesh: part, speed: new T.Vector3(), spin: new T.Vector3(), floor: 0, age: 0 })
+      this.pieces.push(new Piece(part))
       this.root.add(part)
     }
   }
@@ -190,6 +296,19 @@ export class HunterDamage {
         scar.tag = region
       }
     }
+    if (scar.vertex < 0) return
+    // Store the skin normal in joint space once. A hit on a rolling
+    // shoulder should turn with it, even after the attacker has moved.
+    const {normal, skinIndex, skinWeight} = this.mesh.geometry.attributes
+    let bestWeight = -1
+    for (let k=0; k<4; k++) {
+      const w = skinWeight.getComponent(scar.vertex,k)
+      if (w <= bestWeight) continue
+      bestWeight = w
+      scar.joint = skinIndex.getComponent(scar.vertex,k)
+    }
+    scar.normal.fromBufferAttribute(normal,scar.vertex).transformDirection(this.mesh.bindMatrix)
+      .transformDirection(this.mesh.skeleton.boneInverses[scar.joint])
     const radius = footprint(e)
     const weapon = directWeapon(e)
     const bore = weapon === 'machineGun' ? .077 : weapon === 'smg' ? .04 : weapon === 'shotgun' ? .065 :
@@ -258,12 +377,14 @@ export class HunterDamage {
         up[o + 2] += nz
       }
     }
+    piece.clear()
     for (let id = 0; id < pos.count; id++) {
       if (this.placed[id] !== cut) continue
       const o = id * 3
       at[o] -= ctr.x
       at[o + 1] -= ctr.y
       at[o + 2] -= ctr.z
+      piece.include(o, at)
       const l = 1 / (Math.hypot(up[o], up[o + 1], up[o + 2]) || 1)
       up[o] *= l
       up[o + 1] *= l
@@ -277,9 +398,7 @@ export class HunterDamage {
     piece.mesh.rotation.set(0, 0, 0)
     piece.speed.set(dx * force + dz * sign * 1.6, mask === TORSO ? 1.8 : 3.3, dz * force - dx * sign * 1.6)
     piece.spin.set(sign * 5, 3.8, sign * 7)
-    piece.floor = mask === HEAD ? 0.21 : mask === TORSO ? 0.37 : 0.13
-    piece.age = 0
-    piece.mesh.visible = true
+    piece.launch()
   }
   update(dt: number, visible: boolean) {
     this.root.visible = visible
@@ -290,41 +409,21 @@ export class HunterDamage {
     for (const s of this.scars) {
       if (s.vertex < 0 || s.tag & this.gone) continue
       obj.position.copy(this.vertex(s.vertex))
-      obj.rotation.set(0, s.angle, s.cut ? 0.42 : 0, 'YXZ')
-      obj.scale.set(s.cut ? 0.25 : s.radius, s.cut ? 0.035 : s.radius, s.radius)
+      axis.copy(s.normal).transformDirection(this.mesh.skeleton.bones[s.joint].matrixWorld)
+      obj.quaternion.setFromUnitVectors(front, axis)
+      obj.rotateZ(s.cut ? .42 : s.angle)
+      obj.scale.set(s.cut ? .25 : s.radius, s.cut ? .035 : .76 * s.radius, .22 * s.radius)
       for (let n = 0; n < 2; n++) {
         obj.updateMatrix()
         marks.setMatrixAt(marks.count, obj.matrix)
         marks.setColorAt(marks.count++, n ? dark : rim)
-        obj.scale.x *= 0.69
-        obj.scale.y *= 0.66
-        obj.scale.z *= 1.13
+        obj.scale.x *= .65
+        obj.scale.y *= .57
+        obj.scale.z *= 1.29
       }
     }
     uploadBatch(marks)
-    for (const p of this.pieces) {
-      if (!p.mesh.visible) continue
-      p.age += dt
-      if (p.age > 5.5) {
-        p.mesh.visible = false
-        continue
-      }
-      const v = p.speed,
-        r = p.mesh.rotation,
-        at = p.mesh.position
-      v.y -= 16 * dt
-      at.addScaledVector(v, dt)
-      if (at.y < p.floor) {
-        at.y = p.floor
-        v.y = v.y < -1.6 ? -v.y * 0.29 : 0
-        v.multiplyScalar(Math.exp(-6 * dt))
-        p.spin.multiplyScalar(Math.exp(-7 * dt))
-      }
-      r.x += p.spin.x * dt
-      r.y += p.spin.y * dt
-      r.z += p.spin.z * dt
-      if (p.age > 5) at.y = p.floor - (p.age - 5) * 2
-    }
+    for (const p of this.pieces) p.advance(dt)
   }
   dispose() {
     this.wounds.geometry.dispose()
