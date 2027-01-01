@@ -1,3 +1,4 @@
+import { talismanPaths } from './fieldTalismans.ts'
 import { GRADES, type Grade } from './deal.ts'
 import { expeditionPaths } from './expeditionPerks.ts'
 import { sealPaths } from './sealPaths.ts'
@@ -23,6 +24,7 @@ const passives = new Map<string, Five>([
   ...oathPaths,
   ...groundPaths,
   ...packPaths,
+  ...talismanPaths,
   ...arcanaPaths,
   ...strikePaths,
   [

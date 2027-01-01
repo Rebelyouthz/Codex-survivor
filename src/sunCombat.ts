@@ -66,11 +66,12 @@ export function sunKit(kit: CombatOptions) {
   const loaded = kit.weaponAmmo?.[gun] ?? kit.ammo
   const ammo = !loaded || loaded === 'standard' ? kit.weaponElements?.[gun] : loaded
   const element: ElementId =
-    gun === 'frost'
+    gun === 'needler' ? 'poison' :
+    gun === 'frost' || gun === 'slugger'
       ? 'ice'
       : gun === 'storm' || gun === 'prism'
         ? 'electric'
-        : gun === 'flame' || gun === 'sun'
+        : gun === 'flame' || gun === 'sun' || gun === 'flaregun'
           ? 'fire'
           : ammo === 'fire' || ammo === 'ice' || ammo === 'poison' || ammo === 'electric'
             ? ammo
@@ -113,6 +114,7 @@ export function sunKit(kit: CombatOptions) {
       return power * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
     },
     secondary(distance: number, dot: number, fromFirst: number) {
+      if (gun === 'flaregun') return fromFirst <= 1.65 ? .4 : 0
       if (gun === 'rocket' || gun === 'mortar') return fromFirst < 3.6 ? 0.8 - fromFirst * 0.15 : 0
       if (!jump && element === 'electric' && fromFirst < JUMP_METRES) return 0.43
       if (spread && distance < 8 && dot > Math.cos(spec.spread * width)) return 0.44

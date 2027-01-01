@@ -462,6 +462,36 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       return plan('fracture front', {frost:1,finish:'ice',brittle:true, burst:.67, burstDelay:.17+hit.delay,forward:2.65,up:1.4*hit.lift})
     case 'voltlance': case 'thunderhead':
       return plan('voltaic recoil', {shock:1.1,char:.68,clip:fall,hold:.28+hit.delay,forward:1.73,up:hit.lift,finish:'seared'})
+    case 'knifeflight':
+      if (variant%2) return plan('thrown off balance', {clip:'dieSpin',hold:.26+hit.delay,forward:2.1,spin:lean*4.6,slide:.41})
+      return plan('steel flick', {clip:'dieKnees',forward:2.8,hold:.21+hit.delay,spin:lean*(1.9+hit.turn)})
+    case 'stormlash':
+      if (variant%2) return plan('arc lock', {shock:1.04,char:.42,clip:'dieKnees',rattle:.71,hold:.42+hit.delay,up:0})
+      return plan('lash recoil', {shock:.84,clip:fall,char:.36,hold:.23+hit.delay,spin:5.2*lean,up:.68*hit.lift})
+    case 'fusepot':
+      if (variant%2) return plan('powder tumble', {char:.52,up:2.3*hit.lift,tumble:hit.pitch*5.2,forward:6.7,slide:.62})
+      return plan('powder blast', {char:.7,finish:'seared',up:4.7*hit.lift,tumble:hit.pitch*4.2,forward:7.7,burst:.63})
+    case 'skyaxe':
+      if (variant%2) return plan('axe shear', {slice:{x:.47,y:1,z:.37*lean,height:.54,delay:hit.delay,part:2.1},finish:'clean',tumble:hit.pitch*2,forward:1.8})
+      return plan('axe cleft', {slice:{x:1,y:.3*lean,z:.16,height:.63,delay:hit.delay,part:2.4},finish:'clean',spin:lean*2,forward:3})
+    case 'ghostbow':
+      if (variant%2) return plan('pinned by the shaft', {clip:'dieKnees',hold:.45+hit.delay,forward:1.7,rattle:.48,up:.04})
+      return plan('spectral shaft', {clip:'dieBack',hold:.2+hit.delay,forward:5.2,spin:lean*hit.turn,up:.32})
+    case 'ramshead':
+      if (variant%2) return plan('ram skid', {clip:'dieBack',up:1.11,forward:10.1,slide:.72,crush:.35})
+      return plan('horn toss', {up:3.2*hit.lift,forward:9.4,tumble:hit.pitch*4.3,slide:.4,crush:.42})
+    case 'glassharp':
+      if (variant%2) return plan('silent chord', {frost:.8,clip:'dieKnees',finish:'ice',stand:.43,char:0,forward:.52})
+      return plan('crystal chord', {frost:.9,brittle:true,finish:'ice',hold:.27+hit.delay,forward:1.75,burst:.54})
+    case 'stonehail':
+      if (variant%2) return plan('glancing rock', {crush:.45,clip:fall,up:.32,forward:2.9,tumble:hit.pitch*2.7})
+      return plan('stone press', {clip:'dieKnees',up:0,crush:.94,hold:.14+hit.delay,forward:1.7,spin:lean*1.6})
+    case 'dustdevil':
+      if (variant%2) return plan('wind shear', {clip:'dieSpin',up:1.1*hit.lift,forward:3.1,spin:lean*7.8,slide:.51})
+      return plan('dust spiral', {up:3.2*hit.lift,spin:lean*(6+hit.turn*2),forward:-1.6,tumble:hit.pitch*1.7})
+    case 'waspnest':
+      if (variant%2) return plan('venom spiral', {clip:'stagger',hold:.42+hit.delay,venom:.82,rattle:.4,spin:lean*4.1})
+      return plan('swarm fever', {clip:fall,venom:1,hold:.59+hit.delay,rattle:.89,up:0,forward:.83})
     case 'sunwheel':
       return pick(
         () => plan('scored across the ribs', { slice:{x:.08,y:1,z:.13*lean,height:.5,delay:.04,part:2.1}, finish:'clean', spin:4*lean }),
@@ -857,6 +887,38 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
           up: 0.3,
         }),
     )()
+  }
+  // Dedicated reactions belong to the impact. A later burn or toxin tick
+  // still uses the quieter status collapse, and keeps its original owner.
+  if (!e.powerId && (e.source === e.weapon || !e.source || e.source === 'flare-burst')) {
+    if (e.weapon === 'flaregun') {
+      const burst = e.source === 'flare-burst'
+      const burn = { char: burst ? .78 : 1, finish: 'seared' as const }
+      return pick(
+        () => plan('palm to the flare', {...burn, clip:'stagger', stand:.17, hold:.41, forward:.62, up:.09}),
+        () => plan('cinder pirouette', {...burn, clip:'dieSpin', hold:.36, spin:3.47*lean, forward:1.55, up:.48}),
+        () => plan('signal recoil', {...burn, clip:'dieBack', hold:.19, forward:burst ? 1.42 : 3.64, up:.67, tumble:-2.16}),
+        () => plan('shadow in ash', {...burn, clip:'dieKnees', hold:.8, forward:.19, up:.03, rattle:.24}),
+        () => plan('scorched heel', {...burn, clip:'dieSlip', hold:.32, slide:.29, forward:2.33, up:.22}),
+      )()
+    }
+    if (e.weapon === 'needler') return pick(
+      () => plan('adder seizure', {venom:1,clip:'stagger',stand:.13,hold:.56,forward:.4,rattle:.88}),
+      () => plan('numbing limbs', {venom:1,clip:'dieKnees',hold:.77,forward:.14,up:.04}),
+      () => plan('lost balance', {venom:.86,clip:'dieSlip',hold:.36,forward:-.73,up:.11,spin:-2.13*lean}),
+      () => plan('bitter lurch', {venom:1,clip:'dieFall',hold:.37,forward:.96,up:.19,tumble:1.7}),
+      () => plan('needle twist', {venom:.93,clip:'dieSpin',hold:.46,forward:.72,up:.13,spin:2.55*lean,rattle:.29}),
+    )()
+    if (e.weapon === 'slugger') {
+      const ice = { frost:1, brittle:true, finish:'ice' as const }
+      return pick(
+        () => plan('shelf shear', {...ice,burst:.86,burstDelay:.13,up:.78,forward:4.71,tumble:3.27}),
+        () => plan('glacial skid', {...ice,clip:'dieBack',slide:.4,hold:.15,forward:6.62,up:.31}),
+        () => plan('locked on one knee', {...ice,clip:'dieKnees',hold:.61,burst:.52,burstDelay:.59,forward:.61}),
+        () => plan('calving turn', {...ice,clip:'dieSpin',hold:.21,burst:.59,burstDelay:.31,spin:4.78*lean,forward:3.25}),
+        () => plan('cold snap', {...ice,stand:.24,burst:1,burstDelay:.26,forward:1.91,up:.38}),
+      )()
+    }
   }
   if (e.weapon === 'frost' || (e.element === 'ice' && e.weapon !== 'katana')) return frozen()
   if (e.weapon === 'storm') return electrocuted()

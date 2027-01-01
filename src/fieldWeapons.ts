@@ -2,13 +2,14 @@ import type { CardDefinition, AmmoId } from './combat.ts'
 
 // Crafting a physical weapon adds its blueprint to the expedition pool.
 // No Vault roll, save migration or free starting slot is required.
-export const FIELD_WEAPONS = ['longbow', 'crossbow', 'revolver', 'blunderbuss', 'chakram', 'railgun', 'repeater'] as const
+export const FIELD_WEAPONS = ['longbow', 'crossbow', 'revolver', 'blunderbuss', 'chakram', 'railgun', 'repeater', 'flaregun', 'needler', 'slugger'] as const
 export type FieldWeapon = typeof FIELD_WEAPONS[number]
 export const isFieldWeapon = (id: string): id is FieldWeapon => Object.hasOwn(fieldNames, id)
 export const isArchery = (id: string) => id === 'longbow' || id === 'crossbow'
 export const fieldNames = {
   longbow: 'Yew Longbow', crossbow: 'Siege Crossbow', revolver: 'Vesper Revolver',
   blunderbuss: 'Brass Blunderbuss', chakram: 'Chakram', railgun: 'Aurora Railgun', repeater: 'Rook Repeater',
+  flaregun: 'Ember Signal', needler: 'Adder Needle', slugger: 'Rime Mortise',
 } satisfies Record<FieldWeapon,string>
 
 function card(id: FieldWeapon, rarity: CardDefinition['rarity'], description: string) {
@@ -21,6 +22,9 @@ export const fieldWeaponCards = [
   card('blunderbuss', 'Rare', 'A bell of brass throws ten pellets in a short, wide cone.'),
   card('chakram', 'Rare', 'A wide spinning edge cuts through two extra targets.'),
   card('railgun', 'Epic', 'A charged dart reaches through three extra bodies at high speed.'),
+  card('flaregun', 'Uncommon', 'Flare pistol. The first body struck ignites enemies within 1.65 m for 40% impact damage.'),
+  card('needler', 'Rare', 'Venom rifle. Darts deal 25% more direct damage to poisoned targets.'),
+  card('slugger', 'Epic', 'Frost cannon. A slug hits chilled targets 20% harder and pushes them back.'),
   card('repeater', 'Rare', 'Twin barrels fire a tight pair for one round.'),
 ]
 
@@ -31,6 +35,9 @@ export const fieldSpecs = {
   blunderbuss: {damage:8.5, cadence:.84, magazine:3, reserve:48, reload:1.56, velocity:25, pellets:10, spread:.44},
   chakram: {damage:30, cadence:.51, magazine:7, reserve:77, reload:1.1, velocity:19, pellets:1, spread:.016},
   railgun: {damage:61, cadence:.91, magazine:4, reserve:52, reload:1.41, velocity:68, pellets:1, spread:.004},
+  flaregun: {damage:40, cadence:.65, magazine:5, reserve:65, reload:1.12, velocity:22, pellets:1, spread:.024},
+  needler: {damage:10, cadence:.15, magazine:21, reserve:210, reload:1.2, velocity:47, pellets:1, spread:.028},
+  slugger: {damage:45, cadence:.68, magazine:6, reserve:54, reload:1.3, velocity:33, pellets:1, spread:.014},
   repeater: {damage:14, cadence:.34, magazine:12, reserve:132, reload:1.32, velocity:41, pellets:2, spread:.036},
 }
 
@@ -38,6 +45,8 @@ export const fieldSpecials: Record<FieldWeapon,[string,string,string]> = {
   longbow:['Flight','Arrowstorm','Black Sky'], crossbow:['Forked Bolt','Arbalest','Siege Line'],
   revolver:['Quick Draw','Deadeye','Fan the Hammer'], blunderbuss:['Brass Choir','Scatterwall','Thunderclap'],
   chakram:['Three Moons','Solar Path','Ring of Blades'], railgun:['Arc Rail','Pole Star','Aurora'],
+  flaregun:['Red Flag','Signal Fire','Distress Call'], needler:['First Fang','Snakebite','Venom Rain'],
+  slugger:['Cold Front','Shelf Break','Glacier Calving'],
   repeater:['Pair of Rooks','Flying Column','Murder of Rooks'],
 }
 
@@ -52,6 +61,9 @@ export function fieldVolley(id: FieldWeapon, signature: number, form: boolean, l
     case 'blunderbuss': return {count:count+3*signature, hit:signature ? .92 : 1, spread:form ? .58 : 1}
     case 'chakram': return {count:form ? 2 : 1, hit:form ? .65 : 1, spread:form ? 14 : 1}
     case 'railgun': return {count, hit:form ? 1.16 : 1, spread:1}
+    case 'flaregun': return {count:form ? 2 : 1, hit:form ? .65 : 1, spread:form ? 8 : 1}
+    case 'needler': return {count:form ? 2 : 1, hit:form ? .63 : 1, spread:form ? 1.7 : 1}
+    case 'slugger': return {count, hit:1, spread:1}
     case 'repeater': return {count:form ? 3 : 2, hit:form ? .78 : 1, spread:signature ? .5 : 1}
   }
 }
@@ -63,6 +75,9 @@ export function fieldSpecial(id: FieldWeapon, tier: number) {
     case 'blunderbuss': return {count: 9 + 6*tier, step:.057, hit:1.36}
     case 'chakram': return {count: 1 + 2*tier, step:.45, hit:1.14}
     case 'railgun': return {count: 1 + 2*tier, step:.21, hit:1.02}
+    case 'flaregun': return {count: 1 + 2*tier, step:.315, hit:1.02}
+    case 'needler': return {count: 5 + 4*tier, step:.055, hit:1.21}
+    case 'slugger': return {count: 1 + 2*tier, step:.147, hit:1.15}
     case 'repeater': return {count: 2 + 3*tier, step:.069, hit:1.31}
   }
 }

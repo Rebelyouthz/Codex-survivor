@@ -578,14 +578,23 @@
 #camp .loadout-room button:focus-visible {
   outline: 2px solid #ffdc80;
 }
-@media (max-width: 380px), (max-height: 490px) and (max-width: 720px) {
+@media (max-width: 440px), (max-height: 490px) {
   #camp .socket-bar .gear-picker {
     flex: 1;
     padding-inline: 1px;
   }
+  #camp .socket-bar .gear-picker > .hideout-emblem {
+    width: 20px;
+    height: 20px;
+  }
+  #camp .socket-bar .gear-picker::after {
+    margin-inline: 0 2px;
+  }
   #camp .socket-bar .gear-picker > span:not(.hideout-emblem) {
     display: none;
   }
+}
+@media (max-width: 380px), (max-height: 490px) and (max-width: 720px) {
   .gear-values small {
     font-size: 9px;
   }

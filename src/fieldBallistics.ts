@@ -220,6 +220,13 @@ const factories = {
   lance:()=>arrow('lance'), jacket:()=>round('jacket'), ap:()=>round('ap'), hollow:()=>round('hollow'),
   soft:()=>round('soft'), ice:()=>crystal(true), prism:()=>crystal(false), rocket, chakram,
   cutter, fang, pressureJet, spectreOrb, coal,
+  flaregun: () => new Hull().turned(8, [[0,0,glint],[.12,.9,0xffca54],[.46,.96,0xff7025],
+    [.49,1,brass],[.72,.92,oxide],[.78,1,glint],[.85,.9,0xff6419],[1,0,0xffcd6f]]).finish(),
+  needler: () => new Hull().turned(6, [[0,0,glint],[.35,.43,silver],[.44,.63,brass],
+    [.48,.48,0xb5ff35],[.85,.48,0x679c1d],[.9,.61,brass],[1,0,0x98c820]])
+    .vanes(3,[.65,.18,brass],[.89,1.1,0xc0f33d],[1,.94,0x609222],[.98,.28,pewter]).finish(),
+  slugger: () => new Hull().turned(8, [[0,0,glint],[.04,.67,0xdafbff],[.21,1,0x5dcefd],
+    [.27,1,silver],[.53,.92,pewter],[.58,.95,0xb8ffff],[.8,1,0x429ada],[.92,1,silver],[1,0,dark]]).finish(),
 }
 
 export function roundShape(id: WeaponId | 'enemy', ammo: AmmoId): keyof typeof factories | undefined {
@@ -238,6 +245,7 @@ export function roundShape(id: WeaponId | 'enemy', ammo: AmmoId): keyof typeof f
     case 'tidecoil': return 'pressureJet'
     case 'wraithbell': return 'spectreOrb'
     case 'cindermaw': return 'coal'
+    case 'flaregun': case 'needler': case 'slugger': return id
     case 'railgun': return 'ap'
     case 'frost': case 'shard': return 'ice'
     case 'prism': case 'glassgun': return 'prism'

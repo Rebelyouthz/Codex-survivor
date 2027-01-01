@@ -1,4 +1,5 @@
 import { roundJumps } from './electric.ts'
+import { charmMetric, isCharm } from './fieldTalismans.ts'
 import { perkMetric } from './expeditionPerks.ts'
 import { isOmen, omenMetric } from './omenCards.ts'
 import { MAX_PASSES, pierceBonus } from './penetration.ts'
@@ -76,6 +77,9 @@ export function cardMetric(
           number(spec.cadence * (id === 'katana' ? 1 - (run?.training?.return ?? 0) : 1)) +
           ' s'
   }
+  if (isCharm(id)) return charmMetric(id, p, {
+    p1:branch('p1'), p2:branch('p2'), p3:branch('p3'), p4:branch('p4'), p5:branch('p5'),
+  })
   const perk = perkMetric(id, p, {p1:branch('p1'), p4:branch('p4')})
   if (perk) return perk
   if (isOmen(id)) return omenMetric(id,p,{

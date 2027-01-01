@@ -1,3 +1,5 @@
+import { isFieldArm } from './fieldArms.ts'
+import { fieldProfile } from './fieldStrikes.ts'
 import { isTrialPower } from './trialArms.ts'
 import { trialProfile } from './trialPowers.ts'
 import { CRASH_FIRST, CRASH_GAP, CRASH_STRIDE, isTerrainPower, PULSE_GAP, SWEEP_TICKS, terrainProfile } from './terrainPowers.ts'
@@ -54,6 +56,44 @@ export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) 
     ]
     if (details) facts.push(['Effect', details])
     return { metric, damage, interval, facts }
+  }
+  if (isFieldArm(id)) {
+    const p = fieldProfile(id,n,area,wide,strong,sig,tech,echo,form)
+    const range = metres(p.reach), r = metres(p.r), width = metres(p.r*2)
+    const trigger = (id === 'skyaxe' || id === 'ghostbow' ? 'Most HP within ' : 'Nearest foe within ') + range
+    const show = (unit: string, summary: string, effect: string) => result(p.damage,p.wait,unit,summary,trigger,effect)
+    switch (id) {
+      case 'knifeflight':
+        return show('per knife',p.count+' knives',width+' wide · '+p.span+' per blade · once per foe'+
+          (echo ? ' · +35% below half HP' : '')+(form ? ' · +25% on first body' : ''))
+      case 'stormlash':
+        return show('per sweep',p.span+'° · '+range,'Outer third +45%'+(echo ? ' · 0.42 s hold on light foes' : '')+
+          (form ? ' · 45% reverse sweep' : ''))
+      case 'fusepot':
+        return show('per blast',r+' radius',seconds(p.duration)+' fuse · pushes light foes'+
+          (echo ? ' · +40% in inner half' : '')+(form ? ' · second blast at 40% after 0.18 s' : ''))
+      case 'skyaxe':
+        return show('per cut',width+' wide',seconds(p.duration)+' flight · extends '+metres(p.span)+
+          (form ? ' both ways' : ' ahead, 0.95 m behind')+(echo ? ' · +40% on landing point' : ''))
+      case 'ghostbow':
+        return show('per arrow',p.count+' arrows',width+' wide · '+p.span+' bodies per arrow'+
+          (echo ? ' · last arrow +40%' : '')+(form ? ' · +50% past first body' : ''))
+      case 'ramshead':
+        return show('on contact',width+' lane','Accelerates up to +50% over '+range+
+          (echo ? ' · +35% vs Brutes and bosses' : '')+(form ? ' · pin light foes 0.65 s' : ''))
+      case 'glassharp':
+        return show('first wave',p.count+' notes',range+' radius · extra notes 55%'+
+          (echo ? ' · outer third +40%' : '')+(form ? ' · all chill 1.45 s' : ' · extra notes chill 0.78 s'))
+      case 'stonehail':
+        return show('per stone',p.count+' stones',r+' radius · once per foe'+
+          (echo ? ' · +35% vs Brutes and bosses' : '')+(form ? ' · centre stone +30%' : ''))
+      case 'dustdevil':
+        return show('per pulse',p.count+' pulses',r+' radius · pulls light foes at '+(form ? '8' : '4.5')+
+          ' m/s'+(echo ? ' · final pulse +55%' : ''))
+      case 'waspnest':
+        return show('per sting',p.count+' wasps',r+' hunt radius · one wasp per foe'+
+          (echo ? ' · +45% vs poisoned' : '')+(form ? ' · first wasp +60%' : ''))
+    }
   }
   if (isTrialPower(id)) {
     const p = trialProfile(id,n,area,wide,strong,sig,tech,echo,form)

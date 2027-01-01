@@ -6,6 +6,7 @@ import { crossingAt, voyageSites } from './voyageSites.ts'
 import { travelSlip } from './travelSlip.ts'
 import { readyGoals, trackedProgress, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
+import { fieldArmNames } from './fieldArms.ts'
 import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { mountedWeapon } from './discipline.ts'
@@ -2063,6 +2064,7 @@ const weaponNames: Record<WeaponId, string> = {
 }
 
 const powerNames: Record<SurvivorPowerId, string> = {
+  ...fieldArmNames,
   ...trialEngines,
   sunwheel: 'Sunwheel', bonefan: 'Bone Fan', frostchain: 'Frost Chain', scarab: 'Scarab Swarm', prismray: 'Prism Ray',
   bramble: 'Thornwake', geyser: 'Boiling Vent', sundial: 'Meridian Ray', mire: 'Fen Breath', avalanche: 'Glacier Run',

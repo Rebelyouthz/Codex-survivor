@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ARMS, CombatSim, type CombatOptions } from '../src/combat.ts'
+import { isAction } from '../src/fieldActions.ts'
 import { heroKit, heroSheet } from '../src/heroKit.ts'
 import { Progression, normalizeSave } from '../src/progression.ts'
 import { MAX_RANK, pathsFor } from '../src/refinement.ts'
@@ -197,11 +198,15 @@ test('with every passive slot taken only owned passives are offered', () => {
   sim.cardLevels.edge = 1
   sim.cardLevels.stride = 1
   assert.equal(sim.passives, 2)
+  const actions = new Set<string>()
   for (let i = 0; i < 80; i++) {
     sim['drawCards'](true)
-    for (const c of sim.cardChoices)
-      if (c.kind === 'stat' || c.kind === 'weapon') assert.ok(c.level || c.id === 'overdrive', c.id)
+    for (const c of sim.cardChoices) {
+      if (isAction(c.id)) actions.add(c.id)
+      else if (c.kind === 'stat' || c.kind === 'weapon') assert.ok(c.level || c.id === 'overdrive', c.id)
+    }
   }
+  assert.deepEqual([...actions], ['earthdrum'])
 })
 
 test('manual weapons can grow open wounds, and each its own way through or into a foe', () => {

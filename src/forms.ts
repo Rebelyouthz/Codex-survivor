@@ -15,6 +15,16 @@ export const validAllocation = (a: Allocation, rank: number) =>
   spent(a) <= points(rank)
 const pattern = (title: string, effect: string): Pattern => ({ title, effect })
 export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
+  knifeflight: pattern('First blood', 'Each knife hits its first target 25% harder.'),
+  stormlash: pattern('Backhand', 'Whip back along the same arc for 45% damage.'),
+  fusepot: pattern('Second fuse', 'Detonate again 0.18 s later for 40% damage.'),
+  skyaxe: pattern('Backsplit', 'Extend the cleft backward to match its forward reach.'),
+  ghostbow: pattern('Through the veil', 'After the first body, each arrow deals 50% more damage.'),
+  ramshead: pattern('Concussion', 'Pin light foes for 0.65 s after impact.'),
+  glassharp: pattern('Winter chord', 'All notes chill for 1.45 s, including the first.'),
+  stonehail: pattern('Keystone', 'The first stone lands in the centre and crushes for 30% more.'),
+  dustdevil: pattern('Vacuum', 'Raise the inward speed of light foes from 4.5 to 8 m/s.'),
+  waspnest: pattern('Queen', 'The first wasp strikes the hive target for 60% more damage.'),
   cinderlock: pattern('Flying sparks', 'Even the ordinary rounds now split into three sparks at 42% each.'),
   keelbolt: pattern('Twin keels', 'Fire a pair of steel bolts at 64% damage apiece. Both pierce.'),
   hornetgun: pattern('Queen’s eye', 'Group the dart barrels 67% closer to the aim line.'),
@@ -51,6 +61,9 @@ export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
   blunderbuss: pattern('Trumpet choke', 'Reduce pellet spread by 42%.'),
   chakram: pattern('Vesica', 'Two cutting discs fly apart at 65% damage each.'),
   railgun: pattern('Superconductor', 'Add 16% impact damage to primary rail shots.'),
+  flaregun: pattern('Twin signals', 'Fire a pair of flares in a wide V at 65% damage each.'),
+  needler: pattern('Split fang', 'Two parallel darts at 63% each. The first poisons for the next.'),
+  slugger: pattern('Icebreaker', 'The frozen slug passes through one additional body.'),
   repeater: pattern('Three of a kind', 'Send a third round down the centre. All three hit for 78% each.'),
   sunspike: pattern('Sun Skewer', 'Link two pierced targets. Recall draws them together. Heavy foes stagger in place.'),
   foldbow: pattern(

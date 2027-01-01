@@ -62,6 +62,7 @@ export const channelRadius: Record<WeaponId, number> = {
   cinderlock:.028, keelbolt:.044, hornetgun:.014, saltshot:.026, glacerifle:.023,
   sawthorn:.048, veindrinker:.024, tidecoil:.015, wraithbell:.033, cindermaw:.027,
   longbow:.017, crossbow:.032, revolver:.025, blunderbuss:.022, chakram:-.048, railgun:.038, repeater:.021,
+  flaregun:.034, needler:.011, slugger:.057,
   pistol: .019, smg: .014, nailer: .012, viper: .016, shard: .018, rifle: .029,
   machineGun: .026, shotgun: .023, harpoon: .037, foldbow: .021, glassgun: .027,
   flame: .031, censer: .058, storm: .022, frost: .032, mortar: .054, prism: .025,

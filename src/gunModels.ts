@@ -65,6 +65,7 @@ export const GUN_MATERIALS = {
   ember: new THREE.MeshBasicMaterial({ color: 0xff8a57 }),
   violet: new THREE.MeshBasicMaterial({ color: 0xd28cff }),
   ice: new THREE.MeshBasicMaterial({ color: 0x74ecff }),
+  enamel: new THREE.MeshStandardMaterial({ color: 0x9e2522, metalness: 0.43, roughness: 0.31 }),
   garnet: new THREE.MeshBasicMaterial({ color: 0xff2454 }),
 }
 type Material = keyof typeof GUN_MATERIALS
@@ -544,6 +545,9 @@ export function buildGun(id: GunId, length: number, width: number) {
     case 'blunderbuss':
     case 'chakram':
     case 'railgun':
+    case 'flaregun':
+    case 'needler':
+    case 'slugger':
     case 'repeater':
       if (id !== 'longbow') {
         grip(body, id === 'railgun' ? 'polymer' : 'wood', 0, .195, .13)

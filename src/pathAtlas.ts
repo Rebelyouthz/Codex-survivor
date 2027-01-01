@@ -1,5 +1,6 @@
 import { echoes, fusionReady, isManual, schools } from './discipline.ts'
 import { trialGuns, trialEngines } from './trialArms.ts'
+import { fieldArmNames } from './fieldArms.ts'
 import { fieldNames } from './fieldWeapons.ts'
 import { SEALED } from './arsenal.ts'
 import { ceiling, completion, fused, twinPowers, unisons } from './mastery.ts'
@@ -10,6 +11,7 @@ export const fusionNames: Record<string, string> = {
   ...Object.fromEntries(SEALED.map((card) => [card.id, card.title])),
   sunspike: 'Sun Spear',
   ...fieldNames,
+  ...fieldArmNames,
   ...trialGuns,
   ...trialEngines,
   foldbow: 'Foldbow',

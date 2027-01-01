@@ -9,10 +9,13 @@ const weapons: Record<WeaponId | 'enemy', Weight> = {
   cinderlock:'punch', keelbolt:'heavy', hornetgun:'light', saltshot:'blast', glacerifle:'punch',
   sawthorn:'heavy', veindrinker:'punch', tidecoil:'light', wraithbell:'heavy', cindermaw:'blast',
   longbow:'light', crossbow:'heavy', revolver:'punch', blunderbuss:'blast', chakram:'punch', railgun:'heavy', repeater:'light',
+  flaregun:'punch', needler:'brush', slugger:'heavy',
   harpoon: 'heavy', viper: 'brush', shard: 'punch', frost: 'punch', flame: 'brush', nailer: 'light',
   lantern: 'punch', mortar: 'blast', prism: 'punch', censer: 'heavy', storm: 'heavy',
 }
 const powers: Record<PowerEffectId, Weight> = {
+  knifeflight:'light', stormlash:'punch', fusepot:'blast', skyaxe:'heavy', ghostbow:'light',
+  ramshead:'crash', glassharp:'brush', stonehail:'crash', dustdevil:'punch', waspnest:'brush',
   emberkite:'heavy', hailwheel:'punch', thornshot:'light', voltlance:'heavy', gravechoir:'brush',
   firefault:'blast', glacialrift:'punch', briarwell:'light', thunderhead:'heavy', twinfall:'crash',
   razorwing:'punch', soulfang:'light', tidefork:'punch', voidloom:'brush', cindercoil:'heavy',

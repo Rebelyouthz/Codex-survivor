@@ -54,7 +54,7 @@ test('every one of the manual schools can make both real impacts in the near rac
   }
 })
 
-test('tier II specials use the real weapon pattern on all 39 posts, including the Foldbow centre gap', () => {
+test('tier II specials use the real weapon pattern on all 42 posts, including the Foldbow centre gap', () => {
   for (const id of schoolIds) {
     const run = play(id, book(id), 'pair', 'special')
     assert.equal(run.volleys, 1, id)

@@ -14,6 +14,9 @@ export function deliveryEdge(source: string, power?: string): Edge | undefined {
   if (source !== power) return
   switch (power) {
     case 'aura': return 'ring'
+    case 'knifeflight': return 'knife'
+    case 'stormlash': return 'cross'
+    case 'skyaxe': return 'sweep'
     case 'bloodmill': return 'saw'
     case 'blades': return 'knife'
     case 'scythe': return 'sweep'

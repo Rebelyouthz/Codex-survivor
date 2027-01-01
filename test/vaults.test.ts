@@ -193,6 +193,8 @@ test('actual rack reload transfers on completion only, credits one perfect hold,
 })
 test('afterice limits circles to two, does not stack and wears off. Countercall queues one response per cooldown', () => {
   const sim = new CombatSim({ afterice: true, countercall: true })
+  // A random frost card can kill a new wave and correctly renew the ice during this timer check.
+  sim['spawnTimer'] = Infinity
   function enemy() {
     sim['spawnEnemy']('grunt', 2)
     const e = sim['activeEnemies'].at(-1)!
@@ -210,8 +212,40 @@ test('afterice limits circles to two, does not stack and wears off. Countercall 
   sim.step(idle)
   assert.ok(e.health < 10000)
   for (let i = 1; i < 120; i++) {
+    if (sim.tick === 119) assert.equal(sim.frostFields.length, 2)
     if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
     sim.step(idle)
   }
+  assert.equal(sim.tick, 120)
+  assert.equal(sim.frostFields.length, 0)
+})
+
+test('a later ice kill replaces just the oldest circle and gets its own two seconds', () => {
+  const sim = new CombatSim({ afterice: true })
+  sim['spawnTimer'] = Infinity
+  function freeze(x: number) {
+    assert.ok(sim['spawnEnemy']('grunt', 4))
+    const foe = sim['activeEnemies'].at(-1)!
+    Object.assign(foe, { x, y: 0 })
+    sim['hit'](foe, 9999, 'frost', 'ice', 1, 0, 'core', 'frost')
+  }
+  function waitUntil(tick: number) {
+    for (let i = sim.tick; i < tick; i++) {
+      if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
+      assert.equal(sim.status, 'active')
+      sim.step(idle)
+    }
+    assert.equal(sim.tick, tick)
+  }
+  freeze(8)
+  freeze(9)
+  waitUntil(46)
+  freeze(10)
+  assert.deepEqual(sim.frostFields.map(f => f.x), [9, 10])
+  waitUntil(120)
+  assert.deepEqual(sim.frostFields.map(f => f.x), [10])
+  waitUntil(165)
+  assert.equal(sim.frostFields.length, 1)
+  waitUntil(166)
   assert.equal(sim.frostFields.length, 0)
 })

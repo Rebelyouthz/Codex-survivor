@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CHALLENGES, Progression, SKILLS } from '../src/progression.ts'
+import { earnedArms } from '../src/fieldArms.ts'
 import { trialPowers } from '../src/trialArms.ts'
 import { BRANCHES, CIRCUITS } from '../src/talents.ts'
 import { CombatSim } from '../src/combat.ts'
@@ -45,6 +46,11 @@ test('power workshop charges only once per upgrade and preserves the tuning', ()
     workshop: { parts: 3 * count, powers: Object.fromEntries(Object.keys(CIRCUITS).map((id) => [id, 3])) },
     resources: { essence: 6 * count, ore: 3 * count, scrap: 3 * count },
   })
+  for (const { id } of earnedArms) {
+    assert.equal(p.tune(id, 0), false, id)
+    assert.ok(p.unseal(id), id)
+    assert.equal(p.tune(id, 1), false, id)
+  }
   for (const { id } of trialPowers) {
     // Recorded uses alone must not open either socket on a locked challenge card.
     assert.equal(p.tune(id, 0), false, id)
@@ -53,7 +59,7 @@ test('power workshop charges only once per upgrade and preserves the tuning', ()
     assert.equal(p.tune(id, 1), false, id)
   }
   for (const id of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
-    assert.ok(p.tune(id, 0))
+    assert.ok(p.tune(id, 0), id)
     assert.equal(p.tune(id, 0), false)
     assert.ok(p.tune(id, 1))
     assert.equal(p.state.tuning[id], 3)

@@ -21,6 +21,9 @@ export const gunProfiles = {
   blunderbuss: { length:.72, width:.19, muzzle:1.03, flash:3, recoil:.54, settle:5.1, handX:.23, handY:1.14, handZ:.38 },
   chakram: { length:.58, width:.16, muzzle:.19, flash:.35, recoil:.13, settle:10, handX:.23, handY:1.18, handZ:.42 },
   railgun: { length:1.24, width:.125, muzzle:1.27, flash:2.16, recoil:.36, settle:5.6, handX:.21, handY:1.28, handZ:.39 },
+  flaregun: { length:.43, width:.122, muzzle:.46, flash:1.82, recoil:.32, settle:6.55, handX:.17, handY:1.23, handZ:.44 },
+  needler: { length:1.08, width:.083, muzzle:1.1, flash:.84, recoil:.11, settle:12, handX:.18, handY:1.25, handZ:.39 },
+  slugger: { length:.79, width:.186, muzzle:.84, flash:2.06, recoil:.43, settle:5.15, handX:.24, handY:1.14, handZ:.39 },
   repeater: { length:.88, width:.1, muzzle:.44, flash:1.2, recoil:.19, settle:9.1, handX:.21, handY:1.19, handZ:.4 },
   flame: {
     length: 0.74,

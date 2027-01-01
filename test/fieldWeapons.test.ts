@@ -30,7 +30,7 @@ function loose(sim:CombatSim) {
   return sim.events.find(e=>e.type==='attack' && e.weapon===sim.currentWeapon)
 }
 
-test('the seven workshop patterns require expedition marks, accept a sight and survive a save',()=>{
+test('the ten workshop patterns require expedition marks, accept a sight and survive a save',()=>{
   const fresh=new Progression({})
   const starter=new CombatSim(heroKit(fresh))
   for(const id of FIELD_WEAPONS) {

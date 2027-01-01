@@ -1,8 +1,27 @@
+import { rites, isFieldRite, riteMetric } from './fieldTalismans.ts'
 import { arcana, arcaneMetric, arcaneStats, isArcanum } from './arcana.ts'
 import type { CardDefinition, Projectile } from './combat.ts'
 
+export const openCards = [
+  { id: 'earthdrum', title: 'Earth Drum', kind: 'stat', rarity: 'Uncommon',
+    description: 'Strike the drum. A shock wave hits nearby foes and drives them away. Bosses hold their ground.' },
+  { id: 'windboot', title: 'Wind Boots', kind: 'stat', rarity: 'Uncommon',
+    description: 'Walk faster. A dash or four seconds on the move gives an extra burst of speed.' },
+] as const satisfies readonly CardDefinition[]
+export const earnedCards = [
+  { id: 'greenward', title: 'Green Ward', kind: 'stat', rarity: 'Rare',
+    description: 'Raise a shield of leaves. It absorbs damage until the leaves fall.' },
+  { id: 'nightglass', title: 'Nightglass', kind: 'stat', rarity: 'Epic',
+    description: 'A dark moon calls down spears of light, marking each impact before it falls.' },
+  { id: 'luckycoin', title: 'Lucky Coin', kind: 'stat', rarity: 'Rare',
+    description: 'Gain luck and critical hit chance. Picking up coins briefly improves that chance.' },
+  { id: 'ironheart', title: 'Iron Heart', kind: 'stat', rarity: 'Rare',
+    description: 'Raise maximum health, heal immediately and harden against damage at low health.' },
+] as const satisfies readonly CardDefinition[]
+
 export const fieldActions = {
   ...arcana,
+  ...rites,
   flareguard: { name: 'Backlight', tint: '#ffca66', ticks: 1, recharge: 10 },
   backtrace: { name: 'Retrace', tint: '#72eddd', ticks: 1, recharge: 13 },
   tuningfork: { name: 'Tuning Fork', tint: '#a7c7ff', ticks: 1, recharge: 14 },
@@ -40,7 +59,8 @@ export const traceGuard = (weight: number) => 0.16 + 0.04 * weight
 export const forkRadius = (weight: number) => 2.1 + 0.2 * weight
 export const forkHit = (weight: number) => 31 + 9 * weight
 export function actionMetric(id: FieldAction, weight: number, reach = 0, force = 0, width = 0, reduction = 0, bonus = 0, recovery = 1) {
-  const item = isArcanum(id) ? arcaneMetric(id, arcaneStats(id, weight, reach, force, width, bonus)) :
+  const item = isFieldRite(id) ? riteMetric(id, weight, { p1: reach, p2: force, p3: width, p4: bonus }) :
+    isArcanum(id) ? arcaneMetric(id, arcaneStats(id, weight, reach, force, width, bonus)) :
     id === 'backtrace'
       ? 'Rewind ' + (0.8 + 0.1 * reach).toFixed(1) + ' s · ' + (traceGuard(weight) + 0.05 * force).toFixed(2) + ' s guard'
       : id === 'flareguard'

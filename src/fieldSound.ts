@@ -10,17 +10,22 @@ const powerMix: Record<string,number> = {
 }
 const volume: Record<FieldWeapon, number> = {
   longbow:.59, crossbow:.64, blunderbuss:.75, revolver:.65, railgun:.68, chakram:.43, repeater:.71,
+  flaregun:.7, needler:.35, slugger:.73,
+}
+// Single remapped takes keep a fast stream on the same limited voice pool.
+const takes: Partial<Record<FieldWeapon, [string,number]>> = {
+  flaregun:['fx-mortar',1.31], needler:['fx-nailer',1.29], slugger:['fx-glassgun',.71],
 }
 const reload: Partial<Record<FieldWeapon,string>> = {
-  longbow:'nock', crossbow:'windlass', revolver:'cylinder', railgun:'cell',
+  longbow:'nock', crossbow:'windlass', revolver:'cylinder', railgun:'cell', slugger:'cell', flaregun:'cylinder', needler:'nock',
 }
 export const fieldClips = [
   'draw','bow-light','bow-full','bow-flight','bow-volley',
-  ...Object.keys(volume).filter(k=>k!=='longbow'), ...Object.values(reload), ...Object.keys(powerMix),
+  ...Object.keys(volume).filter(k=>k!=='longbow' && !Object.hasOwn(takes,k)), ...new Set(Object.values(reload)), ...Object.keys(powerMix),
 ].map(id=>'fx-'+id)
 
 export function fieldSample(id: FieldWeapon, count = 1, force = 16, special = false) {
-  if (id !== 'longbow') return 'fx-'+id
+  if (id !== 'longbow') return takes[id]?.[0] ?? 'fx-'+id
   return special || force >= 20 || count >= 5 ? 'fx-bow-full' : 'fx-bow-light'
 }
 
@@ -36,7 +41,7 @@ export function fieldShot(assets: Player, id: FieldWeapon, count = 1, force = 16
   const full = special || force >= 20 || count >= 5
   const bow = id==='longbow'
   const sample = fieldSample(id,count,force,special)
-  const rate = (special ? .89 : 1) * (.965 + Math.random()*.07)
+  const rate = (special ? .89 : 1) * (.965 + Math.random()*.07) * (takes[id]?.[1] ?? 1)
   const played = assets.effect(sample,volume[id]*(special ? 1.1 : 1),.038,false,
     { group:id, voices:3, rate })
   if (bow || id==='crossbow') {

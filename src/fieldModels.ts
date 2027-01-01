@@ -57,6 +57,91 @@ export function buildFieldWeapon(id:FieldWeapon, L:number, body:Kit, action:Kit,
     body.box('brass',.012,.11,.047,s*.047,.094,-.046,.003)
     body.add(new THREE.CylinderGeometry(.013,.013,.012,8),'bright',s*.055,.1,-.04,0,0,Math.PI/2)
   }
+  if (id === 'flaregun') {
+    // The bright break-action shroud rides on a dark bore. The cartridges
+    // sit low enough to keep the top of the frame clear for the optic.
+    body.box('wood', .094, .102, .183, 0, .011, .093, .018)
+    body.tube('dark', .061, L - .086, 0, y, (L + .086) / 2, 20)
+    action.tube('enamel', .079, L - .14, 0, y, (L + .11) / 2, 20)
+    for (const z of [.137, .192, L - .033]) action.tube('brass', .081, .023, 0, y, z, 20)
+    action.tube('ember', .078, .012, 0, y, L - .056, 20)
+    body.add(new THREE.TorusGeometry(.065, .011, 7, 24), 'bright', 0, y, L)
+    body.tube('dark', .056, .019, 0, y, L - .008, 20)
+    for (const s of [-1,1]) {
+      body.add(new THREE.CylinderGeometry(.026,.026,.016,12),'brass',s*.06,.043,.115,0,0,Math.PI/2)
+      body.add(new THREE.CylinderGeometry(.017,.017,.007,10),'dark',s*.07,.043,.115,0,0,Math.PI/2)
+      body.add(new THREE.CylinderGeometry(.009,.009,.009,6),'bright',s*.072,.043,.115,0,0,Math.PI/2)
+      action.box('dark', .009, .036, .165, s*.078, y, .287, .004)
+      action.box('brass', .005, .006, .14, s*.083, y, .287, .001)
+      for (let i=0;i<4;i++) {
+        action.box('dark', .007, .019, .011, s*.062, y+.045, .235+i*.034, .001, -.25)
+        mag.box('polymer', .004, .008, .053, s*.042, -.025-i*.016, .165, .001)
+      }
+      body.box('wood', .012, .055, .079, s*.055, .045, .014, .009)
+      for (const z of [-.011,.036]) body.add(new THREE.CylinderGeometry(.006,.006,.007,8),'brass',s*.061,.045,z,0,0,Math.PI/2)
+    }
+    for (const z of [.16,.365]) action.tube('dark',.08,.009,0,y,z,20)
+    body.box('brass',.027,.049,.04,0,.178,L-.04,.006)
+    mag.box('metal', .082,.125,.095,0,-.038,.171,.011,-.1)
+    mag.box('enamel',.094,.028,.115,0,-.105,.18,.006)
+    mag.box('brass',.096,.008,.116,0,-.09,.18,.003)
+    return
+  }
+  if (id === 'needler') {
+    body.box('wood',.102,.122,.65,0,.028,-.096,.021)
+    body.box('wood',.117,.172,.158,0,-.017,-.36,.018,-.22)
+    body.box('brass',.119,.17,.025,0,-.038,-.434,.007,-.22)
+    body.box('metal',.078,.023,.24,0,.098,-.198,.006)
+    for (const z of [.68,.73,.78,.83]) body.tube('brass',.025,.01,0,y,z,12)
+    body.tube('brass',.045, .44,0,y,.31,14)
+    body.tube('bright',.023,L-.45,0,y,(L+.45)/2,12,.011)
+    for (const z of [.185,.21,.484,.517,.63,L-.15])
+      body.tube('dark', z<.55 ? .05 : .029,.017,0,y,z,14)
+    for (const s of [-1,1]) {
+      body.box('metal',.007,.065,.247,s*.053,.026,-.175,.003)
+      body.box('wood',.009,.034,.225,s*.055,.025,-.175,.004)
+      for (const z of [-.27,-.083])
+        body.add(new THREE.CylinderGeometry(.011,.011,.011,8),'brass',s*.057,.023,z,0,0,Math.PI/2)
+      for(let j=0;j<4;j++) body.box('brass',.004,.013,.024,s*.06,.026,-.23+.036*j,.001,.45)
+      action.tube('bright',.014,.343,s*.053,y,.194,10)
+      action.tube('brass',.023,.074,s*.054,y,.043,10)
+      body.tube('glow',.008,.224,s*.048,y+.019,.352,8)
+    }
+    // A removable twin vial, with the dosing marks sunk into the brass cage.
+    for(const z of [.242,.339]) {
+      mag.add(new THREE.CylinderGeometry(.038,.038,.16,12),'glow',0,-.034,z)
+      for (const [h,r] of [[.038,.046],[-.115,.044],[-.044,.039]])
+        mag.add(new THREE.CylinderGeometry(r,r,.023,12),'brass',0,h,z)
+      for (let i=0;i<5;i++) mag.box('dark',.08,.005,.012,0,-.014*i,z,.001)
+    }
+    mag.box('wood',.094,.037,.199,0,-.13,.29,.008)
+    return
+  }
+  if (id === 'slugger') {
+    body.box('polymer', .143,.148,.675,0,.043,-.055,.026)
+    body.box('metal',.147,.201,.115,0,.013,-.378,.021)
+    body.box('metal',.157,.171,.376,0,.064,.218,.019)
+    action.tube('dark',.086,L-.15,0,y,(L+.15)/2,18)
+    action.tube('ice',.098,.39,0,y,L-.225,18)
+    for(let i=0;i<6;i++) action.tube(i%2 === 0?'metal':'bright',.106,.037,0,y,L-.038-i*.072,18)
+    for(const s of [-1,1]) {
+      body.box('metal', .01,.093,.239,s*.071,.05,-.191,.004)
+      body.box('polymer', .008,.059,.203,s*.078,.05,-.191,.003)
+      for(let j=0;j<6;j++)
+        body.box('metal',.01,.066,.011,s*.083,.051,-.274+.033*j,.001,-.41)
+      for(const z of [-.294,-.086,.072,.126,.184])
+        body.add(new THREE.CylinderGeometry(.011,.011,.009,8),'brass',s*.08,.084,z,0,0,Math.PI/2)
+      body.box('metal',.026,.061,.455,s*.099,y-.034,.459,.011)
+      body.box('ice',.012,.012,.271,s*.115,y-.034,.435,.004)
+      body.tube('brass',.013,.335,s*.075,y+.059,.438,8)
+    }
+    body.add(new THREE.TorusGeometry(.088,.016,8,24),'bright',0,y,L)
+    body.tube('dark',.073,.012,0,y,L,20)
+    mag.box('metal',.117,.201,.176,0,-.063,.225,.02)
+    for(let i=0;i<3;i++) mag.box('ice',.12,.017,.106,0,-.063-.03*i,.22,.006)
+    mag.box('polymer',.128,.03,.184,0,-.162,.225,.007)
+    return
+  }
   if(id==='revolver') {
     // Six exposed chamber mouths rotate on the cylinder axis.
     action.tube('metal',.078,.155,0,.076,.068,24)

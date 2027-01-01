@@ -74,7 +74,7 @@ test('eight paired badges read only claimed receipts, never ready prizes or a se
   assert.deepEqual(p.state,saved)
 })
 
-test('a completed camp exposes 125 goals with 30 card prizes, timed trials and 39 automatic seals kept separate', () => {
+test('a completed camp exposes 125 goals with 30 card prizes, timed trials and 51 automatic seals kept separate', () => {
   const buildings = Object.fromEntries(Object.entries(BUILDINGS).map(([id, room]) => [id, room.phases.length]))
   const p = new Progression({ buildings })
   const page = journalText('Challenges', p)
@@ -87,7 +87,7 @@ test('a completed camp exposes 125 goals with 30 card prizes, timed trials and 3
   assert.match(page,/Altar trials/)
   const badges = journalText('Achievements',p)
   assert.match(badges,/Paired medals · 0 \/ 8/)
-  assert.match(badges,/Card unlocks · 0 \/ 39/)
+  assert.match(badges,/Card unlocks · 0 \/ 51/)
   assert.doesNotMatch(badges,/data-track-goal/)
 })
 

@@ -92,7 +92,7 @@ test('one trip can recall a plate, a trained gift, opener and school without spe
   assert.deepEqual(reload(p).state.homestead.pegs,{0:a,1:b})
 })
 
-test('all 39 saved school openers return to a live level-two hand after one Apply', () => {
+test('all 42 saved school openers return to a live level-two hand after one Apply', () => {
   for (const id of schoolIds) {
     let p = new Progression(stock)
     assert.ok(p.chooseOpener(id),id)
@@ -178,7 +178,7 @@ test('stale buttons and rejected writes preserve the previous choices, and reset
   assert.equal(currentPack(p.state),undefined)
 })
 
-test('the travel slip names each of the 39 disciplines and each classic pairing', () => {
+test('the travel slip names each of the 42 disciplines and each classic pairing', () => {
   const { state } = new Progression(stock)
   const check = (line: string[] | undefined) => {
     assert.equal(line?.length, 2)

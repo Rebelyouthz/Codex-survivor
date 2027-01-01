@@ -1,4 +1,5 @@
 import { chapters, dueSite, sites, trained, type Homecoming } from './homecoming.ts'
+import { isEarnedArm } from './fieldArms.ts'
 import { isTrialPower } from './trialArms.ts'
 import { modelIds, partModel } from './makers.ts'
 import { CAMP_GROUND, campSpent, groundKey, type MillChoice } from './campFinds.ts'
@@ -216,10 +217,10 @@ const tiers: ItemKind[][] = [
   ['longbow', 'guard', 'optic', 'armor', 'shotgun', 'greaves', 'sabatons'],
   ['revolver', 'barrel', 'edge', 'rifle', 'amulet', 'rings', 'ember-rune'],
   ['blunderbuss', 'sheath', 'muzzle', 'earrings', 'bands', 'seal', 'studs', 'frost-rune'],
-  ['machinegun', 'prism', 'crossbow'],
+  ['machinegun', 'prism', 'crossbow', 'flaregun'],
   ['launcher', 'frost', 'repeater'],
-  ['sun', 'storm', 'chakram'],
-  ['railgun'],
+  ['sun', 'storm', 'chakram', 'needler'],
+  ['railgun', 'slugger'],
 ]
 export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop
@@ -254,6 +255,7 @@ export function pattern(s: ProgressionState, id: ItemKind) {
   }
 }
 export function tuneGate(s: ProgressionState, id: keyof Tuning, index: 0 | 1) {
+  if (isEarnedArm(id) && !s.vault.some(card => card.id === id)) return 'Break this card’s seal first'
   if (isTrialPower(id) && !s.vault.some(card => card.id === id)) return 'Claim this challenge card first'
   const w = s.workshop
   if (index && !(s.tuning[id]! & 1)) return 'Fit the first circuit first'

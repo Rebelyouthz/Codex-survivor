@@ -1,5 +1,7 @@
 import { EXPEDITION_PERKS, type ExpeditionPerk } from './expeditionPerks.ts'
 import { OMENS, type Omen } from './omenCards.ts'
+import { earnedCards } from './fieldActions.ts'
+import { earnedArms, type EarnedArm } from './fieldArms.ts'
 import { AUTO_RELICS, type AutoRelic } from './autoRelics.ts'
 import { TERRAIN_CARDS, type TerrainId } from './terrainPowers.ts'
 import { bodyKey, lineDistance } from './forms.ts'
@@ -17,7 +19,7 @@ import type { PathId } from './refinement.ts'
 export type SealedWeapon = Extract<WeaponId, 'flame' | 'nailer' | 'mortar' | 'lantern' | 'censer'>
 export type SealedPower = Extract<SurvivorPowerId, 'ravens' | 'hands' | 'totem' | 'hexes' | 'bell'>
 export type SealedPassive = 'cornered' | 'splinters' | 'hourglass' | 'tooth' | 'momentum'
-export type SealedCard = SealedWeapon | SealedPower | SealedPassive | AutoRelic | TerrainId | Omen | ExpeditionPerk
+export type SealedCard = SealedWeapon | SealedPower | SealedPassive | AutoRelic | TerrainId | Omen | ExpeditionPerk | EarnedArm | typeof earnedCards[number]['id']
 
 export const SEALED_MANUALS: (CardDefinition & { id: SealedWeapon })[] = [
   {
@@ -130,11 +132,12 @@ export const SEALED_PASSIVES: (CardDefinition & { id: SealedPassive })[] = [
     kind: 'stat',
   },
 ]
-export const WILD_POWERS = [...AUTO_RELICS, ...TERRAIN_CARDS]
+export const WILD_POWERS = [...AUTO_RELICS, ...TERRAIN_CARDS, ...earnedArms]
 export const SEALED: readonly (CardDefinition & { id: SealedCard })[] = [
   ...SEALED_MANUALS,
   ...SEALED_POWERS,
   ...WILD_POWERS,
+  ...earnedCards,
   ...SEALED_PASSIVES,
   ...OMENS,
   ...EXPEDITION_PERKS,
@@ -212,6 +215,18 @@ export const DEEDS: readonly Deed[] = [
   { card: 'drowned-pearl', count: 'field', goal: 18, text: 'Use the terrain to defeat 18 foes' },
   { card: 'witch-oath', count: 'powers', goal: 350, text: 'Defeat 350 enemies with automatic powers' },
   { card: 'heartseed', count: 'seconds', goal: 1200, text: 'Survive 20 minutes across runs' },
+  { card: 'fusepot', count: 'chests', goal: 4, text: 'Open 4 war chests' },
+  { card: 'stormlash', count: 'chain', goal: 65, text: 'Reach a chain of 65' },
+  { card: 'waspnest', count: 'powers', goal: 130, text: 'Fell 130 foes with automatic powers' },
+  { card: 'ghostbow', count: 'dead', goal: 100, text: 'Lay 100 undead to rest' },
+  { card: 'ramshead', count: 'champions', goal: 13, text: 'Defeat 13 champions' },
+  { card: 'skyaxe', count: 'cuts', goal: 320, text: 'Fell 320 foes with the katana' },
+  { card: 'dustdevil', count: 'seconds', goal: 1800, text: 'Survive 30 minutes across runs' },
+  { card: 'glassharp', count: 'wardens', goal: 4, text: 'Defeat 4 Wardens' },
+  { card: 'greenward', count: 'slips', goal: 45, text: 'Slip past 45 blows' },
+  { card: 'luckycoin', count: 'coins', goal: 440, text: 'Collect 440 coins during runs' },
+  { card: 'ironheart', count: 'champions', goal: 4, text: 'Defeat 4 champions' },
+  { card: 'nightglass', count: 'powers', goal: 625, text: 'Fell 625 foes with automatic powers' },
   { card: 'prismray', count: 'wardens', goal: 5, text: 'Defeat 5 Wardens' },
 ]
 export const deedFor = (card: string) => DEEDS.find((d) => d.card === card)

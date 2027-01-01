@@ -16,7 +16,10 @@ function trial(seed: number, patch: CombatOptions = {}, banned?: string) {
   return openTrial(s, 5)
 }
 
-function openTrial(s: CombatSim, quality: 4 | 5) {
+function openTrial(s: CombatSim, quality: 4 | 5, original = true) {
+  // Keep the original pool for these exact multi-roll replays. The
+  // expanded opening deck is exercised separately below.
+  if (original) for (const id of ['knifeflight', 'stonehail', 'earthdrum', 'windboot']) s['banished'].add(id)
   s.dropChest(s.player.x, s.player.y, 'trial', quality)
   for (let i = 0; i < 137 && s.status === 'active'; i++) s.step(input)
   assert.equal(s.status, 'chest')
@@ -103,4 +106,21 @@ test('two early chests keep normal held upgrades and fill the last place with th
   const expected = old.map(id => id === 'harpoon' ? 'viper' : id)
   assert.deepEqual(two({ favorite: 'shard', disciplines: viper }), expected)
   assert.deepEqual(two({ favorite: 'viper', disciplines: shard }), expected)
+})
+
+test('expanded chest rolls obey both slot limits without buying extra cards or losing quality', () => {
+  const seen = new Set<string>()
+  for (let seed = 1; seed <= 48; seed++) {
+    function chest(plan?: Disciplines) {
+      return openTrial(new CombatSim({ seed, expedition: true, route: true, stage: 1, profileLevel: 9,
+        skills, starter: 'pistol', unlockedManuals: ['pistol'], discoveries: stock, disciplines: plan }), 5, false)
+    }
+    const usual = chest()
+    const planned = chest(viper)
+    assert.equal(planned.coins, usual.coins)
+    assert.deepEqual(planned.grades, usual.grades)
+    for (const id of planned.ids) seen.add(id)
+    assert.ok(!planned.ids.some(id => ['fusepot','stormlash','greenward','ghostbow','nightglass'].includes(id)))
+  }
+  for (const id of ['knifeflight','stonehail','windboot']) assert.ok(seen.has(id), id)
 })

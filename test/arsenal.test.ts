@@ -54,9 +54,10 @@ function arm(sim: CombatSim, id: SurvivorPowerId, level = 3) {
   sim['nextPowerTick'][id] = sim.tick + 1
 }
 
-test('thirty-nine sealed cards each have a deed, reward art and a training route', () => {
+test('every sealed card has a deed, reward art and a training route', () => {
   for (const shelf of [SEALED_MANUALS, SEALED_POWERS, SEALED_PASSIVES]) assert.equal(shelf.length, 5)
-  assert.equal(new Set(SEALED_IDS).size, 39)
+  assert.equal(new Set(SEALED_IDS).size, SEALED.length, 'each sealed card has a unique ID')
+  assert.equal(DEEDS.length, SEALED.length, 'every seal has exactly one deed')
   assert.deepEqual(DEEDS.map((d) => d.card).sort(), [...SEALED_IDS].sort())
   for (const card of SEALED) {
     assert.equal(deckCard(card.id), card)
@@ -268,7 +269,7 @@ test('two places on the ground beside four powers and four passives, and the tra
   assert.equal(entries.find((e) => e.id === 'tooth')?.kind, 'passive')
 })
 
-test('all ten relic and terrain rewards enter the draw only after their deed and survive a reload', () => {
+test('all relic and terrain rewards enter the draw only after their deed and survive a reload', () => {
   for (const { id } of WILD_POWERS) {
     const { count, goal } = DEEDS.find(d => d.card === id)!
     const sim = field({ expedition: true, profileLevel: 9, starter: 'pistol' })

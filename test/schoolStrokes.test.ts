@@ -9,7 +9,7 @@ const study = (id: WeaponId): Disciplines => ({
   weapons: { [id]: { practice: 460, learned: ['grip', 'craft', 'sight', 'link', 'evolve', 'fuse'] } },
 })
 
-test('the 39 schools emboss only their own two damage windows with the firing weapon and bearing', () => {
+test('the 42 schools emboss only their own two damage windows with the firing weapon and bearing', () => {
   const view = new SchoolStrokes()
   const geo = view.mesh.geometry
   const buffer = geo.getAttribute('position')

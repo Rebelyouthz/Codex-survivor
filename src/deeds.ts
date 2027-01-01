@@ -1,3 +1,5 @@
+import { isAction } from './fieldActions.ts'
+import { isFieldTerrain } from './fieldArms.ts'
 import { isTrialTerrain } from './trialArms.ts'
 import { isTerrainPower } from './terrainPowers.ts'
 import { DEEDS, type Deed } from './arsenal.ts'
@@ -7,7 +9,7 @@ import { lootIcon } from './rewards.ts'
 import { sealedMark } from './honours.ts'
 
 const FAMILY = { manual: 'Manual', power: 'Automatic', stat: 'Passive', weapon: 'Passive' } as const
-export const family = (id: string) => isTerrainPower(id) || isTrialTerrain(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
+export const family = (id: string) => isAction(id) ? 'Active' : isFieldTerrain(id) || isTerrainPower(id) || isTrialTerrain(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
 
 const number = new Intl.NumberFormat('en-US')
 /** Closest unlocks first, then the cards already earned. */

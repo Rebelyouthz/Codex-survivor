@@ -76,6 +76,7 @@ import { GEAR, specialistFit, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS, intrinsicFor } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
+import { isEarnedArm } from './fieldArms.ts'
 import { isTrialPower } from './trialArms.ts'
 import { CIRCUITS, tuneCosts, type Skill } from './talents.ts'
 import { lootIcon } from './rewards.ts'
@@ -1545,7 +1546,7 @@ export class HideoutPanel {
     )
     const state = this.progression.state
     for (const id of keys(CIRCUITS)) {
-      if ((isTrialPower(id) || ['orbit', 'pyre', 'lodestar', 'sunbee', 'sandclock'].includes(id)) && !state.vault.some((c) => c.id === id))
+      if ((isEarnedArm(id) || isTrialPower(id) || ['orbit', 'pyre', 'lodestar', 'sunbee', 'sandclock'].includes(id)) && !state.vault.some((c) => c.id === id))
         continue
       const [name, ...mods] = CIRCUITS[id]
       const mask = state.tuning[id] ?? 0

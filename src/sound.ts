@@ -1,4 +1,5 @@
 import { fieldClips, fieldCue, fieldShot, fieldSample, fieldReload } from './fieldSound.ts'
+import { isFieldArm, type FieldArm } from './fieldArms.ts'
 import { isTrialManual, isTrialPower, type TrialPower } from './trialArms.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { weaverEvent } from './weaverDamage.ts'
@@ -649,7 +650,28 @@ export class GameSound {
           this.tone('clip', 900, 480, 0.13, 0.14, 'triangle')
           break
         case 'power':
-          if (event.source === 'flareguard') {
+          if (event.source === 'earthdrum') {
+            this.noise('drum-hide', 720, .09, .27)
+            this.tone('drum-body', 146, 44, .38, .43, 'sine')
+            this.tone('drum-rim', 226, 98, .16, .15, 'triangle', .016)
+          } else if (event.source === 'nightglass') {
+            if (event.powerPhase === 'cast') {
+              if (event.dx === 0) this.tone('moon-open', 230, 790, .23, .13, 'sine')
+            } else {
+              this.noise('moon-shard', 3180, .075, .095)
+              this.tone('moon-fall', 780, 108, .14, .15, 'triangle')
+            }
+          } else if (event.source === 'greenward') {
+            const opening = event.powerPhase === 'cast'
+            this.noise('canopy', opening ? 1960 : 780, opening ? .32 : .11, .13)
+            this.tone('leaf-guard', opening ? 275 : 505, opening ? 590 : 189, .24, .12, 'sine')
+          } else if (event.source === 'windboot') {
+            this.noise('wingstep', 2440, .14, .07)
+          } else if (event.source === 'luckycoin') {
+            this.tone('lucky-edge', 928, 1470, .09, .045, 'sine')
+          } else if (event.source === 'ironheart') {
+            this.tone('iron-pulse', 126, 64, .18, .16, 'triangle')
+          } else if (event.source === 'flareguard') {
             this.noise('backlight', 3720, 0.24, 0.24)
             this.tone('solar-deflect', 230, 1510, 0.21, 0.14, 'triangle')
           } else if (event.source === 'backtrace') {
@@ -1646,6 +1668,11 @@ function reloadKit(weapon: string) {
   return 'energy'
 }
 
+const armSounds = {
+  knifeflight:'fx-bonefan', stormlash:'fx-boltstep', fusepot:'fx-mortar', skyaxe:'fx-chakram',
+  ghostbow:'fx-bow-volley', ramshead:'fx-censer', glassharp:'fx-rimegate', stonehail:'fx-avalanche',
+  dustdevil:'fx-galeheart', waspnest:'fx-scarab',
+} satisfies Record<FieldArm,string>
 const challengeSounds = {
   emberkite:'fx-emberfan', hailwheel:'fx-rimegate', thornshot:'fx-bonefan', voltlance:'fx-prismray',
   gravechoir:'fx-lantern', firefault:'fx-geyser', glacialrift:'fx-avalanche', briarwell:'fx-bramble',
@@ -1654,6 +1681,12 @@ const challengeSounds = {
   bloodmill:'fx-chakram', redtithe:'fx-censer', floodgate:'fx-geyser', nightveil:'fx-witchfire', blightpool:'fx-mire',
 } satisfies Record<TrialPower,string>
 export function combatSound(event: CombatEvent): string | undefined {
+  if (event.type === 'power' && event.powerId && isFieldArm(event.powerId)) {
+    if (event.powerPhase !== 'impact') return armSounds[event.powerId]
+    if (event.powerId === 'skyaxe') return 'stone-heave'
+    if (event.powerId === 'fusepot') return 'fx-bolide'
+    return
+  }
   if (event.type === 'power' && event.powerId && isTrialPower(event.powerId))
     return event.powerPhase === 'impact' ? undefined : challengeSounds[event.powerId]
   if (isTrialManual(event.weapon)) {

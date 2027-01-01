@@ -25,7 +25,7 @@ function hand(p: Progression, seed = 99, ban?: string) {
 }
 const ids = (s: CombatSim) => s.cardChoices.map(card => card.id)
 
-test('each of the 39 unlocked schools can open on a real restored deck, without equipping or adding a choice', () => {
+test('each of the 42 unlocked schools can open on a real restored deck, without equipping or adding a choice', () => {
   const p = new Progression(stock)
   const normal = hand(p)
   for (const id of schoolIds) {

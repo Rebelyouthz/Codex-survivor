@@ -9,9 +9,9 @@ import { learnedCards } from '../src/arcana.ts'
 
 test('archive covers every illustrated card, school spell, seal and challenge prize', () => {
   const view = catalogueView(new Progression().state)
-  assert.equal(catalogue.size, 194)
+  assert.equal(catalogue.size, 213)
   assert.equal(view.length, catalogue.size)
-  assert.equal(view.flatMap(e => previewPaths(e.c)).length, 1165)
+  assert.equal(view.flatMap(e => previewPaths(e.c)).length, 1282)
   for (const { c, route, search } of view) {
     assert.ok(route.length && search.includes(c.title.toLowerCase()), c.id)
     assert.match(portraitMarkup(c.id), /card-portrait/, c.id)

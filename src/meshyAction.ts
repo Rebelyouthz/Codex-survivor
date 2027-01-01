@@ -36,6 +36,7 @@ export interface MeshyMotion {
 // Physical means of delivery, independent of ammunition and of the element.
 const delivery = {
   pistol: 'bullet', rifle: 'bullet', smg: 'bullet', machineGun: 'bullet', revolver: 'bullet',
+  flaregun: 'flame', needler: 'shaft', slugger: 'blunt',
   repeater: 'bullet', nailer: 'bullet', railgun: 'bullet', keelbolt: 'bullet', cinderlock: 'bullet',
   hornetgun: 'bullet', glacerifle: 'bullet', viper: 'bullet',
   sawthorn: 'blade', veindrinker: 'bullet', tidecoil: 'blunt', wraithbell: 'magic', cindermaw: 'scatter',

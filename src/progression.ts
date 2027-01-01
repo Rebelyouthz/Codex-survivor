@@ -327,6 +327,9 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   blunderbuss: {label:'Brass Blunderbuss',slot:'ranged',cost:{ore:6,wood:3,scrap:2},mods:['sight','barrel','muzzle']},
   chakram: {label:'Chakram',slot:'ranged',cost:{ore:6,essence:4},mods:['sight','edge','wrap']},
   railgun: {label:'Aurora Railgun',slot:'ranged',cost:{ore:9,scrap:7,essence:4},mods:['sight','magazine','barrel','muzzle']},
+  flaregun: {label:'Ember Signal',slot:'ranged',cost:{ore:4,scrap:6,wood:2},mods:['sight','magazine','barrel','muzzle']},
+  needler: {label:'Adder Needle',slot:'ranged',cost:{ore:7,wood:4,scrap:4,essence:2},mods:['sight','magazine','barrel','muzzle']},
+  slugger: {label:'Rime Mortise',slot:'ranged',cost:{ore:9,scrap:7,essence:4},mods:['sight','magazine','barrel','muzzle']},
   repeater: {label:'Rook Repeater',slot:'ranged',cost:{ore:7,wood:3,scrap:5},mods:['sight','magazine','barrel','muzzle']},
   katana: { label: 'Katana', slot: 'melee', cost: { ore: 3, wood: 1 }, mods: ['wrap', 'edge', 'guard', 'sheath'] },
   sun: { label: 'Solar Disc', slot: 'ranged', cost: { ore: 5, essence: 3, scrap: 2 }, mods: ['edge', 'guard', 'wrap'] },
@@ -786,7 +789,7 @@ export const VAULT_CARDS = [
   'backtrace',
   'tuningfork',
 ] as const
-export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
+export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe', 'knifeflight', 'stonehail', 'earthdrum', 'windboot'] as const
 import { TRIAL_ARMS, trialArm } from './trialArms.ts'
 import { catalogue, readLedger, ranks, marketOffers, sold, type Prize, type Ledger } from './challenges.ts'
 import type { Hunt } from './huntLedger.ts'
