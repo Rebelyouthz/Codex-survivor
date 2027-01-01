@@ -204,6 +204,13 @@ export class GameSound {
         rate:falling ? 1.02 : 1.055 - .19*weight + .05*(Math.random()-.5),
       })
     }
+    if (event.type === 'power' && ((event.powerId && isFieldArm(event.powerId)) ||
+        key === 'fx-earthdrum' || key === 'fx-greenward')) {
+      // Multiple hits from one swing share the same contact. Never swallow a
+      // delayed grenade blast because its pin was just pulled.
+      const level = key === 'fx-fuse-blast' ? .58 : key === 'fx-waspnest' ? .29 : .44
+      return assets.effect(key, level, .09, true, { group:key, voices:2 })
+    }
     if (signature)
       return assets.effect(this.take(key), signature.level, signature.gap, true, {
         group: event.weapon,
@@ -563,6 +570,9 @@ export class GameSound {
       if (event.type !== 'attack' && this.shelf(event)) continue
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
+      // Only a landing axe or a live fuse has a second sound of its own.
+      // All other contacts already play the material hit, never the default aura.
+      if (event.type === 'power' && event.powerPhase === 'impact' && event.powerId && isFieldArm(event.powerId)) continue
       if (event.type === 'attack' && this.shelf(event)) continue
       switch (event.type) {
         case 'attack':
@@ -983,9 +993,20 @@ export class GameSound {
     )
   }
   /** Only decode these expedition sounds once the egg can actually be found. */
+  warmWatch() {
+    if (this.enabled && this.levels.effects > 0) void this.assets?.warm([
+      'fx-ballista','fx-ballista-2','fx-spire','fx-watchbell','fx-kindle-fire',
+    ])
+  }
+  watchShot(type: 'bolt' | 'ram' | 'frost') {
+    if (!this.enabled || this.levels.effects <= 0 || this.context?.state !== 'running') return
+    const key = type === 'bolt' ? 'fx-ballista' : type === 'ram' ? 'fx-watchbell' : 'fx-spire'
+    this.assets?.effect(this.take(key), type === 'ram' ? .31 : .41, .105, true, { group:key, voices:2 })
+  }
   warmSky() {
     if (this.enabled && this.levels.effects > 0) void this.assets?.warm([
-      'weave-fit','fx-nock','cry-falcon','fx-galeheart','fx-flame','cry-draconian','fx-frostchain',
+      'weave-fit','fx-nock','fx-galeheart','cry-draconian','fx-frostchain',
+      'fx-kindle-fire','fx-kindle-purr','fx-kindle-chirp',
     ])
   }
   sky(cue: 'nest' | 'hatch' | 'answer' | 'saddle' | 'lift' | 'fire' | 'alight' | 'wing') {
@@ -995,11 +1016,11 @@ export class GameSound {
       assets.effect(key, level, .055, false, { group:'kindle', voices:3, rate, delay })
     switch (cue) {
       case 'nest': play('weave-fit', .38, .79); break
-      case 'hatch': play('fx-frostchain', .23, .86); play('cry-falcon', .18, 1.33, .48); break
-      case 'answer': play('cry-falcon', .19, 1.17); break
+      case 'hatch': play('fx-frostchain', .23, .86); play('fx-kindle-chirp', .32, 1, .48); break
+      case 'answer': play('fx-kindle-purr', .33, 1); break
       case 'saddle': play('fx-nock', .36, .86); play('cry-draconian', .21, 1.07, .27); break
       case 'lift': play('fx-galeheart', .34, .77); play('cry-draconian', .18, .83, .13); break
-      case 'fire': play('fx-flame', .32, .88); break
+      case 'fire': play('fx-kindle-fire', .39, 1); break
       case 'alight': play('weave-fit', .32, .68); break
       case 'wing': this.fitSlice('fx-galeheart', .05, .37, .13, .86); break
     }
@@ -1566,6 +1587,7 @@ const RUNE_RING = [1318.5, 1480, 1760, 1975.5, 2349.3, 2637] as const
 
 /** Recorded takes per clip: key, key-2, key-3… (ElevenLabs, trimmed so the transient lands at once). */
 export const TAKES: Record<string, number> = {
+  'fx-ballista': 2,
   'sk-arrive': 3, 'sk-claw': 3, 'sk-rake': 2, 'sk-hit': 3, 'sk-death': 2, 'megalith-crash': 2,
   pistol: 3,
   smg: 3,
@@ -1669,9 +1691,9 @@ function reloadKit(weapon: string) {
 }
 
 const armSounds = {
-  knifeflight:'fx-bonefan', stormlash:'fx-boltstep', fusepot:'fx-mortar', skyaxe:'fx-chakram',
-  ghostbow:'fx-bow-volley', ramshead:'fx-censer', glassharp:'fx-rimegate', stonehail:'fx-avalanche',
-  dustdevil:'fx-galeheart', waspnest:'fx-scarab',
+  knifeflight:'fx-knife-pass', stormlash:'fx-stormlash', fusepot:'fx-fuse-pin', skyaxe:'fx-axe-pass',
+  ghostbow:'fx-bow-volley', ramshead:'fx-ram-strike', glassharp:'fx-glassharp', stonehail:'fx-stonehail',
+  dustdevil:'fx-dustdevil', waspnest:'fx-waspnest',
 } satisfies Record<FieldArm,string>
 const challengeSounds = {
   emberkite:'fx-emberfan', hailwheel:'fx-rimegate', thornshot:'fx-bonefan', voltlance:'fx-prismray',
@@ -1681,10 +1703,12 @@ const challengeSounds = {
   bloodmill:'fx-chakram', redtithe:'fx-censer', floodgate:'fx-geyser', nightveil:'fx-witchfire', blightpool:'fx-mire',
 } satisfies Record<TrialPower,string>
 export function combatSound(event: CombatEvent): string | undefined {
+  if (event.type === 'power' && event.source === 'earthdrum') return 'fx-earthdrum'
+  if (event.type === 'power' && event.source === 'greenward' && event.powerPhase === 'cast') return 'fx-greenward'
   if (event.type === 'power' && event.powerId && isFieldArm(event.powerId)) {
     if (event.powerPhase !== 'impact') return armSounds[event.powerId]
-    if (event.powerId === 'skyaxe') return 'stone-heave'
-    if (event.powerId === 'fusepot') return 'fx-bolide'
+    if (event.powerId === 'skyaxe') return 'fx-axe-strike'
+    if (event.powerId === 'fusepot') return 'fx-fuse-blast'
     return
   }
   if (event.type === 'power' && event.powerId && isTrialPower(event.powerId))

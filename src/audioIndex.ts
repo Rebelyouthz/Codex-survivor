@@ -2,6 +2,10 @@ import { fieldClips } from './fieldSound.ts'
 // Bundled recordings and locally synthesized scores.
 export const audioClips: readonly string[] = [
   ...fieldClips,
+  'fx-ballista', 'fx-ballista-2', 'fx-watchbell', 'fx-spire',
+  'fx-kindle-chirp', 'fx-kindle-purr', 'fx-kindle-fire',
+  'narrator-1lfslre', 'narrator-1tmizd6', 'narrator-93vzui', 'narrator-dqwdg7',
+  'narrator-1dca9fw', 'narrator-1q9r2nd', 'narrator-1kf2rnl',
   'narrator-1boid9s', 'narrator-pz820e', 'narrator-10kczh7', 'narrator-rmbrtt',
   'narrator-qsm7hz', 'narrator-7z1q7u', 'narrator-rh6839', 'narrator-1fklvkg',
   'narrator-1ndw3uh', 'narrator-xpnc0f', 'narrator-10jiw42', 'narrator-w1bdjv',

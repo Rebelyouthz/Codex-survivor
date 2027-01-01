@@ -1,0 +1,142 @@
+{
+  "provider": "ElevenLabs",
+  "model": "eleven_text_to_sound_v3",
+  "flow": "ctexsgsJgnUVn1N9iLWj",
+  "takes": {
+    "flaregun": "gZvdhdedk33F3MOOE2qx",
+    "needler": "LEBm95u19ZXL07F1jNmC",
+    "slugger": "3wt0u1CWXkpmIsEkFAgP",
+    "steel": "ROFt3nEtfjhAPhzJjwPJ",
+    "stormlash": "g4ySgLGgUTqkRZDpGfwE",
+    "fusepot": "NZ81uq7iFrUBNZShIlIC",
+    "ramshead": "5mUqFyljW4XaN1ZqMZ8c",
+    "glassharp": "GjiUNuiRhbAuvIHRcxpN",
+    "stonehail": "37avDnbFoQJJzWlzA4ZM",
+    "dustdevil": "80CfOBCtvGkxibhMGPVn",
+    "waspnest": "VDcBt6EGkUNZ8HZTXCxi",
+    "earthdrum": "gDjSbMaPoQjXMztp0c60",
+    "greenward": "1mUlXKHWugj4UQe3pwm5",
+    "hatch": "JKXeSUhIakPNGGOERLfx",
+    "dragonfire": "akP007Fq2q7TzizTIizq",
+    "tower": "7ltWYi5dCcDpPwZ0Fi9F",
+    "towerice": "iRQbyS8pp3RYzTK6Ze5Z",
+    "bell": "4mLBAvYSz88yyRzvJUys"
+  },
+  "clips": {
+    "fx-flaregun": [
+      "flaregun",
+      0,
+      1.43
+    ],
+    "fx-needler": [
+      "needler",
+      0.015,
+      0.399
+    ],
+    "fx-slugger": [
+      "slugger",
+      0.198,
+      1.36
+    ],
+    "fx-knife-pass": [
+      "steel",
+      0.435,
+      0.889
+    ],
+    "fx-axe-pass": [
+      "steel",
+      3.31,
+      3.586
+    ],
+    "fx-axe-strike": [
+      "steel",
+      3.58,
+      4.099
+    ],
+    "fx-stormlash": [
+      "stormlash",
+      0.176,
+      0.749
+    ],
+    "fx-fuse-pin": [
+      "fusepot",
+      0.094,
+      0.31
+    ],
+    "fx-fuse-blast": [
+      "fusepot",
+      0.52,
+      2.38
+    ],
+    "fx-ram-strike": [
+      "ramshead",
+      0,
+      0.968
+    ],
+    "fx-glassharp": [
+      "glassharp",
+      0.102,
+      1.494
+    ],
+    "fx-stonehail": [
+      "stonehail",
+      0.341,
+      1.404
+    ],
+    "fx-dustdevil": [
+      "dustdevil",
+      0.274,
+      1.636
+    ],
+    "fx-waspnest": [
+      "waspnest",
+      0.096,
+      1.34
+    ],
+    "fx-earthdrum": [
+      "earthdrum",
+      0,
+      1.62
+    ],
+    "fx-greenward": [
+      "greenward",
+      0.032,
+      1.53
+    ],
+    "fx-kindle-chirp": [
+      "hatch",
+      0.687,
+      2.055
+    ],
+    "fx-kindle-purr": [
+      "hatch",
+      3.048,
+      4.612
+    ],
+    "fx-kindle-fire": [
+      "dragonfire",
+      0.128,
+      1.734
+    ],
+    "fx-ballista": [
+      "tower",
+      1.064,
+      2.066
+    ],
+    "fx-ballista-2": [
+      "tower",
+      8.56,
+      9.685
+    ],
+    "fx-spire": [
+      "towerice",
+      0.256,
+      1.035
+    ],
+    "fx-watchbell": [
+      "bell",
+      0.047,
+      1.921
+    ]
+  }
+}

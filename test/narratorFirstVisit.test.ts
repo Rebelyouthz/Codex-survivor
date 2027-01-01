@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { audioClips } from '../src/audioIndex.ts'
 import { Narrator } from '../src/narrator.ts'
-import { crewGuide, voiceAsset } from '../src/voiceLines.ts'
+import { crewGuide, firstGuide, voiceAsset } from '../src/voiceLines.ts'
 import { familyTitle } from '../src/tablet.ts'
 
 test('the 13 original camp guides belong to Robert, separate from the Elias dialogue', () => {
@@ -45,4 +45,17 @@ test('the active slot is clearly labelled on the same frame used by hand-operate
   for (const id of ['earthdrum', 'nightglass', 'greenward']) assert.equal(familyTitle({ id, kind:'stat' }), 'Active')
   for (const id of ['flaregun', 'slugger', 'needler']) assert.equal(familyTitle({ id, kind:'manual' }), 'Manual')
   for (const id of ['windboot','luckycoin','ironheart']) assert.equal(familyTitle({ id, kind:'stat' }), 'Passive skill')
+})
+
+test('the seven first visits resolve to new, distinct recordings under the original narrator', () => {
+  const credits = JSON.parse(readFileSync('docs/narrator-audio.json', 'utf8'))
+  const names = ['skills','fit','core','profile','gear','egg','flight'] as const
+  const lines = names.map(k => voiceAsset('Narrator', firstGuide[k]))
+  assert.deepEqual(Object.keys(credits.firstVisit.guides).sort(), [...lines].sort())
+  assert.equal(new Set(Object.values(credits.firstVisit.guides)).size, names.length)
+  for (const id of lines) {
+    assert.equal(credits.guides[id], undefined)
+    assert.equal(audioClips.filter(key => key === id).length, 1)
+    assert.ok(readFileSync('public/audio/' + id + '.mp3').length > 16000, id)
+  }
 })

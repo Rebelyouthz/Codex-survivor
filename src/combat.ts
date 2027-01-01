@@ -11601,7 +11601,10 @@ export class CombatSim {
         }
       }
     }
-    player.invulnerable = 0.44
+    // Give Liv room to escape a second overlapping hit in the first expedition.
+    // Keep trial, tutorial, Threat and the Warden's own attack windows intact.
+    const recovery = this.stoneCrossfire && !this.threat && !this.trainingOpening && !this.trial && !this.bossSpawned
+    player.invulnerable = recovery ? .77 : .44
     this.combo = Math.floor(this.combo / 2)
     this.multiplier = Math.max(1, this.multiplier - 2)
     const dir = Math.hypot(dx, dy) || 1

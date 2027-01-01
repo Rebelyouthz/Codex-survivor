@@ -56,6 +56,7 @@ export class NestWatchView {
       const i = Math.floor((e.clientX - area.left) / area.width * 3)
       if (lanes[i] !== undefined && !this.pause) this.trail(lanes[i])
     }
+    this.sound.warmWatch()
     this.board = new NestWatchBoard(field, kindle)
     this.game = this.begin(night)
     this.panel()
@@ -70,10 +71,12 @@ export class NestWatchView {
       this.board.cue(event)
       if (event.type === 'fire') this.sound.sky('fire')
       else if (event.type === 'breach') this.sound.fitKnock('sight', 'slap', .95)
-      else if (event.type !== 'fall' && this.pop <= 0) {
-        this.sound.fitKnock('sight', event.type === 'ram' ? 'ring' : event.type === 'frost' ? 'slide' : 'tick', .3)
-        this.pop = .12
-      }
+      else if (event.type === 'claw') {
+        if (this.pop <= 0) {
+          this.sound.fitKnock('sight', 'tick', .3)
+          this.pop = .12
+        }
+      } else if (event.type !== 'fall') this.sound.watchShot(event.type)
     }
     return game
   }

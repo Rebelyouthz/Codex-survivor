@@ -10,10 +10,10 @@ import type { CombatEvent } from '../src/combat.ts'
 
 function studio() {
   const starts: { key: string, rate: number, offset: number, gain: number }[] = []
-  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} })
+  const param = () => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {} })
   const node = () => ({ connect(next: unknown) { return next }, disconnect() {}, gain: param() })
   const context = {
-    currentTime: 0, state: 'running', sampleRate: 44100,
+    currentTime: 0, state: 'running', sampleRate: 44100, suspend: async () => {},
     createGain: node,
     createBiquadFilter: () => ({ ...node(), Q: param(), frequency: param() }),
     createStereoPanner: () => ({ ...node(), pan: param() }),
@@ -196,4 +196,38 @@ test('one recording per release, one falling whistle and heavier impacts for lar
   assert.deepEqual(heard.map(x=>x.key),['fx-entry','fx-bolide','fx-bolide'])
   assert.ok(heard[2].volume > heard[1].volume)
   assert.ok(heard[2].rate < heard[1].rate)
+})
+
+test('the nest and its three towers play distinct sounds, and the ballista alternates releases', () => {
+  const {game,assets} = studio()
+  const heard:string[] = []
+  assets.effect = key => { heard.push(key); return true }
+  game.sky('hatch')
+  game.sky('answer')
+  game.sky('fire')
+  game.watchShot('frost')
+  game.watchShot('ram')
+  game.watchShot('bolt')
+  game.watchShot('bolt')
+  assert.deepEqual(heard.slice(0,6), ['fx-frostchain','fx-kindle-chirp','fx-kindle-purr','fx-kindle-fire','fx-spire','fx-watchbell'])
+  assert.deepEqual(heard.slice(6).sort(), ['fx-ballista','fx-ballista-2'])
+  assert.ok(heard.every(k => audioClips.includes(k)))
+  game.enabled = false
+  game.watchShot('bolt')
+  assert.equal(heard.length, 8)
+})
+
+test('actual shot, cast, and strike phases select their own recordings once', () => {
+  const {game,assets} = studio()
+  const heard:string[] = []
+  assets.effect = key => { heard.push(key); return true }
+  for (const weapon of ['flaregun','needler','slugger']) game.play([{type:'attack',weapon} as CombatEvent])
+  for (const powerId of ['fusepot','skyaxe','knifeflight','stormlash','ramshead','glassharp','stonehail','dustdevil','waspnest'])
+    for (const powerPhase of ['cast','impact']) game.play([{type:'power', powerId, powerPhase} as CombatEvent])
+  game.play([{type:'power',source:'earthdrum',powerPhase:'impact'} as CombatEvent])
+  game.play([{type:'power',source:'greenward',powerPhase:'cast'} as CombatEvent])
+  assert.deepEqual(heard,['fx-flaregun','fx-needler','fx-slugger','fx-fuse-pin','fx-fuse-blast',
+    'fx-axe-pass','fx-axe-strike','fx-knife-pass','fx-stormlash','fx-ram-strike','fx-glassharp',
+    'fx-stonehail','fx-dustdevil','fx-waspnest','fx-earthdrum','fx-greenward'])
+  assert.ok(heard.every(k => audioClips.includes(k)))
 })

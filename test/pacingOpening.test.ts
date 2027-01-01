@@ -26,3 +26,20 @@ test('tutorial, other routes and standalone encounters keep their incoming damag
     assert.equal(hit(16, { ...settings, profileLevel: 2 }), control)
   }
 })
+
+test('the first route allows a longer escape after a hit, without changing boss recovery', () => {
+  function recovery(options: CombatOptions = {}, boss = false) {
+    const s = new CombatSim({ route:true, stage:1, expedition:true, profileLevel:2, ...options })
+    s.bossSpawned = boss
+    s.tick = 120 * 60
+    s['hurt'](16, false)
+    const hp = s.player.health
+    s['hurt'](16, false)
+    assert.equal(s.player.health, hp)
+    return s.player.invulnerable
+  }
+  assert.equal(recovery(), .77)
+  assert.equal(recovery({}, true), .44)
+  for (const opt of [{ route:false }, { trainingOpening:true }, { stage:2 }, { threat:12 }])
+    assert.equal(recovery(opt), .44)
+})
