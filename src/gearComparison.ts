@@ -65,7 +65,7 @@ function weapon(profile: Profile, item: Item) {
   const pattern = fan(spec.pellets, item.choke)
   return {
     damage: profile.stats.hit(id) * (spec.pellets ? pattern.count * pattern.hit : 1),
-    rate: profile.stats.rate * (mod?.speed ?? 1) / spec.cadence,
+    rate: profile.stats.attacksPerSecond(id),
     capacity: spec.magazine + (mod?.magazine ?? 0),
     spread: spec.spread * pattern.width * (mod?.precision ?? 1) * 360 / Math.PI,
   }

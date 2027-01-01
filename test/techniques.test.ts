@@ -3,7 +3,7 @@ import { Progression } from '../src/progression.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SwordInput } from '../src/techniques.ts'
-import { CombatSim } from '../src/combat.ts'
+import { bladeSpeed, CombatSim } from '../src/combat.ts'
 const aim = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: true }
 test('reversals cross the dead zone without accumulating false turns', () => {
   const keys = ['spin', 'crosscut', 'risingcut', 'plunge']
@@ -24,7 +24,7 @@ test('reversals cross the dead zone without accumulating false turns', () => {
 test('actual katana attacks obey chain unlocks and reset after inactivity', () => {
   const sim = new CombatSim({ skills: ['fourth', 'fifth'] })
   const actions = []
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 100; i++) {
     sim.step(aim)
     for (const a of sim.events) if (a.type === 'attack' && a.weapon === 'katana') actions.push(a.message)
   }
@@ -106,7 +106,7 @@ test('all chain lengths preserve opening cuts, rate and wrapping, even with atta
     for (const speed of [1, 1.8, 2.4]) {
       const sim = new CombatSim({ attackSpeed: speed, skills: ['fourth', 'fifth'].slice(0, len - 3) })
       const steps = []
-      const contact = (n: number) => n ? Math.ceil((18 * n) / speed - 1e-8) : 0
+      const contact = (n: number) => n ? Math.ceil((23 * n) / bladeSpeed(speed) - 1e-8) : 0
       for (let i = 0; i < contact(len + 1); i++) {
         sim.step(aim)
         const evt = sim.events.find((a) => a.type === 'attack' && a.weapon === 'katana')
@@ -123,11 +123,12 @@ test('all chain lengths preserve opening cuts, rate and wrapping, even with atta
     }
 })
 
-test('Salisbury sentries take four cuts, then three with Moon Edge. Runners need a follow-through', () => {
+test('Salisbury needs four cuts at first, three with Moon Edge and a stronger blade. Runners need a follow-through', () => {
   const game = new Progression()
   assert.ok(game.findBlade())
   const fresh = { ...heroKit(game), expedition: true, route: true }
-  for (const [opts, cuts] of [[{ pursuit: true }, 2], [fresh, 4], [{ ...fresh, skills: ['keen'] }, 3]] as const) {
+  for (const [opts, cuts] of [[{ pursuit: true }, 2], [fresh, 4], [{ ...fresh, skills: ['keen'] }, 4],
+    [{ ...fresh, skills: ['keen'], bonuses: { katana: { damage: 1.18, speed: 1, precision: 1, magazine: 0 } } }, 3]] as const) {
     const s = new CombatSim(opts)
     s['spawnEnemy']('grunt', 1)
     const e = s.enemies.find((e) => e.active)!
@@ -136,7 +137,7 @@ test('Salisbury sentries take four cuts, then three with Moon Edge. Runners need
       assert.equal(e.maxHealth, 56)
       assert.equal(s.player.maxHealth, 76)
     }
-    for (let t = 0; t < 18 * (cuts - 1); t++) s.step(aim)
+    for (let t = 0; t < 23 * (cuts - 1); t++) s.step(aim)
     assert.ok(e.active && e.health < e.maxHealth)
     s.step(aim)
     assert.ok(!e.active)
@@ -160,7 +161,7 @@ test('Salisbury sentries take four cuts, then three with Moon Edge. Runners need
   for (const [i, e] of runners.entries()) Object.assign(e, { x: 1.6, y: (i - 1) * 0.45 })
   pack.step(aim)
   assert.ok(runners.every((e) => e.active && e.health < e.maxHealth))
-  for (let t = 0; t < 18; t++) pack.step(aim)
+  for (let t = 0; t < 23; t++) pack.step(aim)
   assert.ok(runners.every((e) => !e.active))
   pack['spawnEnemy']('grunt', 3)
   assert.ok(runners.some((e) => e.active && !e.swarm && e.radius === 0.45))
@@ -170,7 +171,7 @@ test('Crescendo still fires after every three regular cuts when the chain has fi
   const s = new CombatSim({ expedition: true, skills: ['crescendo', 'fourth', 'fifth'] })
   const beats = []
   let swings = 0
-  for (let i = 0; i < 18 * 10; i++) {
+  for (let i = 0; i < 23 * 10; i++) {
     s.step(aim)
     for (const e of s.events) {
       if (e.type === 'attack' && e.bladeStep) swings++

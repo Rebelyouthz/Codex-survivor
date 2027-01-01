@@ -330,7 +330,7 @@ test('the first two camp budgets buy both level-two weapons and both fittings wi
       assert.equal(game.state.workshop.parts, 2)
       const first = standing(game)
       assert.equal(first.health, 87)
-      assert.equal(first.hit('katana').toFixed(2), '19.51')
+      assert.equal(first.hit('katana').toFixed(2), '16.36')
     } else assert.ok(game.claimQuest('forge') && game.claimQuest('merchant'))
   }
   const { melee, ranged } = game.state.inventory.equipped
@@ -352,7 +352,7 @@ test('the first two camp budgets buy both level-two weapons and both fittings wi
   assert.equal(game.state.workshop.parts, 6)
   const second = standing(game)
   assert.equal(second.health, 106)
-  assert.equal(second.hit('katana').toFixed(2), '27.08')
+  assert.equal(second.hit('katana').toFixed(2), '22.71')
   assert.equal(second.hit('pistol').toFixed(2), '18.98')
   const { items } = game.state.inventory
   assert.equal(weaponBonuses(items, items.find((item) => item.id === melee)).speed, 1.18)

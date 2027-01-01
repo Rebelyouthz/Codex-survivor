@@ -1,5 +1,6 @@
 import { loadedManuals, manualCapacity } from './manualLoadout.ts'
 import { lift, readyToFly, SKY_TICKS, SKY_WAIT } from './aerie.ts'
+import { WaveDirector } from './waveDirector.ts'
 import { afterWarden } from './afterWardens.ts'
 import { rankAngle, rankBearing, rankTrail, voyageBody, voyageRank, voyageWatch } from './voyageRanks.ts'
 import { Sounding } from './voyageWork.ts'
@@ -953,6 +954,14 @@ const FULL_BORE = 1.16
 const PARTING_SHOT = 1.22
 
 /** Apply fitted rates to the same whole-tick baseline as a bare weapon. */
+// The first 30% of haste applies in full. Above that the blade needs a
+// recovery arc even when several independent haste buffs overlap. A new
+// speed rank always helps, but cannot collapse an entire swing into 3 ticks.
+export function bladeSpeed(raw: number) {
+  const extra = raw - 1.3
+  return extra <= 0 ? raw : 1.3 + extra / (1 + extra / .86)
+}
+
 export function cadenceTicks(interval: number, speed: number, quicker = 0) {
   return swordCadence(Math.ceil(interval * 60 - 1e-8) / speed, quicker)
 }
@@ -1012,7 +1021,7 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   },
   prism: { damage: 42, cadence: 0.44, magazine: 8, reserve: 80, reload: 0.86, velocity: 47, pellets: 1, spread: 0 },
   frost: { damage: 17, cadence: 0.38, magazine: 9, reserve: 90, reload: 0.94, velocity: 24, pellets: 3, spread: 0.18 },
-  katana: { damage: 31, cadence: 0.3, magazine: 0, reserve: 0, reload: 0, velocity: 0, pellets: 0, spread: 0 },
+  katana: { damage: 26, cadence: 23 / 60, magazine: 0, reserve: 0, reload: 0, velocity: 0, pellets: 0, spread: 0 },
   pistol: {
     damage: 27,
     cadence: 0.2,
@@ -2168,6 +2177,7 @@ export class CombatSim {
       taken: 1 - 0.012 * this.grit,
       damage: this.damageScale,
       rate: this.baseAttackSpeed,
+      attacksPerSecond: (weapon: WeaponId) => this.manualRate(weapon),
       hit: (weapon: WeaponId) => WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon),
       charge: 1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0),
       speed: runSpeed(this.baseMoveSpeed),
@@ -2668,6 +2678,7 @@ export class CombatSim {
   }
   readonly burrow = new Burrow()
   readonly shafts = new Shafts()
+  private readonly waves = new WaveDirector()
   private nextPack = 18 * 60
   private nextDive = 36 * 60
   private hunter?: Enemy
@@ -6159,7 +6170,7 @@ export class CombatSim {
       0.03 * this.pathRank('herald-oath', sword ? 'p3' : 'p2') +
       (this.player.health < this.player.maxHealth / 2 ? 0.04 * this.pathRank('herald-oath','p4') : 0) +
       (this.combo >= 10 ? 0.04 * this.pathRank('herald-oath','p5') : 0) : 0
-    return this.baseAttackSpeed *
+    const raw = this.baseAttackSpeed *
       (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
       (this.tick < this.hornUntil ? HORN.rate : 1) *
       (1 + 0.13 * this.weight('tempo')) *
@@ -6169,6 +6180,7 @@ export class CombatSim {
       (this.bonuses[weapon]?.speed ?? 1) * this.attackBlessing * (this.study?.skills[weapon]?.tempo ? 1.05 : 1) *
       (1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0) +
       0.04 * this.pathRank('tempo', 'p1') + (sword ? 0.05 * this.pathRank('tempo', 'p5') : 0) + extra)
+    return sword ? bladeSpeed(raw) : raw
   }
 
   private openingVolley(projectile: boolean) {
@@ -8344,6 +8356,12 @@ export class CombatSim {
     }
   }
 
+  private get fieldWaves() {
+    if (!this.profileRun || !this.route || this.trainingOpening || this.trial) return
+    const intro = !this.sounding && this.stage === 1 && !this.threat
+    if (this.elapsed >= (intro ? OPENING_SECONDS : 30)) return this.waves
+  }
+
   private updatePacing() {
     const timedPhase = this.endless
       ? Math.min(3, this.depth)
@@ -8420,20 +8438,35 @@ export class CombatSim {
       }
       return
     }
+    // No director in lessons, altar trials, side modes or the first 90 s
+    // of an unranked Stonehenge run. Scripted entrances have priority.
+    const waves = this.fieldWaves
+    if (waves && (this.flies.lanes.length || !waves.read(this.activeEnemies, this.phase, this.threat))) {
+      this.spawnTimer = .35
+      return
+    }
     const pressure = this.endless ? minute * 0.42 : (this.elapsed / this.duration) * 3.2
     const roll = this.random()
     let kind: EnemyKind = 'grunt'
-    if (this.huntDue()) kind = 'ram'
+    const hunting = this.huntDue()
+    if (hunting) kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1000 && roll > 0.54 && roll < 0.64) kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1750 && roll > 0.32 && roll < 0.39) kind = 'seer'
     else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54 &&
       (this.creatureReady?.('mothman', true) ?? true)) kind = 'wing'
     else if (this.tick > 240 && roll < Math.min(0.38, 0.18 + pressure * 0.045)) kind = 'shooter'
     else if (this.phase > 1 && roll > Math.max(0.66, 0.86 - pressure * 0.025)) kind = 'brute'
-    if (this.profileRun && (this.route || this.endless) && this.elapsed >= this.nextBeast && this.unleash()) {
+    if (this.profileRun && (this.route || this.endless) && this.elapsed >= this.nextBeast && this.unleash(waves)) {
       this.spawnTimer = 0.5 * BALANCE.spawnInterval
       return
     }
+    waves?.advance()
+    // Give the service pistol room to work. A busy unranked Stonehenge
+    // approach admits a melee recruit instead of another crossfire.
+    if (this.stoneCrossfire && !this.threat && !this.trainingOpening && !this.trial && !hunting &&
+        (kind === 'ram' || kind === 'shooter' || kind === 'seer') && this.activeEnemies.length >= 4) kind = 'grunt'
+    if (waves && !waves.available(kind)) kind = 'grunt'
+    let leader: Enemy | undefined
     // Ease the opening in: about one foe a second at the start, full pressure after OPENING_SECONDS.
     const warm = Math.min(1, this.elapsed / Math.min(OPENING_SECONDS, this.duration * 0.3))
     const opening = warm * warm * (3 - 2 * warm)
@@ -8465,12 +8498,21 @@ export class CombatSim {
           const foe = this.activeEnemies.at(-1)!
           if (replace && type !== 'worm') nest.wake(foe, type, this.tick)
           else if (!replace && this.tick >= this.nextRaider) this.dressRaider(foe)
+          if (!replace && !hunting) leader = foe
         }
       }
     }
-    if (this.phase > 1 && pressure > 1 && roll > 0.6) this.spawnEnemy('grunt', 6.6 + this.random() * 3)
-    if (this.expedition && this.tick > 150 && roll < 0.48 * (0.3 + 0.7 * opening))
-      this.spawnEnemy('grunt', 7 + this.random() * 4)
+    const reinforce = this.phase > 1 && pressure > 1 && roll > 0.6
+    if (reinforce || (this.expedition && this.tick > 150 && roll < 0.48 * (0.3 + 0.7 * opening))
+      || (leader && waves?.reinforce)) {
+      const distance = reinforce ? 6.6 + this.random() * 3 : 7 + this.random() * 4
+      if (leader && waves?.pairable) {
+        const support = waves.escort(leader.kind)
+        const reach = support === 'ram' ? 6.4 : support === 'brute' ? 5.3 : distance
+        const bearing = waves.bearing(leader, this.player, reach, this.arenaRadius - 1.2, this.openGround)
+        if (bearing !== undefined) this.spawnEnemy(support, reach, undefined, undefined, undefined, bearing)
+      } else this.spawnEnemy('grunt', distance)
+    }
     this.spawnTimer =
       (this.expedition
         ? Math.max(0.26, 0.81 - pressure * 0.124 - this.stage * 0.04)
@@ -8478,6 +8520,7 @@ export class CombatSim {
       // The later maps are thick with foes from the start, so their first minute gathers more slowly.
       (1 + (1.1 + (this.route ? 0.4 * Math.max(0, this.stage - 2) : 0)) * (1 - opening)) *
       (!this.sounding && this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval)
+    if (waves) this.spawnTimer = Math.max(.26, this.spawnTimer * waves.interval)
   }
 
   /** A reward for playing into the boss’s actual recovery, never a timer
@@ -8538,7 +8581,7 @@ export class CombatSim {
   }
 
   /** The bestiary keeps its own clock and its own random stream, so it never reorders the rest of a run. */
-  private unleash() {
+  private unleash(waves?: WaveDirector) {
     const stage = this.realm
     const time = this.elapsed
     const late = Math.min(1, time / 360)
@@ -8570,7 +8613,9 @@ export class CombatSim {
       }
     }
     const species = SPECIES[breed]
-    const pack = species.pack + (species.pack > 1 ? Math.floor(late * 2.4) : 0)
+    const pack = Math.min(waves?.available(species.kind) ?? Infinity,
+      species.pack + (species.pack > 1 ? Math.floor(late * 2.4) : 0))
+    if (!pack) return false
     let bearing = this.wild() * TWO_PI
     // Bring the Cantor in beside an existing congregation, never an extra wave.
     if (breed === 'cantor' && this.route) {
@@ -8813,7 +8858,7 @@ export class CombatSim {
   }
 
   private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number, breed?: Breed,
-    form?: 'single' | 'sweep' | 'scarab' | 'burrow' | 'ring') {
+    form?: 'single' | 'sweep' | 'scarab' | 'burrow' | 'ring', escortBearing?: number) {
     if (this.inDuel) return false
     const id = this.enemyFree.at(-1)
     if (id === undefined) return false
@@ -8841,7 +8886,10 @@ export class CombatSim {
       if (!guise && kind !== 'ram' && kind !== 'brute') return false
     }
     this.enemyFree.pop()
+    // A full-size escort keeps the local cast, sentry rules and health.
+    // packAngle is reserved for the small, fast runners.
     let angle = packAngle ?? this.random() * TWO_PI
+    if (escortBearing !== undefined && !(this.sounding?.course && kind === 'grunt')) angle = escortBearing
     if (this.sounding && kind === 'grunt' && !form && !breed && !runner)
       angle = this.sounding.sentry(angle)
     let x = this.player.x + Math.cos(angle) * distance
@@ -8940,7 +8988,10 @@ export class CombatSim {
     enemy.secondPhase = false
     enemy.chargeTime = enemy.chargeX = enemy.chargeY = 0
     enemy.warningDuration = enemy.telegraph = 0
-    enemy.attackTimer = 0.25 + this.random() * 0.72
+    // Ranked escorts arrive prepared, never at the expense of wind-up
+    // time or the shared volley lock. The 250 ms minimum also stays intact.
+    const ready = escortBearing === undefined ? 1 : 1 - .5 * this.threat / THREAT_MAX
+    enemy.attackTimer = 0.25 + this.random() * 0.72 * ready
     enemy.liftSpeed = 0
     enemy.knockX = 0
     enemy.knockY = 0
@@ -13479,7 +13530,9 @@ export class CombatSim {
           !sim.trial &&
           !sim.inTrainingOpening &&
           sim.elapsed >= sim.lullUntil &&
-          sim.activeEnemies.length < 130 &&
+          // Leave space for the entire announced sweep, including the
+          // second flight. The hive retries in 2 s if the ground is busy.
+          sim.activeEnemies.length < (sim.fieldWaves ? 11 : 130) &&
           (sim.origin.flightReady?.('sweep') ?? true)
         )
       },

@@ -211,7 +211,11 @@ test('a training run and a plain simulation never meet the bestiary, and a campa
       s.chooseCard(c.id, s.optionsFor(c)[0]?.id)
     }
     if (s.status === 'chest') s.closeHaul()
-    s.step({ ...idle, attack: true })
+    // Hold one angle until the crowded field has stopped recruitment.
+    // Sweep the other side too, so scheduled debuts get room to enter.
+    const a = i * .04
+    s.step(i < 105 * 60 ? { ...idle, attack: true }
+      : { ...idle, aimX: Math.cos(a), aimY: Math.sin(a), attack: true })
     s.player.health = s.player.maxHealth
     if (i % 30) continue
     let n = 0
