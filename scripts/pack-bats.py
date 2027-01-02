@@ -23,12 +23,12 @@ import {MeshoptSimplifier as s} from 'meshoptimizer'
 import {readFileSync} from 'node:fs'
 await s.ready
 s.useExperimentalFeatures = true
-const [n, target] = process.argv.slice(1).map(Number)
+const [n, target, repair] = process.argv.slice(1).map(Number)
 const b = readFileSync(0)
 const p = new Float32Array(b.buffer, b.byteOffset, 3 * n)
 const uv = new Float32Array(b.buffer, b.byteOffset + 12 * n, 2 * n)
 const f = new Uint32Array(b.buffer, b.byteOffset + 20 * n, b.length/4 - 5*n)
-const [out] = s.simplifyWithAttributes(f,p,3,uv,2,[.23,.23],null,target*3,.01)
+const [out] = s.simplifyWithAttributes(f,p,3,uv,2,[.23,.23],null,target*3,repair ? .001 : .01,repair ? ['LockBorder'] : [])
 process.stdout.write(Buffer.from(out.buffer, out.byteOffset, out.byteLength))
 """
 
@@ -58,6 +58,39 @@ def read(raw):
 def ramp(value, lo, hi):
     u = np.clip((value - lo) / (hi - lo), 0, 1)
     return u*u*(3 - 2*u)
+
+
+def close_wings(pos, normals, uv, faces):
+    # The upper web on the original Sable Devil has two open seven-point
+    # seams. Find each corner in bind space. UVs pick the dorsal island
+    # where several vertices at an atlas boundary share one position.
+    def rim(anchors):
+        ids = []
+        for x, z, u in anchors:
+            distance = (pos[:, 0]-x)**2 + (pos[:, 2]-z)**2 + (uv[:, 0]-u)**2
+            i = distance.argmin()
+            if distance[i] > .000008 or normals[i, 1] < .6:
+                raise ValueError('Sable Devil wing changed, check dorsal seams')
+            ids.append(i)
+        return ids
+
+    a, b, c, d, e, f, g = rim([
+        (1.635,-.190,.196), (1.600,-.091,.202), (1.613,-.002,.200),
+        (1.769,.043,.169), (1.849,-.062,.144), (1.731,-.120,.157), (1.681,-.196,.187)])
+    web = [(f,g,a), (f,a,b), (f,b,c), (f,c,d), (f,d,e)]
+    a, b, c, d, e, f, g = rim([
+        (-1.768,-.232,.840), (-1.784,-.104,.848), (-1.909,-.008,.871),
+        (-1.838,.114,.855), (-1.684,.069,.825), (-1.672,-.018,.823), (-1.707,-.117,.829)])
+    web.extend([(b,g,a), (b,f,g), (b,e,f), (b,d,e), (b,c,d)])
+    # Keep both budgets. Collapse ten low-error triangles away from seams,
+    # locking boundaries so the new web fits either LOD without any cracks.
+    data = pos.astype('<f4').tobytes() + uv.astype('<f4').tobytes() + faces.astype('<u4').tobytes()
+    reduced = subprocess.check_output(['node', '--input-type=module', '-e', SIMPLIFY,
+                                       str(len(pos)), str(faces.size // 3-len(web)), '1'], input=data)
+    shell = np.frombuffer(reduced, '<u4').reshape(-1, 3)
+    if len(shell) + len(web) > faces.size // 3 or not np.isin(web,shell).all():
+        raise ValueError('Check membrane vertex locks and face count')
+    return np.vstack((shell, web)).flatten()
 
 
 def surface(source, gold, small):
@@ -96,7 +129,8 @@ def surface(source, gold, small):
     if small:
         image = image.resize((1024, 1024), Image.Resampling.LANCZOS)
     image.save(atlas, 'WEBP', quality=83 if small else 87, method=5)
-    return pos, normal[ids], uv[ids], skin, tendons, faces.flatten(), atlas.getvalue()
+    indices = faces.flatten() if gold else close_wings(pos, normal[ids], uv[ids], faces)
+    return pos, normal[ids], uv[ids], skin, tendons, indices, atlas.getvalue()
 
 
 def pack(name, geometry, digest):

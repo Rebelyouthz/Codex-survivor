@@ -11,7 +11,7 @@ export function bodyFile(name: string, slim: boolean) {
   const small = slim && !(window as Window & { zeroMedia?: Record<string, string> }).zeroMedia
   const url = mediaFile(name + (small ? '.small.glb' : '.glb'))
   // Repacked bodies have seam-safe, per-triangle fracture IDs at both distances.
-  const tag = revisedBodies.has(name) ? '?v=armed3' : fractureBodies.has(name) ? '?v=seams2' : ''
+  const tag = name === 'sable-devil' ? '?v=membrane1' : revisedBodies.has(name) ? '?v=armed3' : fractureBodies.has(name) ? '?v=seams2' : ''
   return { url: url.startsWith('./media/') ? url + tag : url, small }
 }
 

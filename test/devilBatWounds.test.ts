@@ -43,10 +43,7 @@ test('all three wing spans actually intersect a web triangle on both Sable Devil
     const floats=(i:number,stride:number)=>new Float32Array(b.buffer,offset(i),file.accessors[i].count*stride)
     const pos=floats(mesh.attributes.POSITION,3), skin=floats(mesh.attributes._BAT,4)
     const indices=new Uint16Array(b.buffer,offset(mesh.indices),file.accessors[mesh.indices].count)
-    for (const side of [-1,1]) for(const limbPoint of [.34,.62,.9]) for(const responseVariant of [0,2,4]) {
-      const packed=mark({...shot,limbPoint,responseVariant})
-      const x=side*(packed>>>24)/64, z=(((packed>>>16)&255)-128)/64
-      let inside=false
+    function covers(x:number,z:number, dorsal=false) {
       for(let i=0;i<indices.length;i+=3) {
         const a=indices[i], c=indices[i+1], d=indices[i+2]
         if(skin[4*a]!==1) continue
@@ -55,9 +52,20 @@ test('all three wing spans actually intersect a web triangle on both Sable Devil
         const area=cx*dz-cz*dx
         if(!area) continue
         const p=((x-ax)*dz-(z-az)*dx)/area, q=((z-az)*cx-(x-ax)*cz)/area
-        if(p>=0 && q>=0 && p+q<=1){inside=true;break}
+        if(p>=0 && q>=0 && p+q<=1 && (!dorsal || area<0)) return true
       }
-      assert.ok(inside,JSON.stringify({suffix,side,limbPoint,responseVariant,x,z}))
+      return false
+    }
+    // Both wrist seams used to have rectangular holes even on an unhurt bat.
+    // Test the upper surface, so the folded lower skin cannot mask a hole.
+    for (const [cx,cz] of [[1.716,-.057],[-1.774,.003]]) {
+      for (const dx of [-.033,0,.033]) for (const dz of [-.022,0,.022])
+        assert.ok(covers(cx+dx,cz+dz,true),JSON.stringify({suffix,cx,cz,dx,dz}))
+    }
+    for (const side of [-1,1]) for(const limbPoint of [.34,.62,.9]) for(const responseVariant of [0,2,4]) {
+      const packed=mark({...shot,limbPoint,responseVariant})
+      const x=side*(packed>>>24)/64, z=(((packed>>>16)&255)-128)/64
+      assert.ok(covers(x,z),JSON.stringify({suffix,side,limbPoint,responseVariant,x,z}))
     }
   }
 })
