@@ -1,3 +1,4 @@
+import { dens, ledHome } from './foxTrail.ts'
 import { eyries } from './aerie.ts'
 import { hasPost } from './aeriePost.ts'
 import type { Campaign } from './campaign.ts'
@@ -11,7 +12,7 @@ export const reaches = [
   { title:'Spillway', start:0, home:3, planks:[5,3,1,5], tide:[1,0,3,0], lost:[[1,1],[2,0]], linked:false },
   { title:'Millrace', start:3, home:0, planks:[3,3,3,5], tide:[0,0,2,1], lost:[[0,0],[1,1],[3,2]], linked:true },
 ] as const
-export type WaterLog = { routes:string[]; patrol?:true }
+export type WaterLog = { routes:string[]; patrol?:true; trails?:string[] }
 export const moves = 'UDLRabcdefgh'
 export const routeCap = 120
 export function floodOpen(c: Campaign) {
@@ -23,6 +24,10 @@ export function boarding(c: Campaign, index:number) {
 }
 export function canPatrol(c: Campaign) {
   return floodOpen(c) && c.log?.water?.routes.length === reaches.length
+}
+export function trailOpen(c: Campaign, index:number) {
+  return canPatrol(c) && Number.isInteger(index) && index>=0 && index<dens.length &&
+    index <= (c.log?.water?.trails?.length ?? 0)
 }
 export type Crossing = { x:number; y:number; tide:number[]; safe:number }
 export function launch(index:number):Crossing {
@@ -79,11 +84,16 @@ export function crossed(index:number, path:unknown):path is string {
 }
 export function restoreWater(log:ShipsLog, raw:unknown) {
   if (log.firewatch!==3 || !eyries.every(i=>log.letters?.[i]==='read') || !raw || typeof raw!=='object') return
-  const {routes,patrol}=raw as WaterLog
+  const {routes,patrol,trails}=raw as WaterLog
   if (!Array.isArray(routes)) return
   for (let i=0;i<reaches.length;i++) {
     if (!crossed(i,routes[i])) break
     ;(log.water??={routes:[]}).routes.push(routes[i])
   }
-  if (log.water?.routes.length===reaches.length && patrol===true) log.water.patrol=true
+  if (log.water?.routes.length!==reaches.length) return
+  if (patrol===true) log.water.patrol=true
+  if (Array.isArray(trails)) for (let i=0;i<dens.length;i++) {
+    if (!ledHome(i,trails[i])) break
+    ;(log.water.trails??=[]).push(trails[i])
+  }
 }

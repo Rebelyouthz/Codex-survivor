@@ -1899,7 +1899,7 @@ function showNest() {
     (hasPost(c) ? 'Replay The Ninth Light' : pendingWatch(c) ?? 'Replay') + '</button>' : ''
   const post = hasPost(c) ? '<button data-action="sky-post">' + (newLetter(c) ? 'Open Sera’s reply' : 'Sera’s letters') + '</button>' : ''
   const flood = floodOpen(c) ? '<button data-action="sky-water">' +
-    (canPatrol(c) ? 'Brook patrol · ' + (c.log?.water?.patrol ? 'On' : 'Off') + ' · Replay' :
+    (canPatrol(c) ? 'Brook patrol · ' + (c.log?.water?.patrol ? 'On' : 'Off') + ' · Fox Trail' :
       'High Water · ' + (c.log?.water?.routes.length ?? 0) + '/3 crossings') + '</button>' : ''
   const badge = care < 2 ? lootIcon('sky-' + count) :
     '<span class="nest-portrait">' + portraitMarkup('kindle') + '</span>'

@@ -1,6 +1,7 @@
 import { eyries, isAerie, flightLog, nestLevel, nestWatches, readyToFly, watchPrizes, type AerieIndex } from './aerie.ts'
 import type { NestWatch } from './nestWatch.ts'
-import { boarding, canPatrol, crossed } from './nestFlood.ts'
+import { ledHome } from './foxTrail.ts'
+import { boarding, canPatrol, crossed, trailOpen } from './nestFlood.ts'
 import { hasPost, letterPrize, tieLetter, WindLetter } from './aeriePost.ts'
 import { canSing, type CallForm } from './nightCalls.ts'
 import { isStation as isFarStation, stations, tokenPrize } from './farStations.ts'
@@ -1793,6 +1794,16 @@ export class Progression {
       const best = water.routes[index]
       if (best && best.length <= path.length) return false
       water.routes[index] = path
+      return true
+    })
+  }
+  leadCubs(index:number,path:string) {
+    return this.#change(({campaign}) => {
+      const water=campaign.log?.water
+      if (!water || !trailOpen(campaign,index) || !ledHome(index,path)) return false
+      const trails=water.trails??=[]
+      if (trails[index] && trails[index].length<=path.length) return false
+      trails[index]=path
       return true
     })
   }

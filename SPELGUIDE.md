@@ -38,6 +38,12 @@ Start at the upper bank. Tap a glowing neighbour to step. Use the side arrows to
 
 Each crossing keeps your shortest route. Replay to meet par in 8, 10 and 14 moves. There is no timer or entry fee. Complete all three to unlock **Brook patrol**. Switch it on, close the menu and watch Kindle follow the stream from the falls to the mill. Rest her in the same menu. Reduced motion keeps her at the nest. Her saddle and expedition flight stay available either way.
 
+### Fox Trail
+
+Once all six cubs are safe, choose **Camp → Nest → Brook patrol → Fox Trail**. You can play with Kindle resting at the nest or patrolling the brook. Tap a lit tile beside Kindle or use the arrow keys. Collect the cubs with gold rims and guide them to the blue lantern. Follow the red thread to see who is last in line. You can step into the tile the last cub is leaving. The rest of the line blocks your way. Use **Undo** or **Z** if you get cornered.
+
+The orchard, old mill and hearth keep your shortest routes. Reach the hearth with all six cubs to pin Liv’s brass button to Kindle’s portrait. Reopen a finished trail to see your formation and reread the family’s story. Replay is free and awards no extra resources.
+
 ## Rescue Nine
 
 Finish **The Fourth Knock** as Liv. Choose **The Lost Hours** in the story selector on the title screen or at Expedition. You can play as Liv, Sera or Inez. The three travellers share the rescue log and the things they bring home. Their original Story and Hard chapter records remain independent.

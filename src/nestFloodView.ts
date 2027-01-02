@@ -5,6 +5,7 @@ import { lootIcon } from './rewards.ts'
 import { PETS } from './pets.ts'
 import { portraitMarkup } from './cardPortrait.ts'
 import './nestFlood.css'
+import { foxTrail } from './foxTrailView.ts'
 
 const par = [8,10,14]
 const tales = [
@@ -154,6 +155,11 @@ export function highWater(host:HTMLElement,book:Progression,sound:GameSound) {
         button('Restart',()=>start(index))
       }
       if ((!started||done) && !failed && canPatrol(book.state.campaign)) {
+        const trails=book.state.campaign.log?.water?.trails?.length??0
+        get('.raft-kindle').classList.toggle('fox-pin',trails===3)
+        button(trails===3?'Fox Trail ✓':'Fox Trail '+trails+'/3',()=>{
+          foxTrail(host,book,sound,()=>start(index))
+        })
         const on=!!book.state.campaign.log?.water?.patrol
         button(on?'Rest Kindle':'Start patrol',()=>{
           try {
