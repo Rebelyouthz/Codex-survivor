@@ -87,3 +87,28 @@ test('raven wound uses actual impact and scythe threshold follows the scaled hit
   cut()
   assert.ok(!e.active)
 })
+
+test('the short return signal is never a shortcut past Ringbreaker or a later seal', () => {
+  const first = salisbury()
+  const relay = first.objectives[3]
+  assert.equal(first.passageGoal(relay), 50)
+  assert.equal(first.passageGoal(first.objectives[4]), 450)
+  Object.assign(first.player, { x: relay.x, y: relay.y })
+  first.kills = 50
+  assert.ok(!first.atReturnRelay, 'the runestone still matters')
+  first.objectives[0].complete = true
+  assert.ok(first.atReturnRelay)
+  first.step(idle)
+  assert.equal(first.guardian!.mode, 'sleep')
+  assert.equal(first.phase, 1)
+  const prepared = salisbury(true)
+  const stairs = prepared.objectives[3]
+  assert.equal(prepared.passageGoal(stairs), 180)
+  prepared.objectives[0].complete = true
+  prepared.kills = 50
+  Object.assign(prepared.player, { x: stairs.x, y: stairs.y })
+  prepared.step(idle)
+  assert.ok(prepared.sealRemaining(stairs) > 0)
+  assert.ok(!prepared.atReturnRelay)
+  assert.equal(prepared.guardian!.mode, 'sleep')
+})

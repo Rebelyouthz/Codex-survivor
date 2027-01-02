@@ -3165,9 +3165,10 @@ function updateHud(): void {
   } else if (!nearShrine && objective && seal > 0) {
     // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
     const needed = sim.passageGoal(objective)
-    kind = 'SEALED PASSAGE'
+    const relay = objective.id === 'door1' && sim.preparationBlocked
+    kind = relay ? 'RETURN RELAY' : 'SEALED PASSAGE'
     goal = 'Defeat ' + Math.min(sim.kills, needed) + ' / ' + needed
-    guide = 'The seal also breaks in ' + formatTime(seal)
+    guide = (relay ? 'Or survive ' : 'The seal also breaks in ') + formatTime(seal)
     setProgress('objective-progress', sim.kills, needed)
   }
   // A trial takes over the plaque while it runs; the road can wait.
@@ -5813,13 +5814,17 @@ function updateField(p: Location, dt: number, interact: boolean) {
     }
   } else if (label) {
     const aim = label
-    const relay = aim.id === 'door1' && sim?.preparationBlocked && !sim.sealRemaining(aim)
+    const relay = aim.id === 'door1' && sim?.preparationBlocked
     const waiting = aim.id === 'door1' && sim?.guardian && !sim.ringBodyReady
     changeText('work-title', relay ? 'Return relay' : sim?.sounding?.title(aim) ?? aim.label)
-    changeText('work-info', relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies'
+    changeText('work-info', relay && sim?.sealRemaining(aim) ? 'Defeat ' + (sim.passageGoal(aim) - sim.kills) + ' more to recall'
+      : relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies'
       : waiting ? 'Loading Ringbreaker…' : sim?.sounding?.instruction(aim, sim.tick) ?? 'Stay in the ring · hands free')
     bar.hidden = false
-    setProgress('work-progress', aim.progress, aim.target)
+    if (relay && sim) {
+      const goal = sim.passageGoal(aim)
+      setProgress('work-progress', sim.sealRemaining(aim) ? Math.min(sim.kills, goal) : goal, goal)
+    } else setProgress('work-progress', aim.progress, aim.target)
   }
   // Keep the action of an unrelated doorstep separate from the pinned build.
   element('work').classList.toggle('at-project', !!n && campErrand?.node === n && !!campErrand.project)

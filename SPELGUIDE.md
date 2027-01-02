@@ -292,6 +292,8 @@ The ledger reads **camp + carried / required**. The orange line lists losses on 
 
 ## Campaign and the Hideout
 
+**First return to camp.** Before you have trained Liv and improved an equipped weapon, the Stonehenge stairs lead home. Charge the runestone. The relay also needs either 50 kills in total or 230 seconds of survival in the sector. Approach the return relay and choose to bring your pack home. You can also stay in the field. Once both upgrades are in place, the full 180-enemy seal and Ringbreaker guard the stairs.
+
 The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in sector two of each of the first three maps to unlock the third ending. Memories persist across runs.
 
 At 5% health or less, a campaign Warden gives you one opening. Press F, click the right stick (R3) or tap the shrinking ring. Release and press again when the second ring appears. Land both beats for an extra fitting kit. One-hand mode gives you longer on both. If you miss, a lethal hit still counts. Otherwise, finish the fight with your usual attacks.

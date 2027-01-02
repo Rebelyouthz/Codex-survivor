@@ -45,7 +45,7 @@ import { Responses, Tissue, horned, sectionOf, localPoint, meteorContact, affini
 import { bleed, drainBleed, drench, brand, thread, heart, rime, pearl, curse, frostTime, isRelicArt } from './relicArts.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
 import { GoldFlight } from './goldFlight.ts'
-import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
+import { RETURN_RELAY_KILLS, SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { FireWatch } from './fireWatch.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
 import { fieldEffect, fieldOptions, trainedGrade, type SlotTraining } from './fieldPaths.ts'
@@ -2072,6 +2072,7 @@ export class CombatSim {
   }
   /** Kills that break the seal on a passage, cumulative across the map. */
   passageGoal(objective: CombatObjective) {
+    if (this.stage === 1 && this.preparationBlocked && objective.id === 'door1') return RETURN_RELAY_KILLS
     const index = objective.id === 'door2' ? 1 : 0
     return Math.round(SEAL_KILLS[index] * (1 + 0.12 * (this.stage - 1)))
   }

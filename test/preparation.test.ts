@@ -114,7 +114,7 @@ test('a first relay return keeps the full pack and provides a death-free path th
   }
   assert.ok(game.learnSkill('keen'))
   const points = game.state.hero.skillPoints
-  assert.ok(game.finishRun(safe('second', 50, 180)))
+  assert.ok(game.finishRun(safe('second', 50, 50)))
   assert.equal(game.state.workshop.chapter, 1)
   assert.equal(game.state.hero.skillPoints, points)
   assert.deepEqual(game.state.depleted, campSpent(2))
@@ -140,7 +140,7 @@ test('return needs a real gate and one durable run receipt, including after a fa
   })
   const before = game.state
   for (const invalid of [
-    safe('early', 229, 179), safe(''), { ...safe('no goal'), fieldGoal: false },
+    safe('early', 229, 49), safe(''), { ...safe('no goal'), fieldGoal: false },
     { ...safe('lost'), outcome: 'death' as const }, { ...safe('quick'), run: { ...safe('').run!, mode: 'quick' as const } },
   ]) assert.equal(game.finishRun(invalid), false)
   assert.throws(() => game.finishRun(safe('saved')), /disk full/)

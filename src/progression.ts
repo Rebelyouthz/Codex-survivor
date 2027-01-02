@@ -18,7 +18,7 @@ import type { FieldWeapon } from './fieldWeapons.ts'
 import { campaignFrom, chapterLimit, isHero, winChapter, type Campaign, type CampaignHero } from './campaign.ts'
 import { MODEL, type ModelId } from './makers.ts'
 import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts'
-import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
+import { RETURN_RELAY_KILLS, SEAL_SECONDS } from './seals.ts'
 import type { LessonAttack } from './lessonAttack.ts'
 import { isFusionId } from './mastery.ts'
 import { arcanaIds, isArcanum, learned as learnedSkill, learnedCards } from './arcana.ts'
@@ -2270,7 +2270,7 @@ export class Progression {
     if (activity && run?.mode !== 'map' + stage) return false
     if (safeReturn && (
       result.outcome !== 'extract' || stage !== 1 || run?.mode !== 'map1' || !result.fieldGoal ||
-      prepared(this.#state) || (count(run.kills) < SEAL_KILLS[0] && count(run.time) < SEAL_SECONDS)
+      prepared(this.#state) || (count(run.kills) < RETURN_RELAY_KILLS && count(run.time) < SEAL_SECONDS)
     )) return false
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
