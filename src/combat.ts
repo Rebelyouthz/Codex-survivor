@@ -11002,6 +11002,20 @@ export class CombatSim {
           part.section = event?.section
           part.limbPoint = event?.limbPoint
           part.eccentricity = eccentricity
+          // A detached leg inherits the same impulse as its socket. Copy
+          // only the delivery fields used by the loose limb, never a wound.
+          part.rank = event?.rank
+          part.strikeCount = event?.strikeCount
+          part.tissue = event?.tissue
+          part.blastRadiusFraction = event?.blastRadiusFraction
+          part.priorPasses = event?.priorPasses
+          part.responseVariant = event?.responseVariant
+          part.bladeCut = bladeCut
+          part.bladeStep = bladeStep
+          part.pelletTravel = event?.pelletTravel
+          part.grouping = event?.grouping
+          part.openedPayload = event?.openedPayload
+          part.round = rounds
           part.spiderLeg = leg
           part.targetId = enemy.id
           part.targetGeneration = enemy.generation

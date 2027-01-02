@@ -1,6 +1,8 @@
 import { electricRound } from './electric.ts'
 import { deliveryOf } from './meshyAction.ts'
 import { footprint } from './impactSurface.ts'
+import { impulsePath } from './impulsePath.ts'
+import { tightVolley } from './volleyImpact.ts'
 import { reaction } from './reaction.ts'
 import { directWeapon, impactTransfer, impactWeight, transfers, type Transfer } from './impactMotion.ts'
 import * as T from 'three'
@@ -154,6 +156,13 @@ export class DenizenFall {
   private pace = 1
   private spread = 0
   private pin = 0
+  private vertical = 0
+  private jacket = 0
+  // Only recoil deltas, never the walk, jaw lock or a pooled event.
+  // Three angles per link plus one root height. Ironback has 13 links.
+  private carrying = false
+  private previous = new Float32Array(40)
+  private sample = new Float32Array(40)
   private current = false
   private struck = 1
   private band = 0
@@ -172,6 +181,8 @@ export class DenizenFall {
     this.rendered = this.dying = false
     this.age = Infinity
     this.epoch = this.slot = -1
+    this.sample.fill(0)
+    this.previous.fill(0)
     this.scuffs.reset(body)
   }
   track(body: Skin, id?: number, generation?: number) {
@@ -203,7 +214,15 @@ export class DenizenFall {
       e.zone === 'arm' ? .83 + tip*.16 : .61 + tip*.26
     this.struck = Math.sign(grazing) || this.side
     this.current = electricRound(e)
-    this.spread = family === 'scatter' ? .77 : family === 'explosion' ? 1 : 0
+    const weapon = directWeapon(e), path = impulsePath(e,weapon)
+    const cut = weapon === 'katana' ? e.bladeCut : undefined
+    this.vertical = path === 'overhead' || cut === 'plunge' ? -1 :
+      path === 'upthrow' || cut === 'rising' || (weapon === 'katana' && e.source === 'launch') ? 1 : 0
+    // A passing round checks the link and leaves. Expansion loads the
+    // next link later, even when both bullets pierced the surface.
+    this.jacket = family !== 'bullet' ? 0 : e.round === 'armor' ? -.75 :
+      e.round === 'dumdum' ? 1 : e.round === 'hollow' ? .57 : e.perforated ? -.35 : 0
+    this.spread = family === 'scatter' ? (tightVolley(e) ? .83 : .12) : family === 'explosion' ? 1 : 0
     this.pin = family !== 'shaft' ? 0 : e.openedPayload ? 1 : e.perforated ? .11 : .48
     this.pace = e.lingering ? .74 : 1 + (.28-profile.recovery)*.74 + (e.primed ? .09 : 0) - .16*this.pin
     this.trace = impactTransfer(e)
@@ -211,6 +230,11 @@ export class DenizenFall {
     this.force = Math.min(1.18, kick(e)*transfer(e)*intensity(e)*impactWeight(e)*(e.openedPayload ? 1.18 : 1))
     this.wave = e.lingering ? 0 : Math.min(1.35, (this.age < .105 ? .38*this.wave : 0) + this.force +
       .27*clamp(e.trauma ?? .25) + .035*Math.min(4,e.grouping ?? 0))
+    // Multiple pellets before one frame share the same starting pose.
+    if (!killed && this.age > 0) {
+      this.carrying = this.age < .45
+      if (this.carrying) this.previous.set(this.sample)
+    }
     this.age = 0
     if (!killed) return contact
     this.dying = true
@@ -232,7 +256,7 @@ export class DenizenFall {
     this.x = (e.dx*this.trace.drive + e.dy*lateral)/dist*travel
     this.z = (e.dy*this.trace.drive - e.dx*lateral)/dist*travel
     this.angle = yaw + .42*grazing + this.side*((this.cut ? .67 : .32*this.band) + .43*this.trace.turn)*this.force
-    this.landing = Math.min(.66, .32 + .086*this.force + .13*Math.max(0,this.from.y-.2))
+    this.landing = Math.min(.66, .32 + .086*this.force + .13*Math.max(0,this.from.y-.2) + .083*this.vertical)
     return contact
   }
 
@@ -240,6 +264,14 @@ export class DenizenFall {
   recoil(body: Skin, type: Denizen) {
     if (this.age >= .45) return
     const bones=body.skeleton.bones
+    const carry = this.carrying ? 1-ease(this.age/.094) : 0
+    const load = this.wave * (1-ease((this.age-.27)/.18))
+    // Give way at the base as the upper links fold. The beetle has
+    // almost no suspension travel, while a rising blow can lift it.
+    const give = this.vertical * (this.vertical > 0 ? .096 : type==='scarab' ? .045 : .066)
+    const bob = give*load*sin(24*this.age)*exp(-9*this.age)
+    this.sample[39] = this.previous[39]*carry + bob*(1-carry)
+    body.position.y += this.sample[39]
     const voltage=this.element==='electric' ? .34*sin(72*this.age) * (this.current ? 1-ease(this.age/.12) : 1) : 0
     for (let i=type==='scarab'?0:1; i<bones.length; i++) {
       const u=type==='scarab' ? (i ? Math.floor((i-1)/2)%3/3+.21 : .54) : i/(bones.length-1)
@@ -251,22 +283,37 @@ export class DenizenFall {
       // A barbed shaft checks the struck joint twice as its neighbours
       // catch up. Buckshot loads several links in the same interval.
       const tug=this.pin ? this.pin*sin(Math.max(0,t-.058)*29)*.58 : 0
-      const impulse=this.wave*(sin(t*(this.wash ? 16 : 26))+voltage-rebound+tug)*exp(-9*t)*local*(1-ease((this.age-.27)/.18))
+      const check=this.jacket ? this.jacket*.53*sin(Math.max(0,t-.021)*37) : 0
+      const impulse=load*(sin(t*(this.wash ? 16 : 26))+voltage-rebound+tug+check)*exp(-9*t)*local
+      let x=0, y=0, z=0
       if (type==='scarab') {
         if (i===0) {
-          bones[i].rotation.z -= .34*this.side*impulse
-          bones[i].rotation.x += .4*this.forward*impulse*trace.pitch
+          z = -.34*this.side*impulse
+          x = (.4*this.forward*trace.pitch-.4*this.vertical*(this.band-.42))*impulse
         } else {
           const loaded = (i<7 ? -1 : 1) === this.struck
           const brace = loaded ? 1.12 : .61 + .33*this.spread
-          bones[i].rotation.z += (i%2 ? 1 : -.85)*this.side*.68*impulse*brace
-          bones[i].rotation.y += (loaded ? -.24 : .13)*impulse*(this.cut ? 1.4 : .8)
+          // A downward load splays the legs, an upthrow tucks them.
+          const side = i<7 ? -1 : 1
+          z = (i%2 ? 1 : -.85)*(.68*this.side*brace-.32*side*this.vertical)*impulse
+          y = (loaded ? -.24 : .13)*impulse*(this.cut ? 1.4 : .8)
         }
       } else {
-        bones[i].rotation.x += .27*this.forward*impulse*trace.pitch
-        bones[i].rotation.z -= .21*this.side*impulse
-        bones[i].rotation.y += ((this.cut ? .26 : 0) + .12*trace.turn)*this.side*impulse
+        // The snake dips the hood over its coil. The worm folds along
+        // the exposed spine while its buried tail stays anchored.
+        const bend = type==='worm' ? .19 : i>=bones.length-2 ? .29 : .058
+        x = (.27*this.forward*trace.pitch-this.vertical*bend)*impulse
+        z = -.21*this.side*impulse
+        y = ((this.cut ? .26 : 0) + .12*trace.turn)*this.side*impulse
       }
+      const k=i*3, old=this.previous, out=this.sample
+      // Blend the outgoing offsets, so a second strike cannot teleport
+      // the animal back to its gait or add unbounded rotations in a burst.
+      out[k]=old[k]*carry+x*(1-carry)
+      out[k+1]=old[k+1]*carry+y*(1-carry)
+      out[k+2]=old[k+2]*carry+z*(1-carry)
+      const r=bones[i].rotation
+      r.set(r.x+out[k],r.y+out[k+1],r.z+out[k+2])
     }
   }
 
@@ -289,7 +336,9 @@ export class DenizenFall {
     const spring=4*bounce*(1-bounce)
     const size=denizens[type].size
     const ground=size*(type==='snake' ? .47 : type==='scarab' ? .188 : .143)
-    const lift=.064+(.21+.14*this.band)*this.force*this.trace.lift+(type==='scarab' ? .216 : 0)
+    const launch=.064+(.21+.14*this.band)*this.force*this.trace.lift
+    // Even a crushed beetle needs clearance for the shell to invert.
+    const lift=(this.vertical<0 ? .14*launch : launch+.29*this.vertical)+(type==='scarab' ? .216 : 0)
     const y=this.from.y+(ground-this.from.y)*f*f + lift*(4*f*(1-f)+.23*spring)
     body.position.set(this.from.x+slide*this.x, y-fade*size*1.14, this.from.z+slide*this.z)
     const s=ease(t/.38)
@@ -303,6 +352,8 @@ export class DenizenFall {
     // the struck links as their weight transfers, then leaves the rest
     // pose unchanged. Roll and slide stay in world space.
     const recoil=this.force*sin(PI*f)*(1-f)
+    const load=this.vertical*recoil
+    const upset=this.jacket*recoil*sin(PI*f*2)
     const blend=ease(f*1.6)
     const yaw=this.angle+this.side*(.12*pulse*sin(clock*12)+.24*this.trace.turn*(1-f))
     const roll=type==='scarab' ? -PI : type==='worm' ? -PI*.5 : 0
@@ -315,12 +366,12 @@ export class DenizenFall {
       if (type==='scarab') {
         // Tip over the struck rim. A foreleg catches, then the other
         // tripods pedal out of phase and fold inward across the shell.
-        bones[0].rotation.set(.15*pulse*sin(clock*14),0,.19*pulse*sin(clock*19))
+        bones[0].rotation.set(.15*pulse*sin(clock*14)-.51*load,0,.19*pulse*sin(clock*19)+.54*upset)
         for (let i=0;i<6;i++) {
           const side=i<3?-1:1, row=i%3
           const caught=side===this.struck ? 1 : .24+.46*this.spread
           const kick=(.61*sin(clock*(21+i)+2.4*i)+tremor)*pulse +
-            recoil*caught*(1-Math.abs(row/3+.21-this.band))
+            (recoil+.78*upset)*caught*(1-Math.abs(row/3+.21-this.band))-.47*load
           bones[i*2+1].rotation.set(.18*kick,side*(kick-.19*(row-1)),side*(.43*kick-.73*settle))
           bones[i*2+2].rotation.set(0,side*(.3*kick+.18),side*(-.55*settle-.65*kick))
         }
@@ -333,7 +384,7 @@ export class DenizenFall {
           const fold=i===2 && this.side>0 ? 1.02 : neckFall[i]
           const joint=i/(bones.length-1)
           const whip=pulse*sin(clock*14-i*1.17)*.143+tremor*.22+
-            recoil*(joint-this.band)*(.33+.17*this.pin)
+            (recoil+.62*upset)*(joint-this.band)*(.33+.17*this.pin) - load*(i>=6 ? .34 : .06)
           bones[i].rotation.set(
             (i<3 ? .08 : i===3 ? .24 : -.042)*settle+whip*.94,
             .63*whip,
@@ -345,7 +396,7 @@ export class DenizenFall {
         for (let i=1;i<bones.length;i++) {
           const distance=Math.abs(i/(bones.length-1)-this.band)
           const wave=sin(clock*18+i*1.32)*pulse +
-            recoil*sin(f*PI*2-distance*(4-2*this.spread))*(1-distance)
+            (recoil+.72*upset)*sin(f*PI*2-distance*(4-2*this.spread))*(1-distance)-.46*load
           bones[i].rotation.set(.29*wave+.15*cos(i*1.5)*settle+tremor*.5, .15*wave, .039*wave)
         }
       }

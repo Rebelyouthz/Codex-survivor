@@ -240,3 +240,103 @@ test('the actual chains catch an open barb and release electric ammunition earli
     assert.ok(round.dead.angleTo(arc.dead)>.001)
   }
 })
+
+test('a second contact preserves the displayed joints, then yields to the new site without poisoning the next life',()=>{
+  for (const id of forms) {
+    const {rig,body,hit,hunt,enemy}=scene(id)
+    const pose=()=>body.skeleton.bones.map(b=>b.quaternion.clone())
+    const change=(reference:T.Quaternion[])=>Math.max(...reference.map((q,i)=>q.angleTo(body.skeleton.bones[i].quaternion)))
+    const sample=(dt:number)=>{rig.begin(dt);rig.live(enemy,hunt)}
+    const start=pose(), y=body.position.y
+    rig.hit({...hit,weapon:'katana',bladeCut:'rising'},false)
+    sample(.066)
+    assert.ok(change(start)>.016,id)
+    const first=pose(), up=body.position.y
+    assert.ok(up>y,id)
+    // Two pellets between samples must carry the same outgoing pose.
+    for(let i=0;i<2;i++)rig.hit({...hit,zone:'leg',weapon:'shotgun',pelletTravel:2,dx:-1},false)
+    sample(0)
+    assert.ok(change(first)<1e-6,id)
+    assert.ok(Math.abs(body.position.y-up)<1e-6,id)
+    sample(.071)
+    assert.ok(change(first)>.03,id)
+    sample(.4)
+    assert.ok(change(start)<1e-6 && body.position.y===y,id)
+    // Continuous close fire stays bounded, even with no gap to recover.
+    for (let i=0;i<30;i++) {
+      rig.hit({...hit,rank:8,primed:true,grouping:4,weapon:'shotgun',dx:i%2?1:-1},false)
+      sample(1/60)
+      assert.ok(change(start)<1.12,id)
+    }
+    enemy.generation++
+    rig.hit({...hit,targetGeneration:enemy.generation},false)
+    sample(0)
+    assert.ok(change(start)<1e-6 && body.position.y===y,id)
+    rig.dispose()
+  }
+})
+
+test('centre strikes compress and ground eruptions lift the three rigs. The distant blast front pushes sideways',()=>{
+  for (const id of forms) {
+    function response(patch:Partial<CombatEvent>) {
+      const {rig,body,hit,hunt,enemy}=scene(id)
+      const event={...hit, ...patch}
+      const y=body.position.y
+      rig.hit(event,false)
+      rig.begin(.064)
+      rig.live(enemy,hunt)
+      const give=body.position.y-y
+      rig.hit({...event,type:'kill'},true)
+      rig.begin(.16)
+      const high=body.position.y
+      rig.begin(1.09)
+      const rest=body.position.y
+      rig.dispose()
+      return {give,high,rest}
+    }
+    const rock=response({powerId:'meteor'})
+    const rim=response({powerId:'meteor',blastRadiusFraction:.9})
+    const lift=response({powerId:'geyser'})
+    assert.ok(rock.give<0 && lift.give>0 && rim.give===0,id)
+    assert.ok(rock.high < rim.high && rim.high < lift.high,id)
+    assert.ok(Math.abs(rock.rest-lift.rest)<1e-6,id)
+    // A held katana cannot change an automatic's direction.
+    assert.deepEqual(response({powerId:'meteor',weapon:'katana',bladeCut:'rising'}),rock)
+  }
+})
+
+test('piercing shells with equal transfer leave different timed responses, and a tight Sunjaw catches more links',()=>{
+  for (const id of forms) {
+    const live=new Set<string>(), dead=new Set<string>()
+    function record(patch:Partial<CombatEvent>) {
+      const {rig,body,hit,hunt,enemy}=scene(id)
+      const event={...hit,responseVariant:2,...patch}
+      const sample=()=>body.skeleton.bones.flatMap(b=>b.quaternion.toArray()).map(x=>x.toFixed(4)).join()
+      const rear = body.skeleton.bones[1].quaternion.clone()
+      rig.hit(event,false)
+      rig.begin(.05)
+      rig.live(enemy,hunt)
+      if (event.weapon==='sunjaw') {
+        // A single pellet hasn't reached the tail or rear hip after
+        // three frames. The same contact in a tight cluster already has.
+        const travel=rear.angleTo(body.skeleton.bones[1].quaternion)
+        assert.ok(event.openedPayload ? travel>.01 : travel<1e-6,id)
+      }
+      rig.begin(.031)
+      rig.live(enemy,hunt)
+      live.add(sample())
+      rig.begin(.46)
+      rig.live(enemy,hunt)
+      rig.hit({...event,type:'kill'},true)
+      rig.begin(.191)
+      dead.add(sample())
+      rig.dispose()
+    }
+    for (const round of ['standard','armor','hollow','dumdum'] as const) record({round,perforated:true})
+    assert.equal(live.size,4,id)
+    assert.equal(dead.size,4,id)
+    for (const openedPayload of [false,true]) record({weapon:'sunjaw',pelletTravel:2.6,openedPayload})
+    assert.equal(live.size,6,id)
+    assert.equal(dead.size,6,id)
+  }
+})

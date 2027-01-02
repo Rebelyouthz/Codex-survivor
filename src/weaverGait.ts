@@ -95,6 +95,8 @@ export class WeaverGait {
   private sag = 0
   private tilt = 0
   private reactionRoll = 0
+  private lossPitch = 0
+  private cant = 0
   private fast = false
 
   private readonly heavy: boolean
@@ -116,7 +118,7 @@ export class WeaverGait {
     this.braking = 1
     this.charging = false
     this.supports = 8
-    this.missing = this.sag = this.tilt = this.reactionRoll = 0
+    this.missing = this.sag = this.tilt = this.reactionRoll = this.cant = this.lossPitch = 0
     this.minSupports = 2
     this.fast = false
     this.phase = (this.offset + generation * 0.38196601125 + 1) % 1
@@ -162,7 +164,12 @@ export class WeaverGait {
     const left = legLoss(mask & 15), right = legLoss(mask >> 4)
     this.missing = mask
     this.tilt = (left - right) * 0.047
-    this.sag = (left + right) * 0.029
+    // Front and hind legs carry opposite ends. Transfer the load over
+    // several frames so cutting a front hook differs from losing a rear leg.
+    const nose = legLoss(mask & 0x11) - legLoss(mask & 0x88)
+    const waist = legLoss(mask & 0x22) - legLoss(mask & 0x44)
+    this.cant = (nose + .42 * waist) * (this.heavy ? .076 : .109)
+    this.sag = (left + right) * .029 + Math.max(0, left + right - 5) * .039
     this.minSupports = Math.min(2, (8 - left - right) >> 1)
     this.supports = 0
     for (let i = 0; i < 8; i++) {
@@ -216,7 +223,9 @@ export class WeaverGait {
       0.044 * this.run -
       0.117 * brake +
       this.weight * (sway * sway - 0.5) * 0.04
-    this.pitch = (this.heavy ? -0.152 : 0.145) * this.crouch + 0.255 * this.run + 0.17 * brake + this.weight * 0.026 * sway
+    if (missing) this.height = Math.max(.22 + this.sag, this.height)
+    this.lossPitch += (this.cant - this.lossPitch) * follow
+    this.pitch = this.lossPitch + (this.heavy ? -0.152 : 0.145) * this.crouch + 0.255 * this.run + 0.17 * brake + this.weight * 0.026 * sway
     this.roll = -0.132 * this.bank + this.weight * (this.heavy ? 0.083 : 0.044) * sway
 
     const c = Math.cos(yaw),

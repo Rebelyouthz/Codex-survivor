@@ -63,8 +63,24 @@ export class WeaverImpact {
   pain = 0
   roll = 0
   tremor = 0
+  turn = 0
+  private lastPain = 0
+  private lastTurn = 0
+  private lastRoll = 0
+  private lastTremor = 0
+
+  clear() {
+    this.pain = this.turn = this.roll = this.tremor = 0
+    this.lastPain = this.lastTurn = this.lastRoll = this.lastTremor = 0
+  }
 
   read(e: CombatEvent, yaw: number) {
+    // A volley redirects a moving thorax. Preserve the actual rendered
+    // deflection, including its sign, through hit-stop and a same-tick kill.
+    this.lastPain = this.pain
+    this.lastTurn = this.turn
+    this.lastRoll = this.roll
+    this.lastTremor = this.tremor
     const shape = this.shape = profile(e)
     this.trace = impactTransfer(e)
     const leg = e.spiderLeg
@@ -89,18 +105,24 @@ export class WeaverImpact {
     const p = this.shape, trace = this.trace
     const u = age / (p.seconds * this.cadence * trace.duration * (heavy ? 1.12 : 1))
     if (u >= 1) {
-      this.pain = this.roll = this.tremor = 0
+      this.pain = this.turn = this.roll = this.tremor = 0
       return
     }
     const out = (1 - u) ** 2 * this.weight * (heavy ? .7 : 1)
     const kick = Math.sin(Math.PI * 2 * u)
     const brace = Math.sin(Math.PI * Math.max(0, u - trace.delay) / (1 - trace.delay))
     const shift = (1.84 * kick - (p.check + trace.recoil) * brace) * out
-    this.pain = p.drive * shift * (.56 + .44 * trace.drive)
+    // The old load bleeds out faster on the light frame. Keep the two
+    // envelopes bounded even when successive shots land on the same side.
+    const release = Math.max(0, 1 - age / (heavy ? .126 : .094)) ** 2 * (1-u)
+    const pain = p.drive * shift * (.56 + .44 * trace.drive)
+    this.pain = Math.max(-1, Math.min(1, pain + this.lastPain * release))
+    this.turn = Math.max(-1, Math.min(1, pain * this.torque + this.lastTurn * release))
     // A check on the far foot reverses the bank as the near socket
     // unloads. The glancing take rolls further into the bracing side.
     const bank = (.34 + .26 * trace.turn) * shift + (.15 + .49 * trace.turn) * out * brace
-    this.roll = Math.max(-.26, Math.min(.26, -this.side * p.bank * this.twist * bank))
-    this.tremor = this.shock * Math.sin(age * (this.shock === 1 ? 78 : this.shock > .3 ? 56 : 31)) * .16 * out
+    this.roll = Math.max(-.26, Math.min(.26, this.lastRoll * release - this.side * p.bank * this.twist * bank))
+    const shake = this.shock * Math.sin(age * (this.shock === 1 ? 78 : this.shock > .3 ? 56 : 31)) * .16 * out
+    this.tremor = Math.max(-.23, Math.min(.23, shake + this.lastTremor * release))
   }
 }

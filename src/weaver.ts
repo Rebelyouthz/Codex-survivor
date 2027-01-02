@@ -199,12 +199,13 @@ export class WeaverPose {
 
   reset() {
     this.hitId = this.generation = -1
-    this.impact.torque = this.impact.roll = 0
+    this.impact.clear()
     this.gait.clear()
   }
 
   hit(event: CombatEvent) {
     if (event.lingering) return
+    if (this.hitId !== event.targetGeneration) this.impact.clear()
     this.hitId = event.targetGeneration ?? -1
     this.blow = 0
     this.pressure(event)
@@ -263,10 +264,10 @@ export class WeaverPose {
       if (enemy.statusElement === 'fire') this.tint.r += 0.2
     }
     base.makeRotationY(this.yaw).scale(v.setScalar(size)).setPosition(enemy.x, enemy.z, enemy.y)
-    this.solve(impact.pain, 0, 0, impact.tremor)
+    this.solve(impact.pain, 0, 0, impact.tremor, impact.turn)
   }
 
-  private solve(pain: number, fold: number, lean: number, twitch: number) {
+  private solve(pain: number, fold: number, lean: number, twitch: number, turn: number) {
     const { gait, joints } = this
     const awake = 1 - fold
     const breath = Math.sin(this.age * 3.8 + this.offset) * awake
@@ -277,19 +278,19 @@ export class WeaverPose {
     local.elements[13] += lerp(gait.loadedHeight, 0.245, fold)
     chest.copy(local)
     joints[0].multiplyMatrices(base, chest)
-    if (this.heavy) this.hammerfall(awake, pain, fold ? lean : this.impact.roll, twitch)
-    else this.rush(awake, pain, roll, pitch, breath, twitch)
+    if (this.heavy) this.hammerfall(awake, pain, lean + this.impact.roll * awake, twitch, turn)
+    else this.rush(awake, pain, roll, pitch, breath, twitch, turn)
     this.legs(fold, twitch)
   }
 
-  private hammerfall(awake: number, pain: number, lean: number, twitch: number) {
+  private hammerfall(awake: number, pain: number, lean: number, twitch: number, turn: number) {
     const { joints, hammer: t, gait } = this
     const lift = smoothstep(t, 0, 0.33) * (1 - smoothstep(t, 0.369, 0.493)) * awake
     const crush = smoothstep(t, 0.368, 0.505) * (1 - smoothstep(t, 0.57, 0.94)) * awake
     const rock = Math.sin(this.age * 2.46 + this.offset) * awake
     const fold = 1 - awake
     const dip = (0.25 + 0.064 * rock - 0.5 * lift + 0.71 * crush) * awake - pain + fold * 1.38
-    const twist = 0.08 * rock + gait.roll * awake - 0.35 * lift + 0.21 * crush - pain * this.impact.torque
+    const twist = 0.08 * rock + gait.roll * awake - 0.35 * lift + 0.21 * crush - turn
     bone(joints[3], joints[0], armor[3], 0.24 * lift - 0.17 * crush - 0.12 * fold, -0.12 * rock, twitch)
     bone(joints[1], joints[0], armor[1], dip, twist, -0.46 * lean + twitch)
     bone(joints[2], joints[1], armor[2], -0.54 * dip + 0.14 * crush + fold, -0.72 * twist, -0.13 * rock)
@@ -318,13 +319,13 @@ export class WeaverPose {
     }
   }
 
-  private rush(awake: number, pain: number, roll: number, pitch: number, breath: number, twitch: number) {
+  private rush(awake: number, pain: number, roll: number, pitch: number, breath: number, twitch: number, turn: number) {
     const { joints, thrust, brace } = this
     const fold = 1 - awake
     // The abdomen trails, shoulders pull back during the warning, claws
     // swing forward on release. The neck compensates for the thorax tilt.
     bone(joints[3], joints[0], bind[3], -0.46 * pitch + 0.048 * breath, -roll * 0.34, 0)
-    const twist = (0.13 * breath + brace * 0.36 - thrust * 0.16) * awake + pain * this.impact.torque
+    const twist = (0.13 * breath + brace * 0.36 - thrust * 0.16) * awake + turn
     const dive = (0.12 + 0.33 * thrust - 0.29 * brace + 0.053 * breath) * awake - pain + fold * 1.66
     bone(joints[1], joints[0], bind[1], dive, twist, -0.42 * roll + twitch)
     bone(joints[2], joints[1], bind[2], -0.65 * (pitch + dive) + 1.23 * fold - pain * 0.3, -0.84 * twist, twitch)
@@ -409,13 +410,21 @@ export class WeaverPose {
         const lag = this.impact.shape.stagger * ((side === this.impact.side ? 0 : .49) +
           .17 * Math.abs(this.impact.row - row)) + (this.heavy ? row * .055 : 0)
         const curl = smoothstep(fold, lag, 1)
-        if (this.heavy) b.lerp(v.set(side * 0.78, 0.045 + twitch, leg.hip.z * 1.56), curl)
-        else b.lerp(v.set(side * 0.65, 0.13 + twitch, leg.hip.z * 0.93), curl)
+        // Leave the impulse visible at rest. The loaded side buckles
+        // close to the carapace while the opposite legs skid away. Bias
+        // the shin tips along the sweep, never scale the bones.
+        const { shape, trace, weight, side: struck } = this.impact
+        const localLoad = side * struck / (1 + .38 * Math.abs(this.impact.row - row))
+        const buckle = localLoad * Math.min(1.3, weight) * (.06 + .2 * shape.bank + .053 * trace.turn)
+        const sweep = trace.turn * (.09 + .24 * shape.bank) * struck
+        const spread = .45 * shape.drive * localLoad
+        if (this.heavy) b.lerp(v.set(side * .78, .045 + twitch + buckle, leg.hip.z * (1.56 + spread)), curl)
+        else b.lerp(v.set(side * .65, .13 + twitch + buckle, leg.hip.z * (.93 + spread)), curl)
         b.setLength(leg.upper).add(a)
         segment(joints[10 + n], n, a, b)
         a.subVectors(foot, knee)
-        if (this.heavy) a.lerp(v.set(side * 0.63, -0.29, leg.hip.z * 1.65), curl)
-        else a.lerp(v.set(-side * 0.83, -0.25, leg.hip.z * 1.25), curl)
+        if (this.heavy) a.lerp(v.set(side * (.63 - buckle), -.40 - buckle, leg.hip.z * 1.65 + sweep), curl)
+        else a.lerp(v.set(-side * (.83 + buckle), -.37 - buckle, leg.hip.z * 1.25 + sweep), curl)
         a.setLength(leg.lower).add(b)
         // The foot reaches the floor before a bent knee can finish
         // falling. Slide the tip inward along the surface after contact.
@@ -467,8 +476,10 @@ export class WeaverPose {
     const carry = 1 - smoothstep(age, 0, .105)
     const release = this.impact.pain * carry
     const tremor = this.impact.tremor * carry
-    if (this.heavy) this.solve(release + .59 * arch * impulse, drop, .66 * lean - side * .11 * drop, tremor + shake * .62)
-    else this.solve(release + arch * impulse, drop, lean, tremor + shake)
+    const snap = (this.heavy ? .59 : 1) * arch * impulse
+    const turn = this.impact.turn * carry + snap * this.impact.torque
+    this.solve(release + snap, drop, this.heavy ? .66 * lean - side * .11 * drop : lean,
+      tremor + shake * (this.heavy ? .62 : 1), turn)
   }
 }
 

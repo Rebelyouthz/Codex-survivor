@@ -1,6 +1,9 @@
 import * as T from 'three'
 import type { CombatEvent } from './combat.ts'
 import { WeaverGait } from './weaverGait.ts'
+import { directWeapon, impactTransfer, impactWeight, plainCutStep } from './impactMotion.ts'
+import { tightVolley } from './volleyImpact.ts'
+import { deliveryOf } from './meshyAction.ts'
 
 const point = new T.Vector3(),
   weighted = new T.Vector3(),
@@ -116,15 +119,33 @@ class LegPiece {
     mat.vertexColors = !mat.map
     mat.needsUpdate = true
     const side = index < 4 ? -1 : 1
-    const slash = event.weapon === 'katana' || event.weapon === 'sun'
-    const lateral = slash ? 3.8 : 1.8
-    const force = slash ? 1.45 : Math.min(5.5, 2.4 + event.power * 0.052)
-    this.velocity.copy(this.ends[0]).setY(0).setLength(-lateral)
-    this.velocity.x += force * event.dx
-    this.velocity.z += force * event.dy
-    this.velocity.y = slash ? 3.55 : 2.3
-    this.axis.set(this.velocity.z, 0.82 * side, -this.velocity.x).normalize()
-    this.speed = (slash ? 10 : 7) + (index % 4)
+    const transfer = impactTransfer(event)
+    const weapon = directWeapon(event)
+    const cut = event.bladeCut
+    const blade = !!event.edge || weapon === 'katana' || weapon === 'sun'
+    const low = event.edge === 'ring' || event.edge === 'saw'
+    const hook = event.edge === 'hook' || cut === 'draw'
+    const sweep = blade && cut !== 'stab'
+    const scatter = tightVolley(event)
+    const shaft = deliveryOf(event) === 'shaft'
+    const rifle = weapon === 'rifle' || weapon === 'machineGun' || weapon === 'railgun'
+    const step = plainCutStep(event)
+    const expansion = event.round === 'dumdum' ? 1.24 : event.round === 'hollow' ? 1.12 : event.round === 'armor' ? .85 : 1
+    const weight = Math.min(1.44, impactWeight(event) * expansion * (.82 + .18 * transfer.drive))
+    const speed = weight * (.79 + Math.min(.38,event.power * .008))
+    const lateral = low ? 3.2 : hook ? -1.32 : sweep ? 3.45 : scatter ? 1.84 : .97
+    const thrust = hook ? -1.8 : sweep ? 1.45 : scatter ? 5.35 : shaft ? 3.02 : rifle ? 3.9 : 2.45
+    const lift = cut === 'plunge' ? -1.36 : low ? .72 : cut === 'rising' ? 4.52 : sweep ? 2.96 :
+      scatter ? 3.2 : shaft ? 1.55 : rifle ? 2.16 : 1.87
+    // Release along the actual hip-to-knee axis. A hook pulls back toward
+    // the wielder while a low ring lets the shin skid across the ground.
+    this.velocity.copy(this.ends[0]).setY(0).setLength(-lateral * speed)
+    this.velocity.x += thrust * event.dx * speed
+    this.velocity.z += thrust * event.dy * speed
+    this.velocity.y = lift * weight * (.71 + .29 * transfer.lift)
+    const direction = step && !(step & 1) ? -side : side
+    this.axis.set(this.velocity.z, direction * ((low ? 3.6 : 1.2) + transfer.turn * .6), -this.velocity.x).normalize()
+    this.speed = ((sweep ? 9 : scatter ? 7 : shaft ? 4 : 5) + index % 4) * (.8 + .2 * weight) / transfer.duration
     this.age = this.bounces = 0
     this.mesh.quaternion.identity()
     this.mesh.scale.setScalar(1)
