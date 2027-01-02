@@ -18,7 +18,7 @@ import { roundBatches, roundShape, tracerGeometry } from './fieldBallistics.ts'
 import { ShotResponse, strokePower, stepBrass } from './weaponResponse.ts'
 import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
 export { gunProfiles } from './gunProfiles.ts'
-import { upload, uploadBatch } from './instanceUpload.ts'
+import { InstancePool, upload, uploadBatch } from './instanceUpload.ts'
 import { LiveSlots } from './liveSlots.ts'
 import { rites, wardenRite, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
@@ -657,7 +657,7 @@ function ringGeometry(inner: number, outer: number, arc = TAU, start = 0) {
 const NEUTRAL = new THREE.Color(1, 1, 1)
 
 function batch(geometry: THREE.BufferGeometry, material: THREE.Material, size: number, tint = true) {
-  const mesh = new THREE.InstancedMesh(geometry, material, size)
+  const mesh = new InstancePool(geometry, material, size)
   mesh.count = 0
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)

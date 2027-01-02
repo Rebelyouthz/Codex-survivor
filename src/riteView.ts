@@ -1,3 +1,4 @@
+import { InstancePool, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { CombatSim } from './combat.ts'
@@ -210,7 +211,7 @@ function arrow() {
   ])!
 }
 function pool(geometry: THREE.BufferGeometry, material: THREE.Material, size: number) {
-  const mesh = new THREE.InstancedMesh(geometry, material, size)
+  const mesh = new InstancePool(geometry, material, size)
   mesh.count = 0
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -367,15 +368,11 @@ export class RiteView {
     this.rain(dt)
     this.stand(sim.rite, dt)
     this.freeze(sim, dt)
-    for (const mesh of [this.glows, this.arrows, this.stones, this.runes, this.ice]) {
-      if (!mesh.count) continue
-      mesh.instanceMatrix.clearUpdateRanges()
-      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.instanceColor!.clearUpdateRanges()
-      mesh.instanceColor!.addUpdateRange(0, mesh.count * 3)
-      mesh.instanceColor!.needsUpdate = true
-    }
+    uploadBatch(this.glows)
+    uploadBatch(this.arrows)
+    uploadBatch(this.stones)
+    uploadBatch(this.runes)
+    uploadBatch(this.ice)
   }
 
   private writeSigils(sim: CombatSim, dt: number) {

@@ -1,4 +1,4 @@
-import { upload } from './instanceUpload.ts'
+import { InstancePool, upload } from './instanceUpload.ts'
 import { Conduction, discharge, roundStatus } from './electric.ts'
 import { dive } from './shrike.ts'
 import { reaction, type Fall } from './reaction.ts'
@@ -965,7 +965,7 @@ const SOFT = new Set<string>(['katana', 'sun', 'flame', 'mortar', 'lantern', 'ce
 
 // A body can move every frame while its reaction colour stays constant. Compare
 // the stored Float32 values, including the neutral colour when a flash ends.
-export class ReactionMesh extends THREE.InstancedMesh {
+export class ReactionMesh extends InstancePool {
   private first = Infinity
   private end = 0
 
@@ -1003,7 +1003,7 @@ export class Foes {
   readonly batches: THREE.InstancedMesh[] = []
   private readonly models: ReturnType<typeof figures>
   // One bounded draw, using the same joint matrices as the skin, for the brief electrical silhouette.
-  private readonly bones = new THREE.InstancedMesh(
+  private readonly bones = new InstancePool(
     new THREE.OctahedronGeometry(1),
     new THREE.MeshBasicMaterial({
       depthWrite: false,
@@ -1016,7 +1016,7 @@ export class Foes {
   )
   private readonly glow = new THREE.Color()
   private voltage = 0
-  private readonly filaments = new THREE.InstancedMesh(
+  private readonly filaments = new InstancePool(
     filament(),
     new THREE.MeshBasicMaterial({
       vertexColors: true, depthWrite: false, depthTest: false, transparent: true,

@@ -1,5 +1,5 @@
 import { FieldBatches, ROCKS, SITES, TREES } from './fieldBatches.ts'
-import { uploadBatch } from './instanceUpload.ts'
+import { InstancePool, uploadBatch } from './instanceUpload.ts'
 import { blessings, SHATTER } from './urns.ts'
 import type { CombatSim } from './combat.ts'
 import { timberAngle } from './timber.ts'
@@ -23,7 +23,7 @@ import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import { lootIcon } from './rewards.ts'
 
 function batch(geometry: THREE.BufferGeometry, lit = true, material?: THREE.Material) {
-  const mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(
+  const mesh = new InstancePool<THREE.BufferGeometry, THREE.Material>(
     geometry,
     material ??
       (lit

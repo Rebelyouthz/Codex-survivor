@@ -1,5 +1,5 @@
 import { contactLight } from './impactLight.ts'
-import { upload, uploadBatch } from './instanceUpload.ts'
+import { InstancePool, upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mediaFile } from './media.ts'
@@ -573,7 +573,7 @@ export class Batch {
   constructor(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, size: number, shadow = true) {
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute('aTint', this.tint)
-    this.mesh = new THREE.InstancedMesh(geometry, material, size)
+    this.mesh = new InstancePool(geometry, material, size)
     this.mesh.name = name
     this.mesh.count = 0
     this.mesh.frustumCulled = false
@@ -591,12 +591,8 @@ export class Batch {
   finish() {
     const { mesh } = this
     if (!mesh.count) return
-    mesh.instanceMatrix.clearUpdateRanges()
-    mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
-    mesh.instanceMatrix.needsUpdate = true
-    this.tint.clearUpdateRanges()
-    this.tint.addUpdateRange(0, mesh.count * 3)
-    this.tint.needsUpdate = true
+    upload(mesh.instanceMatrix, 0, mesh.count)
+    upload(this.tint, 0, mesh.count)
   }
 }
 
@@ -715,7 +711,7 @@ export class SpoilsView {
     const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
     this.tones = new THREE.InstancedBufferAttribute(new Float32Array(LIGHTS * 4), 4).setUsage(THREE.DynamicDrawUsage)
     card.setAttribute('aTone', this.tones)
-    this.beams = new THREE.InstancedMesh(
+    this.beams = new InstancePool(
       card,
       new THREE.ShaderMaterial({
         uniforms: { clock: { value: 0 } },

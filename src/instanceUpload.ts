@@ -1,4 +1,17 @@
-import type { InstancedBufferAttribute, InstancedMesh } from 'three'
+import { InstancedMesh, type BufferGeometry, type InstancedBufferAttribute, type Material } from 'three'
+
+// Three updates every matrix, even for an invisible pool with no live
+// instances. Never suppress child transforms. A move of the parent while
+// empty must be reflected on the first frame back, even without force.
+export class InstancePool<G extends BufferGeometry = BufferGeometry, M extends Material | Material[] = Material | Material[]> extends InstancedMesh<G, M> {
+  override updateMatrixWorld(force?: boolean) {
+    if (this.count === 0 && !this.children.length) {
+      this.matrixWorldNeedsUpdate = true
+      return
+    }
+    super.updateMatrixWorld(force)
+  }
+}
 
 // Merge with any changes still waiting for the renderer (e.g. while hidden).
 export function upload(attr: InstancedBufferAttribute, first: number, end: number) {

@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ReactionMesh } from '../src/foes.ts'
-import { BufferGeometry, MeshBasicMaterial, Color, InstancedMesh, InstancedBufferAttribute, Matrix4 } from 'three'
+import { Group, BufferGeometry, MeshBasicMaterial, Color, InstancedMesh, InstancedBufferAttribute, Matrix4 } from 'three'
 import { Flare } from '../src/flare.ts'
-import { uploadBatch } from '../src/instanceUpload.ts'
+import { InstancePool, uploadBatch } from '../src/instanceUpload.ts'
 
 test('sparse effects upload exactly the active transform and colour components, including a delayed draw', () => {
   const mesh = new InstancedMesh(undefined, undefined, 256)
@@ -106,4 +106,35 @@ test('moving bodies skip steady tints, restore neutral slots and keep edits acro
   mesh.geometry.dispose()
   if (!Array.isArray(mesh.material)) mesh.material.dispose()
   mesh.dispose()
+})
+
+test('empty leaf pools skip transforms and return in the right place on the first live frame', () => {
+  const parent = new Group()
+  const mesh = new InstancePool(new BufferGeometry(), new MeshBasicMaterial(), 8)
+  parent.add(mesh)
+  parent.matrixAutoUpdate = false
+  mesh.count = 0
+  let calls = 0
+  const update = mesh.updateMatrix.bind(mesh)
+  mesh.updateMatrix = () => { calls++; update() }
+  for (let i=0;i<60;i++) {
+    parent.matrix.makeRotationY(i * .05).setPosition(i, 2, 1)
+    mesh.position.x = -i / 10
+    parent.updateMatrixWorld(true)
+  }
+  assert.equal(calls,0)
+  mesh.count = 1
+  parent.updateMatrixWorld()
+  assert.equal(calls,1)
+  assert.deepEqual(mesh.matrixWorld, parent.matrix.clone().multiply(mesh.matrix))
+  mesh.count = 0
+  const socket = new Group()
+  mesh.add(socket)
+  socket.position.z = 4
+  parent.updateMatrixWorld(true)
+  assert.equal(calls,2)
+  assert.deepEqual(socket.matrixWorld, mesh.matrixWorld.clone().multiply(socket.matrix))
+  mesh.dispose()
+  mesh.geometry.dispose()
+  mesh.material.dispose()
 })

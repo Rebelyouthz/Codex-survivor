@@ -1,3 +1,4 @@
+import { InstancePool, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { REAP_REST, REAP_TICKS, reapProgress } from './steel.ts'
@@ -207,8 +208,8 @@ export class SteelView {
     emissive: 0x27313c,
     side: THREE.DoubleSide,
   })
-  readonly blades = new THREE.InstancedMesh(bladeGeometry(), this.metal, MOST)
-  readonly scythe = new THREE.InstancedMesh(scytheGeometry(), this.metal, 2)
+  readonly blades = new InstancePool(bladeGeometry(), this.metal, MOST)
+  readonly scythe = new InstancePool(scytheGeometry(), this.metal, 2)
   private readonly bladeWake: Wake
   private readonly outerWake: Wake
   private readonly reapWake: Wake
@@ -303,7 +304,7 @@ export class SteelView {
         const bob = 0.86 + Math.sin(sim.tick * 0.09 + i * 2.1) * 0.06
         this.place(this.blades, i, x + Math.cos(a) * r, bob, y + Math.sin(a) * r, a, 0.34, 1.22 * eased, outer ? -1 : 1)
       }
-      this.blades.instanceMatrix.needsUpdate = true
+      uploadBatch(this.blades)
       for (let index = 0; index <= (this.outerWake.visible ? 1 : 0); index++) {
         const wake = index ? this.outerWake : this.bladeWake
         const reach = radius + 0.52 + index * 0.45
@@ -365,7 +366,7 @@ export class SteelView {
         sweep.radius * (0.62 + 0.38 * form),
         way,
       )
-    this.scythe.instanceMatrix.needsUpdate = true
+    uploadBatch(this.scythe)
     const wake = this.reapWake
     wake.material.uniforms.count!.value = sweep.twin ? 2 : 1
     wake.position.set(x, 0.88, y)
